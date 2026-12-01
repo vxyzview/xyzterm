@@ -108,13 +108,26 @@ static int ptrace_pokedata_or_via_stub(Tracee *tracee, word_t addr, word_t word)
 #if HAS_POKEDATA_WORKAROUND
 	}
 	if (!pokedata_workaround_checked) {
-		pokedata_workaround_needed = (status != 0);
-		pokedata_workaround_checked = true;
-		if (pokedata_workaround_needed) {
-			VERBOSE(tracee, 1, "Detected broken PTRACE_POKEDATA - enabling workaround");
+		/* xyzterm: the verdict is final and process-wide, so only a
+		 * failure on a readable address may flip it.  A first poke
+		 * that fails on an unmapped address, or on a tracee that is
+		 * already dying (EIO/ESRCH), says nothing about the kernel and
+		 * used to switch every later write of this session to the
+		 * slow stub for good.  Leave the question open instead.  */
+		if (status == 0) {
+			pokedata_workaround_checked = true;
+		}
+		else {
+			errno = 0;
+			(void) ptrace(PTRACE_PEEKDATA, tracee->pid, addr, NULL);
+			if (errno == 0) {
+				pokedata_workaround_needed = true;
+				pokedata_workaround_checked = true;
+				VERBOSE(tracee, 1, "Detected broken PTRACE_POKEDATA - enabling workaround");
+			}
 		}
 	}
-	if (pokedata_workaround_needed && tracee->is_aarch32) {
+	if (pokedata_workaround_needed && is_32on64_mode(tracee)) {
 		note(tracee, ERROR, INTERNAL, "POKEDATA workaround is not supported on AArch32");
 		status = -1;
 		errno = EIO;

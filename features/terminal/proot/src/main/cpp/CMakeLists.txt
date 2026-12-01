@@ -55,16 +55,18 @@ int main(void) {
     return 0;
 }" HAVE_SECCOMP_FILTER)
 
-# Version Detection
-execute_process(
-    COMMAND git describe --tags --dirty --abbrev=8 --always
-    OUTPUT_VARIABLE GIT_VERSION
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET
-)
-if(NOT GIT_VERSION)
-    set(GIT_VERSION "unknown")
+# The old checked-in build.h forced HAVE_SECCOMP_FILTER (and shadowed this generated one, so
+# HAVE_PROCESS_VM was never defined). Bionic always ships the seccomp headers, so keep it
+# forced on Android: a failed probe must not silently turn the seccomp fast path off.
+if(ANDROID)
+    set(HAVE_SECCOMP_FILTER_STR "#define HAVE_SECCOMP_FILTER")
 endif()
+message(STATUS "proot: HAVE_PROCESS_VM='${HAVE_PROCESS_VM_STR}' HAVE_SECCOMP_FILTER='${HAVE_SECCOMP_FILTER_STR}'")
+
+# Version of the vendored upstream PRoot (termux/proot). Fixed on purpose: running
+# `git describe` here would describe the xyzterm checkout, not PRoot, and a "-dirty"
+# suffix would break reproducible builds. Bump it together with the vendored sources.
+set(GIT_VERSION "v5.1.107.102-46-gc0b2d09")
 
 # Generate build.h
 set(BUILD_H_CONTENT "/* This file is auto-generated, edit at your own risk.  */\n")
@@ -186,6 +188,8 @@ set(PROOT_SOURCES
     syscall/socket.c
     syscall/heap.c
     syscall/rlimit.c
+    syscall/pipe_shadow.c
+    syscall/netlink_fds.c
     tracee/tracee.c
     tracee/mem.c
     tracee/reg.c
@@ -199,7 +203,6 @@ set(PROOT_SOURCES
     extension/ashmem_memfd/ashmem_memfd.c
     extension/kompat/kompat.c
     extension/fake_id0/chown.c
-    extension/fake_id0/chroot.c
     extension/fake_id0/getsockopt.c
     extension/fake_id0/sendmsg.c
     extension/fake_id0/socket.c

@@ -117,6 +117,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class InstallStage {
+    /** First frames only: we don't know yet whether a rootfs is already installed, so show nothing. */
+    Checking,
     Copying,
     Extracting,
     Ready,
@@ -124,17 +126,25 @@ enum class InstallStage {
     Failed,
 }
 
-/** Pure transition used by the first-run host; Retry clears failed/copyDone. */
+/**
+ * Pure transition used by the first-run host; Retry clears failed/copyDone.
+ *
+ * [checking] is true until the on-disk "already installed?" probe has answered. Without it the very first composition
+ * had every flag false and fell through to [InstallStage.Copying], so every cold start (and every activity recreate)
+ * flashed the install screen for as long as the probe took, even on a fully installed device.
+ */
 internal fun nextInstallStage(
     installed: Boolean,
     supported: Boolean,
     copyDone: Boolean,
     extractionDone: Boolean,
     failed: Boolean,
+    checking: Boolean = false,
 ): InstallStage =
     when {
         failed -> InstallStage.Failed
         !supported -> InstallStage.UnsupportedCpu
+        checking -> InstallStage.Checking
         installed || extractionDone -> InstallStage.Ready
         copyDone -> InstallStage.Extracting
         else -> InstallStage.Copying
@@ -493,6 +503,8 @@ class Terminal : AppCompatActivity() {
         var failed by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf("") }
         var retryKey by remember { mutableStateOf(0) }
+        // Only the first run is "checking"; a Retry goes straight back to the progress UI.
+        var checking by remember { mutableStateOf(true) }
 
         LaunchedEffect(retryKey) {
             failed = false
@@ -503,10 +515,12 @@ class Terminal : AppCompatActivity() {
             extractionDone = false
             installNextStage = null
             progressText = strings.installing.getString()
-            if (withContext(Dispatchers.IO) { isTerminalInstalled() }) {
-                extractionDone = true
-                return@LaunchedEffect
-            }
+            val alreadyInstalled = withContext(Dispatchers.IO) { isTerminalInstalled() }
+            // extractionDone first: both writes happen in this same frame, so there is no
+            // in-between composition that could show the install screen.
+            if (alreadyInstalled) extractionDone = true
+            checking = false
+            if (alreadyInstalled) return@LaunchedEffect
 
             val preferred = archmAssetForAbi(Build.SUPPORTED_ABIS)
             if (preferred == null) {
@@ -569,6 +583,7 @@ class Terminal : AppCompatActivity() {
                 copyDone = copyDone,
                 extractionDone = extractionDone,
                 failed = failed,
+                checking = checking,
             )
 
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -600,6 +615,10 @@ class Terminal : AppCompatActivity() {
             }
 
             when (stage) {
+                // Nothing to draw: the probe answers within a frame or two, and the Surface behind us
+                // already has the right background, so this never reads as a screen.
+                InstallStage.Checking -> Unit
+
                 InstallStage.UnsupportedCpu -> {
                     SetupShell(step = 3) {
                         SetupCard {
