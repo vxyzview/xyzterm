@@ -8,5 +8,14 @@ mod note;
 mod sysnum;
 mod sysnum_tables;
 mod path;
+mod netlink_fds;
+mod chain;
+mod ptrace;
+mod wait;
+mod event;
 mod extension;
+mod syscall;
+mod pipe_shadow;
+mod elf;
+mod seccomp;
 fn main() {}

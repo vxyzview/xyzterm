@@ -5,7 +5,7 @@
 
 #![allow(dead_code)]
 
-use std::os::raw::c_ulong;
+use std::os::raw::{c_int, c_uint, c_ulong};
 
 pub type Word = std::os::raw::c_ulong;
 pub type Byte = u8;
@@ -62,14 +62,6 @@ pub const AT_EMPTY_PATH: Word = 0x1000;
 
 pub const IN_DONT_FOLLOW: Word = 0x0200_0000;
 
-pub const PTRACE_SETOPTIONS: i32 = 0x4200;
-pub const PTRACE_GETEVENTMSG: i32 = 0x4201;
-pub const PTRACE_GETREGSET: i32 = 0x4204;
-pub const PTRACE_SETREGSET: i32 = 0x4205;
-pub const PTRACE_SEIZE: i32 = 0x4206;
-pub const PTRACE_INTERRUPT: i32 = 0x4207;
-pub const PTRACE_LISTEN: i32 = 0x4208;
-pub const PTRACE_SET_SYSCALL: i32 = 23;
 
 pub const PTRACE_O_TRACESYSGOOD: Word = 0x0000_0001;
 pub const PTRACE_O_TRACEFORK: Word = 0x0000_0002;
@@ -82,15 +74,15 @@ pub const PTRACE_O_TRACESECCOMP: Word = 0x0000_0080;
 pub const PTRACE_O_EXITKILL: Word = 0x0010_0000;
 pub const PTRACE_O_SUSPEND_SECCOMP: Word = 0x0020_0000;
 
-pub const PTRACE_EVENT_FORK: i32 = 1;
-pub const PTRACE_EVENT_VFORK: i32 = 2;
-pub const PTRACE_EVENT_CLONE: i32 = 3;
-pub const PTRACE_EVENT_EXEC: i32 = 4;
-pub const PTRACE_EVENT_VFORK_DONE: i32 = 5;
-pub const PTRACE_EVENT_EXIT: i32 = 6;
-pub const PTRACE_EVENT_SECCOMP: i32 = 7;
-pub const PTRACE_EVENT_SECCOMP2: i32 = 8;
-pub const PTRACE_EVENT_STOP: i32 = 128;
+pub const PTRACE_EVENT_FORK: c_int = 1;
+pub const PTRACE_EVENT_VFORK: c_int = 2;
+pub const PTRACE_EVENT_CLONE: c_int = 3;
+pub const PTRACE_EVENT_EXEC: c_int = 4;
+pub const PTRACE_EVENT_VFORK_DONE: c_int = 5;
+pub const PTRACE_EVENT_EXIT: c_int = 6;
+pub const PTRACE_EVENT_SECCOMP: c_int = 7;
+pub const PTRACE_EVENT_SECCOMP2: c_int = 8;
+pub const PTRACE_EVENT_STOP: c_int = 128;
 
 pub const NT_PRSTATUS: i32 = 1;
 pub const NT_ARM_SYSTEM_CALL: i32 = 0x404;
@@ -253,3 +245,63 @@ pub unsafe fn ptrace(
 ) -> libc::c_long {
     libc::ptrace(request, pid, addr, data)
 }
+
+/// `__WALL`/`__WCLONE`, from the `wait(2)` manual page.
+pub const __WALL: c_int = 0x40000000;
+pub const __WCLONE: c_int = 0x20000000;
+pub const __WALL_PTRACE: c_int = __WALL;
+
+/// `errno` value, as `__errno_location()` reads it.
+pub fn errno_location_errno() -> c_int {
+    unsafe { *errno_location() }
+}
+
+/// `CLONE_*` flags, from `<linux/sched.h>`.
+pub const CLONE_PARENT: Word = 0x0000_8000;
+pub const CLONE_VFORK: Word = 0x0000_4000;
+pub const CLONE_THREAD: Word = 0x0001_0000;
+pub const CLONE_PTRACE: Word = 0x0000_2000;
+pub const CLONE_SETTLS: Word = 0x0008_0000;
+pub const CLONE_PARENT_SETTID: Word = 0x0010_0000;
+pub const CLONE_CHILD_CLEARTID: Word = 0x0020_0000;
+pub const CLONE_CHILD_SETTID: Word = 0x0100_0000;
+
+/// `PTRACE_*` requests that Android's `libc` does not define.
+pub const SYS_SECCOMP: c_int = 1;
+
+/// The `PTRACE_*` requests, as `libc` spells them on Linux.
+pub const PTRACE_TRACEME: c_uint = 0;
+pub const PTRACE_PEEKTEXT: c_uint = 1;
+pub const PTRACE_PEEKDATA: c_uint = 2;
+pub const PTRACE_PEEKUSER: c_uint = 3;
+pub const PTRACE_POKETEXT: c_uint = 4;
+pub const PTRACE_POKEDATA: c_uint = 5;
+pub const PTRACE_POKEUSER: c_uint = 6;
+pub const PTRACE_CONT: c_uint = 7;
+pub const PTRACE_KILL: c_uint = 8;
+pub const PTRACE_SINGLESTEP: c_uint = 9;
+pub const PTRACE_GETREGS: c_uint = 12;
+pub const PTRACE_SETREGS: c_uint = 13;
+pub const PTRACE_GETFPREGS: c_uint = 14;
+pub const PTRACE_SETFPREGS: c_uint = 15;
+pub const PTRACE_ATTACH: c_uint = 16;
+pub const PTRACE_DETACH: c_uint = 17;
+pub const PTRACE_GETFPXREGS: c_uint = 18;
+pub const PTRACE_SETFPXREGS: c_uint = 19;
+pub const PTRACE_SET_SYSCALL: c_uint = 23;
+pub const PTRACE_SYSCALL: c_uint = 24;
+pub const PTRACE_GET_THREAD_AREA: c_uint = 25;
+pub const PTRACE_SET_THREAD_AREA: c_uint = 26;
+pub const PTRACE_GETVFPREGS: c_uint = 27;
+pub const PTRACE_SETVFPREGS: c_uint = 28;
+pub const PTRACE_SINGLEBLOCK: c_uint = 33;
+pub const PTRACE_SETOPTIONS: c_uint = 16896;
+pub const PTRACE_GETEVENTMSG: c_uint = 16897;
+pub const PTRACE_GETSIGINFO: c_uint = 16898;
+pub const PTRACE_SETSIGINFO: c_uint = 16899;
+pub const PTRACE_GETREGSET: c_uint = 16900;
+pub const PTRACE_SETREGSET: c_uint = 16901;
+pub const PTRACE_SEIZE: c_uint = 16902;
+pub const PTRACE_INTERRUPT: c_uint = 16903;
+pub const PTRACE_LISTEN: c_uint = 16904;
+pub const PTRACE_ARCH_PRCTL: c_uint = 16910;

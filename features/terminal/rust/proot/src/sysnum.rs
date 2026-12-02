@@ -6,8 +6,7 @@
 use crate::abi::{get_abi, Abi};
 use crate::compat::*;
 use crate::reg::{peek_reg, poke_reg, Reg, RegVersion};
-pub use crate::sysnum_tables::PR_void;
-use crate::sysnum_tables::{Sysnum, NAMES, SYSNUMS_ARM, SYSNUMS_ARM64};
+pub use crate::sysnum_tables::*;
 use crate::tracee::Tracee;
 
 struct Sysnums {

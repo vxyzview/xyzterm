@@ -259,7 +259,7 @@ pub fn fetch_regs(tracee: &mut Tracee) -> c_int {
     {
         let status = unsafe {
             crate::compat::ptrace(
-                libc::PTRACE_GETREGS as libc::c_uint,
+                crate::compat::PTRACE_GETREGS as libc::c_uint,
                 tracee.pid,
                 0 as *mut c_void,
                 &mut tracee._regs[RegVersion::Current as usize] as *mut UserRegs as *mut c_void,
@@ -280,7 +280,7 @@ fn ptrace_setregs(tracee: &mut Tracee) -> c_int {
     {
         let status = unsafe {
             crate::compat::ptrace(
-                libc::PTRACE_SETREGS as libc::c_uint,
+                crate::compat::PTRACE_SETREGS as libc::c_uint,
                 tracee.pid,
                 0 as *mut c_void,
                 &mut tracee._regs[RegVersion::Current as usize] as *mut UserRegs as *mut c_void,

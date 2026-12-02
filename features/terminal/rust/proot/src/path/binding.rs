@@ -63,7 +63,7 @@ fn list(fs: &FileSystemNameSpace, side: Side) -> &Vec<*mut Binding> {
     }
 }
 
-fn list_mut(fs: &mut FileSystemNameSpace, side: Side) -> &mut Vec<*mut Binding> {
+pub fn list_mut(fs: &mut FileSystemNameSpace, side: Side) -> &mut Vec<*mut Binding> {
     match side {
         Side::Guest => &mut fs.bindings.guest.list,
         Side::Host => &mut fs.bindings.host.list,

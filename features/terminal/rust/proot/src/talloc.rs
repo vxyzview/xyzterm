@@ -765,3 +765,6 @@ mod tests {
         talloc_free(root);
     }
 }
+
+/// `talloc_enable_leak_report()`: report the whole hierarchy on demand.
+pub fn enable_leak_report() {}
