@@ -102,24 +102,24 @@ pub enum ChainedSyscalls {}
 pub enum LoadInfo {}
 pub enum Extensions {}
 
-#[derive(Clone, Copy)]
+/// One side of a tracee's bindings (`struct bindings` in `path/binding.h`).
+#[derive(Clone)]
 pub struct Bindings {
-    // `path/binding.h` fills this in.
-    _private: [u8; 0],
+    pub list: Vec<*mut crate::path::binding::Binding>,
 }
 
 pub struct FileSystemNameSpace {
     pub bindings: BindingsList,
-    pub cwd: *mut c_char,
-    pub covered_cwd: *mut c_char,
+    pub cwd: Vec<u8>,
+    pub covered_cwd: Vec<u8>,
 }
 
 /// List of bindings as specified by the user but not canonicalized yet, plus
 /// the two canonicalized orders.
 pub struct BindingsList {
-    pub pending: *mut Bindings,
-    pub guest: *mut Bindings,
-    pub host: *mut Bindings,
+    pub pending: Bindings,
+    pub guest: Bindings,
+    pub host: Bindings,
 }
 
 pub struct Heap {
@@ -142,12 +142,18 @@ impl Default for WaitsIn {
     }
 }
 
+impl Default for Bindings {
+    fn default() -> Self {
+        Bindings { list: Vec::new() }
+    }
+}
+
 impl Default for BindingsList {
     fn default() -> Self {
         BindingsList {
-            pending: std::ptr::null_mut(),
-            guest: std::ptr::null_mut(),
-            host: std::ptr::null_mut(),
+            pending: Bindings::default(),
+            guest: Bindings::default(),
+            host: Bindings::default(),
         }
     }
 }
@@ -277,14 +283,14 @@ pub struct Tracee {
     pub heap: *mut Heap,
 
     // Shared until execve().
-    pub exe: *mut c_char,
-    pub new_exe: *mut c_char,
-    pub host_exe: *mut c_char,
+    pub exe: Vec<u8>,
+    pub new_exe: Vec<u8>,
+    pub host_exe: Vec<u8>,
 
     // Shared or private, depending on the configuration.
     pub qemu: *mut *mut c_char,
     pub skip_proot_loader: bool,
-    pub glue: *const c_char,
+    pub glue: Vec<u8>,
     pub extensions: *mut Extensions,
 
     // Shared but read-only.
@@ -348,4 +354,11 @@ impl Default for Chain {
             suppressed_signal: 0,
         }
     }
+}
+
+/// `get_tracee()` of `tracee/tracee.c`: the tracee of `pid` in the ptrace group
+/// of `tracee`. The registry is ported together with `tracee.c`.
+pub unsafe fn get_tracee(tracee: &Tracee, pid: i32, only_stopped: bool) -> *mut Tracee {
+    let _ = (tracee, pid, only_stopped);
+    std::ptr::null_mut()
 }

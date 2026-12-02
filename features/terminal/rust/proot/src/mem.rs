@@ -12,12 +12,12 @@ use crate::tracee::Tracee;
 
 /// Read the current `errno`.
 pub fn errno() -> i32 {
-    unsafe { *libc::__errno_location() }
+    unsafe { *crate::compat::errno_location() }
 }
 
 /// Set `errno`.
 pub fn set_errno(value: i32) {
-    unsafe { *libc::__errno_location() = value };
+    unsafe { *crate::compat::errno_location() = value };
 }
 
 /// `WIFSTOPPED`/`WSTOPSIG` without libc's c_int wrapping noise.
@@ -60,7 +60,7 @@ fn ptrace_pokedata_or_via_stub(tracee: &mut Tracee, addr: Word, word: Word) -> c
         let checked = &mut *std::ptr::addr_of_mut!(POKEDATA_WORKAROUND_CHECKED);
 
         let mut status: c_int = if !*needed {
-            libc::ptrace(
+            crate::compat::ptrace(
                 libc::PTRACE_POKEDATA as libc::c_uint,
                 tracee.pid,
                 addr as *mut c_void,
@@ -78,7 +78,7 @@ fn ptrace_pokedata_or_via_stub(tracee: &mut Tracee, addr: Word, word: Word) -> c
                 *checked = true;
             } else {
                 set_errno(0);
-                libc::ptrace(
+                crate::compat::ptrace(
                     libc::PTRACE_PEEKDATA as libc::c_uint,
                     tracee.pid,
                     addr as *mut c_void,
@@ -106,8 +106,8 @@ fn ptrace_pokedata_or_via_stub(tracee: &mut Tracee, addr: Word, word: Word) -> c
 
             let mut orig_sigset: libc::sigset_t = std::mem::zeroed();
             let mut modified_sigset: libc::sigset_t = std::mem::zeroed();
-            libc::ptrace(
-                libc::PTRACE_GETSIGMASK as libc::c_uint,
+            crate::compat::ptrace(
+                crate::compat::PTRACE_GETSIGMASK as libc::c_uint,
                 tracee.pid,
                 std::mem::size_of::<libc::sigset_t>() as *mut c_void,
                 &mut orig_sigset as *mut libc::sigset_t as *mut c_void,
@@ -118,11 +118,11 @@ fn ptrace_pokedata_or_via_stub(tracee: &mut Tracee, addr: Word, word: Word) -> c
             libc::sigdelset(&mut modified_sigset, libc::SIGBUS);
             libc::sigdelset(&mut modified_sigset, libc::SIGSEGV);
             libc::sigdelset(&mut modified_sigset, libc::SIGSYS);
-            let sigmask_result = libc::ptrace(
-                libc::PTRACE_SETSIGMASK as libc::c_uint,
+            let sigmask_result = crate::compat::ptrace(
+                crate::compat::PTRACE_SETSIGMASK as libc::c_uint,
                 tracee.pid,
                 std::mem::size_of::<libc::sigset_t>() as *mut c_void,
-                &modified_sigset as *const libc::sigset_t as *const c_void,
+                &modified_sigset as *const libc::sigset_t as *mut c_void,
             );
 
             let stub = tracee.pokedata_workaround_stub_addr;
@@ -138,7 +138,7 @@ fn ptrace_pokedata_or_via_stub(tracee: &mut Tracee, addr: Word, word: Word) -> c
             let mut wstatus: c_int = 0;
             let mut redeliver_sigstop = false;
             loop {
-                libc::ptrace(
+                crate::compat::ptrace(
                     libc::PTRACE_CONT as libc::c_uint,
                     tracee.pid,
                     std::ptr::null_mut::<c_void>(),
@@ -172,8 +172,8 @@ fn ptrace_pokedata_or_via_stub(tracee: &mut Tracee, addr: Word, word: Word) -> c
             }
             let success = wifstopped(wstatus) && wstopsig(wstatus) == libc::SIGILL;
 
-            libc::ptrace(
-                libc::PTRACE_SETSIGMASK as libc::c_uint,
+            crate::compat::ptrace(
+                crate::compat::PTRACE_SETSIGMASK as libc::c_uint,
                 tracee.pid,
                 std::mem::size_of::<libc::sigset_t>() as *mut c_void,
                 &orig_sigset as *const libc::sigset_t as *mut c_void,
@@ -258,7 +258,7 @@ pub fn write_data(tracee: &mut Tracee, dest_tracee: Word, src: *const u8, size: 
 
     set_errno(0);
     let mut word = unsafe {
-        libc::ptrace(
+        crate::compat::ptrace(
             libc::PTRACE_PEEKDATA as libc::c_uint,
             tracee.pid,
             (dest + (nb_full_words * word_size) as Word) as *mut c_void,
@@ -353,7 +353,7 @@ pub fn read_data(tracee: &Tracee, dest: *mut u8, src_tracee: Word, size: Word) -
     set_errno(0);
     for i in 0..nb_full_words {
         let word = unsafe {
-            libc::ptrace(
+            crate::compat::ptrace(
                 libc::PTRACE_PEEKDATA as libc::c_uint,
                 tracee.pid,
                 (src + (i * word_size) as Word) as *mut c_void,
@@ -372,7 +372,7 @@ pub fn read_data(tracee: &Tracee, dest: *mut u8, src_tracee: Word, size: Word) -
 
     set_errno(0);
     let word = unsafe {
-        libc::ptrace(
+        crate::compat::ptrace(
             libc::PTRACE_PEEKDATA as libc::c_uint,
             tracee.pid,
             (src + (nb_full_words * word_size) as Word) as *mut c_void,
@@ -450,7 +450,7 @@ pub fn read_string(tracee: &Tracee, dest: *mut u8, src_tracee: Word, max_size: W
     set_errno(0);
     for i in 0..nb_full_words {
         let word = unsafe {
-            libc::ptrace(
+            crate::compat::ptrace(
                 libc::PTRACE_PEEKDATA as libc::c_uint,
                 tracee.pid,
                 (src + (i * word_size) as Word) as *mut c_void,
@@ -470,7 +470,7 @@ pub fn read_string(tracee: &Tracee, dest: *mut u8, src_tracee: Word, max_size: W
     }
 
     let word = unsafe {
-        libc::ptrace(
+        crate::compat::ptrace(
             libc::PTRACE_PEEKDATA as libc::c_uint,
             tracee.pid,
             (src + (nb_full_words * word_size) as Word) as *mut c_void,
@@ -538,7 +538,7 @@ pub fn peek_word(tracee: &Tracee, address: Word) -> Word {
 
     set_errno(0);
     result = unsafe {
-        libc::ptrace(
+        crate::compat::ptrace(
             libc::PTRACE_PEEKDATA as libc::c_uint,
             tracee.pid,
             address as *mut c_void,
@@ -584,7 +584,7 @@ pub fn poke_word(tracee: &Tracee, address: Word, value: Word) {
     if is_32on64_mode(tracee) {
         set_errno(0);
         let tmp = unsafe {
-            libc::ptrace(
+            crate::compat::ptrace(
                 libc::PTRACE_PEEKDATA as libc::c_uint,
                 tracee.pid,
                 address as *mut c_void,
@@ -594,12 +594,14 @@ pub fn poke_word(tracee: &Tracee, address: Word, value: Word) {
         if errno() != 0 {
             return;
         }
-        value |= tmp & 0xFFFF_FFFF_0000_0000;
+        if std::mem::size_of::<Word>() == 8 {
+            value |= ((tmp as u64) & 0xFFFF_FFFF_0000_0000u64) as Word;
+        }
     }
 
     set_errno(0);
     unsafe {
-        libc::ptrace(
+        crate::compat::ptrace(
             libc::PTRACE_POKEDATA as libc::c_uint,
             tracee.pid,
             address as *mut c_void,

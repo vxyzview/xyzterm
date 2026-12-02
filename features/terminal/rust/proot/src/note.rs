@@ -94,7 +94,12 @@ pub fn verbose(tracee: &Tracee, level: c_int, message: &str) {
 }
 
 /// `note(NULL, ...)` with a tool name, used by the frontend.
-pub fn note_global(severity: c_int, tool_name: &'static str, message: &str) {
+pub fn note_global(severity: c_int, origin: Origin, message: &str) {
+    note(None, severity, origin, message);
+}
+
+/// `note(NULL, ...)` with an explicit tool name, used by the frontend.
+pub fn note_global_as(severity: c_int, tool_name: &'static str, message: &str) {
     unsafe { GLOBAL_TOOL_NAME = Some(tool_name) };
     note(None, severity, Origin::Internal, message);
 }

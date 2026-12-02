@@ -204,3 +204,52 @@ mod tests {
 
 #[allow(dead_code)]
 pub type Ulong = c_ulong;
+
+/// `PATH_SEPARATOR` of `path/path.h`.
+pub const PATH_SEPARATOR: u8 = b'/';
+
+/// File type bits (`compat.h`).
+pub const S_IFMT: u32 = 0o170000;
+pub const S_IFSOCK: u32 = 0o140000;
+pub const S_IFLNK: u32 = 0o120000;
+pub const S_IFREG: u32 = 0o100000;
+pub const S_IFBLK: u32 = 0o060000;
+pub const S_IFDIR: u32 = 0o040000;
+pub const S_IFCHR: u32 = 0o020000;
+pub const S_IFIFO: u32 = 0o010000;
+
+/// `errno` location: bionic calls it `__errno`.
+#[cfg(target_os = "android")]
+pub fn errno_location() -> *mut std::os::raw::c_int {
+    unsafe { libc::__errno() }
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn errno_location() -> *mut std::os::raw::c_int {
+    unsafe { libc::__errno_location() }
+}
+
+/// `PTRACE_GETSIGMASK`/`PTRACE_SETSIGMASK`, absent from the libc crate.
+pub const PTRACE_GETSIGMASK: libc::c_uint = 0x420a;
+pub const PTRACE_SETSIGMASK: libc::c_uint = 0x420b;
+
+/// `ptrace()`: bionic declares the request as `int`, glibc as `unsigned int`.
+#[cfg(target_os = "android")]
+pub unsafe fn ptrace(
+    request: libc::c_uint,
+    pid: libc::pid_t,
+    addr: *mut libc::c_void,
+    data: *mut libc::c_void,
+) -> libc::c_long {
+    libc::ptrace(request as libc::c_int, pid, addr, data)
+}
+
+#[cfg(not(target_os = "android"))]
+pub unsafe fn ptrace(
+    request: libc::c_uint,
+    pid: libc::pid_t,
+    addr: *mut libc::c_void,
+    data: *mut libc::c_void,
+) -> libc::c_long {
+    libc::ptrace(request, pid, addr, data)
+}

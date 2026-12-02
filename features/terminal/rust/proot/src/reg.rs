@@ -217,7 +217,7 @@ fn ptrace_setregset(pid: i32, note: i32, buf: *mut c_void, len: usize) -> c_int 
         iov_len: len,
     };
     let status = unsafe {
-        libc::ptrace(
+        crate::compat::ptrace(
             PTRACE_SETREGSET as libc::c_uint,
             pid,
             note as *mut c_void,
@@ -238,7 +238,7 @@ pub fn fetch_regs(tracee: &mut Tracee) -> c_int {
             iov_len: size,
         };
         let status = unsafe {
-            libc::ptrace(
+            crate::compat::ptrace(
                 PTRACE_GETREGSET as libc::c_uint,
                 tracee.pid,
                 NT_PRSTATUS as *mut c_void,
@@ -258,7 +258,7 @@ pub fn fetch_regs(tracee: &mut Tracee) -> c_int {
     #[cfg(not(target_arch = "aarch64"))]
     {
         let status = unsafe {
-            libc::ptrace(
+            crate::compat::ptrace(
                 libc::PTRACE_GETREGS as libc::c_uint,
                 tracee.pid,
                 0 as *mut c_void,
@@ -279,7 +279,7 @@ fn ptrace_setregs(tracee: &mut Tracee) -> c_int {
     #[cfg(not(target_arch = "aarch64"))]
     {
         let status = unsafe {
-            libc::ptrace(
+            crate::compat::ptrace(
                 libc::PTRACE_SETREGS as libc::c_uint,
                 tracee.pid,
                 0 as *mut c_void,
@@ -350,7 +350,7 @@ pub fn push_specific_regs(tracee: &mut Tracee, including_sysnum: bool) -> c_int 
             #[cfg(target_arch = "arm")]
             {
                 let status = unsafe {
-                    libc::ptrace(
+                    crate::compat::ptrace(
                         PTRACE_SET_SYSCALL as libc::c_uint,
                         tracee.pid,
                         0 as *mut c_void,
