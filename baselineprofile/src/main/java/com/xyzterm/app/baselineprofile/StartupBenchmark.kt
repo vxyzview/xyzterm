@@ -7,7 +7,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Cold-start baseline profile generator.
+ * Baseline profile generator covering cold start AND the first interactions (session attach, output drawing,
+ * scrolling), so the profile contains the hot terminal/Compose paths and not just class loading.
+ *
  * Run via: ./gradlew :app:generateBaselineProfile
  */
 @RunWith(AndroidJUnit4::class)
@@ -22,5 +24,18 @@ class StartupBenchmark {
         ) {
             pressHome()
             startActivityAndWait()
+
+            // Let the restored/first session spawn and draw its first frames.
+            device.waitForIdle(3_000)
+
+            // Exercise the terminal view's scroll/fling path and the redraw that follows.
+            val w = device.displayWidth
+            val h = device.displayHeight
+            repeat(3) {
+                device.swipe(w / 2, h * 6 / 10, w / 2, h * 3 / 10, 20)
+                device.waitForIdle(1_000)
+                device.swipe(w / 2, h * 3 / 10, w / 2, h * 6 / 10, 20)
+                device.waitForIdle(1_000)
+            }
         }
 }

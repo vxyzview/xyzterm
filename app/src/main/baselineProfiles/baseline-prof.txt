@@ -5,22 +5,33 @@
 # rules are deliberately broad over the hot packages.
 
 # App startup
-HSPLcom/rk/App;->onCreate()V
-HSPLcom/rk/App;-><init>()V
-HSPLcom/rk/crashhandler/**->**(**)**
-HSPLcom/rk/settings/**->**(**)**
-HSPLcom/rk/resources/**->**(**)**
-HSPLcom/rk/commands/CommandProvider;->**(**)**
-HSPLcom/rk/commands/KeybindingsManager;->**(**)**
-HSPLcom/rk/utils/FontCache;->**(**)**
+HSPLcom/xyzterm/App;->onCreate()V
+HSPLcom/xyzterm/App;-><init>()V
+HSPLcom/xyzterm/crashhandler/**->**(**)**
+HSPLcom/xyzterm/settings/**->**(**)**
+HSPLcom/xyzterm/resources/**->**(**)**
+HSPLcom/xyzterm/commands/CommandProvider;->**(**)**
+HSPLcom/xyzterm/commands/KeybindingsManager;->**(**)**
+HSPLcom/xyzterm/utils/FontCache;->**(**)**
 
 # Terminal cold start
-HSPLcom/rk/activities/terminal/**->**(**)**
-HSPLcom/rk/terminal/**->**(**)**
-HSPLcom/rk/exec/**->**(**)**
-HSPLcom/rk/theme/**->**(**)**
-HSPLcom/rk/file/FileConstants;->**(**)**
-HSPLcom/rk/UpdateManager;->**(**)**
+HSPLcom/xyzterm/activities/terminal/**->**(**)**
+HSPLcom/xyzterm/terminal/**->**(**)**
+HSPLcom/xyzterm/exec/**->**(**)**
+HSPLcom/xyzterm/theme/**->**(**)**
+HSPLcom/xyzterm/file/FileConstants;->**(**)**
+HSPLcom/xyzterm/UpdateManager;->**(**)**
 
 # Terminal emulation (termux libs)
 HSPLcom/termux/terminal/**->**(**)**
+
+# Session service, features and Compose terminal screen (hot after first frame)
+HSPLcom/xyzterm/feature/**->**(**)**
+HSPLcom/xyzterm/TerminalFeature;->**(**)**
+HSPLcom/xyzterm/app/**->**(**)**
+HSPLcom/xyzterm/color/**->**(**)**
+HSPLcom/xyzterm/animations/**->**(**)**
+HSPLcom/xyzterm/components/**->**(**)**
+HSPLcom/xyzterm/utils/**->**(**)**
+HSPLcom/xyzterm/file/**->**(**)**
+HSPLcom/termux/view/**->**(**)**

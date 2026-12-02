@@ -132,7 +132,6 @@ dependencies {
     implementation(libs.commons.net)
     implementation(libs.okhttp)
     implementation(libs.anrwatchdog)
-    implementation(libs.kotlin.reflect)
     implementation(libs.androidx.documentfile)
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidsvg.aar)

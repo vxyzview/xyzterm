@@ -10,13 +10,10 @@ import androidx.core.content.edit
 import com.xyzterm.BuildConfig
 import com.xyzterm.feature.FeatureRegistry
 import com.xyzterm.utils.application
-import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty
-import kotlin.reflect.full.declaredMemberProperties
-import kotlin.reflect.jvm.isAccessible
 
 // NOTE: USE snake_case FOR KEYS!
 object Settings {
@@ -119,21 +116,14 @@ object Preference {
     private var sharedPreferences: SharedPreferences =
         application!!.getSharedPreferences("Settings", Context.MODE_PRIVATE)
 
+    /**
+     * Key -> value type for every declared setting. Built from the delegates that [Settings] registers while it
+     * initialises, so it needs no kotlin-reflect (a ~3 MB dependency with slow first use).
+     */
     val preferenceTypes: Map<String, KClass<*>> by lazy {
-        Settings::class
-            .declaredMemberProperties
-            .mapNotNull { prop ->
-                try {
-                    prop.isAccessible = true
-                    val delegate = prop.getDelegate(Settings)
-                    if (delegate is CachedPreference<*>) {
-                        delegate.key to delegate.defaultValue!!::class
-                    } else null
-                } catch (_: Exception) {
-                    null
-                }
-            }
-            .toMap()
+        // Touching Settings guarantees every CachedPreference delegate has registered itself.
+        Settings.shown_disclaimer
+        delegateRegistry.mapValues { (_, delegate) -> delegate.defaultValue!!::class }
     }
 
     // Registry mapping preference keys to their CachedPreference delegates so that
@@ -149,8 +139,7 @@ object Preference {
         (delegateRegistry[key] as? CachedPreference<T>)?.applyStateValue(value)
     }
 
-    // Weak reference caches to allow garbage collection of unused settings
-    private val stringCache = ConcurrentHashMap<String, WeakReference<String?>>()
+    private val stringCache = ConcurrentHashMap<String, String>()
     private val boolCache = ConcurrentHashMap<String, Boolean>()
     private val intCache = ConcurrentHashMap<String, Int>()
     private val longCache = ConcurrentHashMap<String, Long>()
@@ -235,7 +224,7 @@ object Preference {
     }
 
     fun getString(key: String, default: String): String {
-        return stringCache[key]?.get()
+        return stringCache[key]
             ?: run {
                 val value =
                     try {
@@ -245,14 +234,15 @@ object Preference {
                         setString(key, default)
                         default
                     }
-                stringCache[key] = WeakReference(value)
+                stringCache[key] = value
                 value
             }
     }
 
     fun setString(key: String, value: String?) {
         notifyDelegate(key, value)
-        stringCache[key] = WeakReference(value)
+        // ConcurrentHashMap rejects null; a null write removes the pref, so drop the cached copy too.
+        if (value != null) stringCache[key] = value else stringCache.remove(key)
         runCatching {
             sharedPreferences.edit {
                 putString(

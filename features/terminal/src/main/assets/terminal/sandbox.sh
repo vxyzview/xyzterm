@@ -6,17 +6,34 @@ force_color_prompt=yes
 # /system/bin/sh is mksh, which supports `set -A name -- ...`.
 set -A ARGS -- --kill-on-exit -w /
 
+# Resolve symlinks only when the path (or one of its parents) really is one.
+# `$(realpath ...)` forks a process per mount on every session start; the
+# builtin `[ -L ]` checks below do not. Result is returned in RESOLVED.
+resolve_mnt() {
+  RESOLVED="$1"
+  _rm_link=0
+  _rm_dir="$1"
+  [ -L "$1" ] && _rm_link=1
+  while [ "$_rm_link" = 0 ] && [ -n "$_rm_dir" ]; do
+    _rm_dir="${_rm_dir%/*}"
+    [ -n "$_rm_dir" ] && [ -L "$_rm_dir" ] && _rm_link=1
+  done
+  if [ "$_rm_link" = 1 ]; then
+    RESOLVED=$(realpath "$1")
+  fi
+}
+
 for system_mnt in /apex /odm /product /system /system_ext /vendor \
  /linkerconfig/ld.config.txt \
  /linkerconfig/com.android.art/ld.config.txt \
  /plat_property_contexts /property_contexts; do
 
  if [ -e "$system_mnt" ]; then
-  system_mnt=$(realpath "$system_mnt")
-  set -A ARGS -- "${ARGS[@]}" -b "$system_mnt"
+  resolve_mnt "$system_mnt"
+  set -A ARGS -- "${ARGS[@]}" -b "$RESOLVED"
  fi
 done
-unset system_mnt
+unset system_mnt RESOLVED _rm_link _rm_dir
 
 # Only bind paths that actually exist — proot errors on a missing bind source,
 # and /sdcard (and friends) is absent on some tablets / secondary profiles.

@@ -100,8 +100,8 @@
 -dontwarn javax.swing.tree.TreeModel
 -dontwarn javax.swing.tree.TreeNode
 -dontwarn javax.swing.tree.TreePath
-# Gson relies on reflection: keep its adapters, TypeTokens and annotated fields.
--keep class com.google.gson.** { *; }
+# Gson ships its own consumer rules; the app only uses it with TypeToken<Map/List>,
+# which needs generic signatures and the TypeToken subclasses kept (no blanket keep of the library).
 -keep class * extends com.google.gson.reflect.TypeToken
 -keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;
@@ -110,13 +110,9 @@
 -dontwarn com.google.gson.**
 -dontwarn sun.misc.**
 -keep class com.xyzterm.App { *; }
-# Preserve classes reached reflectively from keybindings/snippets/settings JSON.
--keep class com.xyzterm.commands.** { *; }
--keep class com.xyzterm.file.** { *; }
--keep class com.xyzterm.utils.** { *; }
--keep class com.xyzterm.components.** { *; }
--keep class com.xyzterm.extension.** { *; }
--keep class com.xyzterm.App { *; }
+# Nothing in com.xyzterm.{commands,file,utils,components,extension} is reached by reflection
+# (Gson only maps to Map/List, Settings no longer uses kotlin-reflect), so R8 may now shrink and
+# inline them. Manifest/XML-referenced classes are kept automatically by AAPT's generated rules.
 
 # ANRWatchdog
 -keep class com.github.anrwatchdog.** { *; }
@@ -138,4 +134,4 @@
 -keep,allowoptimization interface androidx.compose.ui.graphics.colorspace.DoubleFunction { *; }
 -keep,allowoptimization class androidx.compose.ui.graphics.colorspace.TransferParameters { *; }
 -keep,allowoptimization class androidx.compose.ui.graphics.colorspace.Rgb { *; }
--keep class coil.util.** { *; }
+# (removed: Coil 3 lives in coil3.*, so the old coil.util rule matched nothing)

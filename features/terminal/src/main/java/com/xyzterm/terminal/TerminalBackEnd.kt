@@ -40,7 +40,12 @@ import com.xyzterm.utils.dpToPx
 import com.xyzterm.utils.openUrl
 import com.xyzterm.utils.toast
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val URL_REGEX = Regex("""https?://[^\s"'<>]+|www\.[^\s"'<>]+""")
 
@@ -95,15 +100,33 @@ internal fun terminalTextUri(
         .getOrNull()
 }
 
+/** Off-main scope for /proc reads triggered by terminal output; never block the UI thread on file I/O. */
+private val cwdScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
 class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
     private var lastCwdPollAt = 0L
+    private val cwdPollInFlight = AtomicBoolean(false)
 
-    /** OSC 7 is not exposed by the pinned emulator; poll /proc for the same live view. */
+    /**
+     * OSC 7 is not exposed by the pinned emulator; poll /proc for the same live view. The /proc read runs on
+     * [Dispatchers.IO] (this is called from the output hot path on the main thread), and only one poll is ever in
+     * flight so a burst of output cannot queue up reads.
+     */
     private fun refreshCwd(session: TerminalSession) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastCwdPollAt < 500L) return
+        if (!cwdPollInFlight.compareAndSet(false, true)) return
         lastCwdPollAt = now
-        session.getCwd()?.let { TerminalLiveState.cwds[session] = guestCwd(it) }
+        cwdScope.launch {
+            try {
+                val cwd = session.getCwd()?.let { guestCwd(it) } ?: return@launch
+                withContext(Dispatchers.Main) { TerminalLiveState.cwds[session] = cwd }
+            } catch (_: Exception) {
+                // The shell may have exited between the poll and the read; the stale value is fine.
+            } finally {
+                cwdPollInFlight.set(false)
+            }
+        }
     }
 
     override fun onTextChanged(changedSession: TerminalSession) {
