@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.utils.addIf
+import com.xyzterm.components.compose.utils.cardBorder
 
 /** A template used to create most preference-related components in the Preference UI. */
 @Suppress("ktlint:compose:modifier-not-used-at-root")
@@ -104,6 +105,7 @@ fun PreferenceTemplate(
             modifier = Modifier.padding(horizontal = 16.dp),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = cardBorder(),
         ) {
             row()
         }

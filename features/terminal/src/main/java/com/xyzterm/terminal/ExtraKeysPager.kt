@@ -1,6 +1,8 @@
 package com.xyzterm.terminal
 
 import android.view.KeyEvent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -187,25 +190,25 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
             }
         }
 
-        // 2-dot indicator (mirrors the 2-page pager above): hints the swipeable
-        // quick-text page exists.
+        // 2-page indicator (mirrors the pager above): the active page stretches into a pill, so the swipeable
+        // quick-text page is easy to notice and the current page is obvious at a glance.
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.Center,
         ) {
             repeat(2) { i ->
                 val pageLabel = stringResource(strings.pager_page).format(i + 1, 2)
+                val selected = i == pagerState.currentPage
+                val dotWidth by animateDpAsState(targetValue = if (selected) 16.dp else 6.dp, label = "pagerDotWidth")
+                val dotColor by
+                    animateColorAsState(
+                        targetValue = Color(onSurfaceColor).copy(alpha = if (selected) 0.9f else 0.3f),
+                        label = "pagerDotColor",
+                    )
                 Box(
                     Modifier.padding(horizontal = 3.dp)
-                        .size(4.dp)
-                        .background(
-                            if (i == pagerState.currentPage) {
-                                Color(onSurfaceColor)
-                            } else {
-                                Color(onSurfaceColor).copy(alpha = 0.3f)
-                            },
-                            MaterialTheme.shapes.small,
-                        )
+                        .size(width = dotWidth, height = 6.dp)
+                        .background(dotColor, CircleShape)
                         .semantics { contentDescription = pageLabel },
                 )
             }
