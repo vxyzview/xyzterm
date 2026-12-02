@@ -1,0 +1,18 @@
+[package]
+name = "loader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "loader"
+path = "src/main.rs"
+
+# Host builds are only used by `cargo test`; the real artifact is the
+# freestanding Android binary linked at LOADER_ADDRESS (see build.rs).
+[lib]
+name = "loader_lib"
+path = "src/lib.rs"
+crate-type = ["rlib"]
+
+[dependencies]

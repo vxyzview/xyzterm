@@ -1,0 +1,206 @@
+//! Constants and helpers shared by the whole port.
+//!
+//! PRoot is built for a host kernel of the same architecture as the guest it
+//! emulates, so the architecture is chosen at compile time, like `arch.h`.
+
+#![allow(dead_code)]
+
+use std::os::raw::c_ulong;
+
+pub type Word = std::os::raw::c_ulong;
+pub type Byte = u8;
+
+/// A syscall number PRoot "voids": it is valid on the host but has no effect.
+#[cfg(target_arch = "aarch64")]
+pub const SYSCALL_AVOIDER: Word = !0u64 as Word; // -1
+#[cfg(target_arch = "arm")]
+pub const SYSCALL_AVOIDER: Word = 222; // tuxcall(2)
+#[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
+pub const SYSCALL_AVOIDER: Word = !1u64 as Word; // -2
+
+/// Size of a syscall instruction, in bytes.
+#[cfg(target_arch = "aarch64")]
+pub const SYSTRAP_SIZE: Word = 4;
+#[cfg(target_arch = "arm")]
+pub const SYSTRAP_SIZE: Word = 4;
+#[cfg(target_arch = "x86_64")]
+pub const SYSTRAP_SIZE: Word = 2;
+#[cfg(target_arch = "x86")]
+pub const SYSTRAP_SIZE: Word = 2;
+
+#[cfg(target_arch = "aarch64")]
+pub const LOADER_ADDRESS: usize = 0x5400000000;
+#[cfg(target_arch = "arm")]
+pub const LOADER_ADDRESS: usize = 0x20000000;
+#[cfg(target_arch = "x86_64")]
+pub const LOADER_ADDRESS: usize = 0x600000000000;
+#[cfg(target_arch = "x86")]
+pub const LOADER_ADDRESS: usize = 0xa0000000;
+
+pub const PSR_MODE32_BIT: u64 = 0x00000010;
+pub const PSR_T_BIT: u32 = 0x20;
+
+pub const HOST_ROOTFS: &str = "/host-rootfs";
+
+// Linux ABI values PRoot depends on; the C code gets them from headers whose
+// availability differs between build hosts, so they are pinned here.
+pub const AT_NULL: Word = 0;
+pub const AT_PHDR: Word = 3;
+pub const AT_PHENT: Word = 4;
+pub const AT_PHNUM: Word = 5;
+pub const AT_BASE: Word = 7;
+pub const AT_ENTRY: Word = 9;
+pub const AT_RANDOM: Word = 25;
+pub const AT_EXECFN: Word = 31;
+pub const AT_SYSINFO: Word = 32;
+pub const AT_SYSINFO_EHDR: Word = 33;
+pub const AT_FDCWD: i32 = -100;
+pub const AT_SYMLINK_FOLLOW: Word = 0x400;
+pub const AT_SYMLINK_NOFOLLOW: Word = 0x100;
+pub const AT_REMOVEDIR: Word = 0x200;
+pub const AT_EMPTY_PATH: Word = 0x1000;
+
+pub const IN_DONT_FOLLOW: Word = 0x0200_0000;
+
+pub const PTRACE_SETOPTIONS: i32 = 0x4200;
+pub const PTRACE_GETEVENTMSG: i32 = 0x4201;
+pub const PTRACE_GETREGSET: i32 = 0x4204;
+pub const PTRACE_SETREGSET: i32 = 0x4205;
+pub const PTRACE_SEIZE: i32 = 0x4206;
+pub const PTRACE_INTERRUPT: i32 = 0x4207;
+pub const PTRACE_LISTEN: i32 = 0x4208;
+pub const PTRACE_SET_SYSCALL: i32 = 23;
+
+pub const PTRACE_O_TRACESYSGOOD: Word = 0x0000_0001;
+pub const PTRACE_O_TRACEFORK: Word = 0x0000_0002;
+pub const PTRACE_O_TRACEVFORK: Word = 0x0000_0004;
+pub const PTRACE_O_TRACECLONE: Word = 0x0000_0008;
+pub const PTRACE_O_TRACEEXEC: Word = 0x0000_0010;
+pub const PTRACE_O_TRACEVFORKDONE: Word = 0x0000_0020;
+pub const PTRACE_O_TRACEEXIT: Word = 0x0000_0040;
+pub const PTRACE_O_TRACESECCOMP: Word = 0x0000_0080;
+pub const PTRACE_O_EXITKILL: Word = 0x0010_0000;
+pub const PTRACE_O_SUSPEND_SECCOMP: Word = 0x0020_0000;
+
+pub const PTRACE_EVENT_FORK: i32 = 1;
+pub const PTRACE_EVENT_VFORK: i32 = 2;
+pub const PTRACE_EVENT_CLONE: i32 = 3;
+pub const PTRACE_EVENT_EXEC: i32 = 4;
+pub const PTRACE_EVENT_VFORK_DONE: i32 = 5;
+pub const PTRACE_EVENT_EXIT: i32 = 6;
+pub const PTRACE_EVENT_SECCOMP: i32 = 7;
+pub const PTRACE_EVENT_SECCOMP2: i32 = 8;
+pub const PTRACE_EVENT_STOP: i32 = 128;
+
+pub const NT_PRSTATUS: i32 = 1;
+pub const NT_ARM_SYSTEM_CALL: i32 = 0x404;
+pub const NT_ARM_VFP: i32 = 0x400;
+
+pub const ADDR_NO_RANDOMIZE: Word = 0x0040_0000;
+pub const PR_SET_NAME: i32 = 15;
+pub const PR_SET_NO_NEW_PRIVS: i32 = 38;
+pub const PR_GET_NO_NEW_PRIVS: i32 = 39;
+pub const PR_SET_SECCOMP: i32 = 22;
+pub const PR_GET_AUXV: i32 = 0x4155_4156;
+pub const SECCOMP_MODE_FILTER: Word = 2;
+pub const SECCOMP_RET_KILL_PROCESS: u32 = 0x8000_0000;
+pub const SECCOMP_RET_ALLOW: u32 = 0x7fff_0000;
+pub const SECCOMP_RET_TRACE: u32 = 0x7ff0_0000;
+pub const SECCOMP_RET_TRAP: u32 = 0x0003_0000;
+
+pub const FUTEX_PRIVATE_FLAG: Word = 128;
+pub const EFD_SEMAPHORE: Word = 1;
+pub const F_DUPFD_CLOEXEC: Word = 1030;
+
+pub const SYS_ACCEPT4: Word = 18;
+
+pub const MAP_PRIVATE: Word = 0x02;
+pub const MAP_FIXED: Word = 0x10;
+pub const MAP_ANONYMOUS: Word = 0x20;
+pub const PROT_READ: Word = 0x1;
+pub const PROT_WRITE: Word = 0x2;
+pub const PROT_EXEC: Word = 0x4;
+pub const PROT_GROWSDOWN: Word = 0x0100_0000;
+
+pub const ARCH_SET_GS: Word = 0x1001;
+pub const ARCH_SET_FS: Word = 0x1002;
+pub const ARCH_GET_FS: Word = 0x1003;
+pub const ARCH_GET_GS: Word = 0x1004;
+
+pub const RESOLVE_NO_MAGICLINKS: u64 = 0x02;
+pub const RESOLVE_IN_ROOT: u64 = 0x10;
+
+pub const CLONE_NEWNS: Word = 0x0002_0000;
+pub const CLONE_NEWNET: Word = 0x4000_0000;
+pub const CLONE_NEWUTS: Word = 0x0400_0000;
+pub const CLONE_NEWIPC: Word = 0x0800_0000;
+pub const CLONE_NEWPID: Word = 0x2000_0000;
+pub const CLONE_NEWCGROUP: Word = 0x0200_0000;
+pub const CLONE_NEWUSER: Word = 0x1000_0000;
+pub const CLONE_NEWTIME: Word = 0x0000_0080;
+
+/// `CLONE_NEW*` flags PRoot strips from clone(2) so the would-be namespace
+/// stays emulated.
+pub const CLONE_NEW_ANY: Word =
+    CLONE_NEWNS | CLONE_NEWNET | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWPID | CLONE_NEWCGROUP
+        | CLONE_NEWUSER | CLONE_NEWTIME;
+
+pub const KERNEL_VERSION: u32 = (4 << 16) | (8 << 8);
+
+pub const RED_ZONE_SIZE: usize = 0;
+
+pub const PATH_MAX: usize = 4096;
+pub const NAME_MAX: usize = 255;
+/// `struct open_how` of openat2(2).
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct ProotOpenHow {
+    pub flags: u64,
+    pub mode: u64,
+    pub resolve: u64,
+}
+
+/// `CLONE_*` bits that make a new task share resources with its parent.
+pub const CLONE_FS: Word = 0x0000_0200;
+pub const CLONE_FILES: Word = 0x0000_0400;
+pub const CLONE_VM: Word = 0x0000_0100;
+
+/// Strip AArch64 pointer tags (`arch.h: untag_pointer`).
+#[inline]
+#[cfg(target_arch = "aarch64")]
+pub fn untag_pointer(addr: Word) -> Word {
+    addr & 0x00FF_FFFF_FFFF_FFFF
+}
+
+#[inline]
+#[cfg(not(target_arch = "aarch64"))]
+pub fn untag_pointer(addr: Word) -> Word {
+    addr
+}
+
+/// `TALLOC_FREE(ctx)`: free and clear the pointer.
+pub unsafe fn talloc_free_ctx(ctx: &mut crate::talloc::Ctx) {
+    crate::talloc::talloc_free(*ctx);
+    *ctx = std::ptr::null_mut();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn syscall_avoider_differs_per_arch() {
+        #[cfg(target_arch = "arm")]
+        assert_eq!(SYSCALL_AVOIDER, 222);
+        #[cfg(target_arch = "aarch64")]
+        assert_eq!(SYSCALL_AVOIDER as isize, -1);
+    }
+
+    #[test]
+    fn open_how_matches_kernel_layout() {
+        assert_eq!(std::mem::size_of::<ProotOpenHow>(), 24);
+    }
+}
+
+#[allow(dead_code)]
+pub type Ulong = c_ulong;

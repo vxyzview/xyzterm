@@ -1,0 +1,12 @@
+[package]
+name = "link2symlink"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "link2symlink"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+libc = "0.2"

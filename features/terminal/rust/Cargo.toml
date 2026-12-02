@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = ["link2symlink", "loader", "proot"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+
+[profile.release]
+opt-level = 2
+debug = false
+strip = true
+panic = "abort"
+
+[profile.dev]
+panic = "abort"
