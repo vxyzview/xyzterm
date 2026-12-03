@@ -6,8 +6,10 @@ plugins {
 
 android {
     namespace = "com.xyzterm.terminal"
-    compileSdk = 37
-    ndkVersion = "30.0.16248370"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    ndkVersion = "31.0.16996043"
 
     defaultConfig {
         minSdk = 26

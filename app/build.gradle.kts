@@ -8,7 +8,9 @@ plugins {
 
 android {
     namespace = "com.xyzterm.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     ndkVersion = "31.0.16996043"
 
     defaultConfig {

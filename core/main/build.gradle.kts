@@ -53,7 +53,9 @@ val gitCommitDate: Provider<String> =
 
 android {
     namespace = "com.xyzterm"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         minSdk = 26

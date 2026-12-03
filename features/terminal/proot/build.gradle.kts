@@ -6,9 +6,9 @@ val rustJniLibsDir = layout.buildDirectory.dir("rustJniLibs").get().asFile
 
 android {
     namespace = "com.xyzterm.proot"
-    ndkVersion = "30.0.16248370"
+    ndkVersion = "31.0.16996043"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
