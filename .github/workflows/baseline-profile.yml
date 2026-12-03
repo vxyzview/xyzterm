@@ -16,12 +16,12 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v6.3.0
         with:
           java-version: "21"
           distribution: "temurin"
@@ -31,7 +31,7 @@ jobs:
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
 
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v6.4.1
 
       # The baseline profile plugin builds nonMinifiedRelease/benchmarkRelease
       # variants of :app, which inherit the release signing config.
@@ -58,7 +58,7 @@ jobs:
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Generate baseline profiles
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 34
           target: aosp_atd
@@ -66,7 +66,7 @@ jobs:
           script: ./gradlew :app:generateBaselineProfile --no-daemon --no-configuration-cache
 
       - name: Upload profile artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: baseline-profiles
           path: app/src/main/generated/baselineProfiles/

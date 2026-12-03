@@ -9,7 +9,7 @@ plugins {
 android {
     namespace = "com.xyzterm.app"
     compileSdk = 37
-    ndkVersion = "30.0.16248370"
+    ndkVersion = "31.0.16996043"
 
     defaultConfig {
         applicationId = "com.xyzterm.app"

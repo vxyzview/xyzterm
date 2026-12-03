@@ -32,7 +32,7 @@ subprojects {
             // GHSA-9rm7-3qhh-h2mc.
             force("com.google.guava:guava:33.8.0-jre")
             force("org.bouncycastle:bcprov-jdk18on:1.87")
-            force("com.squareup.wire:wire-runtime:6.4.7")
+            force("com.squareup.wire:wire-runtime:7.2.2")
         }
     }
 
