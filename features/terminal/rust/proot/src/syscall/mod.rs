@@ -7,6 +7,7 @@
 pub mod enter;
 pub mod heap;
 pub mod rlimit;
+pub mod netlink;
 pub mod socket;
 pub mod statx;
 pub mod syscall;

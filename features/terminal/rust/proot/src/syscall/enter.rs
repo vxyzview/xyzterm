@@ -20,13 +20,18 @@ use crate::path::{
     forget_closed_fd_paths, translate_path, translate_path_guest, Type,
 };
 use crate::ptrace::translate_ptrace_enter;
-use crate::reg::{peek_reg, poke_reg, RegVersion, Reg, SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_4};
+use crate::reg::{peek_reg, poke_reg, RegVersion, Reg, SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_4, SYSARG_5, SYSARG_6, SYSARG_RESULT};
 use crate::syscall::heap::translate_brk_enter;
 use crate::syscall::syscall::{get_sysarg_path, set_sysarg_path};
 use crate::sysnum::*;
 use crate::talloc;
 use crate::tracee::Tracee;
 use crate::wait::translate_wait_enter;
+use crate::syscall::socket::{
+    get_socket_syscall_args, translate_socketcall_enter, translate_send_address,
+    translate_sendmsg_enter, translate_sendmmsg_enter, translate_socketcall_send_enter,
+};
+use crate::syscall::netlink;
 
 const CLONE_NEWNS: Word = 0x0002_0000;
 const CLONE_NEWUTS: Word = 0x0400_0000;
@@ -339,6 +344,7 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
             if status < 0 {
                 return status;
             }
+            let _ = netlink::maybe_redirect_userns_file(tracee, SYSARG_1, flags);
             let status = translate_open_path(tracee, AT_FDCWD, &path, SYSARG_1, flags, true);
             if status < 0 {
                 return status;
@@ -425,6 +431,276 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
                 }
             }
             force_sysexit(tracee);
+        }
+        PR_socket => {
+            let domain = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
+            let mut socket_type = peek_reg(tracee, RegVersion::Original, SYSARG_2) as c_int;
+            let protocol = peek_reg(tracee, RegVersion::Original, SYSARG_3) as c_int;
+            if protocol == 9 && domain == libc::AF_NETLINK {
+                return -libc::EPROTONOSUPPORT;
+            }
+            if netlink::substitute_netlink_socket(tracee, domain, &mut socket_type, protocol) {
+                poke_reg(tracee, SYSARG_2, socket_type as Word);
+                force_sysexit(tracee);
+            }
+        }
+        PR_bind => {
+            let mut address = peek_reg(tracee, RegVersion::Original, SYSARG_2);
+            let size = peek_reg(tracee, RegVersion::Original, SYSARG_3) as c_int;
+            let status = translate_socketcall_enter(tracee, &mut address, size, true);
+            if status < 0 {
+                return status;
+            }
+            if status > 0 {
+                poke_reg(tracee, SYSARG_2, address);
+                poke_reg(tracee, SYSARG_3, std::mem::size_of::<libc::sockaddr_un>() as Word);
+            }
+        }
+        PR_connect => {
+            let mut address = peek_reg(tracee, RegVersion::Original, SYSARG_2);
+            let size = peek_reg(tracee, RegVersion::Original, SYSARG_3) as c_int;
+            let status = translate_socketcall_enter(tracee, &mut address, size, false);
+            if status < 0 {
+                return status;
+            }
+            if status > 0 {
+                poke_reg(tracee, SYSARG_2, address);
+                poke_reg(tracee, SYSARG_3, std::mem::size_of::<libc::sockaddr_un>() as Word);
+            }
+            let fd = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
+            if let Some(socket) = crate::netlink_fds::get_netlink_socket(tracee, fd) {
+                if unsafe { (*socket).fake } {
+                    let status = netlink::connect_fake_netlink_socket(tracee, socket, fd, false);
+                    if status < 0 {
+                        return status;
+                    }
+                }
+            }
+        }
+        PR_sendto => {
+            let fd = peek_reg(tracee, RegVersion::Current, SYSARG_1) as c_int;
+            if let Some(socket) = crate::netlink_fds::get_netlink_socket(tracee, fd) {
+                if unsafe { (*socket).fake } {
+                    let length = peek_reg(tracee, RegVersion::Current, SYSARG_3);
+                    if netlink::fake_netlink_sendto(
+                        tracee,
+                        fd,
+                        peek_reg(tracee, RegVersion::Current, SYSARG_2),
+                        length,
+                    ) {
+                        poke_reg(tracee, SYSARG_RESULT, length);
+                        set_sysnum(tracee, PR_void);
+                        return 0;
+                    }
+                }
+            }
+            let mut address = peek_reg(tracee, RegVersion::Current, SYSARG_5);
+            let size = peek_reg(tracee, RegVersion::Current, SYSARG_6) as c_int;
+            if address != 0 {
+                let status = translate_send_address(tracee, &mut address, size);
+                if status < 0 {
+                    return status;
+                }
+                if status > 0 {
+                    poke_reg(tracee, SYSARG_5, address);
+                    poke_reg(tracee, SYSARG_6, std::mem::size_of::<libc::sockaddr_un>() as Word);
+                }
+            }
+        }
+        PR_sendmsg => {
+            let fd = peek_reg(tracee, RegVersion::Current, SYSARG_1) as c_int;
+            if let Some(socket) = crate::netlink_fds::get_netlink_socket(tracee, fd) {
+                if unsafe { (*socket).fake } {
+                    let length = netlink::emulate_fake_netlink_sendmsg(
+                        tracee,
+                        socket,
+                        peek_reg(tracee, RegVersion::Current, SYSARG_2),
+                    );
+                    if length > 0 {
+                        poke_reg(tracee, SYSARG_RESULT, length as Word);
+                        set_sysnum(tracee, PR_void);
+                        return 0;
+                    }
+                }
+            }
+            let mut address = peek_reg(tracee, RegVersion::Current, SYSARG_2);
+            let status = translate_sendmsg_enter(tracee, &mut address);
+            if status < 0 {
+                return status;
+            }
+            if status > 0 {
+                poke_reg(tracee, SYSARG_2, address);
+            }
+        }
+        PR_sendmmsg => {
+            let mut address = peek_reg(tracee, RegVersion::Current, SYSARG_2);
+            let mut length = peek_reg(tracee, RegVersion::Current, SYSARG_3);
+            let status = translate_sendmmsg_enter(tracee, &mut address, &mut length);
+            if status < 0 {
+                return status;
+            }
+            if status > 0 {
+                poke_reg(tracee, SYSARG_2, address);
+                poke_reg(tracee, SYSARG_3, length);
+            }
+        }
+        PR_accept | PR_accept4 | PR_getsockname | PR_getpeername => {
+            if sysnum == PR_accept || sysnum == PR_accept4 {
+                let size_reg = if sysnum == PR_accept { SYSARG_3 } else { SYSARG_4 };
+                let address = peek_reg(tracee, RegVersion::Original, if sysnum == PR_accept { SYSARG_2 } else { SYSARG_3 });
+                let size = peek_reg(tracee, RegVersion::Original, size_reg);
+                if address != 0 && size != 0 {
+                    let mut value = [0u8; 4];
+                    let status = read_data(tracee, value.as_mut_ptr(), size, 4);
+                    if status >= 0 {
+                        poke_reg(tracee, if sysnum == PR_accept { SYSARG_4 } else { SYSARG_6 }, u32::from_ne_bytes(value) as Word);
+                    }
+                }
+            } else if sysnum == PR_getsockname || sysnum == PR_getpeername {
+                let address = peek_reg(tracee, RegVersion::Original, SYSARG_2);
+                let size = peek_reg(tracee, RegVersion::Original, SYSARG_3);
+                if address != 0 && size != 0 {
+                    let mut value = [0u8; 4];
+                    let status = read_data(tracee, value.as_mut_ptr(), size, 4);
+                    if status >= 0 {
+                        poke_reg(tracee, SYSARG_4, u32::from_ne_bytes(value) as Word);
+                    }
+                }
+            }
+        }
+        PR_recvfrom => {
+            let fd = peek_reg(tracee, RegVersion::Current, SYSARG_1) as c_int;
+            let mut result = 0 as c_int;
+            if let Some(socket) = crate::netlink_fds::get_netlink_socket(tracee, fd) {
+                if unsafe { (*socket).fake }
+                    && netlink::emulate_fake_netlink_recvfrom(
+                        tracee,
+                        socket,
+                        peek_reg(tracee, RegVersion::Current, SYSARG_2),
+                        peek_reg(tracee, RegVersion::Current, SYSARG_3),
+                        peek_reg(tracee, RegVersion::Current, SYSARG_4),
+                        peek_reg(tracee, RegVersion::Current, SYSARG_5),
+                        peek_reg(tracee, RegVersion::Current, SYSARG_6),
+                        &mut result,
+                    )
+                {
+                    poke_reg(tracee, SYSARG_RESULT, result as Word);
+                    set_sysnum(tracee, PR_void);
+                    return 0;
+                }
+                netlink::note_netns_netlink_reply(tracee, socket);
+            }
+            if crate::syscall::socket::prepare_recvfrom_exit(
+                tracee,
+                fd,
+                peek_reg(tracee, RegVersion::Current, SYSARG_5),
+                peek_reg(tracee, RegVersion::Current, SYSARG_6),
+            ) {
+                force_sysexit(tracee);
+            }
+        }
+        PR_recvmsg => {
+            let fd = peek_reg(tracee, RegVersion::Current, SYSARG_1) as c_int;
+            let mut result = 0 as c_int;
+            if let Some(socket) = crate::netlink_fds::get_netlink_socket(tracee, fd) {
+                if unsafe { (*socket).fake }
+                    && netlink::emulate_fake_netlink_recvmsg(
+                        tracee,
+                        socket,
+                        peek_reg(tracee, RegVersion::Current, SYSARG_2),
+                        peek_reg(tracee, RegVersion::Current, SYSARG_3),
+                        &mut result,
+                    )
+                {
+                    poke_reg(tracee, SYSARG_RESULT, result as Word);
+                    set_sysnum(tracee, PR_void);
+                    return 0;
+                }
+                netlink::note_netns_netlink_reply(tracee, socket);
+            }
+            if crate::syscall::socket::prepare_recvmsg_exit(
+                tracee,
+                fd,
+                peek_reg(tracee, RegVersion::Current, SYSARG_2),
+            ) {
+                force_sysexit(tracee);
+            }
+        }
+        PR_recvmmsg => {
+            if crate::syscall::socket::prepare_recvmmsg_exit(
+                tracee,
+                peek_reg(tracee, RegVersion::Current, SYSARG_1) as c_int,
+                peek_reg(tracee, RegVersion::Current, SYSARG_2),
+                peek_reg(tracee, RegVersion::Current, SYSARG_3),
+            ) {
+                force_sysexit(tracee);
+            }
+        }
+        PR_socketcall => {
+            let call = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
+            let address = peek_reg(tracee, RegVersion::Original, SYSARG_2);
+            if address != 0 {
+                let mut args = [0 as Word; 6];
+                let nb = match call {
+                    1 | 3 | 9 | 10 | 12 => 3,
+                    2 => 3,
+                    11 | 4 | 5 | 6 | 7 | 8 | 13 | 14 | 15 | 16 | 17 | 18 => 6,
+                    _ => 0,
+                };
+                if nb > 0 && get_socket_syscall_args(tracee, sysnum, address, &mut args, nb) {
+                    match call {
+                        2 => {
+                            let mut addr = args[1];
+                            let status = translate_socketcall_enter(tracee, &mut addr, args[2] as c_int, true);
+                            if status < 0 { return status; }
+                            if status > 0 {
+                                args[1] = addr;
+                                args[2] = std::mem::size_of::<libc::sockaddr_un>() as Word;
+                            }
+                        }
+                        3 => {
+                            let mut addr = args[1];
+                            let status = translate_socketcall_enter(tracee, &mut addr, args[2] as c_int, false);
+                            if status < 0 { return status; }
+                            if status > 0 {
+                                args[1] = addr;
+                                args[2] = std::mem::size_of::<libc::sockaddr_un>() as Word;
+                            }
+                            if let Some(socket) = crate::netlink_fds::get_netlink_socket(tracee, args[0] as c_int) {
+                                if unsafe { (*socket).fake } {
+                                    let status = netlink::connect_fake_netlink_socket(tracee, socket, args[0] as c_int, true);
+                                    if status < 0 { return status; }
+                                }
+                            }
+                        }
+                        11 => {
+                            if args[4] != 0 {
+                                let mut addr = args[4];
+                                let status = translate_send_address(tracee, &mut addr, args[5] as c_int);
+                                if status < 0 { return status; }
+                                if status > 0 {
+                                    args[4] = addr;
+                                    args[5] = std::mem::size_of::<libc::sockaddr_un>() as Word;
+                                }
+                            }
+                        }
+                        16 => { let mut addr = args[1]; let status = translate_sendmsg_enter(tracee, &mut addr); if status < 0 { return status; } if status > 0 { args[1] = addr; } }
+                        17 => { let mut addr = args[1]; let mut len = args[2]; let status = translate_sendmmsg_enter(tracee, &mut addr, &mut len); if status < 0 { return status; } if status > 0 { args[1] = addr; args[2] = len; } }
+                        18 => {
+                            if args[3] != 0 {
+                                let mut value = [0u8; 4];
+                                if read_data(tracee, value.as_mut_ptr(), args[3], 4) >= 0 {
+                                    let saved = u32::from_ne_bytes(value);
+                                    poke_reg(tracee, SYSARG_6, saved as Word);
+                                }
+                            }
+                        }
+                        4 | 5 | 6 | 7 | 9 | 10 | 13 | 14 | 15 => {}
+                        _ => {}
+                    }
+
+                }
+            }
         }
         PR_setrlimit | PR_prlimit64 => {
             if peek_reg(tracee, RegVersion::Original, SYSARG_1) == libc::RLIMIT_STACK as Word {
