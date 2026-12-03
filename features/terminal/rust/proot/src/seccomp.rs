@@ -1,11 +1,5 @@
-//! Port of `syscall/seccomp.c` and the signal setup of `tracee/event.c`.
-//!
-//! TASK AS OF THIS BLOCK: the seccomp acceleration (BPF filter analysis and
-//! `PTRACE_EVENT_SECCOMP` handling) is not ported yet.
-//! shortcut: no filter is installed and no seccomp event is ever handled, so
-//! PRoot behaves like `PROOT_NO_SECCOMP=1` (every syscall stop is seen through
-//! `PTRACE_SYSCALL`); upgrade when `syscall/seccomp.c` is ported, that file is
-//! the next unit after `syscall/enter.c` and `syscall/exit.c`.
+//! Port of `syscall/seccomp.c` and `tracee/seccomp.c`: BPF filter construction,
+//! filtered-syscall bookkeeping and `PTRACE_EVENT_SECCOMP`/`SIGSYS` handling.
 
 use std::os::raw::c_int;
 
@@ -535,11 +529,31 @@ fn handle_seccomp_event_common(tracee: &mut Tracee) -> c_int {
             restart_syscall_after_seccomp(tracee);
         }
         PR_setgroups | PR_setgroups32 => set_result_after_seccomp(tracee, 0),
-        PR_mount | PR_pivot_root | PR_umount | PR_umount2 | PR_unshare | PR_setns | PR_chroot => {
-            // shortcut: the emulated mount/chroot name-space helpers are not
-            // ported yet; report ENOSYS instead of faking success.
-            set_result_after_seccomp(tracee, (-libc::ENOSYS) as Word);
+        PR_mount => {
+            crate::syscall::enter::apply_emulated_mount(tracee);
+            set_result_after_seccomp(tracee, 0);
         }
+        PR_umount | PR_umount2 => {
+            crate::syscall::enter::apply_emulated_umount(tracee);
+            set_result_after_seccomp(tracee, 0);
+        }
+        PR_pivot_root => {
+            crate::syscall::enter::apply_emulated_pivot_root(tracee);
+            set_result_after_seccomp(tracee, 0);
+        }
+        PR_chroot => {
+            let status = crate::syscall::enter::apply_emulated_chroot(
+                tracee,
+                crate::reg::peek_reg(tracee, crate::reg::RegVersion::Current, crate::reg::SYSARG_1),
+                true,
+            );
+            set_result_after_seccomp(tracee, status as Word);
+        }
+        PR_unshare => {
+            let status = crate::syscall::enter::apply_emulated_unshare(tracee);
+            set_result_after_seccomp(tracee, if status < 0 { status as Word } else { 0 });
+        }
+        PR_setns => set_result_after_seccomp(tracee, 0),
         PR_getpgrp => {
             let result = unsafe { libc::getpgid(tracee.pid) };
             set_result_after_seccomp(tracee, result as Word);

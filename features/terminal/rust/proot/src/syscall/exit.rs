@@ -1,8 +1,5 @@
-//! Port of `syscall/exit.c`.
-//!
-//! shortcut: the netlink, readlink, open-path remembering and mount exit
-//! handlers are not ported yet; the handlers below cover the common cases.
-//! Upgrade when the remaining blocks of `exit.c` are ported.
+//! Port of `syscall/exit.c`: socket/netlink replies, readlink detranslation,
+//! open-path remembering, auxv patches, statfs magic and chroot emulation.
 
 #![allow(dead_code, non_snake_case)]
 
@@ -420,6 +417,48 @@ fn translate_syscall_exit_inner(tracee: &mut Tracee) {
             if result == 0 || result == -libc::EPERM {
                 let status = crate::syscall::enter::apply_emulated_chroot(tracee, 0, result == 0);
                 set_result(tracee, status);
+            }
+        }
+        PR_chdir | PR_fchdir | PR_unshare | PR_setns | PR_mount | PR_umount | PR_umount2 | PR_pivot_root => {
+            set_result(tracee, 0);
+        }
+        PR_ptrace => {
+            let status = unsafe { crate::ptrace::translate_ptrace_exit(tracee) };
+            set_result(tracee, status);
+        }
+        PR_wait4 | PR_waitpid => {
+            if tracee.as_ptracer.waits_in == crate::tracee::WaitsIn::WaitsInProot {
+                let status = crate::wait::translate_wait_exit(tracee);
+                set_result(tracee, status);
+            }
+        }
+        PR_utime => {
+            let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
+            if result == -libc::ENOSYS {
+                crate::seccomp::fix_and_restart_enosys_syscall(tracee);
+            }
+        }
+        PR_prctl => {
+            let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
+            let option = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
+            if option == crate::compat::PR_GET_AUXV && result > 0 {
+                let address = peek_reg(tracee, RegVersion::Original, SYSARG_2);
+                let mut data = vec![0u8; result as usize];
+                if crate::mem::read_data(tracee, data.as_mut_ptr(), address, result as Word) >= 0 {
+                    let word = if crate::abi::is_32on64_mode(tracee) { 4 } else { 8 };
+                    let mut offset = 0;
+                    while offset + word * 2 <= data.len() {
+                        let typ = Word::from_ne_bytes(data[offset..offset + word].try_into().unwrap());
+                        if typ == 31 {
+                            crate::mem::poke_word(tracee, address + (offset + word) as Word, tracee.execfn_addr);
+                            break;
+                        }
+                        if typ == 0 {
+                            break;
+                        }
+                        offset += word * 2;
+                    }
+                }
             }
         }
         PR_statx => {

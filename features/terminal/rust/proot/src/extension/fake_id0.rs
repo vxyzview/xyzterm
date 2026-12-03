@@ -520,17 +520,42 @@ fn handle_sigsys(tracee: &mut Tracee, config: &mut Config) -> c_int {
         PR_setregid | PR_setregid32 => setre_xid(tracee, config, RegVersion::Current, UidKind::Gid),
         PR_setresuid | PR_setresuid32 => setres_xid(tracee, config, RegVersion::Current, UidKind::Uid),
         PR_setresgid | PR_setresgid32 => setres_xid(tracee, config, RegVersion::Current, UidKind::Gid),
-        PR_chroot => {
-            // shortcut: emulated chroot is not ported yet (see syscall/enter.c).
-            0
-        }
+        PR_chroot => crate::syscall::enter::apply_emulated_chroot(
+            tracee,
+            peek_reg(tracee, RegVersion::Current, SYSARG_1),
+            config.euid == 0,
+        ),
         _ => 0,
     }
 }
 
-fn adjust_elf_auxv(_tracee: &mut Tracee, _config: &Config) -> c_int {
-    // shortcut: ELF auxv rewriting lives in execve/auxv; not wired yet.
-    0
+fn adjust_elf_auxv(tracee: &mut Tracee, config: &Config) -> c_int {
+    const AT_UID: Word = 11;
+    const AT_EUID: Word = 12;
+    const AT_GID: Word = 13;
+    const AT_EGID: Word = 14;
+
+    let address = crate::auxv::get_elf_aux_vectors_address(tracee);
+    if address == 0 {
+        return 0;
+    }
+    let vectors = crate::auxv::fetch_elf_aux_vectors(tracee, address);
+    if vectors.is_null() {
+        return 0;
+    }
+    let mut vector = vectors;
+    while unsafe { (*vector).r#type } != crate::compat::AT_NULL {
+        let value = match unsafe { (*vector).r#type } {
+            AT_UID => config.ruid as Word,
+            AT_EUID => config.euid as Word,
+            AT_GID => config.rgid as Word,
+            AT_EGID => config.egid as Word,
+            _ => unsafe { (*vector).value },
+        };
+        unsafe { (*vector).value = value };
+        vector = unsafe { vector.add(1) };
+    }
+    crate::auxv::push_elf_aux_vectors(tracee, vectors, address)
 }
 
 fn handle_sysexit_start(tracee: &mut Tracee, config: &mut Config) -> c_int {

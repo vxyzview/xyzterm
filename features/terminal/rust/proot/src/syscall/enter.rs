@@ -1,8 +1,5 @@
-//! Port of `syscall/enter.c`.
-//!
-//! shortcut: the fake AF_NETLINK emulation and the mount/umount/pivot_root
-//! emulation of the C file are not ported yet; those syscalls are left to the
-//! kernel. Upgrade when the netlink block is ported.
+//! Port of `syscall/enter.c`: path/socket/auxv translation, AF_NETLINK
+//! fallback, and emulated mount, umount, pivot_root, chroot and unshare.
 
 #![allow(dead_code, non_snake_case)]
 
@@ -13,7 +10,7 @@ use crate::compat::{
     Word, AT_EMPTY_PATH, AT_FDCWD, PATH_MAX, PTRACE_SYSCALL,
 };
 use crate::execve::translate_execve_enter;
-use crate::mem::{errno, read_data, write_data};
+use crate::mem::{errno, read_data, read_string, write_data};
 use crate::note;
 use crate::path::{
     chop_finality, detranslate_path, get_fd_guest_path, getcwd2, join_paths, forget_fd_path,
@@ -472,6 +469,45 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
             }
             translate_sysarg(tracee, SYSARG_2, Type::Symlink);
         }
+        PR_memfd_create => {
+            let mut name = [0u8; 20];
+            let status = read_string(tracee, name.as_mut_ptr(), peek_reg(tracee, RegVersion::Current, SYSARG_1), 19);
+            if status >= 0 {
+                let name = &name[..status as usize];
+                if name.starts_with(b"JITCode:") || name == b"opcache_lock" || name.starts_with(b"lib/apk/exec/") {
+                    return -libc::EACCES;
+                }
+            }
+        }
+        PR_prctl => {
+            let option = peek_reg(tracee, RegVersion::Current, SYSARG_1) as c_int;
+            if option == libc::PR_SET_DUMPABLE {
+                poke_reg(tracee, SYSARG_RESULT, 0);
+                set_sysnum(tracee, PR_void);
+            } else if option == crate::compat::PR_SET_SECCOMP
+                && peek_reg(tracee, RegVersion::Current, SYSARG_2) == 2
+                && !crate::event::seccomp_ptrace_event_is_supported()
+            {
+                poke_reg(tracee, SYSARG_RESULT, (-libc::EPERM) as Word);
+                set_sysnum(tracee, PR_void);
+            } else if option == crate::compat::PR_GET_NO_NEW_PRIVS {
+                poke_reg(tracee, SYSARG_RESULT, if tracee.no_new_privs { 1 } else { 0 });
+                set_sysnum(tracee, PR_void);
+            } else if option == crate::compat::PR_SET_NO_NEW_PRIVS
+                || option == crate::compat::PR_GET_AUXV
+            {
+                tracee.sysexit_pending = true;
+                tracee.restart_how = crate::compat::PTRACE_SYSCALL as i32;
+            }
+        }
+        PR_close => {
+            let fd = peek_reg(tracee, RegVersion::Current, SYSARG_1) as c_int;
+            crate::path::forget_fd_path(tracee.pid, fd);
+            crate::netlink_fds::forget_netlink_fd(tracee, fd);
+            if fd == tracee.auxv_fd {
+                tracee.auxv_fd = -1;
+            }
+        }
         PR_socket => {
             let domain = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
             let mut socket_type = peek_reg(tracee, RegVersion::Original, SYSARG_2) as c_int;
@@ -771,9 +807,14 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
 
     // Absolute-path syscalls.
     let status = match get_sysnum(tracee, RegVersion::Current) {
-        PR_access | PR_chmod | PR_chown | PR_lchown | PR_mknod | PR_rmdir | PR_truncate
-        | PR_utime | PR_utimes | PR_stat | PR_lstat | PR_stat64 | PR_lstat64
-        | PR_truncate64 => translate_sysarg(tracee, SYSARG_1, Type::Regular),
+        PR_access | PR_chmod | PR_chown | PR_chown32 | PR_lchown | PR_lchown32
+        | PR_mknod | PR_rmdir | PR_truncate | PR_utime | PR_utimes | PR_stat
+        | PR_lstat | PR_stat64 | PR_lstat64 | PR_truncate64 | PR_acct | PR_getxattr
+        | PR_listxattr | PR_removexattr | PR_setxattr | PR_statfs | PR_statfs64
+        | PR_creat | PR_oldstat | PR_swapoff | PR_swapon | PR_uselib =>
+            translate_sysarg(tracee, SYSARG_1, Type::Regular),
+        PR_lsetxattr | PR_lgetxattr | PR_llistxattr | PR_lremovexattr | PR_oldlstat =>
+            translate_sysarg(tracee, SYSARG_1, Type::Symlink),
         PR_mkdir => translate_sysarg(tracee, SYSARG_1, Type::Symlink),
         PR_symlink => translate_sysarg(tracee, SYSARG_2, Type::Symlink),
         PR_readlink | PR_unlink => translate_sysarg(tracee, SYSARG_1, Type::Symlink),
@@ -808,11 +849,53 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
         PR_faccessat | PR_fchmodat | PR_readlinkat => {
             translate_at(tracee, SYSARG_2, SYSARG_1, Type::Symlink)
         }
-        PR_fchownat | PR_fstatat64 | PR_newfstatat | PR_utimensat | PR_faccessat2 => {
+        PR_fchownat | PR_fstatat64 | PR_newfstatat | PR_utimensat | PR_faccessat2
+        | PR_futimesat | PR_name_to_handle_at => {
             translate_at(tracee, SYSARG_2, SYSARG_1, Type::Regular)
+        }
+        PR_fchmodat2 => {
+            if peek_reg(tracee, RegVersion::Original, SYSARG_3) & 0x100 != 0 {
+                translate_at(tracee, SYSARG_2, SYSARG_1, Type::Symlink)
+            } else {
+                translate_at(tracee, SYSARG_2, SYSARG_1, Type::Regular)
+            }
+        }
+        PR_statx => {
+            if peek_reg(tracee, RegVersion::Original, SYSARG_3) & 0x100 != 0 {
+                translate_at(tracee, SYSARG_2, SYSARG_1, Type::Symlink)
+            } else {
+                translate_at(tracee, SYSARG_2, SYSARG_1, Type::Regular)
+            }
         }
         PR_mkdirat | PR_mknodat => translate_at(tracee, SYSARG_2, SYSARG_1, Type::Symlink),
         PR_symlinkat => translate_at(tracee, SYSARG_3, SYSARG_2, Type::Symlink),
+        PR_inotify_add_watch => {
+            if peek_reg(tracee, RegVersion::Original, SYSARG_3) & 0x0080_0000 != 0 {
+                translate_at(tracee, SYSARG_2, SYSARG_1, Type::Symlink)
+            } else {
+                translate_at(tracee, SYSARG_2, SYSARG_1, Type::Regular)
+            }
+        }
+        PR_linkat => {
+            let mut oldpath = Vec::new();
+            let status = get_sysarg_path(tracee, &mut oldpath, SYSARG_2);
+            if status < 0 {
+                return status;
+            }
+            let olddirfd = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
+            let follow = peek_reg(tracee, RegVersion::Original, SYSARG_5) & 0x400 != 0;
+            let access = if follow { Type::Regular } else { Type::Symlink };
+            let status = translate_path2(tracee, olddirfd, &oldpath, SYSARG_2, access);
+            if status < 0 {
+                return status;
+            }
+            let mut newpath = Vec::new();
+            let status = get_sysarg_path(tracee, &mut newpath, SYSARG_4);
+            if status < 0 {
+                return status;
+            }
+            translate_path2_parent(tracee, peek_reg(tracee, RegVersion::Original, SYSARG_3) as c_int, &newpath, SYSARG_4)
+        }
         PR_unlinkat => {
             let keep = peek_reg(tracee, RegVersion::Original, SYSARG_3)
                 != crate::compat::AT_REMOVEDIR as Word;
@@ -990,14 +1073,14 @@ fn emulate_umount(tracee: &mut Tracee, target: &[u8]) {
     }
 }
 
-fn apply_emulated_umount(tracee: &mut Tracee) {
+pub fn apply_emulated_umount(tracee: &mut Tracee) {
     let mut path = Vec::new();
     if get_sysarg_path(tracee, &mut path, SYSARG_1) >= 0 {
         emulate_umount(tracee, &path);
     }
 }
 
-fn apply_emulated_mount(tracee: &mut Tracee) {
+pub fn apply_emulated_mount(tracee: &mut Tracee) {
     let mut source = Vec::new();
     let mut target = Vec::new();
     let mut fstype = Vec::new();
@@ -1013,7 +1096,7 @@ fn apply_emulated_mount(tracee: &mut Tracee) {
     emulate_mount(tracee, &source, &target, &fstype, flags);
 }
 
-fn apply_emulated_pivot_root(tracee: &mut Tracee) {
+pub fn apply_emulated_pivot_root(tracee: &mut Tracee) {
     let mut new_root = Vec::new();
     let mut put_old = Vec::new();
     if get_sysarg_path(tracee, &mut new_root, SYSARG_1) < 0
@@ -1065,7 +1148,12 @@ fn apply_emulated_pivot_root(tracee: &mut Tracee) {
 /// Emulate `chroot(2)` by replacing the root binding.
 pub fn apply_emulated_chroot(tracee: &mut Tracee, address: Word, permitted: bool) -> c_int {
     let mut path = vec![0u8; PATH_MAX];
-    let status = crate::syscall::syscall::read_path(tracee, &mut path, peek_reg(tracee, RegVersion::Original, SYSARG_1));
+    let path_address = if address != 0 {
+        address
+    } else {
+        peek_reg(tracee, RegVersion::Original, SYSARG_1)
+    };
+    let status = crate::syscall::syscall::read_path(tracee, &mut path, path_address);
     if status < 0 {
         return status;
     }

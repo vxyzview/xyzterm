@@ -255,7 +255,7 @@ fn nl_addr_scope(addr: &[u8], family: u8) -> u8 {
         }
     }
     if family == libc::AF_INET6 as u8 && addr.len() >= 16 {
-        let mut loopback = [0u8; 15];
+        let mut loopback = [0u8; 16];
         loopback[15] = 1;
         if addr[..16] == loopback {
             return 254;
