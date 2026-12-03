@@ -21,6 +21,16 @@ pub unsafe extern "C" fn memset(dest: *mut u8, value: i32, count: usize) -> *mut
 
 #[cfg(target_os = "android")]
 #[no_mangle]
+pub unsafe extern "C" fn wcslen(text: *const i32) -> usize {
+    let mut len = 0;
+    while core::ptr::read_volatile(text.add(len)) != 0 {
+        len += 1;
+    }
+    len
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
 pub unsafe extern "C" fn strlen(text: *const u8) -> usize {
     let mut len = 0;
     while core::ptr::read_volatile(text.add(len)) != 0 {
