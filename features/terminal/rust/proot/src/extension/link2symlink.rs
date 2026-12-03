@@ -506,7 +506,7 @@ fn is_internal_file(path: &[u8], file_type: u8) -> bool {
     let mut file_type = file_type;
     if file_type == DT_UNKNOWN {
         match l2s_lstat(path) {
-            Ok(stat) => file_type = ((stat.st_mode & libc::S_IFMT) >> 12) as u8,
+            Ok(stat) => file_type = ((stat.st_mode & crate::compat::S_IFMT) >> 12) as u8,
             Err(_) => return false,
         }
     }
@@ -524,7 +524,7 @@ fn is_internal_file(path: &[u8], file_type: u8) -> bool {
         return false;
     }
     match l2s_lstat(&target) {
-        Ok(stat) => (stat.st_mode & libc::S_IFMT) != libc::S_IFLNK,
+        Ok(stat) => (stat.st_mode & crate::compat::S_IFMT) != crate::compat::S_IFLNK,
         Err(_) => false,
     }
 }
@@ -624,7 +624,7 @@ fn find_moved_final(intermediate: &[u8]) -> Result<Vec<u8>, i32> {
     moved.push(b'/');
     moved.extend_from_slice(basename(intermediate));
     let stat = l2s_lstat(&moved)?;
-    if (stat.st_mode & libc::S_IFMT) == libc::S_IFLNK {
+    if (stat.st_mode & crate::compat::S_IFMT) == crate::compat::S_IFLNK {
         return Err(-libc::ENOENT);
     }
     Ok(moved)
@@ -665,7 +665,7 @@ fn find_moved_intermediate(link: &[u8], intermediate: &[u8]) -> Result<Vec<u8>, 
         moved.extend_from_slice(&below);
         if moved != intermediate {
             if let Ok(stat) = l2s_lstat(&moved) {
-                if (stat.st_mode & libc::S_IFMT) == libc::S_IFLNK {
+                if (stat.st_mode & crate::compat::S_IFMT) == crate::compat::S_IFLNK {
                     if let Ok(content) = my_readlink(&moved) {
                         if is_final_name_of(&content, intermediate)
                             || is_final_name_of(&content, &moved)
@@ -966,7 +966,7 @@ fn remember_final_host_path(host_path: &[u8], access: &HostPathAccess) {
         FINAL_HOST_PATH.path[length] = 0;
         FINAL_HOST_PATH.is_symlink = access
             .lstat
-            .is_some_and(|stat| (stat.st_mode & libc::S_IFMT) == libc::S_IFLNK);
+            .is_some_and(|stat| (stat.st_mode & crate::compat::S_IFMT) == crate::compat::S_IFLNK);
         FINAL_HOST_PATH.known = true;
     }
 }
@@ -1086,13 +1086,13 @@ fn move_and_symlink_path(
         Ok(stat) => stat,
         Err(status) => return status,
     };
-    if (original_stat.st_mode & libc::S_IFMT) == libc::S_IFDIR {
+    if (original_stat.st_mode & crate::compat::S_IFMT) == crate::compat::S_IFDIR {
         return -libc::EPERM;
     }
 
     let mut first_link = true;
     let mut intermediate = Vec::new();
-    if (original_stat.st_mode & libc::S_IFMT) == libc::S_IFLNK {
+    if (original_stat.st_mode & crate::compat::S_IFMT) == crate::compat::S_IFLNK {
         let link_target = match read_chain_link(&original) {
             Ok(target) => target,
             Err(status) => return status,
@@ -1454,7 +1454,7 @@ fn get_faked_hard_link_type(path: &[u8]) -> Result<u8, i32> {
         return Err(-libc::EINVAL);
     }
     let stat = l2s_lstat(&final_name)?;
-    Ok(((stat.st_mode & libc::S_IFMT) >> 12) as u8)
+    Ok(((stat.st_mode & crate::compat::S_IFMT) >> 12) as u8)
 }
 
 fn handle_getdents_exit(tracee: &mut Tracee) -> c_int {
@@ -1602,7 +1602,7 @@ fn handle_getdents_exit(tracee: &mut Tracee) -> c_int {
 
 fn grant_permissions(path: &[u8]) -> Option<libc::mode_t> {
     let stat = stat_path(path).ok()?;
-    if (stat.st_mode & libc::S_IFMT) != libc::S_IFDIR {
+    if (stat.st_mode & crate::compat::S_IFMT) != crate::compat::S_IFDIR {
         return None;
     }
     if (stat.st_mode & libc::S_IRWXU) == libc::S_IRWXU {
@@ -1838,7 +1838,7 @@ fn handle_stat_exit(tracee: &mut Tracee, sysnum: Sysnum) -> c_int {
     let name = basename(&original);
     let statl = lstat_path(&original);
     let (final_name, mut final_stat) = if starts_with_path(name, PREFIX) {
-        if matches!(statl, Ok(ref stat) if (stat.st_mode & libc::S_IFMT) == libc::S_IFLNK) {
+        if matches!(statl, Ok(ref stat) if (stat.st_mode & crate::compat::S_IFMT) == crate::compat::S_IFLNK) {
             let intermediate = original.clone();
             let final_name = match read_intermediate(&intermediate) {
                 Ok(final_name) => final_name,
@@ -1864,7 +1864,7 @@ fn handle_stat_exit(tracee: &mut Tracee, sysnum: Sysnum) -> c_int {
             Ok(stat) => stat,
             Err(_) => return 0,
         };
-        if (stat.st_mode & libc::S_IFMT) != libc::S_IFLNK {
+        if (stat.st_mode & crate::compat::S_IFMT) != crate::compat::S_IFLNK {
             return 0;
         }
         let intermediate = match read_chain_link(&original) {
@@ -1947,7 +1947,7 @@ fn handle_linkat_from_proc_fd(tracee: &mut Tracee) -> c_int {
         return 0;
     }
     let stat = match stat_path(&proc_path) {
-        Ok(stat) if (stat.st_mode & libc::S_IFMT) == libc::S_IFREG => stat,
+        Ok(stat) if (stat.st_mode & crate::compat::S_IFMT) == crate::compat::S_IFREG => stat,
         _ => return 0,
     };
     let target_path = match read_c_path(tracee, peek_reg(tracee, RegVersion::Current, SYSARG_4)) {

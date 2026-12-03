@@ -8,6 +8,7 @@
 #![cfg_attr(target_os = "android", no_main)]
 
 #[cfg(target_os = "android")]
+#[allow(suspicious_runtime_symbol_definitions)]
 #[no_mangle]
 pub unsafe extern "C" fn memset(dest: *mut u8, value: i32, count: usize) -> *mut u8 {
     let mut i = 0;

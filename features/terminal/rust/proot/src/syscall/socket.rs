@@ -565,7 +565,7 @@ fn shorten_socket_path(path: &mut Vec<u8>, follow_final: bool) -> c_int {
 
 fn remove_shorter_host_path(path: &[u8]) {
     if let Ok(stat) = lstat_bytes(path) {
-        if (stat.st_mode & libc::S_IFMT) == libc::S_IFSOCK {
+        if (stat.st_mode & crate::compat::S_IFMT) == crate::compat::S_IFSOCK {
             if let Some(c_path) = cstring(path) {
                 if unsafe { libc::unlink(c_path.as_ptr()) } < 0 {
                     crate::note::note_global(
@@ -586,7 +586,7 @@ fn free_pending_bind(pending: *mut PendingBind) {
     unsafe {
         if !(*pending).temporary.is_empty() {
             if let Ok(stat) = lstat_bytes(&(*pending).temporary) {
-                if (stat.st_mode & libc::S_IFMT) == libc::S_IFSOCK {
+                if (stat.st_mode & crate::compat::S_IFMT) == crate::compat::S_IFSOCK {
                     if let Some(c_path) = cstring(&(*pending).temporary) {
                         libc::unlink(c_path.as_ptr());
                     }

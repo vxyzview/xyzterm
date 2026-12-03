@@ -992,7 +992,7 @@ fn cover_cwd(tracee: &mut Tracee, guest_path: &[u8]) {
         }
         if let Ok(host) = translate_path(tracee, AT_FDCWD, b".", false) {
             let mut st: libc::stat = std::mem::zeroed();
-            if libc::lstat(host.as_ptr() as *const libc::c_char, &mut st) == 0 && st.st_mode & libc::S_IFMT == libc::S_IFDIR {
+            if libc::lstat(host.as_ptr() as *const libc::c_char, &mut st) == 0 && st.st_mode & crate::compat::S_IFMT == crate::compat::S_IFDIR {
                 (*fs).covered_cwd = host;
             }
         }
@@ -1169,7 +1169,7 @@ pub fn apply_emulated_chroot(tracee: &mut Tracee, address: Word, permitted: bool
     if unsafe { libc::stat(real.as_ptr() as *const libc::c_char, &mut st) } < 0 {
         return -errno();
     }
-    if st.st_mode & libc::S_IFMT != libc::S_IFDIR {
+    if st.st_mode & crate::compat::S_IFMT != crate::compat::S_IFDIR {
         return -libc::ENOTDIR;
     }
     if !permitted {

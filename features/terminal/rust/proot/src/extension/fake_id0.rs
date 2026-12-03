@@ -740,7 +740,7 @@ fn override_permissions(tracee: &mut Tracee, path: &[u8], access: &HostPathAcces
     };
     let is_final = access.is_final;
     let mut perms = lstat;
-    if lstat.st_mode & libc::S_IFMT == libc::S_IFLNK {
+    if lstat.st_mode & crate::compat::S_IFMT == crate::compat::S_IFLNK {
         let c_path = std::ffi::CString::new(path).unwrap_or_default();
         let mut target: libc::stat = unsafe { std::mem::zeroed() };
         if unsafe { libc::stat(c_path.as_ptr(), &mut target) } < 0 {
@@ -752,7 +752,7 @@ fn override_permissions(tracee: &mut Tracee, path: &[u8], access: &HostPathAcces
     let allowed = (libc::S_IRWXU | libc::S_IRWXG | libc::S_IRWXO) as u32;
     let mut new_mode = perms.st_mode & allowed;
     new_mode |= libc::S_IRUSR | libc::S_IWUSR;
-    if perms.st_mode & libc::S_IFMT == libc::S_IFDIR {
+    if perms.st_mode & crate::compat::S_IFMT == crate::compat::S_IFDIR {
         new_mode |= libc::S_IXUSR;
     }
     if new_mode == perms.st_mode & allowed {
@@ -776,7 +776,7 @@ fn override_permissions(tracee: &mut Tracee, path: &[u8], access: &HostPathAcces
                 PR_fchmodat2 => {
                     let flags = peek_reg(tracee, RegVersion::Original, SYSARG_4);
                     if flags & libc::AT_SYMLINK_NOFOLLOW as Word != 0
-                        && lstat.st_mode & libc::S_IFMT == libc::S_IFLNK
+                        && lstat.st_mode & crate::compat::S_IFMT == crate::compat::S_IFLNK
                     {
                         perms.st_mode
                     } else {
