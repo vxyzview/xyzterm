@@ -16,6 +16,7 @@ use crate::talloc::{self, Ctx};
 use crate::tracee::Tracee;
 
 pub mod ashmem_memfd;
+pub mod sysvipc;
 pub mod fake_id0;
 pub mod fix_symlink_size;
 pub mod hidden_files;
@@ -199,7 +200,7 @@ unsafe fn new_extension(tracee: *mut Tracee, callback: Callback) -> *mut Extensi
 }
 
 /// `get_extension()`: the extension registered for `callback`, if any.
-pub fn get_extension(tracee: &mut Tracee, callback: Callback) -> *mut Extension {
+pub fn get_extension(tracee: &Tracee, callback: Callback) -> *mut Extension {
     if tracee.extensions.is_null() {
         return std::ptr::null_mut();
     }
@@ -362,6 +363,6 @@ unsafe fn dispatch(extension: &mut Extension, event: &mut Event) -> c_int {
         // The remaining extensions are ported in a later unit; they behave
         // as no-ops until then.
         Callback::Link2Symlink => link2symlink::callback(extension, event),
-        Callback::Sysvipc => 0,
+        Callback::Sysvipc => sysvipc::callback(extension, event),
     }
 }

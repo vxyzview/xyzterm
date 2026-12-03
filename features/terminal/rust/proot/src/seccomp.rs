@@ -403,6 +403,11 @@ pub fn filtered_sysnum_flags(sysnum: Sysnum) -> u32 {
     unsafe { FILTERED_FLAGS[index] as u32 }
 }
 
+/// Public wrapper used by extensions that emulate a syscall after SIGSYS.
+pub fn set_result_after_seccomp_public(tracee: &mut Tracee, result: Word) {
+    set_result_after_seccomp(tracee, result);
+}
+
 /// `set_result_after_seccomp()`.
 fn set_result_after_seccomp(tracee: &mut Tracee, result: Word) {
     poke_reg(tracee, crate::reg::SYSARG_RESULT, result);

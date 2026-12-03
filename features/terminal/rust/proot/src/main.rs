@@ -40,8 +40,7 @@ fn main() {
         .collect();
 
     if args.len() == 2 && args[1] == b"--shm-helper" {
-        // shortcut: the sysvipc extension (and its shm helper) is not ported
-        // yet; the option keeps the same shape so the Kotlin side works.
+        unsafe { extension::sysvipc::shm_helper_main() }
     }
 
     // Pre-create the first tracee (pid == 0).

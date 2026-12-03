@@ -374,6 +374,11 @@ impl std::ops::DerefMut for TraceeList {
     fn deref_mut(&mut self) -> &mut Self::Target { &mut self.0 }
 }
 static TRACEES: Mutex<TraceeList> = Mutex::new(TraceeList(Vec::new()));
+/// Snapshot of the tracee registry, newest first.
+pub fn tracees_snapshot() -> Vec<*mut Tracee> {
+    TRACEES.lock().unwrap_or_else(|error| error.into_inner()).clone()
+}
+
 static NEXT_VPID: Mutex<u64> = Mutex::new(1);
 static ALL_TRACEES_KILLED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
