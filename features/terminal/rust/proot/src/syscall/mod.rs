@@ -5,6 +5,9 @@
 //! otherwise.
 
 pub mod enter;
+pub mod heap;
+pub mod rlimit;
+pub mod statx;
 pub mod syscall;
 pub mod exit;
 

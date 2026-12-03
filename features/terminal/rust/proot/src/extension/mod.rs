@@ -35,6 +35,8 @@ pub enum Event<'a> {
     SyscallChainedEnter,
     /// `SYSCALL_CHAINED_EXIT`.
     SyscallChainedExit,
+    /// `STATX_SYSCALL`.
+    StatxSyscall(&'a mut crate::syscall::statx::StatxSyscallState),
     /// `EXECVE_PROC_EXE`.
     ExecveProcExe(&'a mut crate::execve::ExecveProcExeState),
     /// Any other event, not dispatched yet.

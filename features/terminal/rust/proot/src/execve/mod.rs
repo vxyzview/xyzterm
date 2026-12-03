@@ -93,7 +93,7 @@ pub fn is_notification_ptraced_load_done(tracee: &Tracee) -> bool {
         && peek_reg(tracee, crate::tracee::RegVersion::Original, SYSARG_6) == 4
 }
 
-fn to_cstring(bytes: &[u8]) -> Option<CString> {
+pub fn to_cstring(bytes: &[u8]) -> Option<CString> {
     CString::new(bytes.iter().copied().take_while(|&c| c != 0).collect::<Vec<u8>>()).ok()
 }
 
