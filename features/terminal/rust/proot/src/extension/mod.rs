@@ -19,6 +19,7 @@ pub mod ashmem_memfd;
 pub mod fake_id0;
 pub mod fix_symlink_size;
 pub mod hidden_files;
+pub mod kompat;
 pub mod mountinfo;
 pub mod port_switch;
 
@@ -350,17 +351,13 @@ unsafe fn dispatch(extension: &mut Extension, event: &mut Event) -> c_int {
     match extension.callback {
         Callback::AshmemMemfd => ashmem_memfd::callback(extension, event),
         Callback::FakeId0 => fake_id0::callback(extension, event),
+        Callback::Kompat => kompat::callback(extension, event),
         Callback::FixSymlinkSize => fix_symlink_size::callback(extension, event),
         Callback::HiddenFiles => hidden_files::callback(extension, event),
         Callback::Mountinfo => mountinfo::callback(extension, event),
         Callback::PortSwitch => port_switch::callback(extension, event),
         // The remaining extensions are ported in a later unit; they behave
         // as no-ops until then.
-        Callback::Kompat
-        | Callback::Link2Symlink
-        | Callback::Sysvipc => 0,
+        Callback::Link2Symlink | Callback::Sysvipc => 0,
     }
 }
-
-// Keep the talloc module referenced even when no extension is compiled in.
-const _: fn(Ctx) -> c_int = talloc::talloc_free;
