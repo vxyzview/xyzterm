@@ -91,7 +91,7 @@ fn host_blocks_af_netlink(tracee: &mut Tracee) -> bool {
                 &address as *const libc::sockaddr_nl as *const libc::sockaddr,
                 std::mem::size_of::<libc::sockaddr_nl>() as libc::socklen_t,
             ) as c_int;
-            if status < 0 && (*libc::__errno_location() == libc::EACCES || *libc::__errno_location() == libc::EPERM) {
+            if status < 0 && (crate::mem::errno() == libc::EACCES || crate::mem::errno() == libc::EPERM) {
                 blocked = true;
             }
         }

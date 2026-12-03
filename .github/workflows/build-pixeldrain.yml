@@ -42,6 +42,11 @@ jobs:
           distribution: "temurin"
           cache: ${{ github.event.inputs.use_cache != 'false' && 'gradle' || '' }}
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
       - name: Cache Gradle Build Files
         if: ${{ github.event.inputs.use_cache != 'false' }}
         uses: actions/cache@v6

@@ -26,6 +26,11 @@ jobs:
           java-version: "21"
           distribution: "temurin"
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
       - uses: gradle/actions/setup-gradle@v6
 
       # The baseline profile plugin builds nonMinifiedRelease/benchmarkRelease

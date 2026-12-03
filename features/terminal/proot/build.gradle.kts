@@ -14,11 +14,6 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
-        externalNativeBuild {
-            cmake {
-                cppFlags("")
-            }
-        }
     }
 
     buildTypes {
@@ -30,17 +25,29 @@ android {
             )
         }
     }
-    externalNativeBuild {
-        cmake {
-            path("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
+    sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("rustJniLibs"))
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
 }
+
+val rustJniLibs = layout.buildDirectory.dir("rustJniLibs")
+
+val buildRust by tasks.registering(Exec::class) {
+    workingDir = rootProject.file("features/terminal/rust")
+    commandLine(
+        "bash",
+        "build-android.sh",
+        rustJniLibs.get().asFile.absolutePath,
+        android.ndkDirectory.absolutePath,
+        "26",
+        "proot",
+    )
+    outputs.dir(rustJniLibs)
+}
+
+tasks.named("preBuild").configure { dependsOn(buildRust) }
 
 dependencies {
     implementation(libs.androidx.core.ktx)

@@ -93,7 +93,7 @@ fn writer_would_block(fd: c_int) -> bool {
         return false;
     }
     let mut buffered: c_int = 0;
-    if unsafe { libc::ioctl(fd, FIONREAD, &mut buffered) } < 0 {
+    if unsafe { libc::ioctl(fd, FIONREAD as _, &mut buffered) } < 0 {
         return false;
     }
     buffered > (if capacity > PIPE_BUF { capacity - PIPE_BUF } else { 0 })
@@ -156,7 +156,7 @@ pub fn set_timer(enabled: bool) {
     if enabled {
         timer.it_value.tv_usec = (SHADOW_TIMER_MS * 1000) as libc::suseconds_t;
     }
-    if unsafe { libc::setitimer(libc::ITIMER_REAL, &timer, std::ptr::null_mut()) } < 0 {
+    if unsafe { libc::setitimer(0, &timer, std::ptr::null_mut()) } < 0 {
         return;
     }
     ARMED.store(enabled, std::sync::atomic::Ordering::Relaxed);
