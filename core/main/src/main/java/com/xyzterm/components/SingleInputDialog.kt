@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION") // TODO: migrate to state-based text/slider/bottom-sheet APIs
+
 package com.xyzterm.components
 
 import androidx.compose.foundation.layout.Column

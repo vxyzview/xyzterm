@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION") // TODO: migrate to state-based text/slider/bottom-sheet APIs
+
 package com.xyzterm.components
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,7 +15,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.takeOrElse
@@ -22,13 +23,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-private fun TextFieldColors.textColor(enabled: Boolean, isError: Boolean, focused: Boolean): Color =
-    when {
-        !enabled -> disabledTextColor
-        isError -> errorTextColor
-        focused -> focusedTextColor
-        else -> unfocusedTextColor
-    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
