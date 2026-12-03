@@ -2,7 +2,7 @@
 // configuration steps that run after it (bindings, cwd, exe).
 
 use std::ffi::{CStr, CString};
-use std::os::raw::{c_char, c_int};
+use std::os::raw::c_int;
 
 use crate::note::{self, Origin, ERROR, INFO, WARNING};
 use crate::path;
@@ -364,7 +364,12 @@ pub fn parse_config(
     let mut handler: Option<Handler> = None;
     let mut cursor;
 
-    tracee.tool_name = cli.name.as_ptr() as *const c_char;
+    // `cli.name` is a Rust string without a NUL terminator, while every
+    // consumer reads tool_name as a C string; keep a terminated copy alive
+    // for the whole process instead of over-reading adjacent .rodata.
+    tracee.tool_name = CString::new(cli.name)
+        .expect("tool name contains a NUL")
+        .into_raw();
 
     if argv.len() == 1 {
         print_usage(tracee, cli, false);

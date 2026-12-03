@@ -121,7 +121,7 @@ pub fn handle_statx_syscall(tracee: &mut Tracee, from_sigsys: bool) -> c_int {
 
     let mut stat_buf: libc::stat = unsafe { std::mem::zeroed() };
     if !kernel_succeeded {
-        let host = cstr(&state.host_path).to_vec();
+        let c_host = crate::path::cstring(cstr(&state.host_path));
         let rc = if do_fstat {
             let mut link = [0u8; 32];
             let text = format!("/proc/{}/fd/{}\0", tracee.pid, dirfd);
@@ -129,9 +129,9 @@ pub fn handle_statx_syscall(tracee: &mut Tracee, from_sigsys: bool) -> c_int {
             link[..n].copy_from_slice(&text.as_bytes()[..n]);
             unsafe { libc::stat(link.as_ptr() as *const libc::c_char, &mut stat_buf) }
         } else if do_lstat {
-            unsafe { libc::lstat(host.as_ptr() as *const libc::c_char, &mut stat_buf) }
+            unsafe { libc::lstat(c_host.as_ptr(), &mut stat_buf) }
         } else {
-            unsafe { libc::stat(host.as_ptr() as *const libc::c_char, &mut stat_buf) }
+            unsafe { libc::stat(c_host.as_ptr(), &mut stat_buf) }
         };
         if rc < 0 {
             let e = crate::mem::errno();

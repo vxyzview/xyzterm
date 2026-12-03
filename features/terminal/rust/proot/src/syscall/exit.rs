@@ -327,7 +327,8 @@ fn translate_syscall_exit_inner(tracee: &mut Tracee) {
                             if old_size == max_size as usize {
                                 let link = vec![0u8; PATH_MAX];
                                 let mut link = link;
-                                let n = unsafe { libc::readlink(referer.as_ptr() as *const libc::c_char, link.as_mut_ptr() as *mut libc::c_char, PATH_MAX - 1) };
+                                let c_referer = crate::path::cstring(&referer);
+                                let n = unsafe { libc::readlink(c_referer.as_ptr(), link.as_mut_ptr() as *mut libc::c_char, PATH_MAX - 1) };
                                 if n > 0 {
                                     link.truncate(n as usize);
                                     referee[..n as usize].copy_from_slice(&link[..n as usize]);

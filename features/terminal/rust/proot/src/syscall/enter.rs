@@ -174,9 +174,10 @@ fn deref_fd_link(tracee: &mut Tracee, guest_path: &mut Vec<u8>) -> c_int {
         return -errno();
     }
     let mut referee = vec![0u8; PATH_MAX];
+    let c_link = crate::path::cstring(&link);
     let len = unsafe {
         libc::readlink(
-            link.as_ptr() as *const libc::c_char,
+            c_link.as_ptr(),
             referee.as_mut_ptr() as *mut libc::c_char,
             PATH_MAX - 1,
         )
@@ -308,8 +309,9 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
                 Ok(p) => p,
                 Err(e) => return -e,
             };
+            let c_host = crate::path::cstring(&host);
             let mut st: libc::stat = unsafe { std::mem::zeroed() };
-            let rc = unsafe { libc::stat(host.as_ptr() as *const libc::c_char, &mut st) };
+            let rc = unsafe { libc::stat(c_host.as_ptr(), &mut st) };
             if rc < 0 {
                 return -errno();
             }
@@ -991,8 +993,9 @@ fn cover_cwd(tracee: &mut Tracee, guest_path: &[u8]) {
             return;
         }
         if let Ok(host) = translate_path(tracee, AT_FDCWD, b".", false) {
+            let c_host = crate::path::cstring(&host);
             let mut st: libc::stat = std::mem::zeroed();
-            if libc::lstat(host.as_ptr() as *const libc::c_char, &mut st) == 0 && st.st_mode & crate::compat::S_IFMT == crate::compat::S_IFDIR {
+            if libc::lstat(c_host.as_ptr(), &mut st) == 0 && st.st_mode & crate::compat::S_IFMT == crate::compat::S_IFDIR {
                 (*fs).covered_cwd = host;
             }
         }
@@ -1159,21 +1162,23 @@ pub fn apply_emulated_chroot(tracee: &mut Tracee, address: Word, permitted: bool
         Err(e) => return -e,
     };
     let mut real = vec![0u8; PATH_MAX];
-    let resolved = unsafe { libc::realpath(host.as_ptr() as *const libc::c_char, real.as_mut_ptr() as *mut libc::c_char) };
+    let c_host = crate::path::cstring(&host);
+    let resolved = unsafe { libc::realpath(c_host.as_ptr(), real.as_mut_ptr() as *mut libc::c_char) };
     if resolved.is_null() {
         return -errno();
     }
     let len = real.iter().position(|&b| b == 0).unwrap_or(0);
     real.truncate(len);
+    let c_real = crate::path::cstring(&real);
     let mut st: libc::stat = unsafe { std::mem::zeroed() };
-    if unsafe { libc::stat(real.as_ptr() as *const libc::c_char, &mut st) } < 0 {
+    if unsafe { libc::stat(c_real.as_ptr(), &mut st) } < 0 {
         return -errno();
     }
     if st.st_mode & crate::compat::S_IFMT != crate::compat::S_IFDIR {
         return -libc::ENOTDIR;
     }
     if !permitted {
-        let access = unsafe { libc::access(real.as_ptr() as *const libc::c_char, libc::X_OK) };
+        let access = unsafe { libc::access(c_real.as_ptr(), libc::X_OK) };
         return if access < 0 { -errno() } else { -libc::EPERM };
     }
     if tracee.fs.is_null() {

@@ -480,9 +480,14 @@ fn guest_path_bytes(user_path: &[u8]) -> Vec<u8> {
     user_path.to_vec()
 }
 
+/// NUL-terminated copy of a path for passing to libc.
+pub fn cstring(path: &[u8]) -> CString {
+    CString::new(path).unwrap_or_default()
+}
+
 /// `readlink_proc_pid_fd()`: the value of `/proc/<pid>/fd/<fd>`.
 pub fn readlink_proc_pid_fd(pid: i32, fd: c_int, path: &mut Vec<u8>) -> i32 {
-    let link = format!("/proc/{pid}/fd/{fd}");
+    let link = cstring(format!("/proc/{pid}/fd/{fd}").as_bytes());
     let mut buffer = vec![0u8; PATH_MAX as usize];
     let status = unsafe {
         libc::readlink(
@@ -904,7 +909,7 @@ fn foreach_fd(tracee: &Tracee, callback: &mut dyn FnMut(&Tracee, c_int, &[u8]) -
         if name == b"." || name == b".." {
             continue;
         }
-        let link = format!("{proc_fd}/{}", String::from_utf8_lossy(name));
+        let link = cstring(format!("{proc_fd}/{}", String::from_utf8_lossy(name)).as_bytes());
         let mut buffer = vec![0u8; PATH_MAX as usize];
         let length = unsafe {
             libc::readlink(

@@ -339,20 +339,21 @@ fn transfer_load_script(tracee: &mut Tracee) -> c_int {
             LOAD_ACTION_START_TRACED
         },
     );
+    // START statement, in the field order of `loader/script.h`:
+    // stack_pointer, entry_point, at_phdr, at_phent, at_phnum, at_entry,
+    // at_execfn.  at_phdr is the runtime address of the main program's
+    // program headers, not their file offset.
     set_word(&mut buffer, cursor + 8, stack_pointer);
     set_word(&mut buffer, cursor + 16, entry_point);
-    unsafe {
-        set_word(&mut buffer, cursor + 24, elf_phoff(&load_info.elf_header) as Word);
-        set_word(&mut buffer, cursor + 32, elf_phentsize(&load_info.elf_header) as Word);
-        set_word(&mut buffer, cursor + 40, elf_phnum(&load_info.elf_header) as Word);
-        set_word(&mut buffer, cursor + 48, elf_entry(&load_info.elf_header));
-        set_word(
-            &mut buffer,
-            cursor + 56,
-            elf_phoff(&load_info.elf_header) as Word + (*load_info.mappings).addr,
-        );
-    }
-    set_word(&mut buffer, cursor + 64, string3_address);
+    set_word(
+        &mut buffer,
+        cursor + 24,
+        elf_phoff(&load_info.elf_header) as Word + unsafe { (*load_info.mappings).addr },
+    );
+    set_word(&mut buffer, cursor + 32, elf_phentsize(&load_info.elf_header) as Word);
+    set_word(&mut buffer, cursor + 40, elf_phnum(&load_info.elf_header) as Word);
+    set_word(&mut buffer, cursor + 48, unsafe { elf_entry(&load_info.elf_header) });
+    set_word(&mut buffer, cursor + 56, string3_address);
     cursor += START_STATEMENT_SIZE;
 
     // Sanity check.

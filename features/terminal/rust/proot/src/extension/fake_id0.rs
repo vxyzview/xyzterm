@@ -791,7 +791,8 @@ fn override_permissions(tracee: &mut Tracee, path: &[u8], access: &HostPathAcces
 
         let node = &mut *(node_ptr as *mut ModifiedNode);
         node.mode = mode;
-        node.path = talloc::talloc_strdup(node_ptr as Ctx, path.as_ptr() as *const c_char);
+        let c_node_path = std::ffi::CString::new(path).unwrap_or_default();
+        node.path = talloc::talloc_strdup(node_ptr as Ctx, c_node_path.as_ptr());
         if node.path.is_null() {
             talloc::talloc_free(node_ptr);
             return;
