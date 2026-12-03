@@ -214,8 +214,9 @@ fn ptrace_pokedata_or_via_stub(tracee: &mut Tracee, addr: Word, word: Word) -> c
 
 pub fn mem_prepare_after_execve(tracee: &mut Tracee) {
     let ip = peek_reg(tracee, RegVersion::Current, Reg::InstrPointer);
-    tracee.pokedata_workaround_stub_addr =
-        ip.wrapping_add(#[allow(unused_unsafe)] unsafe { offset_to_pokedata_workaround } as Word);
+    #[allow(unused_unsafe)]
+    let offset = unsafe { offset_to_pokedata_workaround } as Word;
+    tracee.pokedata_workaround_stub_addr = ip.wrapping_add(offset);
 }
 
 pub fn mem_prepare_before_first_execve(tracee: &mut Tracee) {
