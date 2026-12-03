@@ -296,8 +296,10 @@ pub fn canonicalize_in(
         // Nothing special to do if it is not a link or if the caller asked not
         // to dereference the final component.
         if status <= 0 || (finality == Finality::FinalNormal && !deref_final) {
-            guest_path.push(PATH_SEPARATOR);
-            guest_path.extend_from_slice(component);
+            match join_paths(&[guest_path, component]) {
+                Ok(path) => *guest_path = path,
+                Err(error) => return error,
+            }
             continue;
         }
 

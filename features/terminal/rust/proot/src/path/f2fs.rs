@@ -29,11 +29,11 @@ fn probe_f2fs_bug(tracee: &Tracee) -> bool {
         return false;
     }
 
-    // Create a temporary subdirectory.
+    // Create a temporary subdirectory.  The template is mutated in place, so
+    // keep it in a buffer that may be written to.
     let mut tmp = base_tmp.to_vec();
-    tmp.extend_from_slice(b"/proot_f2fsbug_XXXXXX");
-    let c_tmp = CString::new(tmp.clone()).unwrap_or_default();
-    if unsafe { libc::mkdtemp(c_tmp.as_ptr() as *mut libc::c_char) }.is_null() {
+    tmp.extend_from_slice(b"/proot_f2fsbug_XXXXXX\0");
+    if unsafe { libc::mkdtemp(tmp.as_mut_ptr() as *mut libc::c_char) }.is_null() {
         note::note(
             Some(tracee),
             WARNING,
@@ -42,7 +42,8 @@ fn probe_f2fs_bug(tracee: &Tracee) -> bool {
         );
         return false;
     }
-    let tmp = tmp[..c_tmp.as_bytes().len()].to_vec();
+    tmp.pop(); // The trailing NUL.
+
 
     // Build test file paths.
     let file1 = join(&tmp, b"/aa");

@@ -98,7 +98,7 @@ pub enum SysnumWorkaround {
 /// Not-yet-ported shared objects; held by pointer, as in C.
 pub enum PendingBind {}
 pub use crate::chain::ChainedSyscalls;
-pub enum LoadInfo {}
+pub use crate::execve::LoadInfo;
 pub enum Extensions {}
 
 /// One side of a tracee's bindings (`struct bindings` in `path/binding.h`).
@@ -197,7 +197,7 @@ impl Default for AsPtracee {
 
 pub struct Reconf {
     pub tracee: *mut Tracee,
-    pub paths: *const c_char,
+    pub paths: Option<Vec<Vec<u8>>>,
 }
 
 pub struct Chain {
@@ -338,7 +338,7 @@ impl Default for Reconf {
     fn default() -> Self {
         Reconf {
             tracee: std::ptr::null_mut(),
-            paths: std::ptr::null(),
+            paths: None,
         }
     }
 }

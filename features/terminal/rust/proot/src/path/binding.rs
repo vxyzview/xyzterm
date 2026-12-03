@@ -256,7 +256,10 @@ fn insort_binding(tracee: &Tracee, side: Side, binding: *mut Binding) {
             Side::Guest | Side::Pending => &unsafe { &*iter }.guest,
             Side::Host => &unsafe { &*iter }.host,
         };
-        match compare_paths2(iter_ref, new_ref) {
+        // The comparison is new-vs-iterator, like the C code: PATH1_IS_PREFIX
+        // means the new binding contains the iterator (so the new one goes
+        // after it), PATH2_IS_PREFIX means the iterator is the container.
+        match compare_paths2(new_ref, iter_ref) {
             PathsAreEqual => {
                 if side != Side::Host {
                     let other: &Binding = unsafe { &*iter };
@@ -275,10 +278,15 @@ fn insort_binding(tracee: &Tracee, side: Side, binding: *mut Binding) {
                     }
                 }
                 // HOST list: keep the first binding.
-                next = Some(index + 1);
+                next = Some(index);
             }
             Path1IsPrefix => previous = Some(index + 1),
-            Path2IsPrefix => next = Some(index),
+            Path2IsPrefix => {
+                // Use the deepest container, the first one found.
+                if next.is_none() {
+                    next = Some(index);
+                }
+            }
             Comparison::PathsAreNotComparable => {}
         }
     }
@@ -313,8 +321,7 @@ fn hold_tmpfs(binding: &mut Binding) {
 /// binding in both the GUEST and HOST lists.
 fn insort_binding2(tracee: &Tracee, binding: *mut Binding) {
     let b: &mut Binding = unsafe { &mut *binding };
-    let root = get_root(tracee);
-    b.need_substitution = compare_paths(&b.host, &root) != Comparison::Path1IsPrefix;
+    b.need_substitution = compare_paths(&b.host, &b.guest) != Comparison::PathsAreEqual;
     hold_tmpfs(b);
     insort_binding(tracee, Side::Guest, binding);
     insort_binding(tracee, Side::Host, binding);
@@ -480,7 +487,7 @@ fn move_bindings(tracee: &Tracee, path: &[u8], kept: &Tmpfs) {
             binding_ref.host = host;
             let root = get_root(tracee);
             binding_ref.need_substitution =
-                compare_paths(&binding_ref.host, &root) != Comparison::Path1IsPrefix;
+                compare_paths(&binding_ref.host, &binding_ref.guest) != Comparison::PathsAreEqual;
         }
         if let Some(tmpfs) = get_tmpfs(path) {
             hold_tmpfs(unsafe { &mut *binding });
@@ -653,9 +660,8 @@ pub fn new_binding(
     };
     unsafe { (*binding).guest = joined };
 
-    let fs = tracee_fs_mut(tracee);
-    list_mut(fs, Side::Pending).push(binding);
     talloc::talloc_reference(tracee_fs(tracee) as *const FileSystemNameSpace as Ctx, binding as Ctx);
+    insort_binding(tracee, Side::Pending, binding);
     binding
 }
 

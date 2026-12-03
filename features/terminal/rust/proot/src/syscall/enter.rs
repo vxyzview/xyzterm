@@ -11,7 +11,7 @@ use crate::sysnum::{get_sysnum, set_sysnum};
 use crate::tracee::{RegVersion, Tracee};
 
 /// `translate_syscall_enter()`.
-pub fn translate_syscall_enter(tracee: &mut Tracee) {
+pub fn translate_syscall_enter(tracee: &mut Tracee) -> std::os::raw::c_int {
     tracee._regs[RegVersion::Original as usize] = tracee._regs[RegVersion::Current as usize];
     tracee.restore_original_regs = true;
 
@@ -31,4 +31,10 @@ pub fn translate_syscall_enter(tracee: &mut Tracee) {
 
     let sysnum = get_sysnum(tracee, RegVersion::Current);
     set_sysnum(tracee, sysnum);
+
+    if sysnum == crate::sysnum::PR_execve {
+        return crate::execve::translate_execve_enter(tracee);
+    }
+
+    0
 }

@@ -110,7 +110,7 @@ fn check_architecture(tracee: &mut Tracee) {
     };
     unsafe { libc::close(fd) };
 
-    if !header.is_class64() || std::mem::size_of::<Word>() == std::mem::size_of::<u64>() {
+    if !crate::elf::is_class64(&header) || std::mem::size_of::<Word>() == std::mem::size_of::<u64>() {
         return;
     }
 

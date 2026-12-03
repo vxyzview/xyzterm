@@ -239,121 +239,135 @@ pub fn which(
     paths: Option<&[&[u8]]>,
     command: &[u8],
 ) -> Result<Vec<u8>, i32> {
-    let mut explicit = false;
-    let mut absolute_used = Vec::new();
-    let mut result = Vec::new();
-    let mut first = true;
+    let is_explicit = command.contains(&PATH_SEPARATOR);
+    let mut found = false;
+    let mut guest_path = command.to_vec();
 
-    // Quick check to see if the command is likely to exist.
-    let mut search_paths: Vec<Vec<u8>> = Vec::new();
-    if let Some(paths) = paths {
-        for path in paths {
-            search_paths.push(path.to_vec());
-        }
-    } else {
-        // Use $PATH when the command is not an explicit path.
-        if command.contains(&PATH_SEPARATOR) {
-            explicit = true;
-            search_paths.push(b"/".to_vec());
-        } else {
-            let path_env = std::env::var_os("PATH")
-                .map(|value| {
-                    use std::os::unix::ffi::OsStrExt;
-                    value.as_bytes().to_vec()
-                })
-                .unwrap_or_else(|| b"/bin:/usr/bin".to_vec());
-            for path in path_env.split(|&byte| byte == b':') {
-                search_paths.push(if path.is_empty() { b".".to_vec() } else { path.to_vec() });
+    // Is the command available without any $PATH look-up?
+    let first_lookup = realpath2(tracee.as_deref_mut(), command, true);
+    if std::env::var_os("PROOT_DEBUG_WHICH").is_some() {
+        eprintln!("which: realpath2({}) = {:?}", show(command), first_lookup.as_ref().map(|p| show(p)));
+    }
+    if let Ok(host_path) = first_lookup {
+        let c_path = CString::new(host_path.clone()).unwrap_or_default();
+        let mut statr: libc::stat = unsafe { std::mem::zeroed() };
+        if unsafe { libc::stat(c_path.as_ptr(), &mut statr) } == 0 {
+            if is_explicit && ((statr.st_mode as u32) & crate::compat::S_IFMT) != crate::compat::S_IFREG {
+                if let Some(tracee) = tracee.as_deref_mut() {
+                    note::note(Some(tracee), ERROR, note::USER,
+                        &format!("'{}' is not a regular file", show(command)));
+                }
+                return Err(-EACCES);
+            }
+            if is_explicit && ((statr.st_mode as u32) & 0o100) == 0 {
+                if let Some(tracee) = tracee.as_deref_mut() {
+                    note::note(Some(tracee), ERROR, note::USER,
+                        &format!("'{}' is not executable", show(command)));
+                }
+                return Err(-EACCES);
+            }
+
+            // Don't dereference the final component to preserve argv0 in case
+            // it is a symlink to script.
+            let guest_lookup = guest_realpath(tracee.as_deref_mut(), command, false);
+            if std::env::var_os("PROOT_DEBUG_WHICH").is_some() {
+                eprintln!("which: guest_realpath({}) = {:?}", show(command), guest_lookup.as_ref().map(|p| show(p)));
+            }
+            if let Ok(path) = guest_lookup {
+                guest_path = path;
+                found = true;
             }
         }
     }
 
-    for path in search_paths {
-        let joined = join_paths(&[&path, command])?;
-        let host_path = match realpath2(tracee.as_deref_mut(), &joined, true) {
-            Ok(path) => path,
-            Err(error) if error == -EACCES => continue,
-            Err(error) => return Err(error),
+    if is_explicit {
+        if found {
+            return Ok(guest_path);
+        }
+        return which_not_found(tracee, &guest_path_of(command), command, None, found, is_explicit);
+    }
+
+    // Otherwise search the command in $PATH.
+    let path_env: Vec<u8> = match paths {
+        Some(paths) => {
+            let mut joined = Vec::new();
+            for (index, path) in paths.iter().enumerate() {
+                if index > 0 {
+                    joined.push(b':');
+                }
+                joined.extend_from_slice(path);
+            }
+            joined
+        }
+        None => std::env::var_os("PATH")
+            .map(|value| {
+                use std::os::unix::ffi::OsStrExt;
+                value.as_bytes().to_vec()
+            })
+            .unwrap_or_default(),
+    };
+
+    if path_env.is_empty() {
+        return which_not_found(tracee, &command.to_vec(), command, Some(&path_env), found, is_explicit);
+    }
+
+    for path in path_env.split(|&byte| byte == b':') {
+        let directory = if path.is_empty() { b".".to_vec() } else { path.to_vec() };
+        let joined = match join_paths(&[&directory, command]) {
+            Ok(joined) => joined,
+            Err(_) => continue,
         };
 
-        // Check this is a regular file.
-        let c_path = CString::new(host_path.clone()).unwrap_or_default();
-        let mut statl: libc::stat = unsafe { std::mem::zeroed() };
-        if unsafe { libc::stat(c_path.as_ptr(), &mut statl) } < 0 {
-            continue;
-        }
-        if (statl.st_mode as u32) & crate::compat::S_IFMT != crate::compat::S_IFREG {
-            if let Some(tracee) = tracee.as_deref_mut() {
-                note::note(
-                    Some(tracee),
-                    WARNING,
-                    note::USER,
-                    &format!("\"{}\" is not a regular file", show(&host_path)),
-                );
+        if let Ok(host_path) = realpath2(tracee.as_deref_mut(), &joined, true) {
+            let c_path = CString::new(host_path.clone()).unwrap_or_default();
+            let mut statr: libc::stat = unsafe { std::mem::zeroed() };
+            if unsafe { libc::stat(c_path.as_ptr(), &mut statr) } == 0
+                && ((statr.st_mode as u32) & crate::compat::S_IFMT) == crate::compat::S_IFREG
+                && ((statr.st_mode as u32) & 0o100) != 0
+                && guest_realpath(tracee.as_deref_mut(), &joined, false).is_ok()
+            {
+                return guest_realpath(tracee.as_deref_mut(), &joined, false);
             }
-            continue;
         }
-        if (statl.st_mode as u32) & 0o100 == 0 {
-            if let Some(tracee) = tracee.as_deref_mut() {
-                note::note(
-                    Some(tracee),
-                    WARNING,
-                    note::USER,
-                    &format!("\"{}\" is not executable", show(&host_path)),
-                );
-            }
-            continue;
-        }
-
-        if explicit {
-            return Ok(host_path);
-        }
-
-        // Keep the first absolute path found.
-        if absolute_used.is_empty() {
-            absolute_used = host_path.clone();
-        }
-
-        // The command must be an absolute path, and keep its own name when
-        // following a symlink, so argv[0] stays the command.
-        let guest_path = guest_realpath(tracee.as_deref_mut(), &joined, false)?;
-        if guest_path == command || guest_path.ends_with(command) || command.starts_with(b"./") {
-            result = host_path;
-            break;
-        }
-        let _ = first;
-        first = false;
-        result = host_path;
-        break;
     }
 
-    if result.is_empty() {
-        if explicit {
-            return Err(-ENOENT);
-        }
-        if !absolute_used.is_empty() {
-            return Ok(absolute_used);
-        }
-        if let Some(tracee) = tracee.as_deref_mut() {
-            let root = binding::get_root(tracee);
-            let cwd = getcwd2(tracee).unwrap_or_else(|_| b"?".to_vec());
-            note::note(
-                Some(tracee),
-                WARNING,
-                note::USER,
-                &format!(
-                    "'{}' not found (root = {}, cwd = {}, $PATH={})",
-                    show(command),
-                    show(&root),
-                    show(&cwd),
-                    std::env::var("PATH").unwrap_or_else(|_| "<unset>".into())
-                ),
-            );
-        }
-        return Err(-EACCES);
-    }
+    which_not_found(tracee, &command.to_vec(), command, Some(&path_env), found, is_explicit)
+}
 
-    Ok(result)
+/// The `not_found:` label of `which()`.
+fn which_not_found(
+    mut tracee: Option<&mut Tracee>,
+    guest_path: &[u8],
+    command: &[u8],
+    paths: Option<&[u8]>,
+    found: bool,
+    is_explicit: bool,
+) -> Result<Vec<u8>, i32> {
+    let _ = guest_path;
+    let mut cwd = b"<unknown>".to_vec();
+    if let Some(tracee) = tracee.as_deref_mut() {
+        if let Ok(path) = getcwd2(tracee) {
+            cwd = path;
+        }
+    }
+    let path_env = paths
+        .map(|paths| show(paths))
+        .unwrap_or_else(|| "<unset>".into());
+    if let Some(tracee) = tracee.as_deref_mut() {
+        let root = binding::get_root(tracee);
+        note::note(Some(tracee), ERROR, note::USER,
+            &format!("'{}' not found (root = {}, cwd = {}, $PATH={})",
+                show(command), show(&root), show(&cwd), path_env));
+        if found && !is_explicit {
+            note::note(Some(tracee), ERROR, note::USER,
+                &format!("to execute a local program, use the './' prefix, for example: ./{}", show(command)));
+        }
+    }
+    Err(-1)
+}
+
+fn guest_path_of(path: &[u8]) -> Vec<u8> {
+    path.to_vec()
 }
 
 /// Resolve `path` as a guest path (helper for `which`).
@@ -1019,6 +1033,20 @@ pub fn word_of(value: c_ulong) -> crate::compat::Word {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canonicalize_follows_a_root_binding() {
+        unsafe {
+            let tracee = &mut *crate::tracee::new_dummy_tracee(std::ptr::null_mut());
+            tracee.reconf.paths = None;
+            crate::path::binding::new_binding(tracee, b"/", Some(b"/"), true);
+            crate::path::binding::initialize_bindings(tracee);
+            assert_eq!(guest_realpath(Some(tracee), b"/etc/passwd", true), Ok(b"/etc/passwd".to_vec()));
+            assert_eq!(guest_realpath(Some(tracee), b"/etc/../etc/x", true), Ok(b"/etc/x".to_vec()));
+            // /bin is a symlink to usr/bin on most Linux hosts.
+            assert_eq!(guest_realpath(Some(tracee), b"/bin/echo", true), Ok(b"/usr/bin/echo".to_vec()));
+        }
+    }
 
     #[test]
     fn join_paths_inserts_single_separators() {
