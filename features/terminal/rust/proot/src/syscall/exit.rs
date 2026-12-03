@@ -7,7 +7,7 @@
 #![allow(dead_code, non_snake_case)]
 
 use std::os::raw::c_int;
-use crate::compat::Word;
+use crate::compat::{Word, PATH_MAX};
 
 use crate::chain::chain_next_syscall;
 use crate::mem::{peek_word, write_data};
@@ -23,6 +23,43 @@ use crate::syscall::socket::{
 use crate::syscall::netlink;
 use crate::sysnum::*;
 use crate::tracee::Tracee;
+
+fn patch_auxv_execfn(tracee: &Tracee, data: &mut [u8]) {
+    let word = if crate::abi::is_32on64_mode(tracee) { 4 } else { 8 };
+    let mut offset = 0;
+    while offset + word * 2 <= data.len() {
+        let typ = Word::from_ne_bytes(data[offset..offset + word].try_into().unwrap());
+        if typ == 31 {
+            let value = tracee.execfn_addr as u64;
+            if word == 8 {
+                data[offset + word..offset + word + 8].copy_from_slice(&value.to_ne_bytes());
+            } else {
+                data[offset + word..offset + word + 4].copy_from_slice(&(value as u32).to_ne_bytes());
+            }
+            return;
+        }
+        if typ == 0 {
+            return;
+        }
+        offset += word * 2;
+    }
+}
+
+fn parse_proc_fd(path: &[u8]) -> Option<(i32, i32)> {
+    let mut fields = path.split(|&b| b == b'/');
+    if fields.next() != Some(b"") || fields.next() != Some(b"proc") {
+        return None;
+    }
+    let pid = std::str::from_utf8(fields.next()?).ok()?.parse().ok()?;
+    if fields.next() != Some(b"fd") {
+        return None;
+    }
+    let fd = std::str::from_utf8(fields.next()?).ok()?.parse().ok()?;
+    if fields.next().is_some() {
+        return None;
+    }
+    Some((pid, fd))
+}
 
 fn set_result(tracee: &mut Tracee, status: c_int) {
     poke_reg(tracee, SYSARG_RESULT, status as crate::compat::Word);
@@ -219,6 +256,171 @@ fn translate_syscall_exit_inner(tracee: &mut Tracee) {
         PR_getsockopt => {
             let status = handle_getsockopt_exit_end(tracee);
             let _ = status;
+        }
+        PR_open | PR_openat | PR_openat2 => {
+            let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
+            if !tracee.opened_guest_path.is_null() {
+                if result >= 0 {
+                    let guest = unsafe { std::ffi::CStr::from_ptr(tracee.opened_guest_path) }.to_bytes();
+                    crate::path::remember_fd_path(tracee, tracee.pid, result, guest);
+                }
+                unsafe { crate::talloc::talloc_free(tracee.opened_guest_path as crate::talloc::Ctx) };
+                tracee.opened_guest_path = std::ptr::null_mut();
+            }
+            if result >= 0 {
+                let mut path = Vec::new();
+                let reg = if sysnum == PR_open { SYSARG_1 } else { SYSARG_2 };
+                if crate::syscall::syscall::get_sysarg_path(tracee, &mut path, reg) >= 0 && path == b"/proc/self/auxv" {
+                    tracee.auxv_fd = result;
+                    tracee.sysexit_pending = true;
+                    tracee.restart_how = crate::compat::PTRACE_SYSCALL as i32;
+                }
+            }
+        }
+        PR_readlink | PR_readlinkat => {
+            let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
+            if result >= 0 {
+                let old_size = result as usize;
+                let (output, max_size, input) = if sysnum == PR_readlink {
+                    (peek_reg(tracee, RegVersion::Original, SYSARG_2), peek_reg(tracee, RegVersion::Original, SYSARG_3), peek_reg(tracee, RegVersion::Modified, SYSARG_1))
+                } else {
+                    (peek_reg(tracee, RegVersion::Original, SYSARG_3), peek_reg(tracee, RegVersion::Original, SYSARG_4), peek_reg(tracee, RegVersion::Modified, SYSARG_2))
+                };
+                let mut max_size = max_size.min(PATH_MAX as Word);
+                if max_size == 0 {
+                    set_result(tracee, -libc::EINVAL);
+                } else {
+                    let mut referee = vec![0u8; PATH_MAX + 1];
+                    if crate::mem::read_data(tracee, referee.as_mut_ptr(), output, old_size as Word) < 0 {
+                        set_result(tracee, -libc::EFAULT);
+                    } else {
+                        referee[old_size] = 0;
+                        let mut referer = vec![0u8; PATH_MAX];
+                        let read_status = crate::syscall::syscall::read_path(tracee, &mut referer, input);
+                        if read_status < 0 {
+                            set_result(tracee, read_status);
+                            return;
+                        }
+                        referer.truncate(read_status as usize);
+                        if referer.len() >= PATH_MAX {
+                            set_result(tracee, -libc::ENAMETOOLONG);
+                        } else {
+                            let mut proc_pid = 0i32;
+                            let mut proc_fd = -1i32;
+                            if referer.len() == 1 {
+                                let dirfd = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
+                                if sysnum == PR_readlink || dirfd < 0 {
+                                    set_result(tracee, -libc::EBADF);
+                                    return;
+                                }
+                                proc_pid = tracee.pid;
+                                proc_fd = dirfd;
+                                let mut link = vec![0u8; PATH_MAX];
+                                let status = crate::path::readlink_proc_pid_fd(tracee.pid, dirfd, &mut link);
+                                if status < 0 {
+                                    set_result(tracee, status);
+                                    return;
+                                }
+                                referer = link;
+                            } else if let Some((pid, fd)) = parse_proc_fd(&referer) {
+                                proc_pid = pid;
+                                proc_fd = fd;
+                            }
+                            let mut old_size = old_size;
+                            if old_size == max_size as usize {
+                                let link = vec![0u8; PATH_MAX];
+                                let mut link = link;
+                                let n = unsafe { libc::readlink(referer.as_ptr() as *const libc::c_char, link.as_mut_ptr() as *mut libc::c_char, PATH_MAX - 1) };
+                                if n > 0 {
+                                    link.truncate(n as usize);
+                                    referee[..n as usize].copy_from_slice(&link[..n as usize]);
+                                    referee[n as usize] = 0;
+                                    old_size = n as usize;
+                                }
+                            }
+                            if proc_fd >= 0 {
+                                let mut state = crate::extension::ReadlinkProcFdState {
+                                    pid: proc_pid,
+                                    fd: proc_fd,
+                                    host_path: referee.as_mut_ptr() as *mut libc::c_char,
+                                    substituted: false,
+                                };
+                                let status = crate::extension::notify_extensions(tracee, crate::extension::Event::ReadlinkProcFd(&mut state));
+                                if status < 0 {
+                                    set_result(tracee, status);
+                                    return;
+                                }
+                            }
+                            let mut guest = referee[..old_size].to_vec();
+                            let status = crate::path::detranslate_path(tracee, &mut guest, Some(&referer));
+                            if status < 0 {
+                                set_result(tracee, status);
+                            } else if status == 0 {
+                                // Symmetric binding.
+                            } else {
+                                let mut size = guest.len() + 1;
+                                guest.push(0);
+                                if size > max_size as usize { size = max_size as usize; }
+                                let written = crate::mem::write_data(tracee, output, guest.as_ptr(), size as Word);
+                                if written < 0 {
+                                    set_result(tracee, written);
+                                } else {
+                                    set_result(tracee, (size - 1) as c_int);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        PR_statfs | PR_statfs64 => {
+            let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
+            if result == 0 {
+                let mut path = Vec::new();
+                if crate::syscall::syscall::get_sysarg_path(tracee, &mut path, SYSARG_1) >= 0
+                    && path.starts_with(b"/dev/shm")
+                {
+                    let address = peek_reg(tracee, RegVersion::Original, if sysnum == PR_statfs { SYSARG_2 } else { SYSARG_3 });
+                    let magic: u32 = 0x01021994;
+                    let _ = crate::mem::write_data(tracee, address, &magic as *const u32 as *const u8, 4);
+                }
+            }
+        }
+        PR_read => {
+            let fd = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
+            let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
+            if fd == tracee.auxv_fd && result > 0 {
+                let address = peek_reg(tracee, RegVersion::Original, SYSARG_2);
+                let mut data = vec![0u8; result as usize];
+                if crate::mem::read_data(tracee, data.as_mut_ptr(), address, result as Word) >= 0 {
+                    patch_auxv_execfn(tracee, &mut data);
+                    let word = std::mem::size_of::<Word>();
+                    let mut offset = 0;
+                    while offset + word * 2 <= data.len() {
+                        let typ = Word::from_ne_bytes(data[offset..offset + word].try_into().unwrap());
+                        if typ == 31 {
+                            let value = tracee.execfn_addr as u64;
+                            let bytes = if word == 8 { value.to_ne_bytes().to_vec() } else { (value as u32).to_ne_bytes().to_vec() };
+                            if crate::mem::write_data(tracee, address + (offset + word) as Word, bytes.as_ptr(), word as Word) < 0 {
+                                break;
+                            }
+                        }
+                        if typ == 0 {
+                            break;
+                        }
+                        offset += word * 2;
+                    }
+                }
+                tracee.sysexit_pending = true;
+                tracee.restart_how = crate::compat::PTRACE_SYSCALL as i32;
+            }
+        }
+        PR_chroot => {
+            let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
+            if result == 0 || result == -libc::EPERM {
+                let status = crate::syscall::enter::apply_emulated_chroot(tracee, 0, result == 0);
+                set_result(tracee, status);
+            }
         }
         PR_statx => {
             let status = handle_statx_syscall(tracee, false);

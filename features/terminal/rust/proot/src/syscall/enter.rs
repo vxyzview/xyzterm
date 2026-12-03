@@ -432,6 +432,46 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
             }
             force_sysexit(tracee);
         }
+        PR_chroot => {
+            let _ = set_sysarg_path(tracee, b"/", SYSARG_1);
+            force_sysexit(tracee);
+        }
+        PR_unshare => {
+            let status = apply_emulated_unshare(tracee);
+            if status < 0 {
+                return status;
+            }
+            poke_reg(tracee, SYSARG_RESULT, 0);
+            set_sysnum(tracee, PR_void);
+        }
+        PR_setns => {
+            poke_reg(tracee, SYSARG_RESULT, 0);
+            set_sysnum(tracee, PR_void);
+        }
+        PR_umount | PR_umount2 => {
+            apply_emulated_umount(tracee);
+            poke_reg(tracee, SYSARG_RESULT, 0);
+            set_sysnum(tracee, PR_void);
+        }
+        PR_mount => {
+            apply_emulated_mount(tracee);
+            poke_reg(tracee, SYSARG_RESULT, 0);
+            set_sysnum(tracee, PR_void);
+        }
+        PR_pivot_root => {
+            apply_emulated_pivot_root(tracee);
+            poke_reg(tracee, SYSARG_RESULT, 0);
+            set_sysnum(tracee, PR_void);
+        }
+        PR_fsopen | PR_fsconfig | PR_fsmount | PR_fspick | PR_move_mount | PR_mount_setattr | PR_open_tree_attr => {
+            return -libc::ENOSYS;
+        }
+        PR_open_tree => {
+            if peek_reg(tracee, RegVersion::Current, SYSARG_3) & 0x800 != 0 {
+                return -libc::ENOSYS;
+            }
+            translate_sysarg(tracee, SYSARG_2, Type::Symlink);
+        }
         PR_socket => {
             let domain = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
             let mut socket_type = peek_reg(tracee, RegVersion::Original, SYSARG_2) as c_int;
@@ -845,4 +885,259 @@ pub fn resolve_openat2_in_root(tracee: &mut Tracee, flags: Word, resolve: Word) 
         Ok(host) => set_sysarg_path(tracee, &host, SYSARG_2),
         Err(e) => -e,
     }
+}
+
+// --- mount(2)-like syscalls emulation -------------------------------------
+
+fn mount_guest_path(tracee: &mut Tracee, user_path: &[u8]) -> Option<Vec<u8>> {
+    let mut guest = crate::path::guest_canonicalize(tracee, user_path).ok()?;
+    if deref_fd_link(tracee, &mut guest) < 0 {
+        return None;
+    }
+    Some(guest)
+}
+
+fn cover_cwd(tracee: &mut Tracee, guest_path: &[u8]) {
+    let fs = tracee.fs;
+    if fs.is_null() {
+        return;
+    }
+    unsafe {
+        if !(*fs).covered_cwd.is_empty() {
+            return;
+        }
+        let cwd = (*fs).cwd.clone();
+        let comparison = crate::path::compare_paths(guest_path, &cwd);
+        if comparison != crate::path::Comparison::PathsAreEqual
+            && comparison != crate::path::Comparison::Path1IsPrefix
+        {
+            return;
+        }
+        if let Ok(host) = translate_path(tracee, AT_FDCWD, b".", false) {
+            let mut st: libc::stat = std::mem::zeroed();
+            if libc::lstat(host.as_ptr() as *const libc::c_char, &mut st) == 0 && st.st_mode & libc::S_IFMT == libc::S_IFDIR {
+                (*fs).covered_cwd = host;
+            }
+        }
+    }
+}
+
+fn emulate_mount(tracee: &mut Tracee, source: &[u8], target: &[u8], fstype: &[u8], flags: Word) {
+    if flags & (libc::MS_REMOUNT as Word) != 0 {
+        return;
+    }
+    let mut host = Vec::new();
+    let mut tmpfs = false;
+    if flags & (libc::MS_BIND as Word) != 0 {
+        let Some(mut guest) = mount_guest_path(tracee, source) else { return };
+        let status = deref_fd_link(tracee, &mut guest);
+        if status < 0 {
+            return;
+        }
+        if status == 0 {
+            if let Ok(path) = translate_path(tracee, AT_FDCWD, source, true) {
+                host = path;
+            } else {
+                return;
+            }
+        } else {
+            host = guest;
+        }
+    } else {
+        match fstype {
+            b"proc" => host = b"/proc".to_vec(),
+            b"sysfs" => host = b"/sys".to_vec(),
+            b"devtmpfs" => host = b"/dev".to_vec(),
+            b"devpts" => host = b"/dev/pts".to_vec(),
+            b"tmpfs" => { host = Vec::new(); tmpfs = true; }
+            _ => return,
+        }
+        if !tmpfs {
+            }
+    }
+    let Some(guest) = mount_guest_path(tracee, target) else { return };
+    cover_cwd(tracee, &guest);
+    if tmpfs {
+        if !tracee.fs.is_null() {
+            unsafe { crate::path::binding::insort_tmpfs_binding(tracee, tracee.fs as crate::talloc::Ctx, &guest); }
+        }
+        return;
+    }
+    crate::path::chop_finality(&mut host);
+    if !tracee.fs.is_null() {
+        unsafe { crate::path::binding::insort_binding3(tracee, tracee.fs as crate::talloc::Ctx, &host, &guest); }
+    }
+}
+
+fn emulate_umount(tracee: &mut Tracee, target: &[u8]) {
+    let Some(guest) = mount_guest_path(tracee, target) else { return };
+    if guest == b"/" || tracee.fs.is_null() {
+        return;
+    }
+    let fs = unsafe { &mut *tracee.fs };
+    let mut found = None;
+    for (index, binding) in fs.bindings.guest.list.iter().enumerate() {
+        let binding_ref = unsafe { &**binding };
+        if binding_ref.guest == guest {
+            found = Some((index, *binding));
+            break;
+        }
+    }
+    if let Some((_, binding)) = found {
+        crate::path::binding::free_binding(tracee, binding);
+        unsafe { (*tracee.fs).bindings.guest.list.retain(|b| *b != binding); }
+        unsafe { (*tracee.fs).bindings.host.list.retain(|b| *b != binding); }
+    }
+}
+
+fn apply_emulated_umount(tracee: &mut Tracee) {
+    let mut path = Vec::new();
+    if get_sysarg_path(tracee, &mut path, SYSARG_1) >= 0 {
+        emulate_umount(tracee, &path);
+    }
+}
+
+fn apply_emulated_mount(tracee: &mut Tracee) {
+    let mut source = Vec::new();
+    let mut target = Vec::new();
+    let mut fstype = Vec::new();
+    if get_sysarg_path(tracee, &mut source, SYSARG_1) < 0
+        || get_sysarg_path(tracee, &mut target, SYSARG_2) < 0
+    {
+        return;
+    }
+    if get_sysarg_path(tracee, &mut fstype, SYSARG_3) < 0 {
+        fstype.clear();
+    }
+    let flags = peek_reg(tracee, RegVersion::Original, SYSARG_4);
+    emulate_mount(tracee, &source, &target, &fstype, flags);
+}
+
+fn apply_emulated_pivot_root(tracee: &mut Tracee) {
+    let mut new_root = Vec::new();
+    let mut put_old = Vec::new();
+    if get_sysarg_path(tracee, &mut new_root, SYSARG_1) < 0
+        || get_sysarg_path(tracee, &mut put_old, SYSARG_2) < 0
+    {
+        return;
+    }
+    let Some(mut new_root_guest) = mount_guest_path(tracee, &new_root) else { return };
+    crate::path::chop_finality(&mut new_root_guest);
+    let mut new_root_host = match translate_path(tracee, AT_FDCWD, &new_root, true) {
+        Ok(path) => path,
+        Err(_) => return,
+    };
+    crate::path::chop_finality(&mut new_root_host);
+    let old_root = unsafe { crate::path::binding::get_root(tracee) };
+    if tracee.fs.is_null() {
+        return;
+    }
+    let fs = unsafe { &mut *tracee.fs };
+    let bindings: Vec<*mut crate::path::binding::Binding> = fs.bindings.guest.list.clone();
+    let context = tracee.fs as crate::talloc::Ctx;
+    unsafe {
+        for binding in &bindings {
+            let value = &**binding;
+            if value.guest == new_root_guest {
+                crate::path::binding::free_binding(tracee, *binding);
+                (*tracee.fs).bindings.guest.list.retain(|b| *b != *binding);
+                (*tracee.fs).bindings.host.list.retain(|b| *b != *binding);
+            }
+        }
+        crate::path::binding::insort_binding3(tracee, context, &new_root_host, b"/");
+        // Rebase bindings below the new root.
+        let prefix = &new_root_guest;
+        if prefix.len() > 1 {
+            let list: Vec<*mut crate::path::binding::Binding> = (*tracee.fs).bindings.guest.list.clone();
+            for binding in list {
+                let value = &*binding;
+                if value.guest.starts_with(prefix) && value.guest.get(prefix.len()) == Some(&b'/') {
+                    let rebased = value.guest[prefix.len()..].to_vec();
+                    let host = value.host.clone();
+                    crate::path::binding::insort_binding3(tracee, context, &host, &rebased);
+                }
+            }
+        }
+        let _ = old_root;
+    }
+}
+
+/// Emulate `chroot(2)` by replacing the root binding.
+pub fn apply_emulated_chroot(tracee: &mut Tracee, address: Word, permitted: bool) -> c_int {
+    let mut path = vec![0u8; PATH_MAX];
+    let status = crate::syscall::syscall::read_path(tracee, &mut path, peek_reg(tracee, RegVersion::Original, SYSARG_1));
+    if status < 0 {
+        return status;
+    }
+    path.truncate(status as usize);
+    if path.is_empty() {
+        return -libc::ENOENT;
+    }
+    let Some(guest) = crate::path::guest_canonicalize(tracee, &path).ok() else { return -libc::ENOENT };
+    let host = match translate_path(tracee, AT_FDCWD, &guest, true) {
+        Ok(path) => path,
+        Err(e) => return -e,
+    };
+    let mut real = vec![0u8; PATH_MAX];
+    let resolved = unsafe { libc::realpath(host.as_ptr() as *const libc::c_char, real.as_mut_ptr() as *mut libc::c_char) };
+    if resolved.is_null() {
+        return -errno();
+    }
+    let len = real.iter().position(|&b| b == 0).unwrap_or(0);
+    real.truncate(len);
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    if unsafe { libc::stat(real.as_ptr() as *const libc::c_char, &mut st) } < 0 {
+        return -errno();
+    }
+    if st.st_mode & libc::S_IFMT != libc::S_IFDIR {
+        return -libc::ENOTDIR;
+    }
+    if !permitted {
+        let access = unsafe { libc::access(real.as_ptr() as *const libc::c_char, libc::X_OK) };
+        return if access < 0 { -errno() } else { -libc::EPERM };
+    }
+    if tracee.fs.is_null() {
+        return 0;
+    }
+    let context = tracee.fs as crate::talloc::Ctx;
+    let bindings: Vec<*mut crate::path::binding::Binding> = unsafe { (*tracee.fs).bindings.guest.list.clone() };
+    unsafe {
+        for binding in &bindings {
+            let value = &**binding;
+            if value.guest == b"/" {
+                crate::path::binding::free_binding(tracee, *binding);
+                (*tracee.fs).bindings.guest.list.retain(|b| *b != *binding);
+                (*tracee.fs).bindings.host.list.retain(|b| *b != *binding);
+            }
+        }
+        crate::path::binding::insort_binding3(tracee, context, &real, b"/");
+        let prefix = guest.clone();
+        if prefix.len() > 1 {
+            let list: Vec<*mut crate::path::binding::Binding> = (*tracee.fs).bindings.guest.list.clone();
+            for binding in list {
+                let value = &*binding;
+                if value.guest.starts_with(&prefix) && value.guest.get(prefix.len()) == Some(&b'/') {
+                    let rebased = value.guest[prefix.len()..].to_vec();
+                    let host = value.host.clone();
+                    crate::path::binding::insort_binding3(tracee, context, &host, &rebased);
+                }
+            }
+        }
+        (*tracee.fs).cwd = b"/".to_vec();
+        (*tracee.fs).covered_cwd.clear();
+    }
+    let _ = address;
+    0
+}
+
+pub fn apply_emulated_unshare(tracee: &mut Tracee) -> c_int {
+    let flags = peek_reg(tracee, RegVersion::Original, SYSARG_1);
+    if flags & (CLONE_NEWNS | CLONE_NEWUSER) != 0 {
+        let status = unsafe { crate::tracee::unshare_fs(tracee, flags & CLONE_NEWNS != 0) };
+        if status < 0 {
+            return status;
+        }
+        force_sysexit(tracee);
+    }
+    0
 }
