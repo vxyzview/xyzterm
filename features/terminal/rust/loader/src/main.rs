@@ -9,6 +9,7 @@
 
 #[cfg(target_os = "android")]
 #[allow(suspicious_runtime_symbol_definitions)]
+#[allow(suspicious_runtime_symbol_definitions)]
 #[no_mangle]
 pub unsafe extern "C" fn memset(dest: *mut u8, value: i32, count: usize) -> *mut u8 {
     let mut i = 0;
@@ -20,6 +21,7 @@ pub unsafe extern "C" fn memset(dest: *mut u8, value: i32, count: usize) -> *mut
 }
 
 #[cfg(target_os = "android")]
+#[allow(suspicious_runtime_symbol_definitions)]
 #[no_mangle]
 pub unsafe extern "C" fn wcslen(text: *const i32) -> usize {
     let mut len = 0;
@@ -30,6 +32,7 @@ pub unsafe extern "C" fn wcslen(text: *const i32) -> usize {
 }
 
 #[cfg(target_os = "android")]
+#[allow(suspicious_runtime_symbol_definitions)]
 #[no_mangle]
 pub unsafe extern "C" fn strlen(text: *const u8) -> usize {
     let mut len = 0;

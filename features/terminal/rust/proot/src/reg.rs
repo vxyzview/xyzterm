@@ -173,6 +173,73 @@ unsafe fn write_bank(bank: *mut UserRegs, reg: Reg, _aarch32: bool, value: Word)
 }
 
 // ---------------------------------------------------------------------------
+// i386 / x86_64 System V layouts (`struct user_regs_struct`)
+// ---------------------------------------------------------------------------
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+mod layout {
+    use super::*;
+
+    #[cfg(target_arch = "x86_64")]
+    pub fn index(reg: Reg) -> usize {
+        match reg {
+            Reg::SysargNum => 15,
+            Reg::Sysarg1 | Reg::Userarg1 => 14,
+            Reg::Sysarg2 => 13,
+            Reg::Sysarg3 => 12,
+            Reg::Sysarg4 => 7,
+            Reg::Sysarg5 => 9,
+            Reg::Sysarg6 => 8,
+            Reg::SysargResult => 10,
+            Reg::StackPointer => 19,
+            Reg::InstrPointer => 16,
+            Reg::RtldFini => 12,
+            Reg::StateFlags => 18,
+        }
+    }
+
+    #[cfg(target_arch = "x86")]
+    pub fn index(reg: Reg) -> usize {
+        match reg {
+            Reg::SysargNum => 11,
+            Reg::Sysarg1 | Reg::Userarg1 => 0,
+            Reg::Sysarg2 => 1,
+            Reg::Sysarg3 => 2,
+            Reg::Sysarg4 => 3,
+            Reg::Sysarg5 => 4,
+            Reg::Sysarg6 => 5,
+            Reg::SysargResult => 6,
+            Reg::StackPointer => 15,
+            Reg::InstrPointer => 12,
+            Reg::RtldFini => 2,
+            Reg::StateFlags => 14,
+        }
+    }
+
+    pub unsafe fn read(bank: *const UserRegs, reg: Reg) -> Word {
+        (*bank).uregs[index(reg)] as Word
+    }
+
+    pub unsafe fn write(bank: *mut UserRegs, reg: Reg, value: Word) {
+        (*bank).uregs[index(reg)] = value as u64;
+    }
+
+    pub fn restorable(_reg: Reg) -> bool {
+        true
+    }
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+unsafe fn read_bank(bank: *const UserRegs, reg: Reg, _aarch32: bool) -> Word {
+    layout::read(bank, reg)
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+unsafe fn write_bank(bank: *mut UserRegs, reg: Reg, _aarch32: bool, value: Word) {
+    layout::write(bank, reg, value)
+}
+
+// ---------------------------------------------------------------------------
 // Cached register access
 // ---------------------------------------------------------------------------
 
@@ -427,6 +494,8 @@ pub fn print_current_regs(tracee: &Tracee, verbose_level: i32, message: &str) {
 
 /// Size of the syscall instruction for this stop, in bytes.
 pub fn get_systrap_size(tracee: &Tracee) -> Word {
+    #[cfg(not(any(target_arch = "arm", target_arch = "aarch64")))]
+    let _ = tracee;
     #[cfg(target_arch = "arm")]
     {
         // Thumb mode uses a 2-byte syscall instruction.

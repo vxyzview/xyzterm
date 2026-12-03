@@ -19,6 +19,7 @@ mod path;
 mod pipe_shadow;
 mod proot_cli;
 mod ptrace;
+mod ptrace_user;
 mod reg;
 mod seccomp;
 mod syscall;

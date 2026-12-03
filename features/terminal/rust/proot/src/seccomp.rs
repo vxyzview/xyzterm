@@ -28,6 +28,7 @@ const SECCOMP_RET_DATA: u32 = 0x0000_ffff;
 const AUDIT_ARCH_I386: u32 = 0x4000_0003;
 #[allow(dead_code)] // used only when building for x86_64
 const AUDIT_ARCH_X86_64: u32 = 0xc000_003e;
+#[allow(dead_code)]
 const AUDIT_ARCH_ARM: u32 = 0x4000_0028;
 #[allow(dead_code)] // used only when building for aarch64
 const AUDIT_ARCH_AARCH64: u32 = 0xc000_00b7;
@@ -421,6 +422,7 @@ fn set_original_regs_after_seccomp(tracee: &mut Tracee) {
         tracee._regs[crate::reg::RegVersion::Current as usize];
 }
 
+#[allow(dead_code)]
 fn restore_sysarg1_after_sigsys(tracee: &mut Tracee) {
     if tracee.restore_sysarg1_after_sigsys
         && crate::sysnum::get_sysnum(tracee, crate::reg::RegVersion::Original)
@@ -454,14 +456,14 @@ pub fn handle_seccomp_event(tracee: &mut Tracee) -> c_int {
     crate::reg::save_current_regs(tracee, crate::reg::RegVersion::OriginalSeccompRewrite);
 
     #[cfg(target_arch = "x86_64")]
-    unsafe {
+    {
         let regs = &mut tracee._regs[crate::reg::RegVersion::Current as usize];
-        regs.orig_rax = regs.rax;
+        regs.uregs[15] = regs.uregs[10];
     }
     #[cfg(target_arch = "x86")]
-    unsafe {
+    {
         let regs = &mut tracee._regs[crate::reg::RegVersion::Current as usize];
-        regs.orig_eax = regs.eax;
+        regs.uregs[11] = regs.uregs[6] as u64;
     }
 
     handle_seccomp_event_common(tracee)

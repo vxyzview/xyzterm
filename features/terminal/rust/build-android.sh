@@ -8,7 +8,7 @@ api=${3:-26}
 root=$(cd "$(dirname "$0")" && pwd)
 bindir="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
 crate=${4:-proot}
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$root=. -C debuginfo=0"
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$root=. -C debuginfo=0 -C link-arg=-Wno-unused-command-line-argument"
 
 build_abi() {
     abi=$1

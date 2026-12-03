@@ -645,13 +645,7 @@ unsafe fn peek_data(
 fn convert_user_offset(address: Word) -> Word {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
-        let offset = address as usize;
-        let n = offset / std::mem::size_of::<Word>();
-        let rem = offset % std::mem::size_of::<Word>();
-        if n >= crate::ptrace_user::USER32_NB_REGS {
-            return Word::MAX;
-        }
-        crate::ptrace_user::USER32_REGS_OFFSET + n * 4 + rem
+        crate::ptrace_user::convert_user_offset(address as usize) as Word
     }
     #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
     {

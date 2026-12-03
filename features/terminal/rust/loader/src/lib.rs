@@ -393,6 +393,36 @@ pub mod raw {
         pub const MPROTECT: usize = 10;
     }
 
+    #[cfg(target_arch = "x86_64")]
+    #[inline(always)]
+    unsafe fn syscall1(number: usize, a1: usize) -> isize {
+        let ret: isize;
+        core::arch::asm!("syscall", inlateout("rax") number => ret, in("rdi") a1,
+            lateout("rcx") _, lateout("r11") _, options(nostack));
+        ret
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline(always)]
+    unsafe fn syscall3(number: usize, a1: usize, a2: usize, a3: usize) -> isize {
+        let ret: isize;
+        core::arch::asm!("syscall", inlateout("rax") number => ret, in("rdi") a1,
+            in("rsi") a2, in("rdx") a3, lateout("rcx") _, lateout("r11") _,
+            options(nostack));
+        ret
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline(always)]
+    unsafe fn syscall6(number: usize, a1: usize, a2: usize, a3: usize, a4: usize,
+        a5: usize, a6: usize) -> isize {
+        let ret: isize;
+        core::arch::asm!("syscall", inlateout("rax") number => ret, in("rdi") a1,
+            in("rsi") a2, in("rdx") a3, in("r10") a4, in("r8") a5, in("r9") a6,
+            lateout("rcx") _, lateout("r11") _, options(nostack));
+        ret
+    }
+
     #[cfg(target_arch = "aarch64")]
     #[inline(always)]
     unsafe fn syscall1(number: usize, a1: usize) -> isize {

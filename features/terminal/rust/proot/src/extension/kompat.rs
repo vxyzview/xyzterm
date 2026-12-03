@@ -6,6 +6,8 @@
 use std::os::raw::{c_char, c_int};
 
 use crate::abi::{get_abi, sizeof_word};
+#[cfg(target_arch = "x86_64")]
+use crate::abi::Abi;
 use crate::auxv::{add_elf_aux_vector, fetch_elf_aux_vectors, get_elf_aux_vectors_address, push_elf_aux_vectors};
 use crate::chain::{force_chain_final_result, register_chained_syscall};
 use crate::compat::*;
@@ -386,7 +388,8 @@ fn handle_sysenter_end(tracee: &mut Tracee, config: &Config) -> c_int {
             );
         }
         PR_pselect6 => {
-            let modif = Modif::new(kernel_version(2, 6, 16), PR__newselect);
+            #[allow(unused_mut)]
+            let mut modif = Modif::new(kernel_version(2, 6, 16), PR__newselect);
             #[cfg(target_arch = "x86_64")]
             {
                 modif.new_sysarg_num = if get_abi(tracee) != Abi::Abi2 {

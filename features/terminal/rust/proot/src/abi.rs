@@ -27,7 +27,7 @@ pub fn is_aarch32_regs(_tracee: &Tracee, _version: RegVersion) -> bool {
     true
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub fn is_aarch32_regs(_tracee: &Tracee, _version: RegVersion) -> bool {
     false
 }
