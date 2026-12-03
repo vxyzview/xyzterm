@@ -96,7 +96,6 @@ pub enum SysnumWorkaround {
 }
 
 /// Not-yet-ported shared objects; held by pointer, as in C.
-pub enum PendingBind {}
 pub use crate::chain::ChainedSyscalls;
 pub use crate::execve::LoadInfo;
 pub use crate::extension::Extensions;
@@ -231,7 +230,7 @@ pub struct Tracee {
     pub pending_fake_netlink_socket: bool,
     pub pending_real_netlink_socket: bool,
     pub pending_netlink_connect: bool,
-    pub pending_bind: *mut PendingBind,
+    pub pending_bind: *mut crate::syscall::socket::PendingBind,
     pub recv_name_sizes: *mut u32,
     pub as_ptracer: AsPtracer,
     pub as_ptracee: AsPtracee,
@@ -258,6 +257,7 @@ pub struct Tracee {
     pub load_info: *mut LoadInfo,
     pub execfn_addr: Word,
     pub auxv_fd: i32,
+    pub recv_name_sizes_count: usize,
     pub opened_guest_path: *mut c_char,
     pub opening_with_openat2: bool,
     pub pokedata_workaround_stub_addr: Word,
