@@ -311,6 +311,12 @@ impl Tracee {
             (*tracee).chain.sysnum_workaround_state = SysnumWorkaround::Inactive;
             (*tracee).as_ptracer.waits_in = WaitsIn::DoesntWait;
             (*tracee).auxv_fd = -1;
+            // All-zero bytes are NOT `None` for `Option<Vec<_>>` (its niche
+            // lives in the capacity field), so zeroed memory reads back as
+            // `Some(vec![])`. `which()` would then search an empty list and
+            // never fall back to $PATH, failing every bare command name
+            // ("'true' not found ... $PATH="). Write a real default instead.
+            std::ptr::write(std::ptr::addr_of_mut!((*tracee).reconf), Reconf::default());
         }
         tracee
     }
@@ -1268,4 +1274,21 @@ pub unsafe fn kill_all_tracees() {
 /// `were_all_tracees_killed()`.
 pub fn were_all_tracees_killed() -> bool {
     ALL_TRACEES_KILLED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression: a zero-filled `Option<Vec<_>>` is `Some(vec![])`, which made
+    /// `which()` skip $PATH and reject every bare command name.
+    #[test]
+    fn new_tracee_has_no_explicit_path_list() {
+        unsafe {
+            let tracee = new_dummy_tracee(std::ptr::null_mut());
+            assert!(!tracee.is_null());
+            assert!((*tracee).reconf.paths.is_none());
+            assert!((*tracee).reconf.tracee.is_null());
+        }
+    }
 }
