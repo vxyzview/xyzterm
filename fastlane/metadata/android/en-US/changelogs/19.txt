@@ -1,0 +1,6 @@
+xyzterm 1.1.2
+
+- PRoot, loader and link2symlink are now native Rust with no C, C++ or assembly left
+- Fixed the proot startup over-read and the guest loader crash caused by a bad load-script layout
+- Fixed Android multi-ABI builds and cleared all Rust and Kotlin compiler warnings
+- Updated Gradle, AGP, Kotlin, Compose, AndroidX, NDK and CI actions to latest stable

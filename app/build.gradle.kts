@@ -20,8 +20,8 @@ android {
         targetSdk = 37
 
         // versioning
-        versionCode = 17
-        versionName = "1.1.0-beta.1"
+        versionCode = 19
+        versionName = "1.1.2"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -37,12 +37,12 @@ android {
     productFlavors {
         create("arm") {
             dimension = "abi"
-            versionCode = 17
+            versionCode = 19
             ndk { abiFilters += "armeabi-v7a" }
         }
         create("arm64") {
             dimension = "abi"
-            versionCode = 18
+            versionCode = 20
             ndk { abiFilters += "arm64-v8a" }
         }
     }
