@@ -38,10 +38,16 @@ fn wifsignaled(status: c_int) -> bool {
 // PTRACE_POKEDATA workaround
 // ---------------------------------------------------------------------------
 
+#[cfg(target_arch = "aarch64")]
 extern "C" {
     fn launcher_pokedata_workaround();
     static offset_to_pokedata_workaround: libc::ssize_t;
 }
+
+#[cfg(not(target_arch = "aarch64"))]
+unsafe extern "C" fn launcher_pokedata_workaround() {}
+#[cfg(not(target_arch = "aarch64"))]
+static offset_to_pokedata_workaround: libc::ssize_t = 0;
 
 #[cfg(target_arch = "aarch64")]
 core::arch::global_asm!(
@@ -92,6 +98,12 @@ fn ptrace_pokedata_or_via_stub(tracee: &mut Tracee, addr: Word, word: Word) -> c
                     }
                 }
             }
+        }
+
+        if *needed && !cfg!(target_arch = "aarch64") {
+            note::note(Some(&*tracee), ERROR, INTERNAL, "POKEDATA workaround is only supported on AArch64");
+            set_errno(libc::EIO);
+            return -1;
         }
 
         if *needed && is_32on64_mode(tracee) {
@@ -203,7 +215,7 @@ fn ptrace_pokedata_or_via_stub(tracee: &mut Tracee, addr: Word, word: Word) -> c
 pub fn mem_prepare_after_execve(tracee: &mut Tracee) {
     let ip = peek_reg(tracee, RegVersion::Current, Reg::InstrPointer);
     tracee.pokedata_workaround_stub_addr =
-        ip.wrapping_add(unsafe { offset_to_pokedata_workaround } as Word);
+        ip.wrapping_add(#[allow(unused_unsafe)] unsafe { offset_to_pokedata_workaround } as Word);
 }
 
 pub fn mem_prepare_before_first_execve(tracee: &mut Tracee) {
