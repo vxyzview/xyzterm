@@ -49,7 +49,7 @@ pub fn translate_setrlimit_exit(tracee: &Tracee, is_prlimit: bool) -> c_int {
     } else {
         let mut value = peek_word(tracee, address) as u32 as u64;
         if is_32on64_mode(tracee) && value == u32::MAX as u64 {
-            value = libc::RLIM_INFINITY;
+            value = libc::RLIM_INFINITY as u64;
         }
         if errno() != 0 {
             return -errno();

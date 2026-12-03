@@ -895,12 +895,12 @@ fn decrement_removed_link_count(
         Some(directory) => directory,
         None => return status,
     };
-    if unsafe { libc::chmod(c_directory.as_ptr(), (stat.st_mode & 0o7777) | libc::S_IWUSR) } < 0 {
+    if unsafe { libc::chmod(c_directory.as_ptr(), ((stat.st_mode & 0o7777) | crate::compat::S_IWUSR) as libc::mode_t) } < 0 {
         return status;
     }
     let status = decrement_intermediate_count(tracee, link, intermediate);
     unsafe {
-        libc::chmod(c_directory.as_ptr(), stat.st_mode & 0o7777);
+        libc::chmod(c_directory.as_ptr(), (stat.st_mode & 0o7777) as libc::mode_t);
     }
     status
 }
@@ -1605,14 +1605,14 @@ fn grant_permissions(path: &[u8]) -> Option<libc::mode_t> {
     if (stat.st_mode & crate::compat::S_IFMT) != crate::compat::S_IFDIR {
         return None;
     }
-    if (stat.st_mode & libc::S_IRWXU) == libc::S_IRWXU {
+    if (stat.st_mode & crate::compat::S_IRWXU) == crate::compat::S_IRWXU {
         return None;
     }
     let c_path = cstring(path)?;
-    if unsafe { libc::chmod(c_path.as_ptr(), (stat.st_mode & 0o7777) | libc::S_IRWXU) } < 0 {
+    if unsafe { libc::chmod(c_path.as_ptr(), ((stat.st_mode & 0o7777) | crate::compat::S_IRWXU) as libc::mode_t) } < 0 {
         return None;
     }
-    Some(stat.st_mode & 0o7777)
+    Some((stat.st_mode & 0o7777) as libc::mode_t)
 }
 
 fn restore_permissions(path: &[u8], mode: Option<libc::mode_t>) {

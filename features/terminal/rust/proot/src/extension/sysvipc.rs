@@ -469,7 +469,7 @@ unsafe fn do_msgrcv(tracee: &mut Tracee, config: *mut Config, queue_index: usize
         }
     };
     let mtext_len = queue.items[position].mtext.len();
-    let now = unsafe { libc::time(std::ptr::null_mut()) };
+    let now = unsafe { libc::time(std::ptr::null_mut()) } as i64;
     let status = msg_deliver(tracee, config, queue, position, now);
     if status >= 0 && !copy {
         queue.stats.qnum -= 1;

@@ -68,8 +68,8 @@ pub fn translate_brk_enter(tracee: &mut Tracee) {
         set_sysnum(tracee, sysnum);
         poke_reg(tracee, Reg::Sysarg1, new_brk_address);
         poke_reg(tracee, Reg::Sysarg2, heap_offset);
-        poke_reg(tracee, Reg::Sysarg3, PROT_READ | PROT_WRITE);
-        poke_reg(tracee, Reg::Sysarg4, libc::MAP_PRIVATE as Word | MAP_ANONYMOUS);
+        poke_reg(tracee, Reg::Sysarg3, (PROT_READ | PROT_WRITE) as Word);
+        poke_reg(tracee, Reg::Sysarg4, libc::MAP_PRIVATE as Word | libc::MAP_ANONYMOUS as Word);
         poke_reg(tracee, Reg::Sysarg5, (-1i64) as Word);
         poke_reg(tracee, Reg::Sysarg6, 0);
         return;

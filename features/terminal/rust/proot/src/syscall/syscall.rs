@@ -5,6 +5,7 @@
 
 use std::os::raw::c_int;
 
+#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use crate::abi::is_32on64_mode;
 use crate::chain::{has_chained_syscalls, restart_current_syscall_as_chained};
 use crate::compat::{PATH_MAX, SYSCALL_AVOIDER, Word};
@@ -77,12 +78,14 @@ pub fn set_sysarg_path(tracee: &mut Tracee, path: &[u8], reg: Reg) -> c_int {
 
 /// Whether the syscall number `tracee` holds in `version` is the avoider.
 pub fn is_voided_syscall(tracee: &Tracee, version: RegVersion) -> bool {
-    let mut avoider = SYSCALL_AVOIDER;
-
     #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-    if is_32on64_mode(tracee) {
-        avoider &= 0xFFFF_FFFF;
-    }
+    let avoider = if is_32on64_mode(tracee) {
+        SYSCALL_AVOIDER & 0xFFFF_FFFF
+    } else {
+        SYSCALL_AVOIDER
+    };
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    let avoider = SYSCALL_AVOIDER;
 
     peek_reg(tracee, version, SYSARG_NUM) == avoider
         && peek_reg(tracee, RegVersion::Original, SYSARG_NUM) != avoider

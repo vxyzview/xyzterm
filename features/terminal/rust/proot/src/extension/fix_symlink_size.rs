@@ -7,7 +7,7 @@
 use std::ffi::CString;
 use std::os::raw::{c_char, c_int};
 
-use crate::compat::{PATH_MAX, S_IFLNK, S_IFMT};
+use crate::compat::{PATH_MAX, S_IFLNK, S_IFMT, Word};
 use crate::extension::{config, tracee, Event, Extension, FilteredSysnum, FILTER_SYSEXIT, FILTERED_SYSNUM_END};
 use crate::mem::{read_data, read_string, write_data};
 use crate::reg::{peek_reg, RegVersion, SYSARG_1, SYSARG_2, SYSARG_RESULT};
@@ -35,7 +35,7 @@ unsafe fn handle_sysexit_end(tracee: &mut Tracee) -> c_int {
                 tracee,
                 original.as_mut_ptr(),
                 peek_reg(tracee, RegVersion::Modified, SYSARG_1),
-                PATH_MAX as u64,
+                PATH_MAX as Word,
             );
             if size < 0 {
                 return size;
@@ -53,7 +53,7 @@ unsafe fn handle_sysexit_end(tracee: &mut Tracee) -> c_int {
             if status < 0 {
                 return status;
             }
-            if (statl.st_mode & S_IFMT as libc::mode_t) != S_IFLNK as libc::mode_t {
+            if (statl.st_mode as u32 & S_IFMT) != S_IFLNK {
                 return 0;
             }
 
@@ -73,17 +73,17 @@ unsafe fn handle_sysexit_end(tracee: &mut Tracee) -> c_int {
                 tracee,
                 &mut statl as *mut libc::stat as *mut u8,
                 stat_address,
-                std::mem::size_of::<libc::stat>() as u64,
+                std::mem::size_of::<libc::stat>() as Word,
             );
             if status < 0 {
                 return status;
             }
-            statl.st_size = size as libc::off_t;
+            statl.st_size = size as i64;
             write_data(
                 tracee,
                 stat_address,
                 &statl as *const libc::stat as *const u8,
-                std::mem::size_of::<libc::stat>() as u64,
+                std::mem::size_of::<libc::stat>() as Word,
             )
         }
         _ => 0,

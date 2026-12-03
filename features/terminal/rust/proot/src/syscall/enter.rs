@@ -405,7 +405,7 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
                 if read_data(tracee, args.as_mut_ptr(), addr, 8) < 0 {
                     0
                 } else {
-                    Word::from_ne_bytes(args)
+                    u64::from_ne_bytes(args) as Word
                 }
             } else {
                 0

@@ -181,8 +181,8 @@ pub fn handle_statx_syscall(tracee: &mut Tracee, from_sigsys: bool) -> c_int {
             state.statx_buf.stx_btime.tv_sec = stat_buf.st_ctime as i64;
             state.statx_buf.stx_btime.tv_nsec = stat_buf.st_ctime_nsec as u32;
         }
-        state.statx_buf.stx_rdev_major = { libc::major(stat_buf.st_rdev) } as u32;
-        state.statx_buf.stx_rdev_minor = { libc::minor(stat_buf.st_rdev) } as u32;
+        state.statx_buf.stx_rdev_major = { libc::major(stat_buf.st_rdev as libc::dev_t) } as u32;
+        state.statx_buf.stx_rdev_minor = { libc::minor(stat_buf.st_rdev as libc::dev_t) } as u32;
         state.updated_stats = true;
     } else {
         let status = read_data(

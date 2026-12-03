@@ -978,7 +978,7 @@ fn get_word(tracee: &Tracee, data: &[u8]) -> Word {
     } else {
         let mut bytes = [0u8; 8];
         bytes.copy_from_slice(&data[..8]);
-        Word::from_ne_bytes(bytes)
+        u64::from_ne_bytes(bytes) as Word
     }
 }
 

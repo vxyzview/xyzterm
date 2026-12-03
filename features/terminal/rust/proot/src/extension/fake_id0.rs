@@ -592,12 +592,12 @@ fn handle_sysexit_start(tracee: &mut Tracee, config: &mut Config) -> c_int {
     if status < 0 {
         return 0;
     }
-    if st.st_mode & libc::S_ISUID != 0 {
+    if st.st_mode & crate::compat::S_ISUID != 0 {
         config.euid = 0;
         config.suid = 0;
         config.caps_active = true;
     }
-    if st.st_mode & libc::S_ISGID != 0 {
+    if st.st_mode & crate::compat::S_ISGID != 0 {
         config.egid = 0;
         config.sgid = 0;
     }
@@ -729,7 +729,7 @@ struct ModifiedNode {
 unsafe fn restore_mode(node: *mut u8) -> c_int {
     let node = &*(node as *const ModifiedNode);
     if !node.path.is_null() {
-        libc::chmod(node.path, node.mode);
+        libc::chmod(node.path, node.mode as libc::mode_t);
     }
     0
 }
@@ -749,11 +749,11 @@ fn override_permissions(tracee: &mut Tracee, path: &[u8], access: &HostPathAcces
         perms = target;
     }
 
-    let allowed = (libc::S_IRWXU | libc::S_IRWXG | libc::S_IRWXO) as u32;
+    let allowed = (crate::compat::S_IRWXU | crate::compat::S_IRWXG | crate::compat::S_IRWXO) as u32;
     let mut new_mode = perms.st_mode & allowed;
-    new_mode |= libc::S_IRUSR | libc::S_IWUSR;
+    new_mode |= crate::compat::S_IRUSR | crate::compat::S_IWUSR;
     if perms.st_mode & crate::compat::S_IFMT == crate::compat::S_IFDIR {
-        new_mode |= libc::S_IXUSR;
+        new_mode |= crate::compat::S_IXUSR;
     }
     if new_mode == perms.st_mode & allowed {
         return;
@@ -801,7 +801,7 @@ fn override_permissions(tracee: &mut Tracee, path: &[u8], access: &HostPathAcces
 
     let c_path = std::ffi::CString::new(path).unwrap_or_default();
     unsafe {
-        libc::chmod(c_path.as_ptr(), new_mode);
+        libc::chmod(c_path.as_ptr(), new_mode as libc::mode_t);
     }
 }
 

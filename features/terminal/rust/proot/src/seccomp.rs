@@ -29,6 +29,7 @@ const AUDIT_ARCH_I386: u32 = 0x4000_0003;
 #[allow(dead_code)] // used only when building for x86_64
 const AUDIT_ARCH_X86_64: u32 = 0xc000_003e;
 const AUDIT_ARCH_ARM: u32 = 0x4000_0028;
+#[allow(dead_code)] // used only when building for aarch64
 const AUDIT_ARCH_AARCH64: u32 = 0xc000_00b7;
 
 use crate::abi::Abi;

@@ -305,3 +305,12 @@ pub const PTRACE_SEIZE: c_uint = 16902;
 pub const PTRACE_INTERRUPT: c_uint = 16903;
 pub const PTRACE_LISTEN: c_uint = 16904;
 pub const PTRACE_ARCH_PRCTL: c_uint = 16910;
+
+pub const S_ISUID: u32 = 0o4000;
+pub const S_ISGID: u32 = 0o2000;
+pub const S_IRWXU: u32 = 0o700;
+pub const S_IRUSR: u32 = 0o400;
+pub const S_IWUSR: u32 = 0o200;
+pub const S_IXUSR: u32 = 0o100;
+pub const S_IRWXG: u32 = 0o070;
+pub const S_IRWXO: u32 = 0o007;
