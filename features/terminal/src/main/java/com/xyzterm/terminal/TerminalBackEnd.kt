@@ -1,3 +1,5 @@
+@file:Suppress("RETURN_VALUE_NOT_USED", "RETURN_VALUE_NOT_USED_COERCION") // best-effort calls; failure is intentionally ignored
+
 package com.xyzterm.terminal
 
 import android.Manifest
