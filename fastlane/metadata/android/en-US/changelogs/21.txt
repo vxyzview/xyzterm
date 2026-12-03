@@ -1,0 +1,4 @@
+xyzterm 1.1.4
+
+- Fixed bare command names ("true", "ls") being rejected by PRoot: a zeroed reconf read back as an empty path list instead of "unset", so $PATH lookup was skipped
+- The sandbox no longer mounts the host /sys
