@@ -1,0 +1,5 @@
+xyzterm 1.1.0-beta.1
+
+- PRoot, loader and link2symlink are now native Rust with no C, C++ or assembly left
+- Fixed Android multi-ABI builds and cleared all Rust and Kotlin compiler warnings
+- Updated Gradle, AGP, Kotlin, Compose, AndroidX, NDK and CI actions to latest stable
