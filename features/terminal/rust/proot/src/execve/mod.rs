@@ -30,25 +30,51 @@ use crate::sysnum::{set_sysnum, PR_void};
 use crate::talloc::{self, Ctx};
 use crate::tracee::Tracee;
 
+// Load bases of position independent objects, from PRoot's `arch.h`.
+//
+// The executable and its ELF interpreter (ld.so) are both mapped with
+// MAP_FIXED, so their bases MUST differ and their images must not overlap:
+// otherwise the interpreter is mapped over the program, AT_PHDR then points
+// at ld.so's own program headers (which have no PT_INTERP), and glibc aborts
+// with "rtld.c: rtld_setup_main_map: Assertion `_dl_rtld_map.l_libname'
+// failed!".  The `_32` variants apply to 32-bit programs run on a 64-bit
+// kernel (see `is_class32()` in `compute_load_addresses()`).
+
+// aarch64 bases are 64 KiB aligned (upstream: 0x5555555000 / 0x7777777000),
+// because MAP_FIXED fails on 16 KiB-page kernels at a merely 4 KiB-aligned
+// address.
+
 /// `EXEC_PIC_ADDRESS` of `arch.h`.
+#[cfg(target_arch = "x86_64")]
+pub const EXEC_PIC_ADDRESS: Word = 0x0000_5555_5555_4000;
+#[cfg(target_arch = "x86_64")]
+pub const EXEC_PIC_ADDRESS_32: Word = 0x0000_0000_0f00_0000;
 #[cfg(target_arch = "aarch64")]
-pub const EXEC_PIC_ADDRESS: Word = 0x0000_0000_5555_0000;
+pub const EXEC_PIC_ADDRESS: Word = 0x0000_0055_5555_0000;
 #[cfg(target_arch = "aarch64")]
-pub const EXEC_PIC_ADDRESS_32: Word = 0x0000_0000_5555_0000;
-#[cfg(not(target_arch = "aarch64"))]
-pub const EXEC_PIC_ADDRESS: Word = 0x0000_0000_5555_0000;
-#[cfg(not(target_arch = "aarch64"))]
-pub const EXEC_PIC_ADDRESS_32: Word = 0x0000_0000_5555_0000;
+pub const EXEC_PIC_ADDRESS_32: Word = 0x0000_0000_0f00_0000;
+#[cfg(any(target_arch = "arm", target_arch = "x86"))]
+pub const EXEC_PIC_ADDRESS: Word = 0x0f00_0000;
+#[cfg(any(target_arch = "arm", target_arch = "x86"))]
+pub const EXEC_PIC_ADDRESS_32: Word = 0x0f00_0000;
 
 /// `INTERP_PIC_ADDRESS` of `arch.h`.
+#[cfg(target_arch = "x86_64")]
+pub const INTERP_PIC_ADDRESS: Word = 0x0000_7fff_f7dd_7000;
+#[cfg(target_arch = "x86_64")]
+pub const INTERP_PIC_ADDRESS_32: Word = 0x0000_0000_af00_0000;
 #[cfg(target_arch = "aarch64")]
-pub const INTERP_PIC_ADDRESS: Word = 0x0000_0000_5555_0000;
+pub const INTERP_PIC_ADDRESS: Word = 0x0000_0077_7777_0000;
 #[cfg(target_arch = "aarch64")]
-pub const INTERP_PIC_ADDRESS_32: Word = 0x0000_0000_5555_0000;
-#[cfg(not(target_arch = "aarch64"))]
-pub const INTERP_PIC_ADDRESS: Word = 0x0000_0000_5555_0000;
-#[cfg(not(target_arch = "aarch64"))]
-pub const INTERP_PIC_ADDRESS_32: Word = 0x0000_0000_5555_0000;
+pub const INTERP_PIC_ADDRESS_32: Word = 0x0000_0000_1f00_0000;
+#[cfg(target_arch = "arm")]
+pub const INTERP_PIC_ADDRESS: Word = 0x1f00_0000;
+#[cfg(target_arch = "arm")]
+pub const INTERP_PIC_ADDRESS_32: Word = 0x1f00_0000;
+#[cfg(target_arch = "x86")]
+pub const INTERP_PIC_ADDRESS: Word = 0xaf00_0000;
+#[cfg(target_arch = "x86")]
+pub const INTERP_PIC_ADDRESS_32: Word = 0xaf00_0000;
 
 /// State passed along with the `EXECVE_PROC_EXE` event.
 pub struct ExecveProcExeState {
@@ -717,3 +743,35 @@ pub fn translate_execve_enter(tracee: &mut Tracee) -> c_int {
 
 /// `mem_prepare_after_execve()`: nothing to do, kept for the C shape.
 pub fn mem_prepare_after_execve(_tracee: &mut Tracee) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression test: the program and its interpreter were once given the
+    /// same load base, so ld.so overwrote the program image at startup.
+    #[test]
+    fn exec_and_interp_load_bases_differ() {
+        assert_ne!(EXEC_PIC_ADDRESS, INTERP_PIC_ADDRESS);
+        assert_ne!(EXEC_PIC_ADDRESS_32, INTERP_PIC_ADDRESS_32);
+    }
+
+    #[test]
+    fn load_bases_are_page_aligned() {
+        // aarch64 needs 64 KiB: that covers 16 KiB-page kernels and the
+        // segment alignment of aarch64 glibc objects.
+        #[cfg(target_arch = "aarch64")]
+        let alignment: Word = 0x10000;
+        #[cfg(not(target_arch = "aarch64"))]
+        let alignment: Word = 0x1000;
+
+        for base in [
+            EXEC_PIC_ADDRESS,
+            EXEC_PIC_ADDRESS_32,
+            INTERP_PIC_ADDRESS,
+            INTERP_PIC_ADDRESS_32,
+        ] {
+            assert_eq!(base % alignment, 0, "{base:#x} is misaligned");
+        }
+    }
+}
