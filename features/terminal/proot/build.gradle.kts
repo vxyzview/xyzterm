@@ -37,18 +37,16 @@ android {
 
 val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
 
-val buildRust by tasks.registering(Exec::class) {
+val buildRust = tasks.register<Exec>("buildRust") {
     workingDir = rootProject.file("features/terminal/rust")
-    doFirst {
-        commandLine(
-            "bash",
-            "build-android.sh",
-            rustJniLibsDir.absolutePath,
-            ndkDirectory.get().asFile.absolutePath,
-            "26",
-            "proot",
-        )
-    }
+    commandLine(
+        "bash",
+        "build-android.sh",
+        rustJniLibsDir.absolutePath,
+        ndkDirectory.get().asFile.absolutePath,
+        "26",
+        "proot",
+    )
     outputs.dir(rustJniLibsDir)
 }
 
