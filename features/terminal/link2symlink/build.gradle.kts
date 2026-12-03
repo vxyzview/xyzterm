@@ -24,14 +24,14 @@ android {
         }
     }
 
-    sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("rustJniLibs"))
+    sourceSets.getByName("main").jniLibs.srcDir(rustJniLibsDir)
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
 }
 
-val rustJniLibs = layout.buildDirectory.dir("rustJniLibs")
+val rustJniLibsDir = layout.buildDirectory.dir("rustJniLibs").get().asFile
 
 val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
 
@@ -41,13 +41,13 @@ val buildRust by tasks.registering(Exec::class) {
         commandLine(
             "bash",
             "build-android.sh",
-            rustJniLibs.get().asFile.absolutePath,
+            rustJniLibsDir.absolutePath,
             ndkDirectory.get().asFile.absolutePath,
             "26",
             "link2symlink",
         )
     }
-    outputs.dir(rustJniLibs)
+    outputs.dir(rustJniLibsDir)
 }
 
 tasks.named("preBuild").configure { dependsOn(buildRust) }
