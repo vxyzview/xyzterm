@@ -76,7 +76,6 @@ fun getDefaultBindings(): List<Binding> {
         bind("/linkerconfig/ld.config.txt")
         bind("/linkerconfig/com.android.art/ld.config.txt")
         bind("/plat_property_contexts", "/property_contexts")
-        bind("/sys")
         bind("${getTempDir().absolutePath}", "/dev/shm")
     }
 
