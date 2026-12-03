@@ -59,3 +59,6 @@ app/src/arm/assets/terminal/rootfs-arm.zip.part
 app/src/arm64/assets/terminal/rootfs-arm64.zip
 app/src/arm64/assets/terminal/rootfs-arm64.tsv
 app/src/arm64/assets/terminal/rootfs-arm64.zip.part
+
+# Rust build artifacts
+features/terminal/rust/target/

@@ -20,6 +20,7 @@ pub mod fake_id0;
 pub mod fix_symlink_size;
 pub mod hidden_files;
 pub mod kompat;
+pub mod link2symlink;
 pub mod mountinfo;
 pub mod port_switch;
 
@@ -101,7 +102,9 @@ pub enum Event {
 pub struct ReadlinkProcFdState {
     pub pid: i32,
     pub fd: c_int,
-    pub path: *mut std::os::raw::c_char,
+    /// `PATH_MAX`-byte host path buffer owned by the caller.
+    pub host_path: *mut std::os::raw::c_char,
+    pub substituted: bool,
 }
 
 /// One extension node (`struct extension`).
@@ -358,6 +361,7 @@ unsafe fn dispatch(extension: &mut Extension, event: &mut Event) -> c_int {
         Callback::PortSwitch => port_switch::callback(extension, event),
         // The remaining extensions are ported in a later unit; they behave
         // as no-ops until then.
-        Callback::Link2Symlink | Callback::Sysvipc => 0,
+        Callback::Link2Symlink => link2symlink::callback(extension, event),
+        Callback::Sysvipc => 0,
     }
 }
