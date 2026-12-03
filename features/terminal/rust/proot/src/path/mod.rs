@@ -696,6 +696,18 @@ pub fn translate_path_guest(
         ),
     );
 
+    let status = crate::extension::notify_extensions(
+        tracee,
+        crate::extension::Event::GuestPath {
+            base: &mut result,
+            user_path: user_path.as_ptr(),
+            user_path_len: user_path.len(),
+        },
+    );
+    if status < 0 {
+        return Err(status);
+    }
+
     let mut guest_path = Vec::new();
     let joined = join_paths(&[&result, user_path])?;
     result = b"/".to_vec();
@@ -715,6 +727,14 @@ pub fn translate_path_guest(
     // Final binding substitution, since canonicalize() works from the guest
     // point-of-view.
     let status = substitute_binding(tracee, Side::Guest, &mut result);
+    if status < 0 {
+        return Err(status);
+    }
+
+    let status = crate::extension::notify_extensions(
+        tracee,
+        crate::extension::Event::TranslatedPath { path: &mut result },
+    );
     if status < 0 {
         return Err(status);
     }

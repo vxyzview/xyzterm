@@ -138,7 +138,7 @@ fn substitute_binding_stat(
         let status2 = crate::extension::notify_extensions(
             tracee,
             crate::extension::Event::HostPath {
-                path: host_path,
+                path: host_path as *mut Vec<u8>,
                 access: &mut access,
             },
         );
@@ -388,8 +388,8 @@ pub fn canonicalize_in(
             let status = crate::extension::notify_extensions(
                 tracee,
                 crate::extension::Event::SymlinkDereferenced {
-                    host_path: &host_path,
-                    guest_path: &buffer,
+                    host_path: &host_path as *const Vec<u8>,
+                    guest_path: &buffer as *const Vec<u8> as *mut Vec<u8>,
                 },
             );
             if status < 0 {

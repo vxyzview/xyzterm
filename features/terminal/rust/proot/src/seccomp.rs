@@ -38,6 +38,17 @@ pub fn handle_seccomp_event(_tracee: &mut Tracee) -> c_int {
     0
 }
 
+/// `restart_syscall_after_seccomp()`: make the syscall be restarted from
+/// its first instruction once the SIGSYS handler has rewritten it.
+pub fn restart_syscall_after_seccomp(tracee: &mut Tracee) {
+    tracee.restore_original_regs_after_seccomp_event = true;
+    tracee.restart_how = crate::compat::PTRACE_SYSCALL as c_int;
+    unsafe {
+        let instr = crate::reg::peek_reg(tracee, crate::reg::RegVersion::Current, crate::reg::Reg::InstrPointer);
+        crate::reg::poke_reg(tracee, crate::reg::Reg::InstrPointer, instr - crate::reg::get_systrap_size(tracee));
+    }
+}
+
 // -- signal setup, from `tracee/event.c` ------------------------------------
 
 extern "C" {

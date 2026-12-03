@@ -23,6 +23,25 @@ fn set_result(tracee: &mut Tracee, status: c_int) {
 
 /// `translate_syscall_exit()`.
 pub fn translate_syscall_exit(tracee: &mut Tracee) {
+    let status = crate::extension::notify_extensions(tracee, crate::extension::Event::SyscallExitStart);
+    if status < 0 {
+        set_result(tracee, status);
+        let _ = crate::extension::notify_extensions(tracee, crate::extension::Event::SyscallExitEnd);
+        return;
+    }
+    if status > 0 {
+        return;
+    }
+
+    translate_syscall_exit_inner(tracee);
+
+    let status = crate::extension::notify_extensions(tracee, crate::extension::Event::SyscallExitEnd);
+    if status < 0 {
+        set_result(tracee, status);
+    }
+}
+
+fn translate_syscall_exit_inner(tracee: &mut Tracee) {
     let sysnum = get_sysnum(tracee, RegVersion::Original);
 
     match sysnum {
@@ -121,6 +140,22 @@ pub fn translate_syscall_exit(tracee: &mut Tracee) {
                             unsafe { (*tracee.fs).cwd = cwd };
                         }
                     }
+                }
+            }
+        }
+        PR_pipe | PR_pipe2 => {
+            let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
+            if result == 0 {
+                let address = peek_reg(tracee, RegVersion::Original, SYSARG_1);
+                let mut fds = [0i32; 2];
+                if crate::mem::read_data(
+                    tracee,
+                    fds.as_mut_ptr() as *mut u8,
+                    address,
+                    8,
+                ) == 0
+                {
+                    crate::pipe_shadow::shadow_new_pipe(tracee.pid, fds[0]);
                 }
             }
         }

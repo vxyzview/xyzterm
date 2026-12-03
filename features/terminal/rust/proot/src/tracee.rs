@@ -99,7 +99,7 @@ pub enum SysnumWorkaround {
 pub enum PendingBind {}
 pub use crate::chain::ChainedSyscalls;
 pub use crate::execve::LoadInfo;
-pub enum Extensions {}
+pub use crate::extension::Extensions;
 
 /// One side of a tracee's bindings (`struct bindings` in `path/binding.h`).
 #[derive(Clone)]

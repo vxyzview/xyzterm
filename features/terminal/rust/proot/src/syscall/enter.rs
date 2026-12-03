@@ -255,6 +255,23 @@ fn set_cwd(tracee: &mut Tracee, guest: &[u8]) {
 
 /// `translate_syscall_enter()`.
 pub fn translate_syscall_enter(tracee: &mut Tracee) -> c_int {
+    let status = crate::extension::notify_extensions(tracee, crate::extension::Event::SyscallEnterStart);
+    if status < 0 {
+        return status;
+    }
+    if status > 0 {
+        return 0;
+    }
+
+    let mut status = translate_syscall_enter_inner(tracee);
+    let status2 = crate::extension::notify_extensions(tracee, crate::extension::Event::SyscallEnterEnd(status));
+    if status2 < 0 {
+        status = status2;
+    }
+    status
+}
+
+fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
     let sysnum = get_sysnum(tracee, RegVersion::Original);
 
     if matches!(sysnum, PR_open | PR_openat | PR_openat2) {
