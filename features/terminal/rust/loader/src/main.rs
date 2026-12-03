@@ -9,6 +9,27 @@
 
 #[cfg(target_os = "android")]
 #[no_mangle]
+pub unsafe extern "C" fn memset(dest: *mut u8, value: i32, count: usize) -> *mut u8 {
+    let mut i = 0;
+    while i < count {
+        core::ptr::write_volatile(dest.add(i), value as u8);
+        i += 1;
+    }
+    dest
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub unsafe extern "C" fn strlen(text: *const u8) -> usize {
+    let mut len = 0;
+    while core::ptr::read_volatile(text.add(len)) != 0 {
+        len += 1;
+    }
+    len
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
 pub unsafe extern "C" fn _start(cursor: *mut loader_lib::LoadStatement) -> ! {
     loader_lib::raw::run(cursor)
 }

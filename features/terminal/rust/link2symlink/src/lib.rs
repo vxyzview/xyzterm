@@ -68,12 +68,23 @@ fn error(message: &str) {
     log_line(0, "[link2symlink] ERROR: ", message);
 }
 
+unsafe fn errno_location() -> *mut libc::c_int {
+    #[cfg(target_os = "android")]
+    {
+        libc::__errno()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        libc::__errno_location()
+    }
+}
+
 unsafe fn errno() -> libc::c_int {
-    *libc::__errno_location()
+    *errno_location()
 }
 
 unsafe fn set_errno(value: libc::c_int) {
-    *libc::__errno_location() = value;
+    unsafe { *errno_location() = value };
 }
 
 unsafe fn errno_text(code: libc::c_int) -> String {
