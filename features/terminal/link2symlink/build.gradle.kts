@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
+val rustJniLibsDir = layout.buildDirectory.dir("rustJniLibs").get().asFile
+
 android {
     namespace = "com.xyzterm.link2symlink"
     ndkVersion = "30.0.16248370"
@@ -31,7 +33,6 @@ android {
     }
 }
 
-val rustJniLibsDir = layout.buildDirectory.dir("rustJniLibs").get().asFile
 
 val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
 
