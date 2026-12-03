@@ -187,7 +187,7 @@ pub fn handle_sendmsg_enter_end(tracee: &mut Tracee, sysnum: Sysnum) -> c_int {
             if controllen - position < cmsghdr_size {
                 return 0;
             }
-            let (cmsg_len, cmsg_level, cmsg_type) = unsafe {
+            let (cmsg_len, cmsg_level, cmsg_type) = {
                 if is_32on64_mode(tracee) {
                     let base = &cmsg_buf[position..];
                     (
@@ -915,7 +915,7 @@ pub fn translate_send_address(tracee: &mut Tracee, address: &mut Word, size: c_i
     }
     let mut sockaddr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
     let mut user_path = Vec::new();
-    let mut status = read_sockaddr_un(
+    let status = read_sockaddr_un(
         tracee,
         &mut sockaddr,
         SOCKADDR_UN_SIZE as Word,
@@ -1221,7 +1221,7 @@ pub fn translate_socketcall_exit(
     if sock_addr == 0 {
         return 0;
     }
-    let mut size = match peek_int32(tracee, size_addr) {
+    let size = match peek_int32(tracee, size_addr) {
         Ok(size) => size,
         Err(status) => return status,
     };

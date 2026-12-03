@@ -15,13 +15,11 @@ use crate::compat::{PATH_MAX, S_IFBLK, S_IFCHR, S_IFDIR, S_IFIFO, S_IFLNK, S_IFM
 use crate::note::{self, ERROR, INTERNAL, SYSTEM, WARNING};
 use crate::path::{
     belongs_to_guestfs, compare_paths, compare_paths2, guest_canonicalize, join_paths, realpath2,
-    substitute_path_prefix, tracee_fs, tracee_fs_mut, Finality, Side, Comparison, Tracee,
+    substitute_path_prefix, tracee_fs, tracee_fs_mut, Side, Comparison, Tracee,
 };
 use crate::talloc::{self, Ctx};
-use crate::tracee::{Bindings, FileSystemNameSpace};
+use crate::tracee::FileSystemNameSpace;
 
-use super::canon::canonicalize;
-use super::proc::readlink_proc2;
 use super::temp::{create_temp_directory, create_temp_file};
 
 const ENOENT: i32 = libc::ENOENT;
@@ -485,7 +483,7 @@ fn move_bindings(tracee: &Tracee, path: &[u8], kept: &Tmpfs) {
                 host.extend_from_slice(&binding_ref.host[path.len()..]);
             }
             binding_ref.host = host;
-            let root = get_root(tracee);
+            let _root = get_root(tracee);
             binding_ref.need_substitution =
                 compare_paths(&binding_ref.host, &binding_ref.guest) != Comparison::PathsAreEqual;
         }
@@ -677,10 +675,8 @@ fn initialize_binding(tracee: &mut Tracee, binding: *mut Binding) {
     }
 
     // Strip the "!" suffix, it means "do not dereference".
-    let mut dereference = true;
     if binding_ref.guest.last() == Some(&b'!') {
         binding_ref.guest.pop();
-        dereference = false;
     }
 
     // Check if the host path exists.
@@ -700,7 +696,6 @@ fn initialize_binding(tracee: &mut Tracee, binding: *mut Binding) {
 
         // A directory is always dereferenced.
         if host_type == S_IFDIR {
-            dereference = false;
             tracee.glue_type = 0;
         }
     }

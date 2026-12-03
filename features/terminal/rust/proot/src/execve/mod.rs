@@ -13,7 +13,7 @@ use std::ffi::CString;
 use std::os::raw::{c_char, c_int};
 
 use crate::aoxp::{read_xpointee_as_string, ArrayOfXPointers};
-use crate::compat::{Word, HOST_ROOTFS, PATH_MAX};
+use crate::compat::{Word, HOST_ROOTFS};
 use crate::elf::{
     elf_type, is_class32, is_class64, iterate_program_headers, open_elf,
     program_filesz, program_flags, program_memsz, program_offset, program_type,
@@ -22,9 +22,8 @@ use crate::elf::{
 };
 use crate::extension::{notify_extensions, Event};
 use crate::execve::ldso::rebuild_host_ldso_paths;
-use crate::note;
 use crate::path::{detranslate_path, translate_path};
-use crate::reg::{peek_reg, Reg, SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_4, SYSARG_5, SYSARG_6};
+use crate::reg::{peek_reg, SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_4, SYSARG_5, SYSARG_6};
 use crate::execve::shebang::expand_shebang;
 use crate::syscall::syscall::{get_sysarg_path, set_sysarg_path};
 use crate::sysnum::{set_sysnum, PR_void};

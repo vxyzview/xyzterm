@@ -3,14 +3,14 @@
 
 #![allow(dead_code, non_snake_case)]
 
-use std::os::raw::{c_char, c_int, c_long, c_uint, c_void};
+use std::os::raw::{c_char, c_int, c_long, c_void};
 
 use crate::chain::{force_chain_final_result, register_chained_syscall};
 use crate::compat::{Word, PATH_MAX};
 use crate::extension::{get_extension, Callback, Event, Extension, FilteredSysnum};
 use crate::mem::{read_data, write_data};
 use crate::path::temp::{create_temp_file, create_temp_name};
-use crate::reg::{peek_reg, poke_reg, RegVersion, SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_4, SYSARG_5, SYSARG_6, SYSARG_RESULT, STACK_POINTER};
+use crate::reg::{peek_reg, poke_reg, RegVersion, SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_4, SYSARG_5, SYSARG_RESULT, STACK_POINTER};
 use crate::sysnum::*;
 use crate::talloc::{self, Ctx};
 use crate::tracee::Tracee;
@@ -521,8 +521,8 @@ unsafe fn msgctl(tracee: &mut Tracee, config: *mut Config) -> c_int {
     if !queue.valid || queue.generation as Word != (object_id >> 12) & 0xFFFF {
         return -libc::EINVAL;
     }
-    match cmd {
-        IPC_RMID | (IPC_RMID | SYSVIPC_IPC_64) => {
+    match cmd & !SYSVIPC_IPC_64 {
+        IPC_RMID => {
             for other in crate::tracee::tracees_snapshot() {
                 if other.is_null() || other == tracee as *mut Tracee {
                     continue;
@@ -542,7 +542,7 @@ unsafe fn msgctl(tracee: &mut Tracee, config: *mut Config) -> c_int {
             queue.items.clear();
             0
         }
-        IPC_STAT | (IPC_STAT | SYSVIPC_IPC_64) => {
+        IPC_STAT => {
             let status = write_data(tracee, buf, &queue.stats as *const MsqidDs as *const u8, std::mem::size_of::<MsqidDs>() as Word);
             if status < 0 { status } else { 0 }
         }
@@ -1042,7 +1042,7 @@ unsafe fn drop_mapping(mapping: *mut SharedMemMap) {
         shm.mappings.retain(|other| *other != mapping);
     }
     map.in_shmid = false;
-    let map = &mut *mapping;
+    let _map = &mut *mapping;
     for tracee in crate::tracee::tracees_snapshot() {
         if tracee.is_null() {
             continue;
@@ -1326,8 +1326,8 @@ unsafe fn shmctl(tracee: &mut Tracee, config: *mut Config) -> c_int {
     }
     let cmd = peek_reg(tracee, RegVersion::Current, SYSARG_2) as c_int;
     let buf = peek_reg(tracee, RegVersion::Current, SYSARG_3);
-    match cmd {
-        IPC_RMID | (IPC_RMID | SYSVIPC_IPC_64) => {
+    match cmd & !SYSVIPC_IPC_64 {
+        IPC_RMID => {
             if shm.mappings.is_empty() {
                 do_rmid(shm);
             } else {

@@ -6,11 +6,13 @@
 //! ownership. That model is load-bearing (destructors close file descriptors,
 //! fnmatch patterns own their allocated copies, ...), so it is reimplemented
 //! here instead of being replaced with `Box`es.
+#![allow(dead_code)] // complete talloc API; LTO strips helpers nobody calls
 //!
 //! Allocation contexts are opaque `*mut u8` pointers, as in the C talloc, so
 //! the ported call sites keep their shape. The implementation is
 //! single-threaded, which matches PRoot.
 
+#![allow(dead_code)] // complete talloc API; LTO strips helpers nobody calls
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int};

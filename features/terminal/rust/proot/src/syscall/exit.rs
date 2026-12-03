@@ -261,7 +261,7 @@ fn translate_syscall_exit_inner(tracee: &mut Tracee) {
                     let guest = unsafe { std::ffi::CStr::from_ptr(tracee.opened_guest_path) }.to_bytes();
                     crate::path::remember_fd_path(tracee, tracee.pid, result, guest);
                 }
-                unsafe { crate::talloc::talloc_free(tracee.opened_guest_path as crate::talloc::Ctx) };
+                { crate::talloc::talloc_free(tracee.opened_guest_path as crate::talloc::Ctx) };
                 tracee.opened_guest_path = std::ptr::null_mut();
             }
             if result >= 0 {
@@ -283,7 +283,7 @@ fn translate_syscall_exit_inner(tracee: &mut Tracee) {
                 } else {
                     (peek_reg(tracee, RegVersion::Original, SYSARG_3), peek_reg(tracee, RegVersion::Original, SYSARG_4), peek_reg(tracee, RegVersion::Modified, SYSARG_2))
                 };
-                let mut max_size = max_size.min(PATH_MAX as Word);
+                let max_size = max_size.min(PATH_MAX as Word);
                 if max_size == 0 {
                     set_result(tracee, -libc::EINVAL);
                 } else {

@@ -17,12 +17,12 @@ use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int, c_ulong};
 
 use crate::compat::{PATH_MAX, PATH_SEPARATOR};
-use crate::note::{self, ERROR, INTERNAL, SYSTEM, WARNING};
+use crate::note::{self, ERROR};
 use crate::tracee::{FileSystemNameSpace, Tracee};
 
 use binding::Binding;
 
-pub use binding::{get_binding, get_path_binding, get_root, substitute_binding};
+pub use binding::{get_path_binding, substitute_binding};
 
 /// `AT_FDCWD`.
 pub const AT_FDCWD: c_int = -100;
@@ -708,7 +708,6 @@ pub fn translate_path_guest(
         return Err(status);
     }
 
-    let mut guest_path = Vec::new();
     let joined = join_paths(&[&result, user_path])?;
     result = b"/".to_vec();
 
@@ -721,7 +720,7 @@ pub fn translate_path_guest(
 
     // Without the final "/" or "/." canonicalize() keeps to tell a directory
     // is expected.
-    guest_path = result.clone();
+    let mut guest_path = result.clone();
     chop_finality(&mut guest_path);
 
     // Final binding substitution, since canonicalize() works from the guest
@@ -764,7 +763,7 @@ pub fn detranslate_path(
         return 0;
     }
 
-    let mut sanity_check;
+    let sanity_check;
     let mut follow_binding;
 
     match t_referrer {
@@ -831,7 +830,6 @@ pub fn detranslate_path(
             let new_length = path.len() - prefix_length;
             path.drain(..prefix_length);
             debug_assert_eq!(path.len(), new_length);
-            sanity_check = false;
             return new_length as i32 + 1;
         }
         Comparison::PathsAreEqual => {

@@ -24,7 +24,9 @@ const SECCOMP_RET_TRACE: u32 = 0x7ff0_0000;
 const SECCOMP_RET_ALLOW: u32 = 0x7fff_0000;
 const SECCOMP_RET_DATA: u32 = 0x0000_ffff;
 
+#[allow(dead_code)] // used only when building for x86_64
 const AUDIT_ARCH_I386: u32 = 0x4000_0003;
+#[allow(dead_code)] // used only when building for x86_64
 const AUDIT_ARCH_X86_64: u32 = 0xc000_003e;
 const AUDIT_ARCH_ARM: u32 = 0x4000_0028;
 const AUDIT_ARCH_AARCH64: u32 = 0xc000_00b7;
@@ -360,7 +362,11 @@ static mut FILTERED_FLAGS: [Word; PR_NB_SYSNUM as usize] = [0; PR_NB_SYSNUM as u
 /// `remember_filtered_sysnums()`.
 pub fn remember_filtered_sysnums(tracee: &Tracee) {
     unsafe {
-        for flag in FILTERED_FLAGS.iter_mut() {
+        let flags = std::slice::from_raw_parts_mut(
+            std::ptr::addr_of_mut!(FILTERED_FLAGS) as *mut Word,
+            PR_NB_SYSNUM as usize,
+        );
+        for flag in flags.iter_mut() {
             *flag = 0;
         }
         for sysnum in PROOT_SYSNUMS {
@@ -861,7 +867,7 @@ fn handle_seccomp_event_common(tracee: &mut Tracee) -> c_int {
 pub fn restart_syscall_after_seccomp(tracee: &mut Tracee) {
     tracee.restore_original_regs_after_seccomp_event = true;
     tracee.restart_how = crate::compat::PTRACE_SYSCALL as c_int;
-    unsafe {
+    {
         let instr = crate::reg::peek_reg(tracee, crate::reg::RegVersion::Current, crate::reg::Reg::InstrPointer);
         crate::reg::poke_reg(tracee, crate::reg::Reg::InstrPointer, instr - crate::reg::get_systrap_size(tracee));
     }

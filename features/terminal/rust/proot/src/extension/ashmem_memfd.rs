@@ -18,7 +18,7 @@ use crate::tracee::Tracee;
 
 #[repr(i32)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ChainState {
+pub(crate) enum ChainState {
     Idle = 0,
     StatEntered,
     StatChainedIoctl,

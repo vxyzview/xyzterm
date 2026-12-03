@@ -5,9 +5,9 @@
 
 use std::os::raw::{c_char, c_int};
 
-use crate::abi::{is_32on64_mode, offsetof_stat_gid, offsetof_stat_uid, sizeof_word};
+use crate::abi::{is_32on64_mode, offsetof_stat_gid, offsetof_stat_uid};
 use crate::compat::{Word, PTRACE_SYSCALL};
-use crate::extension::{self, tracee as tracee_of, Event, Extension, FilteredSysnum, FILTER_SYSEXIT, FILTERED_SYSNUM_END};
+use crate::extension::{tracee as tracee_of, Event, Extension, FilteredSysnum, FILTER_SYSEXIT, FILTERED_SYSNUM_END};
 use crate::mem::{peek_word, poke_int32, write_data};
 use crate::path::canon::HostPathAccess;
 use crate::reg::{peek_reg, poke_reg, Reg, RegVersion, SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_4, SYSARG_RESULT};
@@ -148,7 +148,7 @@ fn unset_id(id: Word) -> bool {
     id as u32 == u32::MAX
 }
 
-fn unchanged(config: &Config, id: Word, field: u32) -> bool {
+fn unchanged(_config: &Config, id: Word, field: u32) -> bool {
     unset_id(id) || id as u32 == field
 }
 

@@ -5,7 +5,7 @@
 
 use std::os::raw::c_int;
 
-use crate::abi::{is_32on64_mode, sizeof_word};
+use crate::abi::is_32on64_mode;
 use crate::chain::{has_chained_syscalls, restart_current_syscall_as_chained};
 use crate::compat::{PATH_MAX, SYSCALL_AVOIDER, Word};
 use crate::extension::{notify_extensions, Event};
@@ -19,7 +19,7 @@ use crate::reg::{
 };
 use crate::syscall::enter::translate_syscall_enter;
 use crate::syscall::exit::translate_syscall_exit;
-use crate::sysnum::{get_sysnum, set_sysnum, Sysnum, PR_brk, PR_void};
+use crate::sysnum::{get_sysnum, set_sysnum, PR_brk, PR_void};
 use crate::tracee::{RegVersion, SysnumWorkaround, Tracee};
 
 /// `read_path()` from `tracee/mem.h`.
@@ -123,7 +123,6 @@ pub fn translate_syscall(tracee: &mut Tracee) {
 
         print_current_regs(tracee, 3, "sysenter start");
 
-        #[cfg(feature = "pokedata_workaround")]
         if tracee.pokedata_workaround_relaunched_syscall {
             tracee.pokedata_workaround_relaunched_syscall = false;
             tracee.status = 1;
@@ -164,7 +163,6 @@ pub fn translate_syscall(tracee: &mut Tracee) {
             }
         }
 
-        #[cfg(feature = "pokedata_workaround")]
         if tracee.pokedata_workaround_cancelled_syscall {
             tracee.pokedata_workaround_cancelled_syscall = false;
             tracee.pokedata_workaround_relaunched_syscall = true;

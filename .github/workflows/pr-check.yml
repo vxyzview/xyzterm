@@ -6,6 +6,7 @@ name: PR Check
 on:
   pull_request:
     branches: [ main, dev ]
+  workflow_dispatch:
 
 concurrency:
   group: pr-check-${{ github.event.pull_request.number }}

@@ -1,3 +1,6 @@
+//! Complete kernel syscall-number table; many entries exist for naming only.
+#![allow(dead_code)]
+
 //! Generated from `syscall/sysnums.list`, `sysnums-arm64.h` and
 //! `sysnums-arm.h`. Do not edit by hand: run `rust/tools/gen_sysnums.py`.
 
@@ -902,35 +905,6 @@ pub const PR_waitid: Sysnum = Sysnum::waitid;
 pub const PR_waitpid: Sysnum = Sysnum::waitpid;
 pub const PR_write: Sysnum = Sysnum::write;
 pub const PR_writev: Sysnum = Sysnum::writev;
-pub const PR_x32_execve: Sysnum = Sysnum::x32_execve;
-pub const PR_x32_get_robust_list: Sysnum = Sysnum::x32_get_robust_list;
-pub const PR_x32_ioctl: Sysnum = Sysnum::x32_ioctl;
-pub const PR_x32_kexec_load: Sysnum = Sysnum::x32_kexec_load;
-pub const PR_x32_move_pages: Sysnum = Sysnum::x32_move_pages;
-pub const PR_x32_mq_notify: Sysnum = Sysnum::x32_mq_notify;
-pub const PR_x32_preadv: Sysnum = Sysnum::x32_preadv;
-pub const PR_x32_process_vm_readv: Sysnum = Sysnum::x32_process_vm_readv;
-pub const PR_x32_process_vm_writev: Sysnum = Sysnum::x32_process_vm_writev;
-pub const PR_x32_ptrace: Sysnum = Sysnum::x32_ptrace;
-pub const PR_x32_pwritev: Sysnum = Sysnum::x32_pwritev;
-pub const PR_x32_readv: Sysnum = Sysnum::x32_readv;
-pub const PR_x32_recvfrom: Sysnum = Sysnum::x32_recvfrom;
-pub const PR_x32_recvmmsg: Sysnum = Sysnum::x32_recvmmsg;
-pub const PR_x32_recvmsg: Sysnum = Sysnum::x32_recvmsg;
-pub const PR_x32_rt_sigaction: Sysnum = Sysnum::x32_rt_sigaction;
-pub const PR_x32_rt_sigpending: Sysnum = Sysnum::x32_rt_sigpending;
-pub const PR_x32_rt_sigqueueinfo: Sysnum = Sysnum::x32_rt_sigqueueinfo;
-pub const PR_x32_rt_sigreturn: Sysnum = Sysnum::x32_rt_sigreturn;
-pub const PR_x32_rt_sigtimedwait: Sysnum = Sysnum::x32_rt_sigtimedwait;
-pub const PR_x32_rt_tgsigqueueinfo: Sysnum = Sysnum::x32_rt_tgsigqueueinfo;
-pub const PR_x32_sendmmsg: Sysnum = Sysnum::x32_sendmmsg;
-pub const PR_x32_sendmsg: Sysnum = Sysnum::x32_sendmsg;
-pub const PR_x32_set_robust_list: Sysnum = Sysnum::x32_set_robust_list;
-pub const PR_x32_sigaltstack: Sysnum = Sysnum::x32_sigaltstack;
-pub const PR_x32_timer_create: Sysnum = Sysnum::x32_timer_create;
-pub const PR_x32_vmsplice: Sysnum = Sysnum::x32_vmsplice;
-pub const PR_x32_waitid: Sysnum = Sysnum::x32_waitid;
-pub const PR_x32_writev: Sysnum = Sysnum::x32_writev;
 
 /// `stringify_sysnum` names, indexed by `Sysnum as usize - 1`.
 pub static NAMES: [&str; 459] = [

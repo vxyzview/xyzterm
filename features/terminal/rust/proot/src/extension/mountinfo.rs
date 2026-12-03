@@ -3,14 +3,13 @@
 
 #![allow(dead_code)]
 
-use std::ffi::{CString, OsStr};
+use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::os::raw::c_int;
 
-use crate::compat::PATH_MAX;
 use crate::extension::{Event, Extension};
-use crate::path::binding::{get_root, Binding};
+use crate::path::binding::Binding;
 use crate::path::temp::create_temp_file;
 use crate::path::{compare_paths, translate_path, Comparison};
 use crate::tracee::{get_tracee, Tracee};

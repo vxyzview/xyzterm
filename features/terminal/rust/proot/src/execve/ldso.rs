@@ -9,7 +9,7 @@ use crate::aoxp::{
     find_xpointee, read_xpointee_as_string, resize_array_of_xpointers,
     write_xpointee, write_xpointees, ArrayOfXPointers,
 };
-use crate::compat::{Word, HOST_ROOTFS};
+use crate::compat::HOST_ROOTFS;
 use crate::elf::{
     dynamic_tag, dynamic_val, elf_phnum, iterate_program_headers, open_elf,
     program_filesz, program_memsz, program_offset, program_type, program_vaddr,
@@ -482,7 +482,7 @@ pub unsafe fn rebuild_host_ldso_paths(
     host_path: &[u8],
     envp: *mut ArrayOfXPointers,
 ) -> c_int {
-    static mut INITIAL_LDSO_PATHS: Option<Vec<u8>> = None;
+    static INITIAL_LDSO_PATHS: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
 
     let mut host_ldso_paths: Vec<u8> = Vec::new();
     let mut rpath_found = false;
@@ -511,7 +511,7 @@ pub unsafe fn rebuild_host_ldso_paths(
     }
 
     // 2. LD_LIBRARY_PATH
-    let initial = INITIAL_LDSO_PATHS.get_or_insert_with(|| {
+    let initial = INITIAL_LDSO_PATHS.get_or_init(|| {
         std::env::var_os("LD_LIBRARY_PATH")
             .map(|v| std::os::unix::ffi::OsStrExt::as_bytes(v.as_os_str()).to_vec())
             .unwrap_or_else(|| b"/".to_vec())
@@ -564,7 +564,7 @@ pub unsafe fn rebuild_host_ldso_paths(
         return 0; // Not fatal.
     }
 
-    let mut index = find_xpointee(envp, b"LD_LIBRARY_PATH\0".as_ptr() as *const c_void);
+    let index = find_xpointee(envp, b"LD_LIBRARY_PATH\0".as_ptr() as *const c_void);
     if index < 0 {
         return 0; // Not fatal.
     }

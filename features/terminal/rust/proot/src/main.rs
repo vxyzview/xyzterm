@@ -76,7 +76,7 @@ fn main() {
     // Start the first tracee.
     let pid = unsafe { libc::getpid() };
     let mut argv: Vec<Option<&std::ffi::CStr>> = Vec::new();
-    let status = unsafe {
+    let status = {
         let argv_c: Vec<std::ffi::CString> = args[status as usize..]
             .iter()
             .map(|arg| std::ffi::CString::new(arg.clone()).unwrap_or_default())

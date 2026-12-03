@@ -161,7 +161,7 @@ fn slurp_argument(
     fd: c_int,
     mut tmp: u8,
     mut current_length: usize,
-    user_path: &mut Vec<u8>,
+    _user_path: &mut Vec<u8>,
     argument: &mut Vec<u8>,
 ) -> c_int {
     let mut i = 0usize;

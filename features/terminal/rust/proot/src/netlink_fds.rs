@@ -72,10 +72,6 @@ fn errno() -> c_int {
     unsafe { *errno_location() }
 }
 
-fn set_errno(value: c_int) {
-    unsafe { *errno_location() = value };
-}
-
 impl NetlinkFds {
     fn slots(&self) -> &[NetlinkFd] {
         if self.entries.is_null() || self.nb_entries == 0 {
@@ -202,7 +198,7 @@ fn find_entry(table: &NetlinkFds, fd: c_int) -> Option<usize> {
 /// `copy_netlink_fds()`: a copy of `from` whose descriptors refer to the same
 /// sockets.
 fn copy_netlink_fds(context: Ctx, from: &NetlinkFds) -> *mut NetlinkFds {
-    let mut copy = talloc::talloc_zero_size(context, std::mem::size_of::<NetlinkFds>())
+    let copy = talloc::talloc_zero_size(context, std::mem::size_of::<NetlinkFds>())
         as *mut NetlinkFds;
     if copy.is_null() {
         return std::ptr::null_mut();
@@ -560,14 +556,4 @@ pub fn forget_netlink_fd(tracee: &mut Tracee, fd: c_int) {
     if let Some(index) = find_entry(table(tracee), fd) {
         remove_entry(table_mut(tracee), index);
     }
-}
-
-/// Test hook: the socket behind `fd`, without any `/proc` access.
-pub fn known_socket(tracee: &Tracee, fd: c_int) -> Option<*mut NetlinkSocket> {
-    netlink_socket(tracee, fd)
-}
-
-/// Test hook: number of recorded descriptors.
-pub fn tracked_count(tracee: &Tracee) -> usize {
-    table(tracee).nb_entries
 }

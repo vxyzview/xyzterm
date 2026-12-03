@@ -50,7 +50,7 @@ pub fn readlink_proc(
 
     // Normalize "/proc/self/..." to "/proc/<tracee_pid>/..." so the fd-path
     // handling below is reached (a binding may map /proc/self/fd).
-    let mut normalized_base: Vec<u8> = Vec::new();
+    let mut normalized_base: Vec<u8>;
     let mut base = base;
     if base.starts_with(b"/proc/self") {
         let tail = &base[b"/proc/self".len()..];

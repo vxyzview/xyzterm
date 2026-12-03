@@ -9,16 +9,15 @@
 
 use std::os::raw::{c_char, c_int, c_uint, c_ulong, c_void};
 
-use crate::compat::{Word, AT_FDCWD, PTRACE_SYSCALL};
+use crate::compat::{Word, PTRACE_SYSCALL};
 use crate::mem::{alloc_mem, errno, peek_word, poke_word, read_data, write_data};
 use crate::netlink_fds::{
     add_netlink_socket, close_netlink_peer, get_netlink_socket, open_netlink_peer,
     read_netlink_peer, NetlinkSocket, MAX_FAKE_NETLINK_REPLY,
 };
-use crate::path::get_fd_guest_path;
 use crate::syscall::syscall::{get_sysarg_path, set_sysarg_path};
-use crate::reg::{peek_reg, poke_reg, RegVersion, SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_4, SYSARG_5, SYSARG_6, SYSARG_RESULT};
-use crate::syscall::socket::{get_socket_syscall_args, peek_socketcall_args, push_socketcall_args};
+use crate::reg::{peek_reg, poke_reg, RegVersion, SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_RESULT};
+use crate::syscall::socket::push_socketcall_args;
 use crate::sysnum::*;
 use crate::tracee::Tracee;
 
@@ -326,7 +325,7 @@ fn build_host_links(want_name: Option<&[u8]>, want_index: c_int, dump: bool) -> 
             }
             seen.push(name.clone());
             let ifindex = if_nametoindex(entry.ifa_name) as c_int;
-            let mut iftype = host_link_type(entry.ifa_flags);
+            let iftype = host_link_type(entry.ifa_flags);
             let mut mtu = if entry.ifa_flags & IFF_LOOPBACK != 0 { 65536 } else { 1500 };
             let mut hwaddr: Option<Vec<u8>> = None;
             if !entry.ifa_addr.is_null() && (*entry.ifa_addr).sa_family as c_int == libc::AF_PACKET {
@@ -343,10 +342,10 @@ fn build_host_links(want_name: Option<&[u8]>, want_index: c_int, dump: bool) -> 
                     request.ifr_name[i] = b as c_char;
                 }
                 if ioctl(fd, libc::SIOCGIFMTU, &mut request) == 0 {
-                    mtu = unsafe { request.ifr_ifru.ifru_mtu };
+                    mtu = request.ifr_ifru.ifru_mtu;
                 }
                 if ioctl(fd, libc::SIOCGIFHWADDR, &mut request) == 0 && name != b"lo" {
-                    let addr = unsafe { request.ifr_ifru.ifru_hwaddr.sa_data };
+                    let addr = request.ifr_ifru.ifru_hwaddr.sa_data;
                     hwaddr = Some(addr.iter().map(|&c| c as u8).collect());
                 }
                 libc::close(fd);
@@ -831,7 +830,7 @@ pub fn emulate_fake_netlink_sendmsg(tracee: &mut Tracee, socket: *mut NetlinkSoc
     length as usize
 }
 
-pub fn note_netns_netlink_request(tracee: &Tracee, socket: *mut NetlinkSocket, buffer: &[u8]) {
+pub fn note_netns_netlink_request(_tracee: &Tracee, socket: *mut NetlinkSocket, buffer: &[u8]) {
     if buffer.len() < 16 || socket.is_null() || unsafe { (*socket).fake } {
         return;
     }

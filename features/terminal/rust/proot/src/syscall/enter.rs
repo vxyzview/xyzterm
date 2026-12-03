@@ -11,7 +11,6 @@ use crate::compat::{
 };
 use crate::execve::translate_execve_enter;
 use crate::mem::{errno, read_data, read_string, write_data};
-use crate::note;
 use crate::path::{
     chop_finality, detranslate_path, get_fd_guest_path, getcwd2, join_paths, forget_fd_path,
     forget_closed_fd_paths, translate_path, translate_path_guest, Type,
@@ -26,7 +25,7 @@ use crate::tracee::Tracee;
 use crate::wait::translate_wait_enter;
 use crate::syscall::socket::{
     get_socket_syscall_args, translate_socketcall_enter, translate_send_address,
-    translate_sendmsg_enter, translate_sendmmsg_enter, translate_socketcall_send_enter,
+    translate_sendmsg_enter, translate_sendmmsg_enter,
 };
 use crate::syscall::netlink;
 
@@ -500,14 +499,6 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
                 tracee.restart_how = crate::compat::PTRACE_SYSCALL as i32;
             }
         }
-        PR_close => {
-            let fd = peek_reg(tracee, RegVersion::Current, SYSARG_1) as c_int;
-            crate::path::forget_fd_path(tracee.pid, fd);
-            crate::netlink_fds::forget_netlink_fd(tracee, fd);
-            if fd == tracee.auxv_fd {
-                tracee.auxv_fd = -1;
-            }
-        }
         PR_socket => {
             let domain = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
             let mut socket_type = peek_reg(tracee, RegVersion::Original, SYSARG_2) as c_int;
@@ -775,6 +766,9 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
                         _ => {}
                     }
 
+                    if nb > 0 {
+                        let _ = crate::syscall::socket::push_socketcall_args(tracee, &args, nb);
+                    }
                 }
             }
         }
@@ -1009,7 +1003,7 @@ fn emulate_mount(tracee: &mut Tracee, source: &[u8], target: &[u8], fstype: &[u8
     if flags & (libc::MS_REMOUNT as Word) != 0 {
         return;
     }
-    let mut host = Vec::new();
+    let mut host;
     let mut tmpfs = false;
     if flags & (libc::MS_BIND as Word) != 0 {
         let Some(mut guest) = mount_guest_path(tracee, source) else { return };
@@ -1035,20 +1029,18 @@ fn emulate_mount(tracee: &mut Tracee, source: &[u8], target: &[u8], fstype: &[u8
             b"tmpfs" => { host = Vec::new(); tmpfs = true; }
             _ => return,
         }
-        if !tmpfs {
-            }
     }
     let Some(guest) = mount_guest_path(tracee, target) else { return };
     cover_cwd(tracee, &guest);
     if tmpfs {
         if !tracee.fs.is_null() {
-            unsafe { crate::path::binding::insort_tmpfs_binding(tracee, tracee.fs as crate::talloc::Ctx, &guest); }
+            { crate::path::binding::insort_tmpfs_binding(tracee, tracee.fs as crate::talloc::Ctx, &guest); }
         }
         return;
     }
     crate::path::chop_finality(&mut host);
     if !tracee.fs.is_null() {
-        unsafe { crate::path::binding::insort_binding3(tracee, tracee.fs as crate::talloc::Ctx, &host, &guest); }
+        { crate::path::binding::insort_binding3(tracee, tracee.fs as crate::talloc::Ctx, &host, &guest); }
     }
 }
 
@@ -1111,7 +1103,7 @@ pub fn apply_emulated_pivot_root(tracee: &mut Tracee) {
         Err(_) => return,
     };
     crate::path::chop_finality(&mut new_root_host);
-    let old_root = unsafe { crate::path::binding::get_root(tracee) };
+    let old_root = { crate::path::binding::get_root(tracee) };
     if tracee.fs.is_null() {
         return;
     }

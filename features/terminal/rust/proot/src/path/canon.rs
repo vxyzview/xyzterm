@@ -6,8 +6,7 @@ use std::ffi::CString;
 use std::os::raw::{c_char, c_int};
 
 use crate::compat::{NAME_MAX, PATH_MAX, S_IFDIR, S_IFLNK, S_IFMT, PATH_SEPARATOR};
-use crate::note::{self, SYSTEM};
-use crate::path::binding::{get_root, substitute_binding};
+use crate::path::binding::substitute_binding;
 use crate::path::f2fs::should_skip_file_access_due_to_f2fs_bug;
 use crate::path::glue::build_glue;
 use crate::path::proc::{readlink_proc, Action};

@@ -20,7 +20,7 @@ use crate::extension::{
     tracee as tracee_of, Event, Extension, FilteredSysnum, ReadlinkProcFdState, FILTERED_SYSNUM_END,
     FILTER_SYSEXIT,
 };
-use crate::mem::{peek_word, read_data, read_string, write_data};
+use crate::mem::{read_data, read_string, write_data};
 use crate::path::canon::HostPathAccess;
 use crate::path::{compare_paths, detranslate_path, Comparison};
 use crate::reg::{
@@ -1024,7 +1024,7 @@ fn translated_path(extension: &mut Extension, translated_path: &mut Vec<u8>) -> 
 }
 
 fn remember_opened_link(extension: &mut Extension, host_path: &[u8]) {
-    let tracee = unsafe { tracee_of(extension) };
+    let _tracee = unsafe { tracee_of(extension) };
     if let Some(link) = l2s_link_to_host_path(extension, host_path) {
         let config = get_config(extension, true);
         if !config.is_null() {
@@ -1151,7 +1151,7 @@ fn move_and_symlink_path(
 
     if first_link {
         let mut suffix = 0i32;
-        let mut final_name = Vec::new();
+        let mut final_name;
         loop {
             suffix += 1;
             if suffix > 9999 {
@@ -1810,7 +1810,7 @@ fn handle_stat_exit(tracee: &mut Tracee, sysnum: Sysnum) -> c_int {
     if peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) != 0 {
         return 0;
     }
-    let mut original = if matches!(sysnum, PR_fstat | PR_fstat64) {
+    let original = if matches!(sysnum, PR_fstat | PR_fstat64) {
         let fd = peek_reg(tracee, RegVersion::Modified, SYSARG_1) as c_int;
         let mut path = Vec::new();
         if crate::path::readlink_proc_pid_fd(tracee.pid, fd, &mut path) < 0 {
@@ -1837,20 +1837,18 @@ fn handle_stat_exit(tracee: &mut Tracee, sysnum: Sysnum) -> c_int {
 
     let name = basename(&original);
     let statl = lstat_path(&original);
-    let mut final_name = Vec::new();
-    let mut final_stat = None;
-
-    if starts_with_path(name, PREFIX) {
+    let (final_name, mut final_stat) = if starts_with_path(name, PREFIX) {
         if matches!(statl, Ok(ref stat) if (stat.st_mode & libc::S_IFMT) == libc::S_IFLNK) {
             let intermediate = original.clone();
-            final_name = match read_intermediate(&intermediate) {
+            let final_name = match read_intermediate(&intermediate) {
                 Ok(final_name) => final_name,
                 Err(_) => return 0,
             };
-            final_stat = match lstat_path(&final_name) {
-                Ok(stat) => Some(stat),
+            let final_stat = match lstat_path(&final_name) {
+                Ok(stat) => stat,
                 Err(_) => return 0,
             };
+            (final_name, final_stat)
         } else {
             let stat = match statl {
                 Ok(stat) => stat,
@@ -1859,9 +1857,7 @@ fn handle_stat_exit(tracee: &mut Tracee, sysnum: Sysnum) -> c_int {
             if !is_final_file(&original) {
                 return 0;
             }
-            let _ = stat;
-            final_name = original.clone();
-            final_stat = Some(stat);
+            (original.clone(), stat)
         }
     } else {
         let stat = match statl {
@@ -1878,19 +1874,15 @@ fn handle_stat_exit(tracee: &mut Tracee, sysnum: Sysnum) -> c_int {
         if !starts_with_path(basename(&intermediate), PREFIX) {
             return 0;
         }
-        final_name = match read_intermediate(&intermediate) {
+        let final_name = match read_intermediate(&intermediate) {
             Ok(final_name) => final_name,
             Err(_) => return 0,
         };
-        final_stat = match lstat_path(&final_name) {
-            Ok(stat) => Some(stat),
+        let final_stat = match lstat_path(&final_name) {
+            Ok(stat) => stat,
             Err(_) => return 0,
         };
-    }
-
-    let mut final_stat = match final_stat {
-        Some(stat) => stat,
-        None => return 0,
+        (final_name, final_stat)
     };
     let count = get_link_count(&final_name);
     if count < 0 {

@@ -250,7 +250,7 @@ pub fn initialize_extension(
     let mut event = Event::Initialization(value.map(|value| value.to_vec()));
     let status = unsafe { dispatch(&mut *extension, &mut event) };
     if status < 0 {
-        unsafe { talloc::talloc_free(extension as Ctx) };
+        { talloc::talloc_free(extension as Ctx) };
     }
     status
 }

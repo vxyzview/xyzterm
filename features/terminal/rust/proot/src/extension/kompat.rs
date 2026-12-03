@@ -5,7 +5,7 @@
 
 use std::os::raw::{c_char, c_int};
 
-use crate::abi::{get_abi, is_32on64_mode, sizeof_word};
+use crate::abi::{get_abi, sizeof_word};
 use crate::auxv::{add_elf_aux_vector, fetch_elf_aux_vectors, get_elf_aux_vectors_address, push_elf_aux_vectors};
 use crate::chain::{force_chain_final_result, register_chained_syscall};
 use crate::compat::*;
@@ -107,11 +107,11 @@ fn modify_syscall(tracee: &mut Tracee, config: &Config, modif: &Modif) -> bool {
 }
 
 fn parse_kernel_release(release: &[u8]) -> i32 {
-    let mut major = 0u32;
+    let major;
     let mut minor = 0u32;
     let mut revision = 0u32;
     let mut index = 0usize;
-    let mut parse = |index: &mut usize| -> u32 {
+    let parse = |index: &mut usize| -> u32 {
         let mut value = 0u32;
         while *index < release.len() && release[*index].is_ascii_digit() {
             value = value * 10 + (release[*index] - b'0') as u32;
@@ -386,7 +386,7 @@ fn handle_sysenter_end(tracee: &mut Tracee, config: &Config) -> c_int {
             );
         }
         PR_pselect6 => {
-            let mut modif = Modif::new(kernel_version(2, 6, 16), PR__newselect);
+            let modif = Modif::new(kernel_version(2, 6, 16), PR__newselect);
             #[cfg(target_arch = "x86_64")]
             {
                 modif.new_sysarg_num = if get_abi(tracee) != Abi::Abi2 {
@@ -502,7 +502,7 @@ fn adjust_elf_auxv(tracee: &mut Tracee, config: &Config) {
             }
             AT_RANDOM => {
                 if config.actual_release != 0 {
-                    unsafe { push_elf_aux_vectors(tracee, vectors, vectors_address) };
+                    { push_elf_aux_vectors(tracee, vectors, vectors_address) };
                     return;
                 }
             }
@@ -512,13 +512,13 @@ fn adjust_elf_auxv(tracee: &mut Tracee, config: &Config) {
     }
 
     if !needs_kompat(config, kernel_version(2, 6, 29)) {
-        unsafe { push_elf_aux_vectors(tracee, vectors, vectors_address) };
+        { push_elf_aux_vectors(tracee, vectors, vectors_address) };
         return;
     }
 
     let mut vectors_mut = vectors;
     if add_elf_aux_vector(&mut vectors_mut, AT_RANDOM, vectors_address) < 0 {
-        unsafe { push_elf_aux_vectors(tracee, vectors, vectors_address) };
+        { push_elf_aux_vectors(tracee, vectors, vectors_address) };
         return;
     }
 
@@ -526,11 +526,11 @@ fn adjust_elf_auxv(tracee: &mut Tracee, config: &Config) {
     let size = vectors_address - stack_pointer;
     let argv_envp = talloc::talloc_size(tracee.ctx, size as usize);
     if argv_envp.is_null() {
-        unsafe { push_elf_aux_vectors(tracee, vectors, vectors_address) };
+        { push_elf_aux_vectors(tracee, vectors, vectors_address) };
         return;
     }
     if read_data(tracee, argv_envp, stack_pointer, size) < 0 {
-        unsafe { push_elf_aux_vectors(tracee, vectors, vectors_address) };
+        { push_elf_aux_vectors(tracee, vectors, vectors_address) };
         return;
     }
 
@@ -541,7 +541,7 @@ fn adjust_elf_auxv(tracee: &mut Tracee, config: &Config) {
     if write_data(tracee, stack_pointer, argv_envp, size) < 0 {
         return;
     }
-    unsafe { push_elf_aux_vectors(tracee, vectors_mut, vectors_address) };
+    { push_elf_aux_vectors(tracee, vectors_mut, vectors_address) };
 }
 
 fn emulate_fd_flags(tracee: &mut Tracee, fd: Word, sysarg: Reg, emulated_flags: c_int) {

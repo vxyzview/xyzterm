@@ -413,7 +413,7 @@ pub unsafe fn push_array_of_xpointers(array: *mut ArrayOfXPointers, reg: Reg) ->
     }
 
     // There's one vector per modified pointee + one vector for the pod array.
-    let mut iovecs = talloc::talloc_zero_array_size(
+    let iovecs = talloc::talloc_zero_array_size(
         (*tracee).ctx,
         std::mem::size_of::<libc::iovec>(),
         (*array).length + 1,

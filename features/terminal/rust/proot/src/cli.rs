@@ -362,7 +362,7 @@ pub fn parse_config(
     argv: &[Vec<u8>],
 ) -> c_int {
     let mut handler: Option<Handler> = None;
-    let mut cursor = 0usize;
+    let mut cursor;
 
     tracee.tool_name = cli.name.as_ptr() as *const c_char;
 

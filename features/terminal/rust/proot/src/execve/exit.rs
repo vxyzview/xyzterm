@@ -212,16 +212,16 @@ fn transfer_load_script(tracee: &mut Tracee) -> c_int {
     let stack_pointer = peek_reg(tracee, RegVersion::Current, STACK_POINTER);
     let sizeof_word = sizeof_word(tracee) as Word;
 
-    let (page_size, page_mask) = unsafe {
-        if PAGE.is_none() {
-            let mut size = libc::sysconf(libc::_SC_PAGE_SIZE);
-            if size <= 0 {
-                size = 0x1000;
-            }
-            let size = size as Word;
-            PAGE = Some((size, !(size - 1)));
+    let page = unsafe { std::ptr::read(std::ptr::addr_of!(PAGE)) };
+    let (_page_size, page_mask) = match page {
+        Some(page) => page,
+        None => {
+            let size = unsafe { libc::sysconf(libc::_SC_PAGE_SIZE) };
+            let size = if size <= 0 { 0x1000 } else { size as Word };
+            let page = (size, !(size - 1));
+            unsafe { std::ptr::write(std::ptr::addr_of_mut!(PAGE), Some(page)) };
+            page
         }
-        PAGE.unwrap()
     };
 
     // Capture argv[0]'s address from the initial stack as the correct
@@ -302,7 +302,7 @@ fn transfer_load_script(tracee: &mut Tracee) -> c_int {
         unsafe { mapping_count(&load_info) },
     );
 
-    let mut entry_point;
+    let entry_point;
     if !interp.is_null() {
         // Load script statement: open next.
         set_word(&mut buffer, cursor, LOAD_ACTION_OPEN_NEXT);

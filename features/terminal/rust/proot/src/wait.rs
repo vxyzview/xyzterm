@@ -13,50 +13,6 @@ use crate::tracee::{
     get_stopped_ptracee, get_tracee, has_ptracees, RegVersion, Tracee, WaitsIn,
 };
 
-/// `stringify_event()`: the name of a wait status, for the notes.
-pub fn stringify_event(event: c_int) -> &'static str {
-    if wifexited(event) {
-        "exited"
-    } else if wifsignaled(event) {
-        "signaled"
-    } else if wifcontinued(event) {
-        "continued"
-    } else if wifstopped(event) {
-        match (event & 0xfff00) >> 8 {
-            libc::SIGTRAP => "stopped: SIGTRAP",
-            x if x == libc::SIGTRAP | 0x80 => "stopped: SIGTRAP: 0x80",
-            x if x == libc::SIGTRAP | ((crate::compat::PTRACE_EVENT_VFORK as c_int) << 8) => {
-                "stopped: SIGTRAP: PTRACE_EVENT_VFORK"
-            }
-            x if x == libc::SIGTRAP | ((crate::compat::PTRACE_EVENT_FORK as c_int) << 8) => {
-                "stopped: SIGTRAP: PTRACE_EVENT_FORK"
-            }
-            x if x == libc::SIGTRAP | ((crate::compat::PTRACE_EVENT_VFORK_DONE as c_int) << 8) => {
-                "stopped: SIGTRAP: PTRACE_EVENT_VFORK_DONE"
-            }
-            x if x == libc::SIGTRAP | ((crate::compat::PTRACE_EVENT_CLONE as c_int) << 8) => {
-                "stopped: SIGTRAP: PTRACE_EVENT_CLONE"
-            }
-            x if x == libc::SIGTRAP | ((crate::compat::PTRACE_EVENT_EXEC as c_int) << 8) => {
-                "stopped: SIGTRAP: PTRACE_EVENT_EXEC"
-            }
-            x if x == libc::SIGTRAP | ((crate::compat::PTRACE_EVENT_EXIT as c_int) << 8) => {
-                "stopped: SIGTRAP: PTRACE_EVENT_EXIT"
-            }
-            x if x == libc::SIGTRAP | ((crate::compat::PTRACE_EVENT_SECCOMP2 as c_int) << 8) => {
-                "stopped: SIGTRAP: PTRACE_EVENT_SECCOMP2"
-            }
-            x if x == libc::SIGTRAP | ((crate::compat::PTRACE_EVENT_SECCOMP as c_int) << 8) => {
-                "stopped: SIGTRAP: PTRACE_EVENT_SECCOMP"
-            }
-            libc::SIGSTOP => "stopped: SIGSTOP",
-            _ => "stopped: unknown",
-        }
-    } else {
-        "unknown"
-    }
-}
-
 pub(crate) fn wifexited(status: c_int) -> bool {
     (status & 0x7f) == 0
 }
@@ -69,9 +25,6 @@ pub(crate) fn wifstopped(status: c_int) -> bool {
     (status & 0xff) == 0x7f
 }
 
-pub(crate) fn wifcontinued(status: c_int) -> bool {
-    status == 0xffff
-}
 
 /// `translate_wait_enter()`: translate the `wait` syscall made by `ptracer`
 /// into a "void" syscall when the expected pid is one of its ptracees.

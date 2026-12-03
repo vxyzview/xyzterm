@@ -10,7 +10,6 @@ use crate::abi::is_32on64_mode;
 use crate::compat::{ptrace as do_ptrace, untag_pointer, Word};
 use crate::mem::{errno, poke_word, set_errno};
 use crate::note::{self, INTERNAL, WARNING};
-use crate::wait::handle_ptracee_event;
 use crate::reg::{peek_reg, Reg};
 use crate::sysnum::{set_sysnum, PR_void};
 use crate::tracee::{
@@ -110,7 +109,7 @@ pub fn detach_from_ptracer(ptracee: &mut Tracee) {
 /// # Safety
 /// `tracee` must be a live tracee allocated by the registry.
 pub unsafe fn translate_ptrace_exit(tracee: &mut Tracee) -> c_int {
-    let mut request = peek_reg(tracee, crate::tracee::RegVersion::Original, Reg::Sysarg1) as c_int;
+    let request = peek_reg(tracee, crate::tracee::RegVersion::Original, Reg::Sysarg1) as c_int;
     let mut pid = peek_reg(tracee, crate::tracee::RegVersion::Original, Reg::Sysarg2) as Word;
     let mut address = peek_reg(tracee, crate::tracee::RegVersion::Original, Reg::Sysarg3);
     let mut data = peek_reg(tracee, crate::tracee::RegVersion::Original, Reg::Sysarg4);
@@ -123,7 +122,7 @@ pub unsafe fn translate_ptrace_exit(tracee: &mut Tracee) -> c_int {
         pid = Word::MAX;
     }
 
-    let mut ptracee: *mut Tracee;
+    let ptracee: *mut Tracee;
     let ptracer: *mut Tracee;
 
     if request as u32 == crate::compat::PTRACE_TRACEME {
@@ -469,7 +468,7 @@ pub unsafe fn translate_ptrace_exit(tracee: &mut Tracee) -> c_int {
             return 0;
         }
         reqs::GETREGSET => {
-            let mut remote_iovec_base = crate::mem::peek_word(&*ptracer, data);
+            let remote_iovec_base = crate::mem::peek_word(&*ptracer, data);
             if errno() != 0 {
                 return -errno();
             }

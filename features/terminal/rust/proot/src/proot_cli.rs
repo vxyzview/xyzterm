@@ -180,7 +180,7 @@ fn handle_option_v(tracee: &mut Tracee, _cli: &'static Cli, value: Option<&[u8]>
     0
 }
 
-fn handle_option_V(tracee: &mut Tracee, cli: &'static Cli, _value: Option<&[u8]>) -> c_int {
+fn handle_option_version(tracee: &mut Tracee, cli: &'static Cli, _value: Option<&[u8]>) -> c_int {
     let _ = tracee;
     crate::cli::print_version_for_main(cli);
     println!("\n{}", cli.colophon);
@@ -194,7 +194,7 @@ fn handle_option_h(tracee: &mut Tracee, cli: &'static Cli, _value: Option<&[u8]>
     -1
 }
 
-fn handle_option_R(tracee: &mut Tracee, cli: &'static Cli, value: Option<&[u8]>) -> c_int {
+fn handle_option_recommended(tracee: &mut Tracee, cli: &'static Cli, value: Option<&[u8]>) -> c_int {
     if handle_option_r(tracee, cli, value) < 0 {
         return -1;
     }
@@ -202,7 +202,7 @@ fn handle_option_R(tracee: &mut Tracee, cli: &'static Cli, value: Option<&[u8]>)
     0
 }
 
-fn handle_option_S(tracee: &mut Tracee, cli: &'static Cli, value: Option<&[u8]>) -> c_int {
+fn handle_option_recommended_su(tracee: &mut Tracee, cli: &'static Cli, value: Option<&[u8]>) -> c_int {
     if handle_option_0(tracee, cli, value) < 0 {
         return -1;
     }
@@ -257,12 +257,12 @@ fn handle_option_sysvipc(tracee: &mut Tracee, _cli: &'static Cli, _value: Option
     0
 }
 
-fn handle_option_L(tracee: &mut Tracee, _cli: &'static Cli, _value: Option<&[u8]>) -> c_int {
+fn handle_option_fix_symlink_size(tracee: &mut Tracee, _cli: &'static Cli, _value: Option<&[u8]>) -> c_int {
     let _ = extension::initialize_extension(tracee, Callback::FixSymlinkSize, None);
     0
 }
 
-fn handle_option_H(tracee: &mut Tracee, _cli: &'static Cli, _value: Option<&[u8]>) -> c_int {
+fn handle_option_hidden_files(tracee: &mut Tracee, _cli: &'static Cli, _value: Option<&[u8]>) -> c_int {
     let _ = extension::initialize_extension(tracee, Callback::HiddenFiles, None);
     0
 }
@@ -415,7 +415,7 @@ static OPTIONS: &[OptionDef] = &[
             arg!("--about", 0, None),
             Argument { name: None, separator: 0, value: None },
         ],
-        handler: Some(handle_option_V as Handler),
+        handler: Some(handle_option_version as Handler),
         description: "Print version, copyright, license and contact, then exit.",
         detail: "",
     },
@@ -501,7 +501,7 @@ static OPTIONS: &[OptionDef] = &[
             arg!("-H", 0, None),
             Argument { name: None, separator: 0, value: None },
         ],
-        handler: Some(handle_option_H as Handler),
+        handler: Some(handle_option_hidden_files as Handler),
         description: "Hide files and directories starting with '.proot.' .",
         detail: "",
     },
@@ -521,7 +521,7 @@ static OPTIONS: &[OptionDef] = &[
             arg!("-L", 0, None),
             Argument { name: None, separator: 0, value: None },
         ],
-        handler: Some(handle_option_L as Handler),
+        handler: Some(handle_option_fix_symlink_size as Handler),
         description: "Correct the size returned from lstat for symbolic links.",
         detail: "",
     },
@@ -531,7 +531,7 @@ static OPTIONS: &[OptionDef] = &[
             arg!("-R", b' ', Some("path")),
             Argument { name: None, separator: 0, value: None },
         ],
-        handler: Some(handle_option_R as Handler),
+        handler: Some(handle_option_recommended as Handler),
         description: "Alias: -r *path* + a couple of recommended -b.",
         detail: "\tPrograms isolated in *path*, a guest rootfs, might still need to\n\taccess information about the host system.",
     },
@@ -541,7 +541,7 @@ static OPTIONS: &[OptionDef] = &[
             arg!("-S", b' ', Some("path")),
             Argument { name: None, separator: 0, value: None },
         ],
-        handler: Some(handle_option_S as Handler),
+        handler: Some(handle_option_recommended_su as Handler),
         description: "Alias: -0 -r *path* + a couple of recommended -b.",
         detail: "\tThis option is useful to safely create and install packages into\n\tthe guest rootfs.",
     },

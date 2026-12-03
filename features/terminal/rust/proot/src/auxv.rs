@@ -196,7 +196,6 @@ pub fn get_elf_aux_vectors_address(tracee: &Tracee) -> Word {
 /// Fetch ELF auxiliary vectors stored at `address` in `tracee`'s memory.
 /// Returns `NULL` if an error occurred.
 pub fn fetch_elf_aux_vectors(tracee: &Tracee, mut address: Word) -> *mut ElfAuxVector {
-    let mut vectors: *mut ElfAuxVector = std::ptr::null_mut();
     let mut vector = ElfAuxVector {
         r#type: 0,
         value: 0,
@@ -204,7 +203,7 @@ pub fn fetch_elf_aux_vectors(tracee: &Tracee, mut address: Word) -> *mut ElfAuxV
     let mut cache = WordCache::new(tracee);
 
     // It is assumed the sentinel always exists.
-    vectors = talloc::talloc_array_size(
+    let mut vectors = talloc::talloc_array_size(
         tracee.ctx,
         std::mem::size_of::<ElfAuxVector>(),
         1,

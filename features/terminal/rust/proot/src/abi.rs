@@ -83,7 +83,7 @@ pub fn offsetof_stat_uid(tracee: &Tracee) -> i64 {
         #[cfg(not(target_os = "android"))]
         {
             // `struct stat` on linux/arm64: st_uid follows st_rdev.
-            unsafe { std::mem::offset_of!(libc::stat64, st_uid) as i64 }
+            { std::mem::offset_of!(libc::stat64, st_uid) as i64 }
         }
     }
 }
@@ -99,7 +99,7 @@ pub fn offsetof_stat_gid(tracee: &Tracee) -> i64 {
         }
         #[cfg(not(target_os = "android"))]
         {
-            unsafe { std::mem::offset_of!(libc::stat64, st_gid) as i64 }
+            { std::mem::offset_of!(libc::stat64, st_gid) as i64 }
         }
     }
 }

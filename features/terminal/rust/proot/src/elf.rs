@@ -89,10 +89,8 @@ pub union ProgramHeader {
     pub class64: ProgramHeader64,
 }
 
-pub const ET_REL: u32 = 1;
 pub const ET_EXEC: u32 = 2;
 pub const ET_DYN: u32 = 3;
-pub const ET_CORE: u32 = 4;
 
 pub const PF_X: u32 = 1;
 pub const PF_W: u32 = 2;

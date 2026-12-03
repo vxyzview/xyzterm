@@ -2,14 +2,12 @@
 
 #![allow(dead_code, non_snake_case)]
 
-use std::os::raw::c_int;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::abi::get_abi;
 use crate::compat::Word;
 use crate::note;
-use crate::reg::{peek_reg, poke_reg, RegVersion, Reg, SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_4,
-    SYSARG_5, SYSARG_6, SYSARG_RESULT};
+use crate::reg::{peek_reg, poke_reg, RegVersion, Reg};
 use crate::sysnum::{detranslate_sysnum, get_sysnum, set_sysnum, PR_mmap, PR_mmap2, PR_mremap};
 use crate::sysnum::PR_void;
 use crate::talloc;

@@ -231,11 +231,12 @@ pub unsafe fn handle_tracee_event(tracee: &mut Tracee, tracee_status: c_int) -> 
     let mut signal: c_int = 0;
 
     if wifexited(tracee_status) {
-        LAST_EXIT_STATUS = (tracee_status >> 8) & 0xff;
+        let exit_status = (tracee_status >> 8) & 0xff;
+        LAST_EXIT_STATUS = exit_status;
         note::verbose(
             tracee,
             1,
-            &format!("vpid {}: exited with status {}", tracee.vpid, LAST_EXIT_STATUS),
+            &format!("vpid {}: exited with status {}", tracee.vpid, exit_status),
         );
         crate::tracee::terminate_tracee(tracee);
     } else if wifsignaled(tracee_status) {
@@ -324,7 +325,8 @@ pub unsafe fn handle_tracee_event(tracee: &mut Tracee, tracee_status: c_int) -> 
             x if x == libc::SIGTRAP | (crate::compat::PTRACE_EVENT_SECCOMP2 << 8)
                 || x == libc::SIGTRAP | (crate::compat::PTRACE_EVENT_SECCOMP << 8) =>
             {
-                signal = 0;
+                #[allow(unused_assignments)]
+                { signal = 0; }
                 if !SECCOMP_DETECTED {
                     tracee.seccomp = crate::tracee::SeccompState::Enabled;
                     SECCOMP_DETECTED = true;
@@ -431,7 +433,7 @@ pub unsafe fn handle_tracee_event(tracee: &mut Tracee, tracee_status: c_int) -> 
                 };
 
                 let syscall_ref = siginfo_syscall(&siginfo);
-                if unsafe { siginfo.si_code } == crate::compat::SYS_SECCOMP {
+                if { siginfo.si_code } == crate::compat::SYS_SECCOMP {
                     tracee.seccomp_already_handled_enter = false;
 
                     if tracee.status != 0 {

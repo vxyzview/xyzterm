@@ -207,7 +207,7 @@ pub fn mem_prepare_after_execve(tracee: &mut Tracee) {
 }
 
 pub fn mem_prepare_before_first_execve(tracee: &mut Tracee) {
-    tracee.pokedata_workaround_stub_addr = launcher_pokedata_workaround as usize as Word;
+    tracee.pokedata_workaround_stub_addr = launcher_pokedata_workaround as *const () as usize as Word;
 }
 
 // ---------------------------------------------------------------------------
