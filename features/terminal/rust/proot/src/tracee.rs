@@ -381,6 +381,10 @@ impl std::ops::DerefMut for TraceeList {
 }
 static TRACEES: Mutex<TraceeList> = Mutex::new(TraceeList(Vec::new()));
 /// Snapshot of the tracee registry, newest first.
+///
+/// Iterate over this, never over `tracee_list().clone()`: a temporary in the head of a `for` loop lives until the loop
+/// ends, so the registry mutex stayed locked while the body ran, and any body that freed a tracee (its destructor,
+/// `remove_tracee`, locks the registry again) deadlocked. That froze PRoot as soon as the first tracee terminated.
 pub fn tracees_snapshot() -> Vec<*mut Tracee> {
     TRACEES.lock().unwrap_or_else(|error| error.into_inner()).clone()
 }
@@ -442,7 +446,7 @@ pub unsafe fn remove_tracee(tracee: Ctx) -> c_int {
     tracee_list().retain(|entry| *entry != tracee);
     clean_life_span_object(tracee);
 
-    let children: Vec<*mut Tracee> = tracee_list().clone();
+    let children: Vec<*mut Tracee> = tracees_snapshot();
     for relative in children {
         if relative.is_null() {
             continue;
@@ -581,7 +585,7 @@ fn get_ptracee(
             return ptracee;
         }
 
-        for ptracee in tracee_list().clone() {
+        for ptracee in tracees_snapshot() {
             if (*ptracee).as_ptracee.ptracer != ptracer {
                 continue;
             }
@@ -636,7 +640,7 @@ pub unsafe fn get_tracee(current_tracee: *const Tracee, pid: i32, create: bool) 
         return current_tracee as *mut Tracee;
     }
 
-    for tracee in tracee_list().clone() {
+    for tracee in tracees_snapshot() {
         if (*tracee).pid == pid {
             talloc::talloc_free((*tracee).ctx);
             (*tracee).ctx = talloc::talloc_new(tracee as Ctx);
@@ -668,7 +672,7 @@ pub unsafe fn terminate_tracee(tracee: &mut Tracee) {
 
 /// `free_terminated_tracees()`.
 pub unsafe fn free_terminated_tracees() {
-    for tracee in tracee_list().clone() {
+    for tracee in tracees_snapshot() {
         if (*tracee).terminated {
             talloc::talloc_free(tracee as Ctx);
         }
@@ -705,7 +709,7 @@ pub unsafe fn get_execve_tracee(leader: *mut Tracee) -> *mut Tracee {
         ),
     );
 
-    for relative in tracee_list().clone() {
+    for relative in tracees_snapshot() {
         if (*relative).parent == leader {
             (*relative).parent = thread;
         }
@@ -851,7 +855,7 @@ unsafe fn is_pending_child_of(parent: &mut Tracee, child: &mut Tracee) -> bool {
 /// whose parent is blocked in a vfork-like syscall.
 pub unsafe fn adopt_held_children() {
     let mut vfork_pending = false;
-    for parent in tracee_list().clone() {
+    for parent in tracees_snapshot() {
         if (*parent).pending_child
             && ((*parent).pending_clone_flags & crate::compat::CLONE_VFORK as Word) != 0
         {
@@ -862,7 +866,7 @@ pub unsafe fn adopt_held_children() {
         return;
     }
 
-    for child in tracee_list().clone() {
+    for child in tracees_snapshot() {
         if !(*child).exe.is_empty()
             || (*child).sigstop != Sigstop::Pending
             || (*child).terminated
@@ -870,7 +874,7 @@ pub unsafe fn adopt_held_children() {
             continue;
         }
 
-        for parent in tracee_list().clone() {
+        for parent in tracees_snapshot() {
             if !(*parent).pending_child
                 || ((*parent).pending_clone_flags & crate::compat::CLONE_VFORK as Word) == 0
                 || (*parent).exe.is_empty()
@@ -1266,7 +1270,7 @@ pub unsafe fn swap_config(tracee1: &mut Tracee, tracee2: &mut Tracee) -> c_int {
 /// `kill_all_tracees()`: send the KILL signal to all tracees.
 pub unsafe fn kill_all_tracees() {
     ALL_TRACEES_KILLED.store(true, std::sync::atomic::Ordering::SeqCst);
-    for tracee in tracee_list().clone() {
+    for tracee in tracees_snapshot() {
         libc::kill((*tracee).pid, libc::SIGKILL);
     }
 }
@@ -1279,6 +1283,25 @@ pub fn were_all_tracees_killed() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression: freeing a terminated tracee while iterating over the registry deadlocked on the registry mutex,
+    /// which hung PRoot right after the first tracee exited.
+    #[test]
+    fn free_terminated_tracees_does_not_deadlock() {
+        let tracee = unsafe { new_tracee(i32::MAX - 1) };
+        assert!(!tracee.is_null());
+        unsafe { (*tracee).terminated = true };
+
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            unsafe { free_terminated_tracees() };
+            let _ = done.send(());
+        });
+        finished
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("free_terminated_tracees() deadlocked on the tracee registry");
+        assert!(!tracees_snapshot().contains(&tracee));
+    }
 
     /// Regression: a zero-filled `Option<Vec<_>>` is `Some(vec![])`, which made
     /// `which()` skip $PATH and reject every bare command name.
