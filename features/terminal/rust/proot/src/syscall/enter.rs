@@ -326,7 +326,7 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
             if rc < 0 {
                 return -errno();
             }
-            if st.st_mode & libc::S_IFMT != libc::S_IFDIR {
+            if (st.st_mode as u32) & (libc::S_IFMT as u32) != (libc::S_IFDIR as u32) {
                 return -libc::ENOTDIR;
             }
             if st.st_mode & 0o100 == 0 {
