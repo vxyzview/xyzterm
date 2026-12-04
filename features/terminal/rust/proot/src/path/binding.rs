@@ -687,17 +687,14 @@ fn initialize_binding(tracee: &mut Tracee, binding: *mut Binding) {
         // the glue from the host path's type otherwise.
         tracee.glue_type = S_IFREG;
     } else {
-        let host_type = (statl.st_mode as u32) & S_IFMT;
-        tracee.glue_type = if host_type == S_IFREG {
-            S_IFREG
-        } else {
-            host_type
-        };
-
-        // A directory is always dereferenced.
-        if host_type == S_IFDIR {
-            tracee.glue_type = 0;
-        }
+        // The glue placeholder has the type of the host path.  A non-zero
+        // glue_type is what enables the creation of the missing guest
+        // components in canonicalize(): it must stay non-zero for a
+        // directory too, otherwise a binding such as
+        // "/data/user/0/<package>" is dropped with "sanitizing the guest
+        // path (binding): No such file or directory" as soon as one of its
+        // parent directories is missing from the rootfs.
+        tracee.glue_type = (statl.st_mode as u32) & S_IFMT;
     }
     let _ = (S_IFBLK, S_IFCHR, S_IFIFO, S_IFSOCK, S_IFLNK);
 
@@ -716,6 +713,10 @@ fn initialize_binding(tracee: &mut Tracee, binding: *mut Binding) {
                     std::io::Error::from_raw_os_error(-error)
                 ),
             );
+            // Never leak the glue type: it would disable the extension
+            // notifications and enable the glue creation for every later
+            // path translation of this tracee.
+            tracee.glue_type = 0;
             return;
         }
     }
