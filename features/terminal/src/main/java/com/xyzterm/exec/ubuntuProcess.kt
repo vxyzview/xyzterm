@@ -97,6 +97,7 @@ suspend fun ubuntuProcess(
     root: File = sandboxDir(),
     workingDir: String? = null,
     command: List<String>,
+    extraEnv: Map<String, String> = emptyMap(),
 ): Process =
     withContext(Dispatchers.IO) {
         if (!root.exists()) throw NoSuchFileException(root)
@@ -145,6 +146,7 @@ suspend fun ubuntuProcess(
             env.putAll(SandboxEnv.build(application!!, tmpDir.absolutePath))
 
             env["WKDIR"] = workingDir.orEmpty()
+            env.putAll(extraEnv)
 
             env["PATH"] =
                 "/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/sbin:${localBinDir()}:${System.getenv("PATH")}"

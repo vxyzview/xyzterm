@@ -129,20 +129,20 @@ fun TerminalAdvancedSettings(navController: NavController) {
                     default = !Settings.sandbox,
                     sideEffect = { Settings.sandbox = !it },
                 )
-
-                PreferenceList(
-                    label = "SECCOMP",
-                    description = stringResource(strings.seccomp_desc),
-                    items =
-                        listOf(
-                            "unspecified" to stringResource(strings.seccomp_unspecified),
-                            "no" to stringResource(strings.seccomp_no_seccomp),
-                            "yes" to stringResource(strings.seccomp_seccomp),
-                        ),
-                    selectedItem = Settings.seccomp_mode,
-                    onItemSelected = { Settings.seccomp_mode = it },
-                )
             }
+
+            PreferenceList(
+                label = "SECCOMP",
+                description = stringResource(strings.seccomp_desc),
+                items =
+                    listOf(
+                        "unspecified" to stringResource(strings.seccomp_unspecified),
+                        "no" to stringResource(strings.seccomp_no_seccomp),
+                        "yes" to stringResource(strings.seccomp_seccomp),
+                    ),
+                selectedItem = Settings.seccomp_mode,
+                onItemSelected = { Settings.seccomp_mode = it },
+            )
 
             PreferenceList(
                 label = stringResource(strings.default_shell),

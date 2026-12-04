@@ -17,6 +17,78 @@ import java.io.File
 /** Upper bound for every spawned probe; a hung proot must not wedge the screen. */
 const val CHECK_TIMEOUT_SECONDS = 15L
 
+/** One line summary of a finished probe; a timeout reports exit code -1 in [ShellUtils.Result]. */
+fun describeProbe(result: ShellUtils.Result): String =
+    if (result.timedOut) {
+        "HUNG (killed after ${CHECK_TIMEOUT_SECONDS}s)"
+    } else {
+        "exited with ${result.exitCode}"
+    }
+
+/**
+ * Extra probes, run only after the plain `true` probe failed, that narrow down where PRoot breaks:
+ *  1. ld.so as the program itself: exercises PRoot's loader but no separate interpreter.
+ *  2. ld.so running `true`: PRoot maps only ld.so, ld.so maps the program.
+ *  3. `true` with PRoot's seccomp acceleration disabled (PROOT_NO_SECCOMP).
+ *  4. `true` with PRoot verbose output: the tail of PRoot's own log.
+ */
+suspend fun logProotDiagnostics(printLog: (String) -> Unit) {
+    val rootfs = sandboxDir()
+    val ldso =
+        listOf("usr/lib/ld-linux-aarch64.so.1", "usr/lib/ld-linux-armhf.so.3", "usr/lib/ld-linux-x86-64.so.2")
+            .firstOrNull { rootfs.child(it).exists() }
+
+    if (ldso == null) {
+        printLog("Probe skipped: no ld-linux found in the rootfs")
+    } else {
+        val loaderPath = "/$ldso"
+        val probes =
+            listOf(
+                "ld.so --version" to arrayOf(loaderPath, "--version"),
+                "ld.so true" to arrayOf(loaderPath, "/usr/bin/true"),
+            )
+        for ((name, command) in probes) {
+            try {
+                val result = ShellUtils.runUbuntu(*command, timeoutSeconds = CHECK_TIMEOUT_SECONDS)
+                printLog("Probe '$name' " + describeProbe(result))
+                if (result.error.isNotBlank()) {
+                    printLog("  stderr: " + result.error.lines().takeLast(5).joinToString(" | "))
+                }
+            } catch (e: Exception) {
+                printLog("Probe '$name' failed to start: ${e.message}")
+            }
+        }
+    }
+
+    try {
+        val noSeccomp =
+            ShellUtils.runUbuntu(
+                "true",
+                timeoutSeconds = CHECK_TIMEOUT_SECONDS,
+                extraEnv = mapOf("PROOT_NO_SECCOMP" to "1"),
+            )
+        printLog("Probe 'true' with seccomp acceleration disabled " + describeProbe(noSeccomp))
+        if (noSeccomp.error.isNotBlank()) {
+            printLog("  stderr: " + noSeccomp.error.lines().takeLast(5).joinToString(" | "))
+        }
+    } catch (e: Exception) {
+        printLog("Seccomp-off probe failed to start: ${e.message}")
+    }
+
+    try {
+        val verbose =
+            ShellUtils.runUbuntu(
+                "true",
+                timeoutSeconds = CHECK_TIMEOUT_SECONDS,
+                extraEnv = mapOf("PROOT_VERBOSE" to "1"),
+            )
+        printLog("Verbose probe " + describeProbe(verbose))
+        verbose.error.lines().takeLast(20).filter { it.isNotBlank() }.forEach { printLog("  $it") }
+    } catch (e: Exception) {
+        printLog("Verbose probe failed to start: ${e.message}")
+    }
+}
+
 /** These checks are intended for troubleshooting terminal issues */
 @Composable
 @Suppress("NOTHING_TO_INLINE")
@@ -54,7 +126,12 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                         printLog("Exit code: ${result.exitCode}")
                         if (result.error.isNotBlank()) printLog("stderr: ${result.error}")
                     }
-                    libproot.exists() && result?.exitCode == 0 && result.timedOut.not()
+                    val working = libproot.exists() && result?.exitCode == 0 && result.timedOut.not()
+                    if (!working && result != null) {
+                        printLog("Plain probe " + describeProbe(result))
+                        logProotDiagnostics(printLog)
+                    }
+                    working
                 },
             ),
             Check(
