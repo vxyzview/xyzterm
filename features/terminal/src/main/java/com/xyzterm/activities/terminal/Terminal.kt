@@ -254,22 +254,14 @@ class Terminal : AppCompatActivity() {
         this.intent = intent
 
         val binder = sessionBinder?.get() ?: return
-        // Service still restoring saved sessions: defer deep-link / SEND / cwd
-        // handling until restore lands, so a raced intent no longer creates a
-        // duplicate fresh session (deep link) or writes into an empty session
-        // map (SEND/cwd, silently dropped).
-        // restoreInFlight, not restorePending: once the active session is published onRestored runs the callback
-        // immediately, so testing restorePending here recursed until the stack overflowed.
-        if (binder.getService().restoreInFlight) {
-            binder.getService().onRestored { handleIntent(intent) }
+        val svc = binder.getService()
+        if (svc.restoreInFlight) {
+            svc.onRestored { handleIntent(intent) }
             return
         }
 
         val link = intent.data
         if (link?.scheme == "xyzterm") {
-            // Keep the URI: the AndroidView factory re-drives handleIntent once a
-            // view exists, and pendingPrefill is one-shot so re-handling cannot
-            // write the command twice.
             handleDeepLink(link)
             return
         }
@@ -281,9 +273,8 @@ class Terminal : AppCompatActivity() {
 
         lifecycleScope.launch(Dispatchers.Main) {
             val client = TerminalBackEnd()
-            val info = binder.getSessionInfoByPwd(pwd) ?: binder.createSession(sessionId, client, this@Terminal)
-
-            this@Terminal.changeSession(info.id)
+            val existing = binder.getSessionInfoByPwd(pwd) ?: binder.createSession(sessionId, client, this@Terminal)
+            this@Terminal.changeSession(existing.id)
             setIntent(intent)
         }
     }
@@ -301,21 +292,21 @@ class Terminal : AppCompatActivity() {
                 // and special segments before they reach MkSession.childSafe / deleteRecursively.
                 if (!isValidSessionName(name)) return
                 val command = uri.getQueryParameter("cmd")?.takeIf { isValidDeepLinkCommand(it) }
-                // ponytail: internal notifications never carry cmd, so a cmd link is
-                // always external. Require explicit approval before typing anything.
+                // Require explicit approval for cmd links; do not mark confirmed on cancel.
                 if (command != null && confirmedDeepLink != uri.toString()) {
-                    confirmedDeepLink = uri.toString()
                     dialogRes(
                         activity = this@Terminal,
                         title = strings.deep_link_command_title.getString(),
                         msg = strings.deep_link_command_msg.getFilledString(command),
                         onOk = {
+                            confirmedDeepLink = uri.toString()
                             pendingPrefill = name to command
                             flushPendingPrefill()
                         },
-                        // dialogRes only renders Cancel when onCancel is non-null.
-                        onCancel = {},
-                        cancelable = false,
+                        onCancel = {
+                            // allow retry on next intent
+                        },
+                        cancelable = true,
                     )
                 }
                 lifecycleScope.launch(Dispatchers.Main) {

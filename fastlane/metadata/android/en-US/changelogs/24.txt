@@ -1,0 +1,5 @@
+xyzterm 1.1.5
+
+- Fixed crash loop during startup/restore handling
+- Improved intent/deep-link restore flow stability
+- Added bash completion sourcing in shell init (if available)

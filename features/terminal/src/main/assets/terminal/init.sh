@@ -50,4 +50,15 @@ if [[ -f /initrc ]]; then
 fi
 
 # shellcheck disable=SC2164
-cd "$WKDIR" || cd $HOME
+cd "$WKDIR" || cd "$HOME"
+
+# Enable programmable completion if available (bash)
+if [ -n "$BASH_VERSION" ]; then
+  if [ -r /usr/share/bash-completion/bash_completion ]; then
+    # shellcheck disable=SC1091
+    . /usr/share/bash-completion/bash_completion
+  elif [ -r /etc/bash_completion ]; then
+    # shellcheck disable=SC1091
+    . /etc/bash_completion
+  fi
+fi
