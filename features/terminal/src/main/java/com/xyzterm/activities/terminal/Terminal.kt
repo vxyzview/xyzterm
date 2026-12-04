@@ -258,7 +258,9 @@ class Terminal : AppCompatActivity() {
         // handling until restore lands, so a raced intent no longer creates a
         // duplicate fresh session (deep link) or writes into an empty session
         // map (SEND/cwd, silently dropped).
-        if (binder.getService().restorePending) {
+        // restoreInFlight, not restorePending: once the active session is published onRestored runs the callback
+        // immediately, so testing restorePending here recursed until the stack overflowed.
+        if (binder.getService().restoreInFlight) {
             binder.getService().onRestored { handleIntent(intent) }
             return
         }

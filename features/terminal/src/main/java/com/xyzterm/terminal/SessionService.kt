@@ -279,9 +279,18 @@ class SessionService : Service() {
     /** True while shells are running or being restored — backups and restores must wait. */
     fun hasActiveWork(): Boolean = restorePending || sessionList.isNotEmpty()
 
+    /**
+     * True from the start of a cold-start restore until the active session is published. [onRestored] queues callbacks
+     * exactly while this holds, so callers that defer work through it must test this, not [restorePending]: between
+     * "active published" and "restore finished" [restorePending] is still true but [onRestored] runs the callback at
+     * once, and a caller that re-checks [restorePending] inside that callback re-enters itself without end.
+     */
+    val restoreInFlight: Boolean
+        get() = restorePending && !activePublished
+
     /** Runs [callback] once the in-flight session restore has published, or immediately. */
     fun onRestored(callback: () -> Unit) {
-        if (restorePending && !activePublished) {
+        if (restoreInFlight) {
             restoreCallbacks.add(callback)
         } else {
             callback()
