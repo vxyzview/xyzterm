@@ -20,6 +20,35 @@ if [ -n "${TZ:-}" ] && [ -e "/usr/share/zoneinfo/$TZ" ] && ! [ /etc/localtime -e
     ln -snf "/usr/share/zoneinfo/$TZ" /etc/localtime
 fi
 
+# pacman under proot. These are patched once per rootfs (marker file below):
+#  - DisableSandbox*: pacman >= 7 confines its download process with Landlock
+#    and seccomp. Android kernels (this device: 5.4) have no Landlock and proot
+#    cannot emulate it, so every sync/install dies with "restricting
+#    filesystem access failed".
+#  - DownloadUser: the download child setuid()s to `alpm`; under proot's fake
+#    root that user switch is pointless and only adds failure modes.
+#  - CheckSpace: derives mount points from Android's /proc/mounts, which does
+#    not describe the proot rootfs, and aborts with bogus "not enough space".
+# Only directives this pacman actually knows are added, so no config warnings.
+_xyz_patch_pacman() {
+    local conf=/etc/pacman.conf opt
+    [[ -w $conf && -x /usr/bin/pacman ]] || return 0
+    for opt in DisableSandbox DisableSandboxFilesystem DisableSandboxSyscalls; do
+        grep -aqw "$opt" /usr/bin/pacman 2>/dev/null || continue
+        grep -q "^$opt" "$conf" || sed -i "/^\[options\]/a $opt" "$conf"
+    done
+    sed -i -e 's/^DownloadUser/#DownloadUser/' -e 's/^CheckSpace/#CheckSpace/' "$conf"
+    : > /etc/.xyzterm-pacman-patched
+}
+[[ -e /etc/.xyzterm-pacman-patched ]] || _xyz_patch_pacman 2>/dev/null
+unset -f _xyz_patch_pacman
+
+# TAB completion for commands such as pacman and git. --rcfile replaces
+# /etc/bash.bashrc, which is where Arch normally loads bash-completion.
+if ! declare -F _init_completion >/dev/null 2>&1 && [[ -r /usr/share/bash-completion/bash_completion ]]; then
+    # shellcheck disable=SC1091
+    source /usr/share/bash-completion/bash_completion
+fi
 
 if [[ -f ~/.bashrc ]]; then
     # shellcheck disable=SC1090
@@ -49,5 +78,11 @@ if [[ -f /initrc ]]; then
     source /initrc
 fi
 
-# shellcheck disable=SC2164
-cd "$WKDIR" || cd $HOME
+# Start in the requested directory, else in $HOME. Never rely on the inherited
+# cwd: proot starts the guest in "/" (-w /), and an empty WKDIR makes a bare
+# `cd ""` succeed without moving, which used to leave sessions sitting in "/".
+if [[ -n ${WKDIR:-} && -d $WKDIR ]]; then
+    cd "$WKDIR" || cd "$HOME" || cd /
+else
+    cd "$HOME" 2>/dev/null || cd /
+fi

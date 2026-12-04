@@ -58,6 +58,46 @@ fn parse_proc_fd(path: &[u8]) -> Option<(i32, i32)> {
     Some((pid, fd))
 }
 
+/// Output speed in baud encoded by the CBAUD/CBAUDEX bits of a `c_cflag`
+/// (asm-generic values, shared by arm and aarch64).
+fn termios_baud(cflag: u32) -> u32 {
+    match cflag & 0o010017 {
+        0o000000 => 0,
+        0o000001 => 50,
+        0o000002 => 75,
+        0o000003 => 110,
+        0o000004 => 134,
+        0o000005 => 150,
+        0o000006 => 200,
+        0o000007 => 300,
+        0o000010 => 600,
+        0o000011 => 1200,
+        0o000012 => 1800,
+        0o000013 => 2400,
+        0o000014 => 4800,
+        0o000015 => 9600,
+        0o000016 => 19200,
+        0o000017 => 38400,
+        0o010001 => 57600,
+        0o010002 => 115200,
+        0o010003 => 230400,
+        0o010004 => 460800,
+        0o010005 => 500000,
+        0o010006 => 576000,
+        0o010007 => 921600,
+        0o010010 => 1000000,
+        0o010011 => 1152000,
+        0o010012 => 1500000,
+        0o010013 => 2000000,
+        0o010014 => 2500000,
+        0o010015 => 3000000,
+        0o010016 => 3500000,
+        0o010017 => 4000000,
+        // BOTHER with no encoded rate: a pty ignores the speed anyway.
+        _ => 38400,
+    }
+}
+
 fn set_result(tracee: &mut Tracee, status: c_int) {
     poke_reg(tracee, SYSARG_RESULT, status as crate::compat::Word);
 }
@@ -421,7 +461,13 @@ fn translate_syscall_exit_inner(tracee: &mut Tracee) {
             }
         }
         PR_chdir | PR_fchdir | PR_unshare | PR_setns | PR_mount | PR_umount | PR_umount2 | PR_pivot_root => {
-            set_result(tracee, 0);
+            // These are emulated inside PRoot (the real syscall is voided at
+            // the enter stage). Report success, but never hide an error the
+            // enter stage already decided on: forcing 0 here made a failed
+            // chdir look successful, so the shell believed it had changed
+            // directory while PRoot kept the old guest cwd.
+            let enter_status = tracee.status;
+            set_result(tracee, if enter_status < 0 { enter_status } else { 0 });
         }
         PR_ptrace => {
             let status = unsafe { crate::ptrace::translate_ptrace_exit(tracee) };
@@ -545,14 +591,28 @@ fn translate_syscall_exit_inner(tracee: &mut Tracee) {
             // Nothing to fix on aarch64; x86_64 Abi2 is handled in enter.
         }
         PR_ioctl => {
+            // The enter stage turned TCGETS2 into the classic TCGETS (see
+            // translate_syscall_enter). The kernel filled the first 36 bytes
+            // of the guest's `struct termios2`; add c_ispeed and c_ospeed.
+            const TCGETS2: u32 = 0x802c542a;
             let cmd = peek_reg(tracee, RegVersion::Original, SYSARG_2) as u32;
-            const TCGETS: u32 = 0x5401;
-            const TCSETS: u32 = 0x5402;
-            if cmd == TCGETS {
-                // The enter stage made the kernel answer the guest's
-                // original TCGETS; nothing to fix.
-            } else if cmd == TCSETS + 1 {
-                // The enter stage turned TCSETS into TCSETSW.
+            if cmd == TCGETS2 {
+                let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
+                if result == 0 {
+                    let argp = peek_reg(tracee, RegVersion::Original, SYSARG_3);
+                    let mut cflag = [0u8; 4];
+                    // c_iflag, c_oflag, c_cflag: c_cflag sits at offset 8.
+                    if crate::mem::read_data(tracee, cflag.as_mut_ptr(), argp + 8, 4) >= 0 {
+                        let baud = termios_baud(u32::from_ne_bytes(cflag));
+                        let mut speeds = [0u8; 8];
+                        speeds[..4].copy_from_slice(&baud.to_ne_bytes());
+                        speeds[4..].copy_from_slice(&baud.to_ne_bytes());
+                        let status = write_data(tracee, argp + 36, speeds.as_ptr(), 8);
+                        if status < 0 {
+                            set_result(tracee, status);
+                        }
+                    }
+                }
             }
         }
         _ => {}

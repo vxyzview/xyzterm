@@ -50,6 +50,17 @@ const O_NOFOLLOW: Word = 0o400000;
 const O_CREAT: Word = 0o100;
 const O_EXCL: Word = 0o200;
 
+/// Classic termios ioctls (the only ones Android's SELinux policy allows on a pty).
+const TCGETS: u32 = 0x5401;
+const TCSETS: u32 = 0x5402;
+const TCSETSW: u32 = 0x5403;
+const TCSETSF: u32 = 0x5404;
+/// `termios2` variants used by glibc >= 2.42 (_IOR/_IOW('T', 0x2A..0x2D, struct termios2), 44 bytes).
+const TCGETS2: u32 = 0x802c542a;
+const TCSETS2: u32 = 0x402c542b;
+const TCSETSW2: u32 = 0x402c542c;
+const TCSETSF2: u32 = 0x402c542d;
+
 fn force_sysexit(tracee: &mut Tracee) {
     tracee.sysexit_pending = true;
     tracee.restart_how = PTRACE_SYSCALL as i32;
@@ -315,16 +326,28 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
             if rc < 0 {
                 return -errno();
             }
+            if st.st_mode & libc::S_IFMT != libc::S_IFDIR {
+                return -libc::ENOTDIR;
+            }
             if st.st_mode & 0o100 == 0 {
                 return -libc::EACCES;
             }
             let mut guest = host.clone();
-            let status = detranslate_path(tracee, &mut guest, Some(b"."));
+            // No referrer: `host` is a directory, not a symbolic link target.
+            // Passing a referrer here made detranslate_path() look for a
+            // binding of that referrer and fail with EACCES, so the guest cwd
+            // was never updated (and the exit stage then hid the error).
+            let status = detranslate_path(tracee, &mut guest, None);
             if status < 0 {
                 return status;
             }
             chop_finality(&mut guest);
             set_cwd(tracee, &guest);
+            // The guest cwd lives in PRoot, not in the kernel: every relative
+            // path is translated against it. Running the real chdir() with the
+            // guest path would at best fail and at worst move the host cwd.
+            poke_reg(tracee, SYSARG_RESULT, 0);
+            set_sysnum(tracee, PR_void);
         }
         PR_fchdir => {
             let fd = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
@@ -334,6 +357,8 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
                 return status;
             }
             set_cwd(tracee, &guest);
+            poke_reg(tracee, SYSARG_RESULT, 0);
+            set_sysnum(tracee, PR_void);
         }
         PR_open => {
             let mut path = Vec::new();
@@ -785,17 +810,27 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
             }
         }
         PR_ioctl => {
+            // glibc >= 2.42 implements tcgetattr()/tcsetattr() - and therefore
+            // isatty(), readline's raw mode and bash job control - with the
+            // TCGETS2 / TCSETS{,W,F}2 ioctls. Android's SELinux policy only
+            // lets an app use the classic TCGETS / TCSETS{,W,F} family on its
+            // pty, so the kernel answers EACCES ("avc: denied { ioctl } ...
+            // ioctlcmd=0x542a"). The guest then believes it has no terminal:
+            // `ls` stops colouring and columnising, TAB completion and line
+            // editing never start. `struct termios2` is `struct termios` plus
+            // c_ispeed/c_ospeed, so the classic requests are a drop-in
+            // replacement; the exit stage appends the two speed fields.
             let cmd = peek_reg(tracee, RegVersion::Original, SYSARG_2) as u32;
-            const TCGETS: u32 = 0x5401;
-            const TCSETS: u32 = 0x5402;
-            const TCSETSW: u32 = 0x5403;
-            const TCSETSF: u32 = 0x5404;
-            if cmd == TCGETS {
-                poke_reg(tracee, SYSARG_2, TCGETS as Word);
-            } else if cmd == TCSETS || cmd == TCSETSW || cmd == TCSETSF {
-                poke_reg(tracee, SYSARG_2, (cmd + 1) as Word);
-            } else if cmd == 0x80049409 {
-                force_sysexit(tracee);
+            match cmd {
+                TCGETS2 => {
+                    poke_reg(tracee, SYSARG_2, TCGETS as Word);
+                    force_sysexit(tracee);
+                }
+                TCSETS2 => poke_reg(tracee, SYSARG_2, TCSETS as Word),
+                TCSETSW2 => poke_reg(tracee, SYSARG_2, TCSETSW as Word),
+                TCSETSF2 => poke_reg(tracee, SYSARG_2, TCSETSF as Word),
+                0x80049409 => force_sysexit(tracee),
+                _ => {}
             }
         }
         _ => {}
