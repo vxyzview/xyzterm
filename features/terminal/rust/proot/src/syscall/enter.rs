@@ -406,7 +406,16 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
                 tracee.auxv_fd = -1;
             }
         }
-        PR_clone | PR_fork | PR_vfork | PR_clone3 => {
+        PR_clone3 => {
+            // Report clone3() as unimplemented. glibc (pthread_create(), fork())
+            // then transparently falls back to clone(), whose stack and flags
+            // live in registers and are tracked reliably. Threads created
+            // through clone3 left the new thread stopped forever: curl's
+            // resolver thread and `xz -T4` hung and ignored SIGTERM. This is
+            // what Termux's PRoot and container runtimes do for the same reason.
+            return -libc::ENOSYS;
+        }
+        PR_clone | PR_fork | PR_vfork => {
             let flags: Word = if sysnum == PR_clone {
                 peek_reg(tracee, RegVersion::Original, SYSARG_1)
             } else if sysnum == PR_clone3 {
