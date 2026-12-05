@@ -155,9 +155,16 @@ fn add_entry(table: &mut NetlinkFds, fd: c_int, socket: *mut NetlinkSocket) -> c
         return -libc::ENOMEM;
     }
     table.entries = entries;
-    let slots = table.slots_mut();
-    slots[size - 1].fd = fd;
-    slots[size - 1].socket = socket;
+    // Write the new slot before it is counted: slots_mut() only covers the
+    // `nb_entries` slots that already exist, so indexing it for the new one
+    // panicked ("index out of bounds: the len is 0") and, with panic=abort,
+    // killed PRoot and the whole session the first time a program (glibc's
+    // getaddrinfo) opened a netlink socket.
+    unsafe {
+        let slot = table.entries.add(size - 1);
+        (*slot).fd = fd;
+        (*slot).socket = socket;
+    }
     table.nb_entries = size;
     0
 }
