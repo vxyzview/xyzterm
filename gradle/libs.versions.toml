@@ -1,8 +1,8 @@
 [versions]
 
 # kotlin and agp must be compatible with each other after update
-agp = "9.5.2"
-kotlin = "2.4.21"
+agp = "9.5.3"
+kotlin = "2.5.0"
 
 anrwatchdog = "1.4.0"
 appcompat = "1.8.0"
@@ -16,10 +16,10 @@ coreKtx = "1.19.1"
 activity = "1.13.0"
 okhttp = "5.5.1"
 junitVersion = "1.3.0"
-lifecycle = "2.11.0"
-composeBom = "2026.09.00"
+lifecycle = "2.11.1"
+composeBom = "2026.12.00"
 coil = "3.6.3"
-ktfmt = "0.28.0"
+ktfmt = "0.29.0"
 
 benchmark = "1.5.0"
 baselineprofile = "1.5.0"
