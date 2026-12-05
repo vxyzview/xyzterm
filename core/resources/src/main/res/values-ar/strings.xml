@@ -16,10 +16,8 @@
     <string name="logout">تسجيل الخروج</string>
     <string name="oled">السمة السوداء</string>
 <string name="attention">إنتباه</string>
-<string name="cant_handle">لم يتم العثور على تطبيق للتعامل مع الملف</string>
-    <string name="terminal">موجه الأوامر</string>
+<string name="terminal">موجه الأوامر</string>
 <string name="apply">تطبيق</string>
-<string name="file_open_denied">لا يجوز فتح هذا الملف مع برامج أخرى</string>
 <string name="path">مسار</string>
     <string name="open">فتح</string>
     <string name="permission_denied">تم رفض الإذن</string>
@@ -59,8 +57,6 @@
 <string name="name_empty_err">لا يمكن ترك الاسم فارغاً</string>
     <string name="installing">يتثبت…</string>
 <string name="loading">تحميل…</string>
-    <string name="downloading">جارٍ التنزيل…</string>
-    <string name="network_err">خطأ في الشبكة. يُرجى التأكد من أن اتصالك بالإنترنت يعمل بشكل صحيح.</string>
 <string name="add_session">إضف جلسة</string>
 <string name="folder">‌مجلد</string>
     <string name="file">ملف</string>
@@ -100,8 +96,7 @@
     <string name="strict_mode">الوضع الصارم</string>
 <string name="developer">مطور</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">معلومات البناء</string>
+<string name="build_info">معلومات البناء</string>
     <string name="community">مجتمع</string>
     <string name="failsafe_mode_desc">بدأ الطرفية في وضع الصيانة</string>
     <string name="github_stars">نجوم على Github</string>
@@ -121,8 +116,7 @@
 <string name="docs">الوثائق</string>
 <string name="terminal_feature">واجهة الأوامر والعمليات</string>
 <string name="view_app_logs">عرض سجلات التطبيق</string>
-<string name="wrapper_type">نوع الغلاف</string>
-    <string name="strict_mode_desc">اكتشاف الوصول إلى القرص أو الشبكة على الخيط الرئيسي</string>
+<string name="strict_mode_desc">اكتشاف الوصول إلى القرص أو الشبكة على الخيط الرئيسي</string>
 <string name="seccomp_unspecified">غير محدد</string>
     <string name="seccomp_no_seccomp">لا يوجد seccomp</string>
 <string name="debug_mode_warn">يؤدي وضع التصحيح إلى تعطيل قيود الأمان، مما قد يتسبب في فقدان البيانات أو مشاكل أخرى في حال إساءة استخدامه. لا تقم بتفعيله إلا إذا كنت على دراية تامة بما تفعله.</string>

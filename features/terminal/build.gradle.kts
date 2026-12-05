@@ -93,8 +93,6 @@ dependencies {
     implementation(project(":features:terminal:link2symlink"))
 
     implementation(libs.androidx.appcompat)
-    implementation(libs.material)
-    implementation(libs.androidx.browser)
     implementation(libs.androidx.documentfile)
     implementation(libs.gson)
 

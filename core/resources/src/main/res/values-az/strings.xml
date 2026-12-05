@@ -22,5 +22,4 @@
     <string name="setup_failed">Quraşdırma uğursuz oldu: %s</string>
     <string name="developer">Tərtibatçı</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
 </resources>

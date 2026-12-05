@@ -16,8 +16,7 @@
     <string name="logout">Wyloguj</string>
     <string name="oled">Czarny motyw</string>
 <string name="attention">Uwaga</string>
-<string name="cant_handle">Nie znaleziono aplikacji do obsługi pliku</string>
-    <string name="terminal">Terminal</string>
+<string name="terminal">Terminal</string>
 <string name="extra_keys">Dodatkowe klawisze</string>
 <string name="text_size">Rozmiar tekstu</string>
     <string name="app_desc">Ogólne ustawienia aplikacji</string>
@@ -49,7 +48,6 @@
     <string name="unknown_err">Coś poszło nie tak</string>
     <string name="expose_saf">Udostępnij katalog główny</string>
     <string name="apply">Zastosuj</string>
-<string name="file_open_denied">Otwieranie wybranego pliku w innych aplikacjach jest zabronione</string>
 <string name="path">Ścieżka</string>
     <string name="open">Otwórz</string>
     <string name="permission_denied">Odmowa dostępu</string>
@@ -70,8 +68,7 @@
     <string name="lang">Język</string>
     <string name="lang_desc">Ustawienia języka</string>
 <string name="themes">Motywy</string>
-<string name="downloading">Pobieranie…</string>
-    <string name="memory_usage">Użycie pamięci</string>
+<string name="memory_usage">Użycie pamięci</string>
     <string name="strict_mode">Tryb ścisły</string>
     <string name="copied">Skopiowano</string>
     <string name="error">Błąd</string>
@@ -96,8 +93,7 @@
     <string name="strict_mode_desc">Wykryj dostęp do dysku lub sieci w głównym wątku</string>
 <string name="manage_storage_reason">Aplikacja wymaga dostępu, aby edytować pliki w pamięci wewnętrznej. Proszę, zezwól na dostęp w ustawieniach systemowych.</string>
     <string name="ok">Ok</string>
-<string name="network_err">Błąd sieci. Proszę, sprawdź czy połączenie z internetem działa prawidłowo.</string>
-    <string name="expose_saf_desc">Udostępnij katalog główny aplikacjom zewnętrznym używając systemowego menedżera plików (SAF)</string>
+<string name="expose_saf_desc">Udostępnij katalog główny aplikacjom zewnętrznym używając systemowego menedżera plików (SAF)</string>
     <string name="saf_expose_warning">Udostępniając katalog główny możesz odkryć wrażliwe informacje złośliwym aplikacjom, włączając tokeny Git, hasła, nazwy użytkownika oraz inne pliki przechowywane w twoim głównym katalogu terminalu. Czy chcesz kontynuować?</string>
 <string name="timeout">Pobieranie przerwane ze względu na przekroczenie limitu czasu. Proszę, upewnij się że połączenie z internetem jest stabilne</string>
 <string name="uninstall_terminal_warning">Odinstalować Alpine? Czynności nie da się odwrócić.</string>
@@ -106,8 +102,7 @@
 <string name="seccomp_desc">Napraw błąd \"funkcja nieobsługiwana\", na niektórych urządzeniach</string>
 <string name="developer">Deweloper</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">Informacje o wydaniu</string>
+<string name="build_info">Informacje o wydaniu</string>
     <string name="community">Społeczność</string>
     <string name="failsafe_mode">Tryb bezpieczny</string>
     <string name="failsafe_mode_desc">Uruchom terminal w trybie serwisowym</string>
@@ -120,7 +115,6 @@
     <string name="translate">Przetłumacz</string>
     <string name="terminal_feature">Terminal i procesy</string>
 <string name="properties">Właściwości</string>
-<string name="wrapper_type">Typ funkcji opakowującej</string>
 <string name="continue_action">Kontunuuj</string>
 <string name="desktop_mode">Tryb stacjonarny (Funkcja eksperymentalna)</string>
 <string name="desktop_mode_desc">Spraw, aby aplikacja dostosowała się do większych ekranów</string>
@@ -131,10 +125,7 @@
 <string name="permissions">Uprawnienia</string>
 <string name="theme_flipper">Zmieniacz motywu</string>
     <string name="theme_flipper_desc">Zmieniaj motw co 7 sek.</string>
-<string name="incompatible_theme_warning">Motyw nie jest kompatybilny z zainstalowaną wersją aplikacji. Kontynuować?</string>
-    <string name="theme_install_failed">Instalacja motywu zakończona niepowodzeniem</string>
-<string name="disclaimer_heading">Warunki użytkowania oraz zastrzeżenia</string>
-    <string name="disclaimer_read_carefully">Przeczytaj uważnie przed użyciem aplikacji.</string>
+<string name="disclaimer_read_carefully">Przeczytaj uważnie przed użyciem aplikacji.</string>
     <string name="data_loss_risk">Ryzyko utraty danych</string>
 <string name="no_warranty">Brak gwarancji</string>
     <string name="not_liable">Ograniczenie odpowiedzielności</string>
@@ -150,7 +141,6 @@
     <string name="alt">Alt</string>
     <string name="shift">Shift</string>
     <string name="reset_all">Resetuj wszystkie</string>
-    <string name="search_keybinds">Szukaj komend lub przypisań klawiszy</string>
 <string name="keybindings_conflict_error">Przypisanie klawisza konfliktuje z innym skrótem klawiszowym.</string>
 <string name="reset_consent">Reset zgody</string>
     <string name="reset_consent_desc">Pokaż warunki użytkowania oraz zastrzeżenia podczas następnego uruchomienia</string>
@@ -160,8 +150,6 @@
     <string name="press_key">Naciśnij kombinacje klawiszy (musi zawierać Ctrl lub Alt)</string>
     <string name="keybinds_info">Aplikacja wspiera skróty klawiszowe klawiatury fizycznej, aby pracować szybciej i efektywniej. Rozbudowany zestaw domyślnych przypisań klawiszy jest dostępny od ręki oraz możesz go dostosować do upodobań poniżej.</string>
 <string name="use">Użyj</string>
-    <string name="no_upi_error">Brak aplikacji do płatności</string>
-<string name="default_option">Domyślny</string>
 <string name="restore_terminal">Przywróć kopię zapasową Terminalu</string>
     <string name="terminal_backup">Wykonaj kopię zapasową Terminalu</string>
     <string name="settings_backup_desc">Wykonaj kopię zapasową bierzących ustawień</string>
@@ -171,10 +159,7 @@
     <string name="import_successful">Import udany</string>
     <string name="import_failed">Import nie powiódł się</string>
 <string name="drawer">Szuflada</string>
-<string name="last_modified">Ostatnio zmodyfikowane</string>
-<string name="manifest_missing">Brak pliku manifest.json. Proszę dodaj i spróbuj ponownie.</string>
-    <string name="content_property">%1$s pozycji, łącznie %2$s</string>
-    <string name="general">Ogólne</string>
+<string name="general">Ogólne</string>
     <string name="advanced">Zaawansowane</string>
 <string name="user_data">Dane użytkownika</string>
 <string name="terminate_all_sessions">Zakończ wszystkie sesje</string>
@@ -187,8 +172,7 @@
 <string name="debug">Debug</string>
     <string name="logs_too_long_desc">Plik dziennika jest za długi, aby zgłosić. Prosze, wklej ręcznie plik dziennika do zgłoszenia.</string>
 <string name="stop">Zatrzymaj</string>
-<string name="time_just_now">Teraz</string>
-    <plurals name="time_seconds_ago">
+<plurals name="time_seconds_ago">
         <item quantity="one">%d sekunda</item>
         <item quantity="few">%d sekundy</item>
         <item quantity="many">%d sekund</item>
@@ -216,10 +200,8 @@
     <string name="fullscreen_desc">Uruchom aplikacje w trybie pełnoekranowym</string>
     <string name="smart_toolbar">Inteligentny pasek narzędzi</string>
     <string name="smart_toolbar_desc">Ukryj pasek narzędzi podczas edycji, aby zwolnić miejsce na ekranie</string>
-<string name="manifest_missing_fields">Plik manifest.json ma brakujące lub nieprawidłowe właściwości:\n%s\n\nProszę, sprawdź plik oraz spróbuj ponownie.</string>
 <string name="manage_terminal_font">Zarządzaj czcionkami terminalu</string>
-<string name="file_type">Typ pliku</string>
-    <string name="terminal_font_warning">Plik czcionki terminalu w katalogu \'etc/font.ttf\' nadpisuje niestandardową czcionkę ustawioną poniżej. Usuń plik ze środowiska terminalu, aby stosować niestandardowe czcionki.</string>
+<string name="terminal_font_warning">Plik czcionki terminalu w katalogu \'etc/font.ttf\' nadpisuje niestandardową czcionkę ustawioną poniżej. Usuń plik ze środowiska terminalu, aby stosować niestandardowe czcionki.</string>
 <string name="view_github">Zobacz na GitHub</string>
     <string name="view_gitlab">Zobacz na GitLab</string>
     <string name="view_bitbucket">Zobacz na BitBucket</string>

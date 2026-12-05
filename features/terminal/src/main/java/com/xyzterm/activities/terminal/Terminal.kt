@@ -86,7 +86,6 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.InstallFailure
-import com.xyzterm.terminal.NEXT_STAGE
 import com.xyzterm.terminal.RootfsInstaller
 import com.xyzterm.terminal.SessionService
 import com.xyzterm.terminal.SetupCompleteScreen
@@ -120,14 +119,13 @@ enum class InstallStage {
     /** First frames only: we don't know yet whether a rootfs is already installed, so show nothing. */
     Checking,
     Copying,
-    Extracting,
     Ready,
     UnsupportedCpu,
     Failed,
 }
 
 /**
- * Pure transition used by the first-run host; Retry clears failed/copyDone.
+ * Pure transition used by the first-run host; Retry clears failed.
  *
  * [checking] is true until the on-disk "already installed?" probe has answered. Without it the very first composition
  * had every flag false and fell through to [InstallStage.Copying], so every cold start (and every activity recreate)
@@ -136,8 +134,6 @@ enum class InstallStage {
 internal fun nextInstallStage(
     installed: Boolean,
     supported: Boolean,
-    copyDone: Boolean,
-    extractionDone: Boolean,
     failed: Boolean,
     checking: Boolean = false,
 ): InstallStage =
@@ -145,8 +141,7 @@ internal fun nextInstallStage(
         failed -> InstallStage.Failed
         !supported -> InstallStage.UnsupportedCpu
         checking -> InstallStage.Checking
-        installed || extractionDone -> InstallStage.Ready
-        copyDone -> InstallStage.Extracting
+        installed -> InstallStage.Ready
         else -> InstallStage.Copying
     }
 
@@ -490,7 +485,6 @@ class Terminal : AppCompatActivity() {
     }
 
     var progressText by mutableStateOf(strings.installing.getString())
-    var installNextStage by mutableStateOf<NEXT_STAGE?>(null)
 
     @OptIn(DelicateCoroutinesApi::class)
     @Composable
@@ -498,8 +492,7 @@ class Terminal : AppCompatActivity() {
         var downloadedBytes by remember { mutableLongStateOf(0L) }
         var totalBytes by remember { mutableLongStateOf(0L) }
         var supported by remember { mutableStateOf(true) }
-        var copyDone by remember { mutableStateOf(false) }
-        var extractionDone by remember { mutableStateOf(false) }
+        var installed by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf("") }
         var retryKey by remember { mutableStateOf(0) }
@@ -508,17 +501,13 @@ class Terminal : AppCompatActivity() {
 
         LaunchedEffect(retryKey) {
             failed = false
-            copyDone = false
             errorMessage = ""
             downloadedBytes = 0L
             totalBytes = 0L
-            extractionDone = false
-            installNextStage = null
+            installed = false
             progressText = strings.installing.getString()
             val alreadyInstalled = withContext(Dispatchers.IO) { isTerminalInstalled() }
-            // extractionDone first: both writes happen in this same frame, so there is no
-            // in-between composition that could show the install screen.
-            if (alreadyInstalled) extractionDone = true
+            if (alreadyInstalled) installed = true
             checking = false
             if (alreadyInstalled) return@LaunchedEffect
 
@@ -555,11 +544,8 @@ class Terminal : AppCompatActivity() {
                         }
                     }
                 }
-                // The extracted tree and marker are already in place; no
-                // extraction session, no setup.sh tar step on first launch.
-                installNextStage = NEXT_STAGE.NONE
-                extractionDone = true
-                copyDone = true
+                // The extracted tree and marker are already in place.
+                installed = true
             } catch (e: Exception) {
                 e.printStackTrace()
                 failed = true
@@ -572,16 +558,10 @@ class Terminal : AppCompatActivity() {
             }
         }
 
-        // SessionService clears the one-shot stage after setup.sh consumes the
-        // tarball; follow it so the UI leaves the extraction screen.
-        LaunchedEffect(installNextStage) { if (copyDone && installNextStage == NEXT_STAGE.NONE) extractionDone = true }
-
         val stage =
             nextInstallStage(
-                installed = extractionDone,
+                installed = installed,
                 supported = supported,
-                copyDone = copyDone,
-                extractionDone = extractionDone,
                 failed = failed,
                 checking = checking,
             )
@@ -717,8 +697,7 @@ class Terminal : AppCompatActivity() {
                     }
                 }
 
-                InstallStage.Copying,
-                InstallStage.Extracting -> {
+                InstallStage.Copying -> {
                     val progress =
                         if (totalBytes > 0) {
                             (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
@@ -744,7 +723,7 @@ class Terminal : AppCompatActivity() {
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     ) {
                                         Icon(
-                                            painter = painterResource(drawables.arch_linux),
+                                            painter = painterResource(drawables.terminal),
                                             contentDescription = null,
                                             modifier = Modifier.padding(10.dp),
                                             tint = Color.Unspecified,

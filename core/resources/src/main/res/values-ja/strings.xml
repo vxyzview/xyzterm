@@ -10,7 +10,6 @@
     <string name="logout">ログアウト</string>
 <string name="attention">注意</string>
 <string name="apply">適用</string>
-    <string name="file_open_denied">他のアプリでこのファイルを開くことは許可されていません</string>
 <string name="path">パス</string>
     <string name="open">開く</string>
     <string name="permission_denied">権限がありません</string>
@@ -26,7 +25,6 @@
 <string name="terminal_desc">ターミナルの一般設定</string>
     <string name="unknown_error">不明なエラー</string>
 <string name="light_mode">ライト</string>
-    <string name="cant_handle">ファイルを処理するアプリが見つかりません</string>
 <string name="settings">設定</string>
 <string name="manage_storage_reason">xyztermはストレージ内のファイルを編集するためのアクセスを必要とします。次に表示されるシステム設定でアクセスを許可してください。</string>
     <string name="close">閉じる</string>
@@ -52,10 +50,8 @@
 <string name="sessions">セッション</string>
 <string name="installing">インストール中…</string>
     <string name="loading">読み込み中…</string>
-    <string name="network_err">ネットワークエラーです。インターネットに接続できているかご確認ください。</string>
 <string name="about">このアプリケーションについて</string>
 <string name="add_session">セッションを追加</string>
-    <string name="downloading">ダウンロード中…</string>
 <string name="about_desc">xyztermについて</string>
     <string name="version">バージョン</string>
 <string name="dark_mode">ダーク</string>
@@ -93,7 +89,6 @@
 <string name="type">種類</string>
     <string name="name">名前</string>
     <string name="size">サイズ</string>
-    <string name="wrapper_type">ラッパーの種類</string>
 <string name="debug_options">デバッグオプション</string>
     <string name="debug_options_desc">%sのデバッグオプション</string>
     <string name="force_crash">クラッシュを強制</string>
@@ -108,8 +103,7 @@
     <string name="verbose_errors_desc">エラーダイアログにスタックトレースを含める</string>
 <string name="developer">開発者</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">ビルド情報</string>
+<string name="build_info">ビルド情報</string>
     <string name="community">コミュニティ</string>
     <string name="failsafe_mode">フェイルセーフ モード</string>
     <string name="failsafe_mode_desc">メンテナンスモードでターミナルを開始する</string>

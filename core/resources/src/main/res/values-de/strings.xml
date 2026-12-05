@@ -22,10 +22,8 @@
     <string name="attention">Achtung</string>
 <string name="manage_storage">Speicher verwalten</string>
 <string name="apply">Anwenden</string>
-<string name="file_open_denied">Das Öffnen dieser Datei mit anderen Apps ist nicht zulässig</string>
 <string name="ok">OK</string>
 <string name="manage_storage_reason">xyzterm benötigt Zugriff, um Dateien in deinem Speicher zu bearbeiten. Erlaube bitte den Zugriff in der nächsten Systemeinstellung.</string>
-<string name="cant_handle">Keine App zum Verarbeiten der Datei gefunden</string>
 <string name="open">Öffnen</string>
     <string name="path">Pfad</string>
     <string name="permission_denied">Zugriff verweigert</string>
@@ -59,7 +57,6 @@
     <string name="installing">Wird installiert …</string>
     <string name="unknown_error">Unbekannter Fehler</string>
 <string name="loading">Wird geladen …</string>
-    <string name="downloading">Wird heruntergeladen …</string>
 <string name="file">Datei</string>
     <string name="folder">Ordner</string>
     <string name="support_desc">Entwicklung unterstützen</string>
@@ -77,7 +74,6 @@
     <string name="lang_desc">Spracheinstellungen</string>
 <string name="confirm_exit">Bist du sicher, dass du gehen möchtest?</string>
 <string name="theme_mode_desc">App-Farbthema ändern</string>
-<string name="network_err">Netzwerkfehler. Bitte überprüfe, ob deine Internetverbindung ordnungsgemäß funktioniert.</string>
 <string name="timeout">Download wegen Zeitüberschreitung abgebrochen. Bitte stelle sicher, dass deine Internetverbindung stabil ist</string>
 <string name="theme_mode">Thema-Modus</string>
     <string name="expose_saf">Home-Verzeichnis freigeben</string>
@@ -106,8 +102,7 @@
     <string name="verbose_errors_desc">Stacktrace in Fehlermeldungen anzeigen</string>
 <string name="developer">Entwickler</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">Build-Informationen</string>
+<string name="build_info">Build-Informationen</string>
     <string name="community">Community</string>
     <string name="failsafe_mode">Failsafe-Modus</string>
     <string name="failsafe_mode_desc">Terminal im Wartungsmodus starten</string>
@@ -116,8 +111,7 @@
     <string name="api_error">API-Fehler</string>
     <string name="unknown">Unbekannt</string>
 <string name="size">Größe</string>
-    <string name="wrapper_type">Wrapper-Typ</string>
-    <string name="support">Unterstützung</string>
+<string name="support">Unterstützung</string>
     <string name="translate">Übersetzen</string>
     <string name="terminal_feature">Terminal und Runner</string>
 <string name="properties">Eigenschaften</string>
@@ -131,10 +125,7 @@
 <string name="permissions">Berechtigungen</string>
 <string name="theme_flipper">Themen-Wechsler</string>
     <string name="theme_flipper_desc">Den Thema-Modus ständig alle 7s ändern</string>
-<string name="incompatible_theme_warning">Dieses Thema ist nicht mit deiner aktuellen Version von xyzterm kompatibel. Möchtest du trotzdem fortfahren?</string>
-    <string name="theme_install_failed">Installation des Themas fehlgeschlagen</string>
-<string name="disclaimer_heading">Nutzungsbedingungen &amp; Haftungsausschluss</string>
-    <string name="disclaimer_read_carefully">Bitte lies die Hinweise genau vor der Verwendung dieser Anwendung.</string>
+<string name="disclaimer_read_carefully">Bitte lies die Hinweise genau vor der Verwendung dieser Anwendung.</string>
     <string name="data_loss_risk">Datenverlust-Risiko</string>
     <string name="data_loss_risk_content">Diese Anwendung wird unter der Voraussetzung bereitgestellt, dass Datenverluste aufgrund unvorhergesehener Umstände auftreten können, insbesondere, aber nicht ausschließlich: Softwareinstabilität, Systemausfälle, unerwartete Beendigung oder Probleme mit der Speicherhardware. Die Benutzer sind allein verantwortlich für die regelmäßige und unabhängige Sicherung aller wichtigen Daten.</string>
     <string name="terminal_risks">Terminal-Risiken</string>
@@ -158,9 +149,6 @@
 <string name="keybindings_conflict_error">Die Tastenkombination, die du festlegen möchtest, steht im Konflikt mit einer anderen Tastenkombination.</string>
 <string name="reset_consent">Zustimmungsstatus zurücksetzen</string>
     <string name="reset_consent_desc">Nutzungsbedingungen beim nächsten Start anzeigen</string>
-    <string name="search_keybinds">Befehle oder Tastenkombinationen suchen</string>
-<string name="no_upi_error">Keine UPI-App gefunden</string>
-<string name="default_option">Standard</string>
 <string name="use">Verwenden</string>
 <string name="restore_terminal">Terminal-Backup wiederherstellen</string>
     <string name="terminal_backup">Terminal-Backup</string>
@@ -171,9 +159,6 @@
     <string name="import_successful">Import erfolgreich</string>
     <string name="import_failed">Import fehlgeschlagen</string>
 <string name="drawer">Drawer</string>
-<string name="last_modified">Zuletzt geändert</string>
-    <string name="content_property">%1$s Einträge, %2$s gesamt</string>
-<string name="manifest_missing">Die Datei manifest.json fehlt. Bitte füge sie hinzu und versuche es erneut.</string>
 <string name="general">Allgemein</string>
     <string name="advanced">Erweitert</string>
 <string name="user_data">Benutzerdaten</string>
@@ -186,8 +171,7 @@
     <string name="logs_too_long">Logs sind zu lang</string>
     <string name="logs_too_long_desc">Die Logdatei, die du melden möchtest, ist zu lang. Bitte füge die kopierte Logdatei manuell in den Bericht ein.</string>
 <string name="stop">Stoppen</string>
-<string name="time_just_now">Gerade eben</string>
-    <plurals name="time_seconds_ago">
+<plurals name="time_seconds_ago">
         <item quantity="one">Vor %d Sekunde</item>
         <item quantity="other">Vor %d Sekunden</item>
     </plurals>
@@ -210,7 +194,6 @@
     <string name="smart_toolbar_desc">Die Toolbar beim Bearbeiten ausblenden, um Bildschirmplatz zu sparen</string>
 <string name="manage_terminal_font">Terminal-Schriftarten verwalten</string>
     <string name="terminal_font_warning">Die Terminal-Schriftartdatei unter \'etc/font.ttf\' überschreibt die unten aufgeführten benutzerdefinierten Schriftarten. Lösche die Datei in der Terminal-Sandbox, um die benutzerdefinierten Schriftarten anzuwenden.</string>
-    <string name="manifest_missing_fields">Die Datei manifest.json enthält fehlende oder ungültige Eigenschaften:\n%s\n\nBitte überprüfe die Datei und versuche es erneut.</string>
 <string name="view_github">Auf GitHub ansehen</string>
     <string name="view_gitlab">Auf GitLab ansehen</string>
     <string name="view_bitbucket">Auf BitBucket ansehen</string>
@@ -224,8 +207,7 @@
     <string name="see_termux_extra_keys">Das Terminal verwendet das Termux-Zusatztastenformat</string>
     <string name="scrollback_buffer">Größe des Scrollback-Puffers</string>
     <string name="scrollback_buffer_desc">Anzahl der Zeilen, die das Terminal als Verlauf im Speicher behält</string>
-    <string name="file_type">Dateityp</string>
-    <string name="confirm_exit_dialog_desc">Einen Bestätigungsdialog anzeigen, bevor die App geschlossen wird</string>
+<string name="confirm_exit_dialog_desc">Einen Bestätigungsdialog anzeigen, bevor die App geschlossen wird</string>
 <string name="confirm_exit_dialog">Beenden bestätigen</string>
 <string name="invalid_terminal_extra_keys">Ungültiges Format für die Terminal-Zusatztasten. Standardtasten werden geladen.</string>
     <string name="clipboard_keybindings">Tastenkombinationen für die Zwischenablage</string>
@@ -249,13 +231,8 @@
     <string name="logcat_running_desc">Logcat gibt Logs auf dem Log-Bildschirm aus.</string>
 <string name="session_name_exists">Sitzungsname existiert bereits</string>
     <string name="rename_session">Sitzung umbenennen</string>
-<string name="compressed_size">Komprimierte Größe</string>
-    <string name="compression_ratio">Kompressionsverhältnis</string>
-    <string name="compression_method">Kompressionsverfahren</string>
-    <string name="comment">Kommentar</string>
-    <string name="theme_migrated">%d Themen erfolgreich migriert</string>
-    <string name="migrating_themes">Themen werden migriert…</string>
-    <string name="setup_step">Schritt %1$d von 3</string>
+<string name="comment">Kommentar</string>
+<string name="setup_step">Schritt %1$d von 3</string>
     <string name="setup_terms">Bedingungen</string>
     <string name="setup_permissions">Berechtigungen</string>
     <string name="setup_install">Installieren</string>

@@ -13,10 +13,8 @@
     <string name="exit">Sair</string>
     <string name="logout">Sair</string>
 <string name="attention">Atenção</string>
-    <string name="cant_handle">Nenhuma app encontrada para abrir o ficheiro</string>
-    <string name="terminal">Terminal</string>
+<string name="terminal">Terminal</string>
 <string name="apply">Aplicar</string>
-    <string name="file_open_denied">Abrir este ficheiro em outras apps não é permitido</string>
 <string name="path">Caminho</string>
     <string name="open">Abrir</string>
     <string name="manage_storage_reason">xyzterm precisa de acesso para editar ficheiros no seu armazenamento. Por favor, permita o acesso na próxima configuração do sistema.</string>
@@ -45,8 +43,6 @@
 <string name="name_empty_err">O nome não pode ficar vazio</string>
     <string name="installing">A instalar…</string>
 <string name="loading">A carregar…</string>
-    <string name="downloading">A descarregar…</string>
-    <string name="network_err">Erro de Rede. Por favor verifique se a sua conexão com a internet funciona scorretamente.</string>
 <string name="file">Ficheiro</string>
     <string name="folder">Pasta</string>
     <string name="backup">Backup</string>
@@ -108,8 +104,7 @@
     <string name="verbose_errors_desc">Incluir stacktrace nos diálogos de erro</string>
 <string name="developer">Desenvolvedor</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">Informações da build</string>
+<string name="build_info">Informações da build</string>
     <string name="community">Comunidade</string>
     <string name="failsafe_mode">Modo seguro (failsafe)</string>
     <string name="failsafe_mode_desc">Iniciar terminal no modo de manutenção</string>

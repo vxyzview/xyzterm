@@ -16,10 +16,8 @@
     <string name="logout">Çıkış</string>
     <string name="oled">Koyu tema</string>
 <string name="attention">Dikkat</string>
-<string name="cant_handle">Dosyayı işleyecek uygulama bulunamadı</string>
-    <string name="terminal">Terminal</string>
+<string name="terminal">Terminal</string>
 <string name="apply">Uygula</string>
-<string name="file_open_denied">Bu dosyanın başka programlarla açılmasına izin verilmiyor</string>
 <string name="path">Yol</string>
     <string name="open">Aç</string>
     <string name="permission_denied">İzin reddedildi</string>
@@ -56,10 +54,8 @@
 <string name="warning">Uyarı</string>
 <string name="installing">Indiriliyor…</string>
 <string name="loading">Yükleniyor…</string>
-<string name="network_err">Ağ hatası. Lütfen internet bağlantınızın düzgün çalıştığından emin olun.</string>
-    <string name="folder">Klasör</string>
+<string name="folder">Klasör</string>
     <string name="support_desc">Geliştirmeyi destekle</string>
-<string name="downloading">İndiriliyor…</string>
 <string name="feature_toggles">Özellik anahtarları</string>
     <string name="backup">Yedek</string>
     <string name="success">Başarı</string>
@@ -106,8 +102,7 @@
     <string name="verbose_errors_desc">Hata iletişim kutularında stacktrace iznini dahil et</string>
 <string name="developer">Geliştirici</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">Derleme bilgisi</string>
+<string name="build_info">Derleme bilgisi</string>
     <string name="community">Topluluk</string>
     <string name="failsafe_mode">Güvenli mod</string>
     <string name="failsafe_mode_desc">Terminali bakım modunda başlat</string>
@@ -120,7 +115,6 @@
     <string name="terminal_feature">Terminal ve çalıştırıcılar</string>
 <string name="properties">Nitelikler</string>
 <string name="size">Boyut</string>
-    <string name="wrapper_type">Sarmalayıcı tipi</string>
 <string name="continue_action">Devam et</string>
 <string name="desktop_mode">Masaüstü Modu (Deneysel)</string>
     <string name="desktop_mode_desc">Uygulamayı tabletlerde ve masaüstü boyutundaki ekranlarda kullanmayı kolaylaştırır</string>
@@ -131,10 +125,7 @@
 <string name="permissions">İzinler</string>
 <string name="theme_flipper">Tema değiştirici</string>
     <string name="theme_flipper_desc">Tema modunu her 7 saniyede bir sürekli değiştir</string>
-<string name="incompatible_theme_warning">Bu tema, xyzterm\'ün mevcut sürümüyle uyumlu değil. Yine de devam etmek istiyor musunuz?</string>
-    <string name="theme_install_failed">Tema kurulumu başarısız oldu</string>
-<string name="disclaimer_heading">Gizlilik Politikası ve Sorumluluk Reddi Beyanı</string>
-    <string name="disclaimer_read_carefully">Lütfen bu uygulamayı kullanmadan önce dikkatlice okuyun.</string>
+<string name="disclaimer_read_carefully">Lütfen bu uygulamayı kullanmadan önce dikkatlice okuyun.</string>
     <string name="data_loss_risk">Veri Kaybı Riski</string>
     <string name="data_loss_risk_content">Bu uygulama; yazılım kararsızlığı, sistem arızaları, beklenmedik sonlanmalar veya depolama donanımı sorunları gibi öngörülemeyen durumlar nedeniyle veri kaybı yaşanabileceği bilgisiyle kullanıma sunulmuştur. Tüm kritik verilerin bağımsız ve düzenli yedeklerini almak tamamen kullanıcının sorumluluğundadır.</string>
     <string name="terminal_risks_content">Bu uygulama, dosya sisteminize doğrudan erişim sağlayan terminal işlevselliği içermektedir. Terminal komutlarının yanlış kullanımı aşağıdakilere yol açabilir:\n• Dosya veya dizinlerin kalıcı olarak silinmesi\n• Güvenlik açıkları\n• Kritik verilerin kaybı\n\nÇalıştırdığınız komutları ve bunların potansiyel sonuçlarını anlamak sizin sorumluluğunuzdadır.</string>
@@ -155,13 +146,10 @@
     <string name="shift">Shift</string>
     <string name="keybinds_info">xyzterm, daha hızlı ve verimli çalışmanıza yardımcı olmak için donanım klavye kısayollarını destekler. Geniş bir varsayılan tuş atamaları seti zaten mevcuttur ve bunları aşağıda dilediğiniz gibi yapılandırabilirsiniz.</string>
     <string name="reset_all">Tümünü sıfırla</string>
-    <string name="search_keybinds">Komutları veya tuş atamalarını ara</string>
 <string name="keybindings_conflict_error">Ayarlamaya çalıştığınız tuş ataması başka bir tuş atamasıyla çakışıyor.</string>
 <string name="reset_consent">Onay durumunu sıfırla</string>
     <string name="reset_consent_desc">Bir sonraki açılışta kullanım koşulları feragatnamesini göster</string>
 <string name="use">Kullanım</string>
-    <string name="no_upi_error">UPI uygulaması bulunamadı</string>
-<string name="default_option">Varsayılan</string>
 <string name="restore_terminal">Terminal yedeğini geri yükle</string>
     <string name="terminal_backup">Terminali yedekle</string>
     <string name="settings_backup_desc">Tüm mevcut ayarlarınızın bir yedeğini oluşturun</string>
@@ -171,9 +159,6 @@
     <string name="import_successful">İçe aktarma başarılı</string>
     <string name="import_failed">İçe aktarma başarısız</string>
 <string name="drawer">Çekmece</string>
-<string name="last_modified">Son Düzenleme</string>
-    <string name="content_property">%1$s öğe, toplam %2$s</string>
-<string name="manifest_missing">manifest.json dosyası eksik. Lütfen ekleyin ve tekrar deneyin.</string>
 <string name="general">Genel</string>
     <string name="advanced">Gelişmiş</string>
 <string name="user_data">Kullanıcı verisi</string>
@@ -202,7 +187,6 @@
     <string name="logs_too_long">Günlükler çok uzun</string>
     <string name="logs_too_long_desc">Raporlamak istediğiniz günlük dosyası çok uzun. Lütfen kopyalanan günlük dosyasını rapora manuel olarak yapıştırın.</string>
 <string name="stop">Dur</string>
-<string name="time_just_now">Az önce</string>
 <string name="debug">Hata ayıklama</string>
 <string name="fullscreen">Tam ekran</string>
     <string name="fullscreen_desc">Uygulamayı tam ekranda başlat</string>
@@ -210,7 +194,6 @@
     <string name="smart_toolbar_desc">Ekran alanı açmak için düzenleme yaparken araç çubuğunu gizle</string>
 <string name="manage_terminal_font">Terminal yazı tiplerini yönet</string>
     <string name="terminal_font_warning">Terminalde \'etc/font.ttf\' yolunda bulunan yazı tipi dosyası, aşağıda tanımlanan özel yazı tipini geçersiz kılmaktadır. Özel yazı tiplerinin uygulanması için bu dosyanın terminal korumalı alanından kaldırılması gerekmektedir.</string>
-    <string name="manifest_missing_fields">manifest.json dosyasında eksik veya geçersiz özellikler var:\n%s\n\nLütfen dosyayı kontrol edin ve tekrar deneyin.</string>
 <string name="view_github">GitHub\'da Görüntüle</string>
     <string name="view_gitlab">GitLab\'da Görüntüle</string>
     <string name="view_bitbucket">BitBucket\'ta Görüntüle</string>
@@ -224,7 +207,6 @@
     <string name="see_termux_extra_keys">Terminal, Termux ekstra anahtarlar biçimini kullanır</string>
     <string name="scrollback_buffer">Kaydırma arabelleği boyutu</string>
     <string name="scrollback_buffer_desc">Terminalin hafızasında geçmiş olarak tuttuğu satır sayısı</string>
-    <string name="file_type">Dosya türü</string>
 <string name="confirm_exit_dialog">Çıkış onaylama diyaloğu</string>
     <string name="confirm_exit_dialog_desc">Uygulamayı kapatmadan önce bir onay iletişim kutusu göster</string>
 <string name="invalid_terminal_extra_keys">Terminal ek tuşları için geçersiz biçim. Varsayılan tuşlar yüklenecektir.</string>
@@ -249,10 +231,5 @@
     <string name="logcat_running_desc">Logcat, logları loglar ekranına yazdırıyor.</string>
     <string name="session_name_exists">Oturum adı zaten mevcut</string>
     <string name="rename_session">Oturum adını değiştir</string>
-<string name="compressed_size">Sıkıştırılmış boyut</string>
-    <string name="compression_ratio">Sıkıştırma oranı</string>
-    <string name="compression_method">Sıkıştırma yöntemi</string>
-    <string name="comment">Yorum</string>
-    <string name="theme_migrated">Başarıyla %d tema geçişi yapıldı</string>
-    <string name="migrating_themes">Temalar taşınıyor…</string>
+<string name="comment">Yorum</string>
 </resources>

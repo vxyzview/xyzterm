@@ -26,7 +26,7 @@ suspend fun setupTerminalFiles() {
         if (terminalFilesInstalled) return
         if (sandboxDir().exists().not() || localBinDir().exists().not()) return
 
-        val internalFiles = listOf("init", "sandbox", "setup", "utils")
+        val internalFiles = listOf("init", "sandbox", "utils")
         internalFiles.forEach { setupAssetFile(it) }
 
         terminalFilesInstalled = true

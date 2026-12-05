@@ -15,7 +15,6 @@
     <string name="exit">خروج</string>
     <string name="logout">خروج</string>
     <string name="attention">توجه</string>
-    <string name="cant_handle">برنامه ای برای باز کردن فایل پیدا نشد</string>
 <string name="open">باز کردن</string>
     <string name="permission_denied">اجازه رد شد</string>
     <string name="manage_storage">مدیریت حافظه</string>
@@ -54,9 +53,7 @@
 <string name="name_empty_err">نام نمی‌تواند خالی باشد</string>
 <string name="installing">در حال نصب…</string>
 <string name="loading">در حال بارگذاری…</string>
-    <string name="downloading">در حال دانلود…</string>
-    <string name="setup_failed">راه‌اندازی ناموفق بود: %s</string>
+<string name="setup_failed">راه‌اندازی ناموفق بود: %s</string>
     <string name="developer">توسعه‌دهنده</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
 </resources>

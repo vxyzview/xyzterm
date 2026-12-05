@@ -16,10 +16,8 @@
     <string name="logout">Logga ut</string>
     <string name="oled">Mörkt tema</string>
 <string name="attention">Uppmärksamhet</string>
-<string name="cant_handle">Hittar ingen app som hanterar filen</string>
-    <string name="terminal">Terminal</string>
+<string name="terminal">Terminal</string>
 <string name="apply">Tillämpa</string>
-<string name="file_open_denied">Öppna den här filen med andra appar är inte tillåtet</string>
 <string name="path">Sökväg</string>
     <string name="open">Öppna</string>
     <string name="permission_denied">Åtkomst nekad</string>
@@ -56,5 +54,4 @@
 <string name="setup_failed">Konfigureringen misslyckades: %s</string>
     <string name="developer">Utvecklare</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
 </resources>

@@ -99,12 +99,8 @@ class SessionService : Service() {
             // creating a directory or shell for it.
             if (id.isBlank()) throw IllegalArgumentException("Session id must not be blank")
 
-            // Capture the one-shot extraction flag: setup.sh consumes (and deletes)
-            // the rootfs tarball, so reusing it for later sessions would make them
-            // exit immediately with "Session ended".
-            val extraction = activity.installNextStage == NEXT_STAGE.EXTRACTION
             val info =
-                MkSession.createSession(activity, client, id, extraction, cwd).let {
+                MkSession.createSession(activity, client, id, cwd).let {
                     val (session, pwd) = it
                     sessions[id] = session
                     sessionWorkDirs[id] = pwd
@@ -113,7 +109,6 @@ class SessionService : Service() {
                     updateNotification()
                     SessionInfo(id, pwd, session)
                 }
-            if (extraction) activity.installNextStage = NEXT_STAGE.NONE
             return info
         }
 
@@ -153,7 +148,6 @@ class SessionService : Service() {
                                 activity,
                                 TerminalBackEnd(),
                                 id,
-                                false,
                                 pwd,
                                 consumePendingCommand = false,
                             )

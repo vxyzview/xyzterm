@@ -16,10 +16,8 @@
     <string name="logout">Αποσύνδεση</string>
     <string name="oled">Μαύρο θέμα</string>
 <string name="attention">Προσοχή</string>
-<string name="cant_handle">Δεν βρέθηκε εφαρμογή για τη διαχείριση του αρχείου</string>
-    <string name="terminal">Τερματικό</string>
+<string name="terminal">Τερματικό</string>
 <string name="apply">Εφαρμογή</string>
-<string name="file_open_denied">Δεν επιτρέπεται το άνοιγμα αυτού του αρχείου με άλλες εφαρμογές</string>
 <string name="path">Διαδρομή</string>
     <string name="open">Άνοιγμα</string>
     <string name="permission_denied">Η άδεια απορρίφθηκε</string>
@@ -54,8 +52,6 @@
 <string name="name_empty_err">Το όνομα δεν μπορεί να είναι κενό</string>
     <string name="installing">Εγκατάσταση…</string>
 <string name="loading">Φόρτωση…</string>
-<string name="downloading">Λήψη…</string>
-    <string name="network_err">Σφάλμα δικτύου. Παρακαλώ, ελέγξτε ότι η σύνδεσή σας στο διαδίκτυο λειτουργεί σωστά.</string>
 <string name="file">Αρχείο</string>
     <string name="folder">Φάκελος</string>
     <string name="support_desc">Υποστήριξη ανάπτυξης</string>
@@ -94,8 +90,7 @@
     <string name="restore_terminal">Επαναφορά αντιγράφου ασφαλείας τερματικού</string>
     <string name="terminal_backup">Αντίγραφο ασφαλείας τερματικού</string>
 <string name="seccomp_desc">Διόρθωση σφάλματος \"η λειτουργία δεν έχει υλοποιηθεί\" σε ορισμένες συσκευές</string>
-<string name="wrapper_type">Τύπος περιτυλίγματος</string>
-    <string name="type">Τύπος</string>
+<string name="type">Τύπος</string>
     <string name="name">Όνομα</string>
 <string name="debug_options">Επιλογές εντοπισμού σφαλμάτων</string>
     <string name="debug_options_desc">Επιλογές εντοπισμού σφαλμάτων για %s</string>
@@ -110,8 +105,7 @@
     <string name="verbose_errors_desc">Συμπερίληψη ιχνηλάτησης στοίβας στα παράθυρα διαλόγου σφαλμάτων</string>
 <string name="developer">Προγραμματιστής</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">Πληροφορίες κατασκευής</string>
+<string name="build_info">Πληροφορίες κατασκευής</string>
     <string name="community">Κοινότητα</string>
     <string name="failsafe_mode">Λειτουργία ασφαλείας</string>
     <string name="failsafe_mode_desc">Έναρξη τερματικού σε λειτουργία συντήρησης</string>

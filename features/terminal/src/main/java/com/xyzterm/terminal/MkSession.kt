@@ -44,13 +44,12 @@ object MkSession {
         context: Context,
         sessionClient: TerminalSessionClient,
         sessionId: String,
-        isExtraction: Boolean = false,
         cwd: String? = null,
         consumePendingCommand: Boolean = true,
     ): Pair<TerminalSession, SessionPwd> {
         val prepared =
             withContext(Dispatchers.IO) {
-                prepareEnvironment(context, sessionId, isExtraction, cwd, consumePendingCommand)
+                prepareEnvironment(context, sessionId, cwd, consumePendingCommand)
             }
 
         return withContext(Dispatchers.Main.immediate) {
@@ -74,7 +73,6 @@ object MkSession {
     private suspend fun prepareEnvironment(
         context: Context,
         sessionId: String,
-        isExtraction: Boolean,
         cwd: String?,
         consumePendingCommand: Boolean,
     ): Prepared {
@@ -92,10 +90,6 @@ object MkSession {
         tmpDir.mkdirs()
 
         val envMap = SandboxEnv.build(context, tmpDir.absolutePath)
-        // setup.sh rewrites resolv.conf after extraction; hand it the same DNS the app uses.
-        if (isExtraction) {
-            envMap["DNS_SERVERS"] = systemDns().ifEmpty { listOf("8.8.8.8", "8.8.4.4") }.joinToString(" ")
-        }
         envMap["WKDIR"] = workingDir
         envMap["PATH"] = "${System.getenv("PATH")}:${localBinDir(context).absolutePath}"
 
@@ -106,7 +100,6 @@ object MkSession {
         setupTerminalFiles()
 
         val sandboxSH = localBinDir(context).child("sandbox")
-        val setupSH = localBinDir(context).child("setup")
 
         val args: Array<String>
 
@@ -128,23 +121,13 @@ object MkSession {
                 "/system/bin/sh"
             }
 
-        val actualShell: String
-        val actualArgs: Array<String> =
-            if (isExtraction) {
-                actualShell = "/system/bin/sh"
-                mutableListOf("-c", setupSH.absolutePath, *args).toTypedArray()
-            } else {
-                actualShell = shell
-                arrayOf("-c", *args)
-            }
-
         if (consumePendingCommand) pendingCommand = null
 
         return Prepared(
             workingDir = workingDir,
             processCwd = localDir(context).absolutePath,
-            shell = actualShell,
-            args = actualArgs,
+            shell = shell,
+            args = arrayOf("-c", *args),
             env = env,
         )
     }

@@ -32,11 +32,9 @@
 <string name="sessions">Tiɣimiyin</string>
 <string name="installing">Asbeddi…</string>
     <string name="loading">Aɛebbi…</string>
-    <string name="downloading">Azdam…</string>
-    <string name="file">Afaylu</string>
+<string name="file">Afaylu</string>
     <string name="folder">Akaram</string>
 <string name="setup_failed">Agujjef n usetta: %s</string>
     <string name="developer">Aneflay</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
 </resources>

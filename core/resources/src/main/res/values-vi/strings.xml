@@ -13,13 +13,11 @@
     <string name="exit">Thoát</string>
     <string name="logout">Đăng xuất</string>
     <string name="oled">Chủ đề Tối</string>
-<string name="cant_handle">Không tìm thấy ứng dụng nào phù hợp để mở tệp</string>
 <string name="restart_required">Yêu cầu khởi động lại</string>
 <string name="close">Đóng</string>
 <string name="attention">Chú ý</string>
     <string name="terminal">Terminal</string>
     <string name="apply">Áp dụng</string>
-<string name="file_open_denied">Không có quyền mở tệp này trong các ứng dụng khác</string>
 <string name="path">Đường dẫn</string>
     <string name="open">Mở</string>
     <string name="permission_denied">Quyền bị từ chối</string>
@@ -78,8 +76,6 @@
     <string name="theme_mode">Chế độ chủ đề</string>
     <string name="theme_mode_desc">Thay đổi chủ đề màu ứng dụng</string>
     <string name="check_for_updates">Kiểm tra cập nhật</string>
-<string name="downloading">Đang tải xuống…</string>
-    <string name="network_err">Lỗi mạng. Vui lòng kiểm tra kết nối internet của bạn.</string>
 <string name="saf_expose_warning">Việc để lộ thư mục chính có thể tiết lộ thông tin nhạy cảm cho các ứng dụng độc hại, bao gồm token Git, mật khẩu, tên người dùng và các tệp khác được lưu trữ trong thư mục chính của thiết bị. Bạn có muốn tiếp tục không?</string>
     <string name="theme_settings">Cài đặt chủ đề</string>
 <string name="confirm_exit">Bạn có chắc chắn muốn thoát không?</string>
@@ -91,9 +87,7 @@
     <string name="unknown">Không xác định</string>
 <string name="developer">Nhà phát triển</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="community">Cộng đồng</string>
-    <string name="file_type">Loại tệp</string>
+<string name="community">Cộng đồng</string>
 <string name="view_github">Xem trên GitHub</string>
     <string name="view_gitlab">Xem trên GitLab</string>
     <string name="view_bitbucket">Xem trên BitBucket</string>
@@ -117,15 +111,13 @@
     <plurals name="time_days_ago">
         <item quantity="other">%d ngày trước</item>
     </plurals>
-<string name="last_modified">Chỉnh sửa cuối</string>
-    <string name="export_successful">Xuất thành công</string>
+<string name="export_successful">Xuất thành công</string>
     <string name="export_failed">Xuất thất bại</string>
     <string name="import_successful">Nhập thành công</string>
     <string name="import_failed">Nhập thất bại</string>
 <string name="use">Sử dụng</string>
     <string name="settings_restore_desc">Khôi phục cài đặt từ bản sao lưu</string>
     <string name="settings_backup_desc">Tạo bản sao lưu cho cài đặt hiện tại</string>
-<string name="default_option">Mặc định</string>
 <string name="decline">Từ chối</string>
     <string name="i_accept">Đồng ý</string>
 <string name="permissions">Quyền</string>
@@ -137,8 +129,7 @@
 <string name="force_crash_confirm">Bạn có muốn buộc đóng ứng dụng không? Ứng dụng có thể bị treo.</string>
     <string name="terminal_feature">Terminal và trình thực thi</string>
 <string name="properties">Thuộc tính</string>
-<string name="theme_install_failed">Cài đặt chủ đề không thành công</string>
-    <string name="data_loss_risk">Rủi ro mất dữ liệu</string>
+<string name="data_loss_risk">Rủi ro mất dữ liệu</string>
 <string name="no_warranty">Không Bảo Hành</string>
     <string name="logs">Nhật ký</string>
     <string name="view_logs">Xem nhật ký</string>
@@ -147,12 +138,10 @@
     <string name="logs_too_long_desc">Tệp nhật ký bạn muốn báo cáo quá dài. Vui lòng dán thủ công tệp nhật ký vào báo cáo.</string>
 <string name="user_data">Dữ liệu người dùng</string>
 <string name="warn_dont_leave_setup">Không được rời màn hình này trong khi quá trình thiết lập đang diễn ra</string>
-    <string name="time_just_now">Vừa rồi</string>
-    <string name="underline">Gạch chân</string>
+<string name="underline">Gạch chân</string>
     <string name="bar">Thanh</string>
 <string name="reset_all">Đặt lại tất cả</string>
-    <string name="disclaimer_heading">Điều khoản sử dụng &amp; Tuyên bố miễn trừ trách nhiệm</string>
-    <string name="disclaimer_read_carefully">Vui lòng đọc cẩn thận trước khi sử dụng ứng dụng này.</string>
+<string name="disclaimer_read_carefully">Vui lòng đọc cẩn thận trước khi sử dụng ứng dụng này.</string>
 <string name="app_desc">Cài đặt chung</string>
 <string name="terminal_desc">Cài đặt terminal chung</string>
     <string name="git_commit">Git commit hash</string>
@@ -163,8 +152,7 @@
     <string name="acquire_wakelock">Giữ cho thiết bị không chuyển sang trạng thái ngủ</string>
     <string name="release_wakelock">Cho phép thiết bị chuyển sang trạng thái ngủ</string>
 <string name="seccomp_desc">Sửa lỗi \"function not implemented\" trên một số thiết bị</string>
-<string name="wrapper_type">Loại trình bao bọc</string>
-    <string name="force_crash">Buộc dừng ứng dụng</string>
+<string name="force_crash">Buộc dừng ứng dụng</string>
     <string name="force_crash_desc">Ném ra một ngoại lệ runtime</string>
     <string name="strict_mode">Chế độ nghiêm ngặt</string>
     <string name="strict_mode_desc">Phát hiện truy cập đĩa hoặc mạng trên luồng chính</string>

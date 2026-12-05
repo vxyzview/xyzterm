@@ -16,10 +16,8 @@
     <string name="logout">Kirjaudu ulos</string>
     <string name="oled">Musta teema</string>
 <string name="attention">Huomio</string>
-<string name="cant_handle">Sopivaa sovellusta ei löytynyt</string>
-    <string name="terminal">Pääte</string>
+<string name="terminal">Pääte</string>
 <string name="apply">Käytä</string>
-<string name="file_open_denied">Tiedoston avaaminen muissa sovelluksissa ei ole sallittua</string>
 <string name="path">Polku</string>
     <string name="open">Avaa</string>
     <string name="permission_denied">Lupaa ei myönnetty</string>
@@ -31,7 +29,6 @@
     <string name="setup_failed">Määritys epäonnistui: %s</string>
     <string name="developer">Kehittäjä</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="unsupported_cpu">Tuettu CPU</string>
+<string name="unsupported_cpu">Tuettu CPU</string>
     <string name="unsupported_cpu_desc">Ei Alpine-tä tälle arkkitehtuurille. Sovellus ei voi toimia tässä laitteessa.</string>
 </resources>

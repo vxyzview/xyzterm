@@ -81,11 +81,7 @@ open class App : Application() {
             launch(Dispatchers.IO) { DocumentProvider.setDocumentProviderEnabled(this@App, Settings.expose_home_dir) }
 
             launch(Dispatchers.IO) {
-                getTempDir().listFiles()?.forEach { file ->
-                    // Keep the bundled rootfs staged for extraction across
-                    // process restarts; everything else in tmp is safe to drop.
-                    if (file.name != "sandbox.tar.gz") file.deleteRecursively()
-                }
+                getTempDir().listFiles()?.forEach { file -> file.deleteRecursively() }
             }
 
             // Version migrations do recursive deletes and file copies; keep
