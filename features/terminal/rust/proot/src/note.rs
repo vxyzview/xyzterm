@@ -83,6 +83,14 @@ pub fn note(tracee: Option<&Tracee>, severity: c_int, origin: Origin, message: &
         Origin::Internal | Origin::User => line.push('\n'),
     }
 
+    // PROOT_LOG_FILE sends the log to a file, so it does not mix with the
+    // guest's own output on the terminal.
+    if let Some(path) = std::env::var_os("PROOT_LOG_FILE") {
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = file.write_all(line.as_bytes());
+            return;
+        }
+    }
     let _ = std::io::stderr().write_all(line.as_bytes());
 }
 

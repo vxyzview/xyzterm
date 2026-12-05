@@ -100,6 +100,16 @@ if [ ! -f "$LOCAL/.bin_chmod_done" ]; then
   touch "$LOCAL/.bin_chmod_done"
 fi
 
+# Debug aid: put a verbosity level in $LOCAL/proot-debug (e.g. from inside the
+# guest: echo 2 > "$LOCAL/proot-debug") and start a new session; PRoot then logs
+# to $LOCAL/proot.log instead of the terminal. Delete the file to turn it off.
+if [ -r "$LOCAL/proot-debug" ]; then
+  read -r PROOT_VERBOSE < "$LOCAL/proot-debug"
+  export PROOT_VERBOSE
+  PROOT_LOG_FILE="$LOCAL/proot.log"
+  export PROOT_LOG_FILE
+fi
+
 DEFAULT_SHELL=${DEFAULT_SHELL:-bash}
 case "$DEFAULT_SHELL" in
   /*) SHELL_BIN=$DEFAULT_SHELL ;;
