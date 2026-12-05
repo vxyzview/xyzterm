@@ -526,20 +526,35 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
                 return -libc::EPROTONOSUPPORT;
             }
             if netlink::substitute_netlink_socket(tracee, domain, &mut socket_type, protocol) {
+                poke_reg(tracee, SYSARG_1, libc::AF_UNIX as Word);
                 poke_reg(tracee, SYSARG_2, socket_type as Word);
+                poke_reg(tracee, SYSARG_3, 0);
                 force_sysexit(tracee);
             }
         }
         PR_bind => {
-            let mut address = peek_reg(tracee, RegVersion::Original, SYSARG_2);
-            let size = peek_reg(tracee, RegVersion::Original, SYSARG_3) as c_int;
-            let status = translate_socketcall_enter(tracee, &mut address, size, true);
-            if status < 0 {
-                return status;
+            let fd = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
+            let mut netlink_handled = false;
+            if let Some(socket) = crate::netlink_fds::get_netlink_socket(tracee, fd) {
+                if unsafe { (*socket).fake } {
+                    let status = netlink::connect_fake_netlink_socket(tracee, socket, fd, false);
+                    if status < 0 {
+                        return status;
+                    }
+                    netlink_handled = true;
+                }
             }
-            if status > 0 {
-                poke_reg(tracee, SYSARG_2, address);
-                poke_reg(tracee, SYSARG_3, std::mem::size_of::<libc::sockaddr_un>() as Word);
+            if !netlink_handled {
+                let mut address = peek_reg(tracee, RegVersion::Original, SYSARG_2);
+                let size = peek_reg(tracee, RegVersion::Original, SYSARG_3) as c_int;
+                let status = translate_socketcall_enter(tracee, &mut address, size, true);
+                if status < 0 {
+                    return status;
+                }
+                if status > 0 {
+                    poke_reg(tracee, SYSARG_2, address);
+                    poke_reg(tracee, SYSARG_3, std::mem::size_of::<libc::sockaddr_un>() as Word);
+                }
             }
         }
         PR_connect => {
@@ -813,16 +828,21 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
             // c_ispeed/c_ospeed, so the classic requests are a drop-in
             // replacement; the exit stage appends the two speed fields.
             let cmd = peek_reg(tracee, RegVersion::Original, SYSARG_2) as u32;
-            match cmd {
-                TCGETS2 => {
-                    poke_reg(tracee, SYSARG_2, TCGETS as Word);
-                    force_sysexit(tracee);
+            if netlink::maybe_fake_siocgifindex(tracee, cmd as std::os::raw::c_ulong, peek_reg(tracee, RegVersion::Original, SYSARG_3)) {
+                poke_reg(tracee, SYSARG_RESULT, 0);
+                crate::sysnum::set_sysnum(tracee, PR_void);
+            } else {
+                match cmd {
+                    TCGETS2 => {
+                        poke_reg(tracee, SYSARG_2, TCGETS as Word);
+                        force_sysexit(tracee);
+                    }
+                    TCSETS2 => poke_reg(tracee, SYSARG_2, TCSETS as Word),
+                    TCSETSW2 => poke_reg(tracee, SYSARG_2, TCSETSW as Word),
+                    TCSETSF2 => poke_reg(tracee, SYSARG_2, TCSETSF as Word),
+                    0x80049409 => force_sysexit(tracee),
+                    _ => {}
                 }
-                TCSETS2 => poke_reg(tracee, SYSARG_2, TCSETS as Word),
-                TCSETSW2 => poke_reg(tracee, SYSARG_2, TCSETSW as Word),
-                TCSETSF2 => poke_reg(tracee, SYSARG_2, TCSETSF as Word),
-                0x80049409 => force_sysexit(tracee),
-                _ => {}
             }
         }
         _ => {}

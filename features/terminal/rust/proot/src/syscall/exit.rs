@@ -169,17 +169,18 @@ fn translate_syscall_exit_inner(tracee: &mut Tracee) {
                 set_result(tracee, status);
             }
         }
-        PR_bind => {
-            let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
-            let result = finish_socket_bind(tracee, result);
-            set_result(tracee, result);
-        }
-        PR_connect => {
-            let fd = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
+        PR_bind | PR_connect => {
+            // The substitute of a fake netlink socket was connected to
+            // PRoot instead, see connect_fake_netlink_socket().
             if tracee.pending_netlink_connect {
+                let fd = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
                 netlink::finish_fake_netlink_connect(tracee, fd);
             }
-            let _ = finish_socket_bind(tracee, 0);
+            if !tracee.pending_bind.is_null() {
+                let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
+                let status = finish_socket_bind(tracee, result);
+                set_result(tracee, status);
+            }
         }
         PR_accept | PR_accept4 => {
             let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;

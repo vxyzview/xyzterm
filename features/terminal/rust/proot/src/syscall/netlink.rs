@@ -69,12 +69,12 @@ fn host_blocks_af_netlink(tracee: &mut Tracee) -> bool {
         }
         let mut address: libc::sockaddr_nl = std::mem::zeroed();
         address.nl_family = libc::AF_NETLINK as u16;
-        let mut status = libc::bind(
+        let status = libc::bind(
             fd,
             &address as *const libc::sockaddr_nl as *const libc::sockaddr,
             std::mem::size_of::<libc::sockaddr_nl>() as libc::socklen_t,
         );
-        let mut blocked = false;
+        let mut blocked = status < 0;
         if status == 0 {
             let mut request = [0u8; 32];
             request[0..2].copy_from_slice(&(20u16).to_ne_bytes());
@@ -82,15 +82,15 @@ fn host_blocks_af_netlink(tracee: &mut Tracee) -> bool {
             request[6..8].copy_from_slice(&(NLM_F_REQUEST | NLM_F_ACK).to_ne_bytes());
             request[8..12].copy_from_slice(&1u32.to_ne_bytes());
             request[16] = libc::AF_UNSPEC as u8;
-            status = libc::sendto(
+            let sent = libc::sendto(
                 fd,
                 request.as_ptr() as *const c_void,
-                20,
+                request.len(),
                 0,
                 &address as *const libc::sockaddr_nl as *const libc::sockaddr,
                 std::mem::size_of::<libc::sockaddr_nl>() as libc::socklen_t,
             ) as c_int;
-            if status < 0 && (crate::mem::errno() == libc::EACCES || crate::mem::errno() == libc::EPERM) {
+            if sent < 0 && (crate::mem::errno() == libc::EACCES || crate::mem::errno() == libc::EPERM) {
                 blocked = true;
             }
         }
@@ -137,9 +137,11 @@ fn nl_build_link(
     mtu: u32,
     name: &[u8],
     hwaddr: Option<&[u8]>,
+    seq: u32,
+    pid: u32,
 ) -> Vec<u8> {
     let mut buffer = Vec::new();
-    nl_header(&mut buffer, RTM_NEWLINK, 0, 0, 0);
+    nl_header(&mut buffer, RTM_NEWLINK, 0, seq, pid);
     buffer.extend_from_slice(&(libc::AF_UNSPEC as u8).to_ne_bytes());
     buffer.push(0);
     buffer.extend_from_slice(&(iftype as u16).to_ne_bytes());
@@ -165,9 +167,18 @@ fn nl_build_link(
     buffer
 }
 
-fn nl_build_addr(family: u8, ifindex: c_int, addr: &[u8], prefixlen: u8, scope: u8, label: Option<&[u8]>) -> Vec<u8> {
+fn nl_build_addr(
+    family: u8,
+    ifindex: c_int,
+    addr: &[u8],
+    prefixlen: u8,
+    scope: u8,
+    label: Option<&[u8]>,
+    seq: u32,
+    pid: u32,
+) -> Vec<u8> {
     let mut buffer = Vec::new();
-    nl_header(&mut buffer, RTM_NEWADDR, 0, 0, 0);
+    nl_header(&mut buffer, RTM_NEWADDR, 0, seq, pid);
     buffer.push(family);
     buffer.push(prefixlen);
     buffer.push(IFA_F_PERMANENT);
@@ -175,10 +186,12 @@ fn nl_build_addr(family: u8, ifindex: c_int, addr: &[u8], prefixlen: u8, scope: 
     buffer.extend_from_slice(&(ifindex as i32).to_ne_bytes());
     nl_add_attr(&mut buffer, IFA_ADDRESS, addr);
     nl_add_attr(&mut buffer, IFA_LOCAL, addr);
-    if let Some(label) = label {
-        let mut value = label.to_vec();
-        value.push(0);
-        nl_add_attr(&mut buffer, IFA_LABEL, &value);
+    if family == libc::AF_INET as u8 {
+        if let Some(label) = label {
+            let mut value = label.to_vec();
+            value.push(0);
+            nl_add_attr(&mut buffer, IFA_LABEL, &value);
+        }
     }
     patch_nl_len(&mut buffer);
     buffer
@@ -266,17 +279,17 @@ fn nl_addr_scope(addr: &[u8], family: u8) -> u8 {
     0
 }
 
-fn nl_loopback_link() -> Vec<u8> {
-    nl_build_link(1, ARPHRD_LOOPBACK, IFF_UP | IFF_LOOPBACK | IFF_RUNNING, 65536, b"lo", Some(&[0u8; 6]))
+fn nl_loopback_link(seq: u32, pid: u32) -> Vec<u8> {
+    nl_build_link(1, ARPHRD_LOOPBACK, IFF_UP | IFF_LOOPBACK | IFF_RUNNING, 65536, b"lo", Some(&[0u8; 6]), seq, pid)
 }
 
-fn nl_loopback_addr(family: u8) -> Vec<u8> {
+fn nl_loopback_addr(family: u8, seq: u32, pid: u32) -> Vec<u8> {
     if family == libc::AF_INET as u8 {
-        nl_build_addr(family, 1, &[127, 0, 0, 1], 8, 254, Some(b"lo"))
+        nl_build_addr(family, 1, &[127, 0, 0, 1], 8, 254, Some(b"lo"), seq, pid)
     } else {
         let mut addr = [0u8; 16];
         addr[15] = 1;
-        nl_build_addr(family, 1, &addr, 128, 254, Some(b"lo"))
+        nl_build_addr(family, 1, &addr, 128, 254, None, seq, pid)
     }
 }
 
@@ -291,7 +304,13 @@ fn host_link_type(flags: c_uint) -> u16 {
     if flags & IFF_LOOPBACK != 0 { ARPHRD_LOOPBACK } else { ARPHRD_ETHER }
 }
 
-fn build_host_links(want_name: Option<&[u8]>, want_index: c_int, dump: bool) -> Vec<u8> {
+fn build_host_links(
+    want_name: Option<&[u8]>,
+    want_index: c_int,
+    dump: bool,
+    seq: u32,
+    pid: u32,
+) -> Vec<u8> {
     let mut out = Vec::new();
     let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
     if unsafe { getifaddrs(&mut list) } < 0 {
@@ -311,32 +330,35 @@ fn build_host_links(want_name: Option<&[u8]>, want_index: c_int, dump: bool) -> 
             if seen.iter().any(|s| s == &name) {
                 continue;
             }
-            if !dump {
-                if let Some(wanted) = want_name {
-                    if name != wanted {
-                        continue;
-                    }
-                } else if want_index > 0 && if_nametoindex(entry.ifa_name) as c_int != want_index {
-                    continue;
-                }
-            }
             if seen.len() >= 64 {
                 break;
             }
             seen.push(name.clone());
-            let ifindex = if_nametoindex(entry.ifa_name) as c_int;
-            let iftype = host_link_type(entry.ifa_flags);
+            let mut ifindex = if_nametoindex(entry.ifa_name) as c_int;
+            let mut iftype = host_link_type(entry.ifa_flags);
             let mut mtu = if entry.ifa_flags & IFF_LOOPBACK != 0 { 65536 } else { 1500 };
             let mut hwaddr: Option<Vec<u8>> = None;
             if !entry.ifa_addr.is_null() && (*entry.ifa_addr).sa_family as c_int == libc::AF_PACKET {
                 let ll = &*(entry.ifa_addr as *const libc::sockaddr_ll);
+                if ll.sll_ifindex != 0 {
+                    ifindex = ll.sll_ifindex;
+                }
+                iftype = ll.sll_hatype;
                 if ll.sll_halen > 0 && ll.sll_halen <= 8 {
                     hwaddr = Some(ll.sll_addr[..ll.sll_halen as usize].to_vec());
                 }
             }
+            if !dump {
+                if let Some(wanted) = want_name {
+                    if !wanted.is_empty() && name != wanted {
+                        continue;
+                    }
+                } else if want_index > 0 && ifindex != want_index {
+                    continue;
+                }
+            }
             let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
             if fd >= 0 {
-                let mut value: c_int = 0;
                 let mut request = libc::ifreq { ifr_name: [0; 16], ifr_ifru: libc::__c_anonymous_ifr_ifru { ifru_mtu: 0 } };
                 for (i, &b) in name.iter().take(15).enumerate() {
                     request.ifr_name[i] = b as c_char;
@@ -344,15 +366,14 @@ fn build_host_links(want_name: Option<&[u8]>, want_index: c_int, dump: bool) -> 
                 if ioctl(fd, libc::SIOCGIFMTU, &mut request) == 0 {
                     mtu = request.ifr_ifru.ifru_mtu;
                 }
-                if ioctl(fd, libc::SIOCGIFHWADDR, &mut request) == 0 && name != b"lo" {
+                if hwaddr.is_none() && ioctl(fd, libc::SIOCGIFHWADDR, &mut request) == 0 {
+                    iftype = request.ifr_ifru.ifru_hwaddr.sa_family;
                     let addr = request.ifr_ifru.ifru_hwaddr.sa_data;
-                    hwaddr = Some(addr.iter().map(|&c| c as u8).collect());
+                    hwaddr = Some(addr.iter().take(6).map(|&c| c as u8).collect());
                 }
                 libc::close(fd);
-                let _ = value;
-                let _ = &mut value;
             }
-            let link = nl_build_link(ifindex, iftype, entry.ifa_flags, mtu as u32, &name, hwaddr.as_deref());
+            let link = nl_build_link(ifindex, iftype, entry.ifa_flags, mtu as u32, &name, hwaddr.as_deref(), seq, pid);
             let flags = if dump { NLM_F_MULTI } else { 0 };
             if out.len() + link.len() > MAX_FAKE_NETLINK_REPLY {
                 break;
@@ -367,7 +388,7 @@ fn build_host_links(want_name: Option<&[u8]>, want_index: c_int, dump: bool) -> 
     out
 }
 
-fn build_host_addrs(want_family: u8, dump: bool) -> Vec<u8> {
+fn build_host_addrs(want_family: u8, dump: bool, seq: u32, pid: u32) -> Vec<u8> {
     let mut out = Vec::new();
     let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
     if unsafe { getifaddrs(&mut list) } < 0 {
@@ -390,19 +411,30 @@ fn build_host_addrs(want_family: u8, dump: bool) -> Vec<u8> {
             }
             let name = std::ffi::CStr::from_ptr(entry.ifa_name).to_bytes();
             let ifindex = if_nametoindex(entry.ifa_name) as c_int;
-            let (addr, mask): (Vec<u8>, Vec<u8>) = if family == libc::AF_INET as u8 {
+            let (addr, mask): (Vec<u8>, Option<Vec<u8>>) = if family == libc::AF_INET as u8 {
                 let sin = &*(entry.ifa_addr as *const libc::sockaddr_in);
-                let mask = &*(entry.ifa_netmask as *const libc::sockaddr_in);
-                (sin.sin_addr.s_addr.to_ne_bytes().to_vec(), mask.sin_addr.s_addr.to_ne_bytes().to_vec())
+                let mask = if entry.ifa_netmask.is_null() {
+                    None
+                } else {
+                    Some((*(entry.ifa_netmask as *const libc::sockaddr_in)).sin_addr.s_addr.to_ne_bytes().to_vec())
+                };
+                (sin.sin_addr.s_addr.to_ne_bytes().to_vec(), mask)
             } else {
                 let sin6 = &*(entry.ifa_addr as *const libc::sockaddr_in6);
-                let mask = &*(entry.ifa_netmask as *const libc::sockaddr_in6);
-                (sin6.sin6_addr.s6_addr.to_vec(), mask.sin6_addr.s6_addr.to_vec())
+                let mask = if entry.ifa_netmask.is_null() {
+                    None
+                } else {
+                    Some((*(entry.ifa_netmask as *const libc::sockaddr_in6)).sin6_addr.s6_addr.to_vec())
+                };
+                (sin6.sin6_addr.s6_addr.to_vec(), mask)
             };
-            let prefix = nl_prefixlen(&mask);
+            let prefix = match &mask {
+                Some(mask) => nl_prefixlen(mask),
+                None => if family == libc::AF_INET as u8 { 32 } else { 128 },
+            };
             let scope = nl_addr_scope(&addr, family);
             let label = if family == libc::AF_INET as u8 { Some(name) } else { None };
-            let mut msg = nl_build_addr(family, ifindex, &addr, prefix, scope, label);
+            let mut msg = nl_build_addr(family, ifindex, &addr, prefix, scope, label, seq, pid);
             if dump {
                 let flags = NLM_F_MULTI;
                 msg[6..8].copy_from_slice(&flags.to_ne_bytes());
@@ -494,27 +526,39 @@ fn answer_fake_netlink_request(socket: &mut NetlinkSocket, request: &[u8]) {
     let reply = match typ {
         RTM_GETLINK => {
             let (name, index) = nl_request_link_target(request);
-            let mut out = build_host_links(if dump { None } else { Some(&name[..name_len(&name)]) }, index, dump);
+            let mut out = build_host_links(
+                if dump { None } else { Some(&name[..name_len(&name)]) },
+                index,
+                dump,
+                seq,
+                socket.port_id,
+            );
             if out.is_empty() {
-                if nl_request_is_loopback(request) {
-                    out.extend_from_slice(&nl_loopback_link());
+                if dump {
+                    out.extend_from_slice(&nl_loopback_link(seq, socket.port_id));
+                } else if nl_request_is_loopback(request) {
+                    out.extend_from_slice(&nl_loopback_link(seq, socket.port_id));
                 } else {
                     out.extend_from_slice(&nl_build_error(seq, socket.port_id, libc::ENODEV));
                 }
             }
-            if dump && !out.is_empty() {
+            if dump {
                 out.extend_from_slice(&nl_build_done(seq, socket.port_id));
             }
             out
         }
         RTM_GETADDR => {
             let family = if request.len() > 16 { request[16] } else { 0 };
-            let mut out = build_host_addrs(family, dump);
+            let mut out = build_host_addrs(family, dump, seq, socket.port_id);
             if out.is_empty() {
-                out.extend_from_slice(&nl_loopback_addr(libc::AF_INET as u8));
-                out.extend_from_slice(&nl_loopback_addr(libc::AF_INET6 as u8));
+                if family == 0 || family == libc::AF_INET as u8 {
+                    out.extend_from_slice(&nl_loopback_addr(libc::AF_INET as u8, seq, socket.port_id));
+                }
+                if family == 0 || family == libc::AF_INET6 as u8 {
+                    out.extend_from_slice(&nl_loopback_addr(libc::AF_INET6 as u8, seq, socket.port_id));
+                }
             }
-            if dump && !out.is_empty() {
+            if dump {
                 out.extend_from_slice(&nl_build_done(seq, socket.port_id));
             }
             out
@@ -600,13 +644,17 @@ fn fake_netlink_datagram_len(reply: &[u8]) -> usize {
     while offset + 16 <= reply.len() {
         let len = u32::from_ne_bytes(reply[offset..offset + 4].try_into().unwrap()) as usize;
         if len < 16 || offset + len > reply.len() {
-            return offset.max(16);
+            break;
+        }
+        let typ = u16::from_ne_bytes(reply[offset + 4..offset + 6].try_into().unwrap());
+        if typ == NLMSG_DONE {
+            break;
         }
         offset += align4(len);
-        if u16::from_ne_bytes(reply[offset - align4(len) + 4..offset - align4(len) + 6].try_into().unwrap()) == NLMSG_DONE {
-            return offset;
-        }
     }
+    // No terminator in sight: the whole remainder is one datagram. When the
+    // terminator is all that's left, it goes out on its own so callers that
+    // read until NLMSG_DONE get it in a separate datagram instead of blocking.
     if offset == 0 { reply.len() } else { offset }
 }
 
@@ -720,23 +768,20 @@ pub fn finish_fake_netlink_connect(tracee: &mut Tracee, fd: c_int) {
 }
 
 fn scatter_fake_netlink_reply(tracee: &mut Tracee, iov_pointer: Word, iov_count: Word, reply: &[u8]) -> usize {
+    let word = if crate::abi::is_32on64_mode(tracee) { 4 } else { 8 };
     let mut written = 0;
     for index in 0..iov_count as isize {
-        let entry = iov_pointer + (index as Word) * 16;
-        let base = peek_word(tracee, entry);
-        if base == 0 { break; }
-        let len = peek_word(tracee, entry + 8);
-        if len == 0 {
-            continue;
-        }
-        let count = (len as usize).min(reply.len() - written);
-        if count == 0 || write_data(tracee, base, reply[written..].as_ptr(), count as Word) < 0 {
-            break;
-        }
-        written += count;
         if written >= reply.len() {
             break;
         }
+        let entry = iov_pointer + (index as Word) * (2 * word);
+        let base = peek_word(tracee, entry);
+        let len = peek_word(tracee, entry + word);
+        let count = (len as usize).min(reply.len() - written);
+        if base != 0 && count > 0 && write_data(tracee, base, reply[written..].as_ptr(), count as Word) < 0 {
+            break;
+        }
+        written += count;
     }
     written
 }
@@ -756,12 +801,16 @@ pub fn emulate_fake_netlink_recvfrom(
     let Some((datagram_len, datagram)) = pending_fake_netlink_datagram(socket) else {
         return false;
     };
-    let copied = length.min(datagram_len as Word);
-    if write_data(tracee, buffer, datagram.as_ptr(), copied) < 0 {
-        return false;
+    let datagram_len = datagram_len as Word;
+    let mut copied = 0;
+    if buffer != 0 {
+        copied = length.min(datagram_len);
+        if copied > 0 && write_data(tracee, buffer, datagram.as_ptr(), copied) < 0 {
+            copied = 0;
+        }
     }
     if flags & libc::MSG_PEEK as Word == 0 {
-        consume_fake_netlink_datagram(socket, datagram_len);
+        consume_fake_netlink_datagram(socket, datagram_len as usize);
     }
     *result = if flags & libc::MSG_TRUNC as Word != 0 { datagram_len as c_int } else { copied as c_int };
     if address != 0 && size != 0 {
@@ -873,7 +922,7 @@ pub fn handle_netlink_reply_exit(tracee: &mut Tracee, fd: c_int, msghdr: Word, b
         let seq = u32::from_ne_bytes(buffer[offset + 8..offset + 12].try_into().unwrap());
         if typ == NLMSG_ERROR && seq == unsafe { (*socket).ack_seq } {
             let error = i32::from_ne_bytes(buffer[offset + 16..offset + 20].try_into().unwrap_or([0; 4]));
-            if error == libc::EPERM || error == libc::EACCES {
+            if error == -libc::EPERM || error == -libc::EACCES {
                 let mut message = buffer[offset..offset + len].to_vec();
                 if message.len() >= 20 {
                     message[16..20].copy_from_slice(&0i32.to_ne_bytes());
@@ -902,7 +951,10 @@ pub fn maybe_fake_siocgifindex(tracee: &mut Tracee, cmd: c_ulong, argument: Word
     let mut cname = name[..end].to_vec();
     cname.push(0);
     let mut index = unsafe { if_nametoindex(cname.as_ptr() as *const c_char) } as c_int;
-    if index == 0 && &name[..end] == b"lo" {
+    if index == 0 {
+        if &name[..end] != b"lo" {
+            return false;
+        }
         index = 1;
     }
     poke_word(tracee, argument + 16, index as Word);
