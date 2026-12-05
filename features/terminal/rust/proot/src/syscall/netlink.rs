@@ -721,7 +721,7 @@ pub fn connect_fake_netlink_socket(tracee: &mut Tracee, socket: *mut NetlinkSock
     if open_netlink_peer(socket, &mut address, &mut length) < 0 {
         return -errno();
     }
-    let size = std::mem::size_of::<libc::sockaddr_un>() as Word;
+    let size = length as Word;
     let pointer = alloc_mem(tracee, size as isize);
     if pointer == 0 {
         close_netlink_peer(socket);
