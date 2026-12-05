@@ -1,13 +1,9 @@
 package com.xyzterm.settings.terminal
 
-import android.content.Intent
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,45 +14,30 @@ import androidx.navigation.NavController
 import com.termux.terminal.TerminalEmulator
 import com.xyzterm.DefaultScope
 import com.xyzterm.DocumentProvider
-import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.activities.settings.SettingsRoutes
 import com.xyzterm.activities.terminal.Terminal
 import com.xyzterm.components.NextScreenCard
 import com.xyzterm.components.PreferenceList
 import com.xyzterm.components.RoundedValueSlider
 import com.xyzterm.components.SettingsItem
-import com.xyzterm.components.SingleInputDialog
 import com.xyzterm.components.SteppedValueSlider
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.switch.PreferenceSwitch
-import com.xyzterm.exec.isTerminalInstalled
-import com.xyzterm.feature.FeatureRegistry
 import com.xyzterm.file.child
 import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
 import com.xyzterm.file.localLibDir
 import com.xyzterm.file.sandboxDir
-import com.xyzterm.file.toFileObject
-import com.xyzterm.resources.getFilledString
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
-import com.xyzterm.terminal.AutoBackupJobService
-import com.xyzterm.terminal.AutoBackupPassphrase
-import com.xyzterm.terminal.BackupCrypto
-import com.xyzterm.terminal.PassphraseState
-import com.xyzterm.terminal.TerminalBackup
 import com.xyzterm.terminal.resetTerminalFiles
 import com.xyzterm.terminal.terminalView
 import com.xyzterm.utils.LoadingPopup
 import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.dpToPx
-import com.xyzterm.utils.getTempDir
 import com.xyzterm.utils.toast
-import java.io.File
-import java.io.FileOutputStream
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -120,27 +101,25 @@ fun TerminalAdvancedSettings(navController: NavController) {
         val context = LocalContext.current
         val activity = LocalActivity.current as? AppCompatActivity
         PreferenceGroup(heading = stringResource(strings.advanced)) {
-            if (FeatureRegistry.isEnabled("debug_mode")) {
-                SettingsItem(
-                    label = stringResource(strings.failsafe_mode),
-                    description = stringResource(strings.failsafe_mode_desc),
-                    default = !Settings.sandbox,
-                    sideEffect = { Settings.sandbox = !it },
-                )
+            SettingsItem(
+                label = stringResource(strings.failsafe_mode),
+                description = stringResource(strings.failsafe_mode_desc),
+                default = !Settings.sandbox,
+                sideEffect = { Settings.sandbox = !it },
+            )
 
-                PreferenceList(
-                    label = "SECCOMP",
-                    description = stringResource(strings.seccomp_desc),
-                    items =
-                        listOf(
-                            "unspecified" to stringResource(strings.seccomp_unspecified),
-                            "no" to stringResource(strings.seccomp_no_seccomp),
-                            "yes" to stringResource(strings.seccomp_seccomp),
-                        ),
-                    selectedItem = Settings.seccomp_mode,
-                    onItemSelected = { Settings.seccomp_mode = it },
-                )
-            }
+            PreferenceList(
+                label = "SECCOMP",
+                description = stringResource(strings.seccomp_desc),
+                items =
+                    listOf(
+                        "unspecified" to stringResource(strings.seccomp_unspecified),
+                        "no" to stringResource(strings.seccomp_no_seccomp),
+                        "yes" to stringResource(strings.seccomp_seccomp),
+                    ),
+                selectedItem = Settings.seccomp_mode,
+                onItemSelected = { Settings.seccomp_mode = it },
+            )
 
             PreferenceList(
                 label = stringResource(strings.default_shell),
@@ -228,228 +207,8 @@ fun TerminalAppearanceSettings(navController: NavController) {
 @Composable
 fun TerminalDataSettings(navController: NavController) {
     PreferenceLayout(label = stringResource(strings.user_data), backArrowVisible = true) {
-        val context = LocalContext.current
         val activity = LocalActivity.current as? AppCompatActivity
-        // State-backed so uninstall/restore updates the card immediately.
-        var terminalInstalled by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { terminalInstalled = withContext(Dispatchers.IO) { isTerminalInstalled() } }
-
-        var exportPassphrase by remember { mutableStateOf<String?>(null) }
-        var pendingRestoreFile by remember { mutableStateOf<File?>(null) }
-        var restorePassphrase by remember { mutableStateOf("") }
-        var autoBackupPhrase by remember { mutableStateOf("") }
-        var showAutoBackupPhrase by remember { mutableStateOf(false) }
-
-        fun launchExport(passphrase: String) {
-            (activity as? SettingsActivity)?.fileManager?.let { fileManager ->
-                fileManager.createNewFile(
-                    mimeType = "application/octet-stream",
-                    title = if (passphrase.isEmpty()) "terminal-backup.tar.gz" else "terminal-backup.tar.gz.enc",
-                ) { fileObject ->
-                    DefaultScope.launch(Dispatchers.IO) {
-                        if (fileObject == null) return@launch
-                        val targetFile = File.createTempFile("terminal-backup-", ".tar.gz", getTempDir())
-                        val encryptedFile = File.createTempFile("terminal-backup-", ".tar.gz.enc", getTempDir())
-                        val loading = LoadingPopup(activity, null)
-                        withContext(Dispatchers.Main) { runCatching { loading.show() } }
-
-                        try {
-                            val ok = TerminalBackup.create(targetFile)
-                            val toCopy =
-                                if (!ok) {
-                                    null
-                                } else if (passphrase.isEmpty()) {
-                                    targetFile
-                                } else {
-                                    runCatching {
-                                        BackupCrypto.encrypt(targetFile, encryptedFile, passphrase)
-                                        encryptedFile
-                                    }
-                                        .onFailure { it.printStackTrace() }
-                                        .getOrNull()
-                                }
-                            var copied = false
-                            if (toCopy != null) {
-                                copied =
-                                    runCatching {
-                                        toCopy.inputStream().use { input ->
-                                            fileObject.getOutputStream(false).use { output -> input.copyTo(output) }
-                                        }
-                                    }
-                                        .onFailure { it.printStackTrace() }
-                                        .isSuccess
-                            }
-
-                            withContext(Dispatchers.Main + NonCancellable) {
-                                runCatching { loading.hide() }
-                                when {
-                                    copied -> toast(strings.success)
-                                    ok -> toast(strings.export_failed)
-                                    else -> toast(strings.failed)
-                                }
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            withContext(Dispatchers.Main + NonCancellable) {
-                                runCatching { loading.hide() }
-                                toast(strings.setup_failed.getFilledString(e.message))
-                            }
-                        } finally {
-                            withContext(NonCancellable) {
-                                targetFile.delete()
-                                encryptedFile.delete()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         PreferenceGroup(heading = stringResource(strings.user_data)) {
-            val restore =
-                rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-                    if (uri == null) {
-                        return@rememberLauncherForActivityResult
-                    }
-                    val activeSessions = Terminal.instance?.sessionBinder?.get()?.getService()?.hasActiveWork() == true
-                    if (activeSessions) {
-                        toast(strings.restore_sessions_active)
-                        return@rememberLauncherForActivityResult
-                    }
-
-                    val loading = LoadingPopup(activity, null)
-                    loading.show()
-
-                    DefaultScope.launch(Dispatchers.IO) {
-                        val fileObject = uri.toFileObject(expectedIsFile = true)
-
-                        val tempFile = File.createTempFile("terminal-backup-", ".tar.gz", getTempDir())
-                        var handedOff = false
-
-                        try {
-                            fileObject.getInputStream().use { inputStream ->
-                                FileOutputStream(tempFile).use { outputStream -> inputStream.copyTo(outputStream) }
-                            }
-
-                            if (BackupCrypto.isEncrypted(tempFile)) {
-                                handedOff = true
-                                withContext(Dispatchers.Main) {
-                                    runCatching { loading.hide() }
-                                    pendingRestoreFile = tempFile
-                                    restorePassphrase = ""
-                                }
-                                return@launch
-                            }
-
-                            // Extraction happens into a staging dir inside restore();
-                            // the live sandbox is only replaced on success.
-                            val error = TerminalBackup.restore(tempFile)
-
-                            withContext(Dispatchers.Main + NonCancellable) {
-                                runCatching { loading.hide() }
-                                if (error == null) {
-                                    terminalInstalled = isTerminalInstalled()
-                                    // Running sessions keep the old rootfs mapped.
-                                    toast(strings.restart_required)
-                                } else {
-                                    toast(strings.setup_failed.getFilledString(error))
-                                }
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            withContext(Dispatchers.Main + NonCancellable) {
-                                runCatching { loading.hide() }
-                                toast(strings.setup_failed.getFilledString(e.message))
-                            }
-                        } finally {
-                            if (!handedOff) withContext(NonCancellable) { tempFile.delete() }
-                        }
-                    }
-                }
-
-            SettingsItem(
-                label = stringResource(strings.backup),
-                description = stringResource(strings.terminal_backup),
-                showSwitch = false,
-                default = false,
-                sideEffect = { exportPassphrase = "" },
-            )
-
-            SettingsItem(
-                label = stringResource(strings.restore),
-                description = stringResource(strings.restore_terminal),
-                showSwitch = false,
-                default = false,
-                sideEffect = { restore.launch("*/*") },
-            )
-
-            SettingsItem(
-                label = stringResource(strings.auto_backup),
-                description = stringResource(strings.auto_backup_desc),
-                default = Settings.auto_backup,
-                sideEffect = {
-                    Settings.auto_backup = it
-                    if (it) {
-                        AutoBackupJobService.schedule(context)
-                    } else {
-                        AutoBackupJobService.cancel(context)
-                    }
-                },
-            )
-
-            PreferenceList(
-                label = stringResource(strings.backup_mode),
-                description = stringResource(strings.backup_mode_desc),
-                items =
-                    listOf(
-                        "full" to stringResource(strings.backup_mode_full),
-                        "light" to stringResource(strings.backup_mode_light),
-                    ),
-                selectedItem = Settings.backup_mode,
-                onItemSelected = { Settings.backup_mode = it },
-            )
-
-            val pickBackupFolder =
-                rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-                    if (uri != null) {
-                        // takePersistableUriPermission throws when the picker did not
-                        // grant persistable access — treat that as a failed selection.
-                        val persisted = runCatching {
-                            context.contentResolver.takePersistableUriPermission(
-                                uri,
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                            )
-                        }
-                            .isSuccess
-                        Settings.backup_tree_uri = if (persisted) uri.toString() else ""
-                        toast(if (persisted) strings.success else strings.failed)
-                    }
-                }
-            SettingsItem(
-                label = stringResource(strings.backup_folder),
-                description = stringResource(strings.backup_folder_desc),
-                showSwitch = false,
-                default = false,
-                sideEffect = { pickBackupFolder.launch(null) },
-            )
-
-            SettingsItem(
-                label = stringResource(strings.auto_backup_encrypt),
-                description = stringResource(strings.auto_backup_encrypt_desc),
-                showSwitch = false,
-                default = false,
-                sideEffect = {
-                    autoBackupPhrase =
-                        when (val state = AutoBackupPassphrase.getState()) {
-                            is PassphraseState.Ready -> state.phrase
-                            else -> ""
-                        }
-                    showAutoBackupPhrase = true
-                },
-            )
-
             NextScreenCard(
                 label = stringResource(strings.manage_backups),
                 description = stringResource(strings.manage_backups_desc),
@@ -488,7 +247,6 @@ fun TerminalDataSettings(navController: NavController) {
                                 }
                                 resetTerminalFiles()
                                 Terminal.instance?.sessionBinder?.get()?.getService()?.clearSavedSessions()
-                                terminalInstalled = false
                                 withContext(Dispatchers.Main + NonCancellable) {
                                     runCatching { loading.hide() }
                                     toast(strings.success)
@@ -496,92 +254,6 @@ fun TerminalDataSettings(navController: NavController) {
                             }
                         },
                     )
-                },
-            )
-        }
-
-        if (exportPassphrase != null) {
-            SingleInputDialog(
-                title = stringResource(strings.backup_encrypt),
-                inputLabel = stringResource(strings.backup_passphrase),
-                inputValue = exportPassphrase.orEmpty(),
-                onInputValueChange = { exportPassphrase = it },
-                confirmEnabled = exportPassphrase?.isNotEmpty() == true,
-                isPassword = true,
-                onConfirm = {
-                    val phrase = exportPassphrase.orEmpty()
-                    exportPassphrase = null
-                    launchExport(phrase)
-                },
-                onDismiss = { exportPassphrase = null },
-            )
-        }
-
-        val encryptedRestoreFile = pendingRestoreFile
-        if (encryptedRestoreFile != null) {
-            SingleInputDialog(
-                title = stringResource(strings.backup_unlock),
-                inputLabel = stringResource(strings.backup_passphrase),
-                inputValue = restorePassphrase,
-                onInputValueChange = { restorePassphrase = it },
-                confirmEnabled = restorePassphrase.isNotEmpty(),
-                isPassword = true,
-                onConfirm = {
-                    pendingRestoreFile = null
-                    val phrase = restorePassphrase
-                    restorePassphrase = ""
-                    DefaultScope.launch(Dispatchers.IO) {
-                        val loading = LoadingPopup(activity, null)
-                        withContext(Dispatchers.Main) { runCatching { loading.show() } }
-                        val plain = File.createTempFile("terminal-backup-decrypted-", ".tar.gz", getTempDir())
-                        val error = runCatching {
-                            BackupCrypto.decrypt(encryptedRestoreFile, plain, phrase)
-                            TerminalBackup.restore(plain)
-                        }
-                            .getOrElse { it.message ?: "restore failed" }
-                        withContext(Dispatchers.Main + NonCancellable) {
-                            runCatching { loading.hide() }
-                            if (error == null) {
-                                terminalInstalled = isTerminalInstalled()
-                                toast(strings.restart_required)
-                            } else {
-                                toast(strings.setup_failed.getFilledString(error))
-                            }
-                        }
-                        withContext(NonCancellable) {
-                            encryptedRestoreFile.delete()
-                            plain.delete()
-                        }
-                    }
-                },
-                onDismiss = {
-                    encryptedRestoreFile.delete()
-                    pendingRestoreFile = null
-                    restorePassphrase = ""
-                },
-            )
-        }
-
-        if (showAutoBackupPhrase) {
-            SingleInputDialog(
-                title = stringResource(strings.auto_backup_encrypt),
-                inputLabel = stringResource(strings.auto_backup_encrypt_desc),
-                inputValue = autoBackupPhrase,
-                onInputValueChange = { autoBackupPhrase = it },
-                isPassword = true,
-                onConfirm = {
-                    if (autoBackupPhrase.isBlank()) {
-                        AutoBackupPassphrase.clear()
-                    } else {
-                        AutoBackupPassphrase.save(autoBackupPhrase)
-                    }
-                    autoBackupPhrase = ""
-                    showAutoBackupPhrase = false
-                    toast(strings.success)
-                },
-                onDismiss = {
-                    autoBackupPhrase = ""
-                    showAutoBackupPhrase = false
                 },
             )
         }

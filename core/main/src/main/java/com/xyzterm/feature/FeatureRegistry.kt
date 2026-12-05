@@ -12,6 +12,7 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
 import com.xyzterm.utils.application
 import com.xyzterm.utils.dialogRes
+import kotlin.reflect.KClass
 
 interface Feature {
     fun init(application: Application)
@@ -103,5 +104,16 @@ object FeatureRegistry {
 
     fun isEnabled(key: String): Boolean {
         return toggles.find { it.key == key }?.state?.value ?: false
+    }
+
+    /**
+     * Toggle keys are plain Boolean preferences, but they are not [com.xyzterm.settings.CachedPreference]s, so a
+     * settings restore needs this schema to know their type.
+     */
+    fun toggleTypes(): Map<String, KClass<*>> = toggles.associate { it.key to Boolean::class }
+
+    /** Re-reads every toggle after a restore wiped or replaced its preference. */
+    fun syncToggles() {
+        toggles.forEach { it.state.value = Preference.getBoolean(it.key, it.default) }
     }
 }

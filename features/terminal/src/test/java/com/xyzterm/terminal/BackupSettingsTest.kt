@@ -84,4 +84,24 @@ class BackupSettingsTest {
         assertTrue(source.containsKey("theme"))
         assertFalse(source.containsKey("auto_backup_passphrase_cipher"))
     }
+
+    @Test
+    fun `device bound keys in an old archive are ignored on restore`() {
+        val json =
+            """
+            {
+              "theme": {"type":"String","value":"omcolor"},
+              "backup_tree_uri": {"type":"String","value":"content://stale/tree"},
+              "wake_lock_active": {"type":"Boolean","value":true}
+            }
+            """
+                .trimIndent()
+        val schema = mapOf("theme" to "String", "backup_tree_uri" to "String", "wake_lock_active" to "Boolean")
+        val restored = mutableMapOf<String, Any>()
+        BackupSettings.restore(json, schema) { key, value -> restored[key] = value }
+
+        assertEquals("omcolor", restored["theme"])
+        assertFalse(restored.containsKey("backup_tree_uri"))
+        assertFalse(restored.containsKey("wake_lock_active"))
+    }
 }

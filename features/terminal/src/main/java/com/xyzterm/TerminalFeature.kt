@@ -14,6 +14,7 @@ import com.xyzterm.feature.Feature
 import com.xyzterm.feature.FeatureToggle
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.strings
+import com.xyzterm.settings.Settings
 import com.xyzterm.settings.SettingsCategory
 import com.xyzterm.settings.SettingsRegistry
 import com.xyzterm.settings.editor.TerminalFontScreen
@@ -27,6 +28,7 @@ import com.xyzterm.settings.terminal.TerminalDataSettings
 import com.xyzterm.settings.terminal.TerminalExtraKeys
 import com.xyzterm.settings.terminal.TerminalInputSettings
 import com.xyzterm.settings.terminal.UserBindingsScreen
+import com.xyzterm.terminal.AutoBackupJobService
 import com.xyzterm.utils.toast
 
 /**
@@ -121,6 +123,10 @@ class TerminalFeature : Feature {
 
         // Assuming there's at least one item already there
         ToolbarConfiguration.addGlobalToolbarCommand(TerminalCommand, index = 1)
+
+        // A settings restore can turn auto backup on without passing through the
+        // toggle, and the job may have been cancelled externally; re-arm it here.
+        if (Settings.auto_backup) AutoBackupJobService.schedule(application)
     }
 
     override fun dispose(application: Application) {

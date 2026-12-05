@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.exec.ShellUtils
+import com.xyzterm.feature.FeatureRegistry
 import com.xyzterm.file.child
 import com.xyzterm.file.createFileIfNot
 import com.xyzterm.file.localDir
@@ -397,10 +398,15 @@ object TerminalBackup {
                         ?.let { file ->
                             BackupSettings.restore(
                                 file.readText(),
-                                BackupSettings.schemaFromClasses(Preference.preferenceTypes),
+                                BackupSettings.schemaFromClasses(
+                                    Preference.preferenceTypes + FeatureRegistry.toggleTypes(),
+                                ),
                             ) { key, value ->
                                 Preference.put(key, value)
                             }
+                            // Toggles are plain preferences, not CachedPreferences, so
+                            // put() does not update their in-memory state.
+                            FeatureRegistry.syncToggles()
                         }
                     File(meta, "keybindings.json")
                         .takeIf { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
