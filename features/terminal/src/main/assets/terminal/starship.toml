@@ -1,0 +1,14 @@
+# Compact prompt for xyzterm.
+# - No Nerd Font glyphs: the bundled terminal fonts do not have them, so they
+#   render as gaps or double-width boxes.
+# - No blank line before the prompt (add_newline), which reads as stray space.
+add_newline = false
+format = """[$directory](bold blue)$character"""
+
+[character]
+success_symbol = "[>](bold green)"
+error_symbol = "[>](bold red)"
+
+[directory]
+truncation_length = 3
+truncate_to_repo = false

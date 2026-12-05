@@ -26,9 +26,13 @@ if [[ -f ~/.bashrc ]]; then
     source ~/.bashrc
 fi
 
-# Starship prompt (installed in the rootfs). Before the user's rc so their own
-# PS1 still wins; falls back to the plain prompt when it is missing.
+# Starship prompt (installed in the rootfs) with the bundled compact config:
+# single line, ASCII only, so missing Nerd Font glyphs cannot leave gaps.
+# A user's own config ($STARSHIP_CONFIG or ~/.config/starship.toml) wins.
 if command -v starship >/dev/null 2>&1; then
+    if [ -z "${STARSHIP_CONFIG:-}" ] && [ ! -f "$HOME/.config/starship.toml" ]; then
+        export STARSHIP_CONFIG="$LOCAL/bin/starship.toml"
+    fi
     eval "$(starship init bash)"
 fi
 
