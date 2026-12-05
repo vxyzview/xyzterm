@@ -15,12 +15,13 @@ import androidx.compose.ui.unit.IntOffset
 // reduce-motion flag read from CompositionLocals. A reduced-motion user gets a
 // plain instant crossfade instead of a slide.
 object NavigationAnimationTransitions {
-    // Critically damped spring: fast, continuous velocity with no bounce, so a
-    // settings trip feels fluid without overshooting into a stutter.
+    // Material 3 Expressive motion: a softly bouncy spatial spring for the
+    // slide (overshoot is the point), and a critically damped fade so opacity
+    // never flickers. Reduced-motion users get an instant crossfade.
     private val fadeMotion =
         spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
     private val slideMotion =
-        spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+        spring<IntOffset>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
 
     fun popEnterTransition(reduceMotion: Boolean): EnterTransition =
         if (reduceMotion) fadeIn(tween(0)) else fadeIn(fadeMotion) + slideInHorizontally(slideMotion) { -it / 2 }
