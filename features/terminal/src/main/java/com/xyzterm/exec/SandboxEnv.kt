@@ -12,7 +12,7 @@ import java.util.TimeZone
 
 /**
  * Single source of truth for the environment handed to proot sessions and one-shot sandbox commands. Previously
- * MkSession and ubuntuProcess each hand-rolled this map and drifted apart over time.
+ * MkSession and sandboxProcess each hand-rolled this map and drifted apart over time.
  */
 object SandboxEnv {
     fun build(context: Context, prootTmpDir: String): MutableMap<String, String> {

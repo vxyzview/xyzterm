@@ -5,15 +5,15 @@ shopt -s checkwinsize
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/sbin:$LOCAL/bin:$PATH
 export SHELL="${DEFAULT_SHELL:-bash}"
 
-# archm helpers (utils.sh refuses to run inside the Android shell).
-export TERMINAL_MODE=archm
+# Alpine helpers (utils.sh refuses to run inside the Android shell).
+export TERMINAL_MODE=alpine
 source "$LOCAL/bin/utils"
 
 if [ -f "$LOCAL/.sandbox_degraded" ]; then
     warn "Running in degraded mode. Some features may not work. Please reinstall the terminal"
 fi
 
-# Follow the device timezone when the app exports one (archm defaults to UTC).
+# Follow the device timezone when the app exports one (Alpine defaults to UTC).
 # Skip the `ln` exec when the link already points at the right zone: execs are
 # the expensive part under proot, and this runs on every session start.
 if [ -n "${TZ:-}" ] && [ -e "/usr/share/zoneinfo/$TZ" ] && ! [ /etc/localtime -ef "/usr/share/zoneinfo/$TZ" ]; then
@@ -26,7 +26,13 @@ if [[ -f ~/.bashrc ]]; then
     source ~/.bashrc
 fi
 
-# Keep archm's native prompt from /etc/bash.bashrc (root@archm). The shell is
+# Starship prompt (installed in the rootfs). Before the user's rc so their own
+# PS1 still wins; falls back to the plain prompt when it is missing.
+if command -v starship >/dev/null 2>&1; then
+    eval "$(starship init bash)"
+fi
+
+# Keep Alpine's native prompt. The shell is
 # the product; no branded PS1 override here.
 
 
@@ -34,7 +40,7 @@ alias ls='ls --color=auto'
 alias grep='grep --color=auto'
 alias egrep='egrep --color=auto'
 alias fgrep='fgrep --color=auto'
-alias pkg='pacman'
+alias pkg='apk'
 
 # Ring the bell when a command ends so the app can notify the session.
 note() {

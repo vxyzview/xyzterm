@@ -1,28 +1,25 @@
 package com.xyzterm.terminal
 
-/**
- * [name] is the legacy tarball asset name. New builds ship a pre-extracted tree as rootfs-<abi>.zip / .json instead;
- * [abi] selects those assets.
- */
-data class ArchmAsset(val abi: String, val name: String)
+/** [abi] selects the bundled rootfs assets (rootfs-<abi>.zip / .tsv). */
+data class RootfsAsset(val abi: String)
 
-val ARCHM_ARM64 = ArchmAsset(abi = "arm64", name = "archm-arm64.bin")
-val ARCHM_ARM = ArchmAsset(abi = "arm", name = "archm-arm.bin")
+val ROOTFS_ARM64 = RootfsAsset(abi = "arm64")
+val ROOTFS_ARM = RootfsAsset(abi = "arm")
 
-/** archm ships only arm64 and armv7; x86 devices have no rootfs available. */
-fun archmAssetForAbi(abis: Array<String>): ArchmAsset? =
+/** Alpine Linux ships arm64 and armv7; x86 devices have no rootfs available. */
+fun rootfsAssetForAbi(abis: Array<String>): RootfsAsset? =
     when {
-        abis.any { it.contains("arm64-v8a") } -> ARCHM_ARM64
-        abis.any { it.contains("armeabi-v7a") } -> ARCHM_ARM
+        abis.any { it.contains("arm64-v8a") } -> ROOTFS_ARM64
+        abis.any { it.contains("armeabi-v7a") } -> ROOTFS_ARM
         else -> null
     }
 
 /** Pick an asset that is actually bundled in this ABI-specific APK. */
-fun pickRootfsAsset(preferred: ArchmAsset?, available: Set<String>): ArchmAsset? {
-    fun bundled(asset: ArchmAsset) = "rootfs-${asset.abi}.zip" in available || asset.name in available
+fun pickRootfsAsset(preferred: RootfsAsset?, available: Set<String>): RootfsAsset? {
+    fun bundled(asset: RootfsAsset) = "rootfs-${asset.abi}.zip" in available
     return when {
         preferred == null -> null
         bundled(preferred) -> preferred
-        else -> listOf(ARCHM_ARM64, ARCHM_ARM).firstOrNull(::bundled)
+        else -> listOf(ROOTFS_ARM64, ROOTFS_ARM).firstOrNull(::bundled)
     }
 }

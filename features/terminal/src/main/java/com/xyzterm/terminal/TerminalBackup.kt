@@ -126,13 +126,13 @@ object TerminalBackup {
                 // manifest file being inside the staged meta directory.
                 val sources =
                     if (Settings.backup_mode == "light") {
-                        val packages = ShellUtils.runUbuntu("pacman", "-Qqe", timeoutSeconds = 30)
+                        val packages = ShellUtils.runSandbox("apk", "info", timeoutSeconds = 30)
                         File(metaDir, "installed-packages.txt")
                             .writeText(
                                 if (packages.exitCode == 0 && !packages.timedOut) {
                                     packages.output
                                 } else {
-                                    "# pacman -Qqe failed (exit ${packages.exitCode})\n"
+                                    "# apk info failed (exit ${packages.exitCode})\n"
                                 },
                             )
                         arrayOf("home", metaDir.name)

@@ -30,7 +30,7 @@ android {
         resValues = true
     }
 
-    // One APK per ABI: each ships only its own rootfs instead of both (~430 MB total).
+    // One APK per ABI: each ships only its own rootfs instead of both.
     flavorDimensions += "abi"
     productFlavors {
         create("arm") {

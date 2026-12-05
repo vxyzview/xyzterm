@@ -2,7 +2,7 @@ set -e
 
 source "$LOCAL/bin/utils"
 
-info "Extracting the archm (Arch Linux) container…"
+info "Extracting the Alpine Linux container…"
 
 ARGS="--kill-on-exit"
 ARGS="$ARGS -w /"
@@ -62,7 +62,7 @@ ARGS="$ARGS -L"
 COMMAND="(cd $LOCAL/sandbox && tar -xf $TMP_DIR/sandbox.tar.gz)"
 
 # Extract directly first: running tar under proot costs a ptrace stop on every
-# syscall and is the slowest part of first launch. The archm tarball has no
+# syscall and is the slowest part of first launch. The Alpine tarball has no
 # hardlinks, device nodes or xattrs, so Android's tar can unpack it as-is.
 # proot remains a fallback for devices that reject the direct path.
 set +e
@@ -90,7 +90,7 @@ fi
 
 SANDBOX_DIR="$LOCAL/sandbox"
 
-info "Setting up the archm container…"
+info "Setting up the Alpine container…"
 
 hosts="127.0.0.1   localhost.localdomain localhost xyz
 

@@ -26,15 +26,58 @@ android {
     kotlin { jvmToolchain(21) }
 }
 
-// Pin one immutable archm release so the tarball and checksum can never come
-// from different versions, and repeat builds can reuse the extracted assets.
-private val ARCHM_BASE = "https://github.com/vxyzview/archm/releases/download/2026.11.23"
+// Pin one immutable Alpine release so the minirootfs and its checksum can never
+// come from different versions, and repeat builds can reuse the extracted assets.
+private val ALPINE_VERSION = "v3.25"
+private val ALPINE_RELEASE = "3.25.0"
 
 val downloadRootfs =
     tasks.register<DownloadRootfsTask>("downloadRootfs") {
         group = "build"
-        description = "Downloads and verifies the archm rootfs tarballs into the app assets."
-        baseUrl.set(ARCHM_BASE)
+        description = "Downloads the Alpine Linux rootfs and installs the shell packages into the app assets."
+        alpineVersion.set(ALPINE_VERSION)
+        alpineRelease.set(ALPINE_RELEASE)
+        // ca-certificates-bundle, not ca-certificates: its cert bundle is shipped
+        // ready-made, because apk post-install scripts cannot run on the build host.
+        packages.set(
+            listOf(
+                "bash",
+                "bzip2",
+                "ca-certificates-bundle",
+                "coreutils",
+                "curl",
+                "diffutils",
+                "ffmpeg",
+                "findutils",
+                "gawk",
+                "git",
+                "github-cli",
+                "grep",
+                "gzip",
+                "imagemagick",
+                "less",
+                "nano",
+                "ncurses-terminfo-base",
+                "nodejs",
+                "npm",
+                "openssh-client-default",
+                "patch",
+                "procps-ng",
+                "py3-pip",
+                "python3",
+                "ripgrep",
+                "sed",
+                "shadow",
+                "starship",
+                "tar",
+                "tzdata",
+                "util-linux",
+                "uv",
+                "wget",
+                "xz",
+                "zstd",
+            ),
+        )
         stagingDir.set(layout.buildDirectory.dir("rootfs"))
         armAssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm/assets/terminal"))
         arm64AssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm64/assets/terminal"))

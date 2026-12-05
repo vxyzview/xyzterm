@@ -74,14 +74,14 @@ internal fun isSafeLinkTarget(linkPath: String, target: String): Boolean {
  * files, directories and symlinks.
  */
 object RootfsInstaller {
-    fun isAvailable(context: Context, asset: ArchmAsset): Boolean {
+    fun isAvailable(context: Context, asset: RootfsAsset): Boolean {
         val files = context.assets.list("terminal")?.toSet().orEmpty()
         return "rootfs-${asset.abi}.zip" in files && "rootfs-${asset.abi}.tsv" in files
     }
 
     suspend fun install(
         context: Context,
-        asset: ArchmAsset,
+        asset: RootfsAsset,
         root: File,
         onProgress: suspend (copied: Long, total: Long) -> Unit,
     ) =
@@ -97,7 +97,7 @@ object RootfsInstaller {
 
     private suspend fun installInternal(
         context: Context,
-        asset: ArchmAsset,
+        asset: RootfsAsset,
         root: File,
         onProgress: suspend (copied: Long, total: Long) -> Unit,
     ) {
@@ -118,7 +118,7 @@ object RootfsInstaller {
         root.mkdirs()
 
         val modes = manifest.entries.filter { isSafeEntryPath(it.path) }.associate { it.path to it.mode }
-        // Android creates dirs with 0700; pacman compares them to the
+        // Android creates dirs with 0700; apk compares them to the
         // package's 0755, so apply the archived modes to every directory.
         manifest.entries
             .filter { it.type == "d" && isSafeEntryPath(it.path) }

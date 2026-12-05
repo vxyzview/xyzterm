@@ -12,6 +12,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
@@ -21,56 +22,95 @@ import org.gradle.api.tasks.TaskAction
 /** Package data that a terminal shell never reads; see the rootfs lean-up in the task below. */
 private val TRIMMABLE =
     listOf(
-        "usr/share/hwdata",
-        "usr/lib/udev",
-        "usr/share/udev",
-        "usr/lib/xtables",
-        "usr/share/xtables",
-        "usr/lib/girepository-1.0",
-        "usr/share/gir-1.0",
         "usr/share/man",
-        "usr/man",
+        "usr/share/doc",
+        "usr/share/info",
     )
 
 /**
- * Downloads the latest archm release, unpacks it here, and ships the extracted
- * tree as a zip + manifest so the app never runs tar or proot on first launch.
+ * Downloads the Alpine Linux mini root filesystem, installs the shell packages into it with apk, and ships the
+ * extracted tree as a zip + manifest so the app never runs tar or proot on first launch.
+ *
+ * Packages are installed with `--no-scripts`: the post-install scripts are target-arch binaries that cannot run on
+ * the build host. Keep that in mind when adding packages whose trigger matters (ca-certificates-bundle ships the
+ * ready-made cert bundle for exactly this reason).
  */
 abstract class DownloadRootfsTask : DefaultTask() {
-    @get:Input abstract val baseUrl: Property<String>
+    @get:Input abstract val alpineVersion: Property<String>
+
+    @get:Input abstract val alpineRelease: Property<String>
+
+    @get:Input abstract val packages: ListProperty<String>
 
     @get:Internal abstract val stagingDir: DirectoryProperty
+
     @get:OutputDirectory abstract val armAssetsDir: DirectoryProperty
+
     @get:OutputDirectory abstract val arm64AssetsDir: DirectoryProperty
 
     @TaskAction
     fun download() {
         val dirs = mapOf("arm" to armAssetsDir.get().asFile, "arm64" to arm64AssetsDir.get().asFile)
-        val base = baseUrl.get()
+        val version = alpineVersion.get()
+        val release = alpineRelease.get()
+        val base = "https://dl-cdn.alpinelinux.org/alpine/$version"
+        val workDir = stagingDir.get().asFile
+        workDir.deleteRecursively()
+        workDir.mkdirs()
+        val apk = installApkTools(base, alpineArchFor(System.getProperty("os.arch")), workDir)
 
-        for (abi in listOf("arm", "arm64")) {
-            val remote = "archm-$abi.tar.gz"
-            val expected = URI("$base/$remote.sha256").toURL().readText().trim().split(Regex("\\s+")).first()
-            val staging = File(stagingDir.get().asFile, abi)
-            staging.deleteRecursively()
+        for ((abi, alpineArch) in mapOf("arm" to "armv7", "arm64" to "aarch64")) {
+            val staging = File(workDir, abi)
             staging.mkdirs()
-            val tarball = File(staging, remote)
-            URI("$base/$remote").toURL().openStream().use { input ->
-                FileOutputStream(tarball).use { output -> input.copyTo(output) }
+            val remote = "alpine-minirootfs-$release-$alpineArch.tar.gz"
+            val minirootfs = File(staging, remote)
+            URI("$base/releases/$alpineArch/$remote").toURL().openStream().use { input ->
+                FileOutputStream(minirootfs).use { output -> input.copyTo(output) }
             }
-            check(sha256(tarball) == expected) { "SHA-256 mismatch for $remote" }
+            val expected =
+                URI("$base/releases/$alpineArch/$remote.sha256")
+                    .toURL()
+                    .readText()
+                    .trim()
+                    .split(Regex("\\s+"))
+                    .first()
+            check(sha256(minirootfs) == expected) { "SHA-256 mismatch for $remote" }
 
             val tree = File(staging, "tree")
             tree.mkdirs()
-            val process =
-                ProcessBuilder("tar", "-xzf", tarball.absolutePath, "-C", tree.absolutePath)
+            val extract =
+                ProcessBuilder("tar", "-xzf", minirootfs.absolutePath, "-C", tree.absolutePath)
                     .redirectErrorStream(true)
                     .start()
-            check(process.waitFor() == 0) { "Failed to extract $remote" }
-            // ~100 MB of the image is data the shell never needs. Drop it before
+            check(extract.waitFor() == 0) { "Failed to extract $remote" }
+
+            val install =
+                ProcessBuilder(
+                    apk.absolutePath,
+                    "--root",
+                    tree.absolutePath,
+                    "--arch",
+                    alpineArch,
+                    "--keys-dir",
+                    File(tree, "etc/apk/keys").absolutePath,
+                    "--repository",
+                    "$base/main",
+                    "--repository",
+                    "$base/community",
+                    "--no-scripts",
+                    "--no-cache",
+                    "add",
+                )
+                    .apply { command().addAll(packages.get()) }
+                    .redirectErrorStream(true)
+                    .start()
+            val installLog = install.inputStream.bufferedReader().use { it.readText() }
+            check(install.waitFor() == 0) { "apk add failed for $abi:\n$installLog" }
+
+            // ~half of a full image is data the shell never needs. Drop it before
             // packaging so the APK and every update download stay smaller.
             TRIMMABLE.forEach { File(tree, it).deleteRecursively() }
-            // Some archm helpers ship with restrictive modes; give the build
+            // Some Alpine helpers ship with restrictive modes; give the build
             // user access so they can be packaged. Runtime modes come from the manifest.
             Files.walkFileTree(
                 tree.toPath(),
@@ -134,11 +174,57 @@ abstract class DownloadRootfsTask : DefaultTask() {
             }
             val body = manifest.toString().substringAfter('\n')
             File(assets, "rootfs-$abi.tsv").writeText("B\t$totalBytes\n$body")
-            logger.lifecycle("archm $abi: $entryCount entries, $totalBytes bytes")
+            logger.lifecycle("rootfs $abi: $entryCount entries, $totalBytes bytes")
             File(assets, "archm-$abi.bin").delete()
             File(assets, "archm-$abi.bin.part").delete()
         }
     }
+}
+
+/** Maps the JVM host architecture to the Alpine repository name used for apk-tools-static. */
+internal fun alpineArchFor(jvmArch: String): String =
+    when (jvmArch.lowercase()) {
+        "amd64",
+        "x86_64" -> "x86_64"
+        "aarch64",
+        "arm64" -> "aarch64"
+        "x86" -> "x86"
+        else -> error("unsupported build host architecture: $jvmArch")
+    }
+
+/** Compares two apk file names by their numeric components (3.0.9 < 3.0.11, unlike a plain string sort). */
+internal fun compareApkVersions(a: String, b: String): Int {
+    val va = Regex("""\d+""").findAll(a).map { it.value.toInt() }.toList()
+    val vb = Regex("""\d+""").findAll(b).map { it.value.toInt() }.toList()
+    for (i in 0 until minOf(va.size, vb.size)) {
+        if (va[i] != vb[i]) return va[i] - vb[i]
+    }
+    return va.size - vb.size
+}
+
+/** Downloads and unpacks the static apk build for [hostArch], returning the apk.static binary. */
+private fun installApkTools(
+    base: String,
+    hostArch: String,
+    workDir: File,
+): File {
+    val index = URI("$base/main/$hostArch/").toURL().readText()
+    val apkPackage =
+        Regex("""apk-tools-static-[0-9][^"<]*\.apk""")
+            .findAll(index)
+            .map { it.value }
+            .maxWithOrNull(Comparator { a, b -> compareApkVersions(a, b) })
+            ?: error("apk-tools-static not found for $hostArch")
+    val apkFile = File(workDir, apkPackage)
+    URI("$base/main/$hostArch/$apkPackage").toURL().openStream().use { input ->
+        FileOutputStream(apkFile).use { output -> input.copyTo(output) }
+    }
+    val extract =
+        ProcessBuilder("tar", "-xzf", apkFile.absolutePath, "-C", workDir.absolutePath)
+            .redirectErrorStream(true)
+            .start()
+    check(extract.waitFor() == 0) { "Failed to extract $apkPackage" }
+    return File(workDir, "sbin/apk.static").also { check(it.isFile) { "apk.static missing after extraction" } }
 }
 
 private fun grantBuildUser(path: Path) {

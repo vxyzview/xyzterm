@@ -93,7 +93,6 @@ import com.xyzterm.terminal.SetupCompleteScreen
 import com.xyzterm.terminal.SetupFlow
 import com.xyzterm.terminal.TerminalBackEnd
 import com.xyzterm.terminal.TerminalScreen
-import com.xyzterm.terminal.archmAssetForAbi
 import com.xyzterm.terminal.changeSession
 import com.xyzterm.terminal.fullScrollbackBounds
 import com.xyzterm.terminal.gamepadBytes
@@ -101,6 +100,7 @@ import com.xyzterm.terminal.installFailureFor
 import com.xyzterm.terminal.isValidDeepLinkCommand
 import com.xyzterm.terminal.isValidSessionName
 import com.xyzterm.terminal.pickRootfsAsset
+import com.xyzterm.terminal.rootfsAssetForAbi
 import com.xyzterm.terminal.terminalTextUri
 import com.xyzterm.terminal.terminalView
 import com.xyzterm.theme.XyzTheme
@@ -522,7 +522,7 @@ class Terminal : AppCompatActivity() {
             checking = false
             if (alreadyInstalled) return@LaunchedEffect
 
-            val preferred = archmAssetForAbi(Build.SUPPORTED_ABIS)
+            val preferred = rootfsAssetForAbi(Build.SUPPORTED_ABIS)
             if (preferred == null) {
                 supported = false
                 return@LaunchedEffect

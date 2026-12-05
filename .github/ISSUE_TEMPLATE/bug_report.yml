@@ -43,7 +43,7 @@ body:
         - Android version: [e.g. 15]
         - App Version : [e.g. 1.0.9]
         - Install source: F-Droid / GitHub APK
-        - Arch Linux rootfs installed: yes / no
+        - Alpine Linux rootfs installed: yes / no
     validations:
       required: true
 

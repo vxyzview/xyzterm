@@ -8,7 +8,7 @@ import com.xyzterm.commands.CommandProvider
 import com.xyzterm.commands.ToolbarConfiguration
 import com.xyzterm.commands.global.TerminalCommand
 import com.xyzterm.exec.pendingCommand
-import com.xyzterm.exec.ubuntuProcess
+import com.xyzterm.exec.sandboxProcess
 import com.xyzterm.extension.api.DynamicRoute
 import com.xyzterm.feature.Feature
 import com.xyzterm.feature.FeatureToggle
@@ -115,7 +115,7 @@ class TerminalFeature : Feature {
 
         // Register SandboxedProcessRegistry provider
         SandboxedProcessRegistry.provider = { command, workingDir, excludeMounts ->
-            ubuntuProcess(excludeMounts, workingDir = workingDir, command = command)
+            sandboxProcess(excludeMounts, workingDir = workingDir, command = command)
         }
 
         // Register global command

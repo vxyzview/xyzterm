@@ -24,7 +24,7 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
     val checkProot = stringResource(strings.check_proot)
     val checkSystemShell = stringResource(strings.check_system_shell)
     val checkStoragePermissions = stringResource(strings.check_storage_permissions)
-    val checkUbuntu = stringResource(strings.check_ubuntu)
+    val checkLinux = stringResource(strings.check_linux)
     val checkNetworkAccess = stringResource(strings.check_network_access)
     val checkAbnormalities = stringResource(strings.check_abnormalities)
 
@@ -45,7 +45,7 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                     // Use the same linker-based launch path as real sessions.
                     val result =
                         try {
-                            ShellUtils.runUbuntu("true", timeoutSeconds = CHECK_TIMEOUT_SECONDS)
+                            ShellUtils.runSandbox("true", timeoutSeconds = CHECK_TIMEOUT_SECONDS)
                         } catch (e: Exception) {
                             printLog("Error while running PRoot: ${e.message}")
                             null
@@ -101,17 +101,17 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                     printLog("Sandbox Home Writable: ${sandboxHome.canWrite()}")
 
                     if (freeSpace < 500) {
-                        printLog("Warning: Low storage space (< 500 MB). archm might fail to install or update.")
+                        printLog("Warning: Low storage space (< 500 MB). Alpine might fail to install or update.")
                     }
 
                     freeSpace > 100 && filesDir.canWrite() && sandboxHome.canWrite()
                 },
             ),
             Check(
-                label = checkUbuntu,
+                label = checkLinux,
                 run = { printLog ->
                     if (!isTerminalInstalled()) {
-                        printLog("archm not installed, skipping")
+                        printLog("Alpine not installed, skipping")
                         return@Check true
                     }
 
@@ -124,8 +124,8 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                         printLog("Bash executable: ${bash.canExecute()}")
                     }
 
-                    val pacman = rootfs.child("usr/bin/pacman")
-                    printLog("Pacman exists: ${pacman.exists()}")
+                    val apk = rootfs.child("sbin/apk")
+                    printLog("apk exists: ${apk.exists()}")
 
                     val osRelease = rootfs.child("etc/os-release")
                     if (osRelease.exists()) {
@@ -133,13 +133,13 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                         osRelease.readLines().take(5).forEach { printLog("  $it") }
                     }
 
-                    printLog("Testing archm execution...")
+                    printLog("Testing Alpine execution...")
                     var working = false
                     try {
-                        // Route through ShellUtils.runUbuntu so stdout/stderr drain
+                        // Route through ShellUtils.runSandbox so stdout/stderr drain
                         // concurrently (the 64KB pipe wedge the ponytail note had to
                         // hand-fix), with the wait bounded by CHECK_TIMEOUT_SECONDS.
-                        val result = ShellUtils.runUbuntu("true", timeoutSeconds = CHECK_TIMEOUT_SECONDS)
+                        val result = ShellUtils.runSandbox("true", timeoutSeconds = CHECK_TIMEOUT_SECONDS)
                         printLog("Exit code: ${result.exitCode}")
                         if (result.error.isNotEmpty()) printLog("Stderr: ${result.error}")
 
@@ -155,14 +155,14 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                 label = checkNetworkAccess,
                 run = { printLog ->
                     if (!isTerminalInstalled()) {
-                        printLog("archm not installed, skipping network check.")
+                        printLog("Alpine not installed, skipping network check.")
                         return@Check true
                     }
 
                     printLog("Checking DNS resolution (google.com)...")
                     try {
                         val dns =
-                            ShellUtils.runUbuntu(
+                            ShellUtils.runSandbox(
                                 "getent",
                                 "hosts",
                                 "google.com",
@@ -181,7 +181,7 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                             } else {
                                 printLog("/etc/resolv.conf is MISSING!")
                             }
-                            printLog("Abnormality: archm will not have internet access without DNS.")
+                            printLog("Abnormality: Alpine will not have internet access without DNS.")
                         }
                         dns.exitCode == 0 && !dns.timedOut
                     } catch (e: Exception) {
@@ -194,20 +194,20 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                 label = checkAbnormalities,
                 run = { printLog ->
                     if (!isTerminalInstalled()) {
-                        printLog("archm not installed, skipping")
+                        printLog("Alpine not installed, skipping")
                         return@Check true
                     }
                     var abnormalities = 0
 
                     try {
                         val touch =
-                            ShellUtils.runUbuntu(
+                            ShellUtils.runSandbox(
                                 "touch",
                                 "/tmp/.test_xed",
                                 timeoutSeconds = CHECK_TIMEOUT_SECONDS,
                             )
                         if (touch.exitCode == 0 && !touch.timedOut) {
-                            ShellUtils.runUbuntu(
+                            ShellUtils.runSandbox(
                                 "rm",
                                 "/tmp/.test_xed",
                                 timeoutSeconds = CHECK_TIMEOUT_SECONDS,

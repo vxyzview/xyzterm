@@ -91,7 +91,7 @@ fun getDefaultBindings(): List<Binding> {
     return list
 }
 
-suspend fun ubuntuProcess(
+suspend fun sandboxProcess(
     excludeMounts: List<String> = listOf(),
     root: File = sandboxDir(),
     workingDir: String? = null,
@@ -162,13 +162,13 @@ suspend fun ubuntuProcess(
     }
 
 @SuppressLint("SdCardPath")
-suspend fun ubuntuProcess(
+suspend fun sandboxProcess(
     excludeMounts: List<String> = listOf(),
     root: File = sandboxDir(),
     workingDir: String? = null,
     vararg command: String,
 ): Process {
-    return ubuntuProcess(excludeMounts, root, workingDir, command.toMutableList())
+    return sandboxProcess(excludeMounts, root, workingDir, command.toMutableList())
 }
 
 /** Extension to read all stdout as a single string */

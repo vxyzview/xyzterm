@@ -4,7 +4,7 @@
 
 # xyzterm
 
-### a real Arch Linux shell in your pocket
+### a real Alpine Linux shell in your pocket
 
 `terminal-only` · `no root` · `no telemetry` · `no tracking`
 
@@ -31,7 +31,7 @@
 ┌─ roo@xyz ─ /home ──────────────────────────────┐
 │ $ pfetch                                       │
 │         root@localhost                         │
-│     _  -----()   os      Arch Linux (archm)    │
+│     _  -----()   os      Alpine Linux    │
 │    / ` ---(_)     host    arm64                 │
 │   |  |   ()       kernel  5.4.210-qgki-perf     │
 │    \  ---(_)_     uptime  0m                    │
@@ -44,7 +44,7 @@
 
 | | |
 |:---|:---|
-| **Base** | Arch Linux ARM (archm), bundled per ABI |
+| **Base** | Alpine Linux, bundled per ABI |
 | **Runtime** | proot — no root, no privileged binaries |
 | **Interface** | full terminal, named sessions, Material You |
 | **Network** | none, except what you run yourself |
@@ -59,7 +59,7 @@
 
 ## What is xyzterm?
 
-**xyzterm** is a minimal, terminal-only Android app that runs a **real [proot](https://github.com/termux/proot)-based Arch Linux environment** ([archm](https://github.com/vxyzview/archm)) with a full terminal emulator.
+**xyzterm** is a minimal, terminal-only Android app that runs a **real [proot](https://github.com/termux/proot)-based Alpine Linux environment** with a full terminal emulator.
 
 Tap the icon and you are in a shell. That's it. No code editor, no file manager, no git UI, no extension marketplace — nothing between you and the command line. If you've ever wanted a pocket Linux box that respects your attention as much as your privacy, this is it.
 
@@ -71,7 +71,7 @@ Tap the icon and you are in a shell. That's it. No code editor, no file manager,
 
 ### The terminal
 
-- **Real Arch Linux, no root** — a proot userspace rootfs per ABI (`arm`, `arm64`) bundled inside the APK and installed on first launch. x86_64 has no archm build and is unsupported. No privileged binaries, no unlocked bootloader, no warranty voided.
+- **Real Alpine Linux, no root** — a proot userspace rootfs per ABI (`arm`, `arm64`) bundled inside the APK and installed on first launch. x86 devices have no bundled Alpine rootfs and are unsupported. No privileged binaries, no unlocked bootloader, no warranty voided.
 - **Full terminal emulator** — configurable font, font size, cursor style, scrollback buffer, and colors.
 - **Extra-keys row** — ESC / CTRL / ALT / arrows / TAB / HOME / END / PGUP / PGDN always one tap away. Fully customizable in [Termux extra-keys JSON format](https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row), with live validation while you edit.
 - **Hardware keyboard support** — a wide set of default shortcuts, searchable and remappable in-app. See [KEYBINDS.md](docs/KEYBINDS.md).
@@ -81,7 +81,7 @@ Tap the icon and you are in a shell. That's it. No code editor, no file manager,
 ### Sessions & data
 
 - **Multiple named sessions** — add, rename, delete, switch from the drawer; sessions persist across restarts and survive backgrounding.
-- **Custom binds** — expose any host folder inside the archm environment at a guest path of your choosing (Settings → Terminal → Custom binds).
+- **Custom binds** — expose any host folder inside the Alpine environment at a guest path of your choosing (Settings → Terminal → Custom binds).
 - **Backup & restore** — export your whole sandbox (`home`, packages included) as a `.tar.gz` archive and restore it on a new device. Auto-backup supported, with managed archives pruned automatically.
 - **Expose to other apps** — an optional SAF document provider lets file managers reach the sandbox.
 
@@ -94,9 +94,9 @@ Tap the icon and you are in a shell. That's it. No code editor, no file manager,
 ### Trust
 
 - **Zero telemetry** — no analytics, no third-party crash reporting, no network calls you didn't make yourself.
-- **Verified rootfs** — CI downloads the latest archm release, checks its published SHA-256, unpacks it and bundles one per ABI. No rootfs is downloaded at runtime.
+- **Verified rootfs** — CI downloads the pinned Alpine minirootfs, checks its published SHA-256, installs the shell packages and bundles one per ABI. No rootfs is downloaded at runtime.
 - **Stable release signing** — every GitHub release is signed with the same key, so updates install in place.
-- **GitHub Releases first** — each APK bundles one ABI's rootfs (~214–222 MB), and F-Droid inclusion is still pending. Releases are published on [GitHub Releases](https://github.com/vxyzview/xyzterm/releases).
+- **GitHub Releases first** — each APK bundles one ABI's rootfs, and F-Droid inclusion is still pending. Releases are published on [GitHub Releases](https://github.com/vxyzview/xyzterm/releases).
 - **Reproducible builds** — verify our APKs match the source with [apksigcopier + diffoscope](docs/CONTRIBUTING.md).
 
 ---
@@ -106,7 +106,7 @@ Tap the icon and you are in a shell. That's it. No code editor, no file manager,
 <div align="center">
 <table>
   <tr>
-    <td align="center"><img src="https://i.postimg.cc/WNV7qYrM/Screenshot-20260822-035331568.jpg" width="200" alt="Terminal running pfetch with extra-keys row" /><br /><sub><b>Real Arch Linux shell</b> · extra-keys row</sub></td>
+    <td align="center"><img src="https://i.postimg.cc/WNV7qYrM/Screenshot-20260822-035331568.jpg" width="200" alt="Terminal running pfetch with extra-keys row" /><br /><sub><b>Real Alpine Linux shell</b> · extra-keys row</sub></td>
     <td align="center"><img src="https://i.postimg.cc/mL4S1pMS/Screenshot-20260822-035342335.jpg" width="200" alt="Terminal with hardware-style soft keyboard open" /><br /><sub><b>Type anywhere</b> · works with any keyboard</sub></td>
     <td align="center"><img src="https://i.postimg.cc/jxThn3Nv/Screenshot-20260822-035403758.jpg" width="200" alt="Session drawer showing multiple named sessions" /><br /><sub><b>Named sessions</b> · switch, rename, delete</sub></td>
   </tr>
@@ -123,13 +123,13 @@ Tap the icon and you are in a shell. That's it. No code editor, no file manager,
 ## Get started
 
 1. Install **v1.0.9** from [GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.0.9) (pick the APK matching your device's ABI), or [build it yourself](#build).
-2. Open **xyzterm** — the bundled archm rootfs extracts automatically on first launch (a one-time local setup, no download).
-3. You're in a real Arch Linux shell. `pacman -Syu` if that's your thing.
+2. Open **xyzterm** — the bundled Alpine rootfs installs automatically on first launch (a one-time local setup, no download).
+3. You're in a real Alpine Linux shell. `apk update && apk upgrade` if that's your thing.
 
 <details>
 <summary><b>First-launch tips</b></summary>
 
-- archm installs **automatically** on first launch from the bundled asset — no network needed
+- Alpine installs **automatically** on first launch from the bundled asset — no network needed
 - Long-press / drawer (<kbd>☰</kbd>) manages sessions — spin up one per project
 - The gear icon opens terminal settings: fonts, cursor, scrollback, backups
 - Broken your extra-keys JSON? The editor validates live and *Reset all* restores defaults
