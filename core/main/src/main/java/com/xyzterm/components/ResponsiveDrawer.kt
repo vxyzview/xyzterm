@@ -84,8 +84,7 @@ fun ResponsiveDrawer(
                     if (!drawerState.isOpen) {
                         Box(
                             modifier =
-                                Modifier
-                                    .align(Alignment.CenterStart)
+                                Modifier.align(Alignment.CenterStart)
                                     .fillMaxHeight()
                                     .width(EdgeSwipeWidth)
                                     .pointerInput(drawerState) {

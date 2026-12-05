@@ -369,13 +369,12 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
         // Writing SharedPreferences on every pinch frame made the gesture
         // stutter, so persist once the pinch settles instead.
         persistJob?.cancel()
-        persistJob =
-            DefaultScope.launch {
-                delay(PERSIST_DELAY_MS)
-                val finalSize = fontSizeDp.roundToInt()
-                Settings.terminal_font_size = finalSize
-                lastPersistedSize = finalSize
-            }
+        persistJob = DefaultScope.launch {
+            delay(PERSIST_DELAY_MS)
+            val finalSize = fontSizeDp.roundToInt()
+            Settings.terminal_font_size = finalSize
+            lastPersistedSize = finalSize
+        }
         return 1f
     }
 
