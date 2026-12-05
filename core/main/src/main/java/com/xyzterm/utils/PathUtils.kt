@@ -14,7 +14,6 @@ object PathUtils {
         return path.replace("/document", "/storage")
     }
 
-
     private fun internalConvertUriToPath(context: Context, uri: Uri?): String {
         uri?.let {
             when {

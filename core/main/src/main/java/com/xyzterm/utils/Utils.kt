@@ -126,7 +126,6 @@ fun getTempDir(): File {
     return tmp
 }
 
-
 fun formatFileSize(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
     val kb = bytes / 1024.0
@@ -136,8 +135,6 @@ fun formatFileSize(bytes: Long): String {
     val gb = mb / 1024.0
     return String.format(Locale.getDefault(), "%.1f GB", gb)
 }
-
-
 
 fun loadSvg(inputStream: InputStream): Drawable? {
     val svg =

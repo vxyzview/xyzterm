@@ -80,9 +80,7 @@ open class App : Application() {
 
             launch(Dispatchers.IO) { DocumentProvider.setDocumentProviderEnabled(this@App, Settings.expose_home_dir) }
 
-            launch(Dispatchers.IO) {
-                getTempDir().listFiles()?.forEach { file -> file.deleteRecursively() }
-            }
+            launch(Dispatchers.IO) { getTempDir().listFiles()?.forEach { file -> file.deleteRecursively() } }
 
             // Version migrations do recursive deletes and file copies; keep
             // them off the main thread. Nothing during startup reads their

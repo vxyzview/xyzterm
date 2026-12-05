@@ -48,9 +48,7 @@ object MkSession {
         consumePendingCommand: Boolean = true,
     ): Pair<TerminalSession, SessionPwd> {
         val prepared =
-            withContext(Dispatchers.IO) {
-                prepareEnvironment(context, sessionId, cwd, consumePendingCommand)
-            }
+            withContext(Dispatchers.IO) { prepareEnvironment(context, sessionId, cwd, consumePendingCommand) }
 
         return withContext(Dispatchers.Main.immediate) {
             val session =
