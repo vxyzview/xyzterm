@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Back peak -->
+    <path
+        android:fillAlpha="0.55"
+        android:fillColor="#FF000000"
+        android:pathData="M33,14 L46,38 H20 Z" />
+    <!-- Front peak: a mountain forming the Alpine "A" -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M17,18 L34,44 H0 Z" />
+</vector>

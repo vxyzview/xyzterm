@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.xyzterm.settings.terminal
 
 import android.os.SystemClock
@@ -13,7 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -183,9 +185,8 @@ private fun StatusIcon(status: CheckStatus) {
             }
 
             CheckStatus.LOADING -> {
-                CircularProgressIndicator(
+                LoadingIndicator(
                     modifier = Modifier.size(16.dp),
-                    strokeWidth = 4.dp,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }

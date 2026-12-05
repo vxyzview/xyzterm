@@ -156,7 +156,7 @@ fun SetupCompleteScreen(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Icon(
-                            painter = painterResource(drawables.terminal),
+                            painter = painterResource(drawables.alpine_linux),
                             contentDescription = null,
                             modifier = Modifier.padding(10.dp),
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,

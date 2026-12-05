@@ -1,7 +1,10 @@
 package com.xyzterm.components
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
@@ -14,11 +17,19 @@ import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.PermanentNavigationDrawer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.xyzterm.settings.Settings
+import kotlinx.coroutines.launch
+
+/** Edge zone that opens the drawer; inside it the terminal cannot start a gesture. */
+private val EdgeSwipeWidth = 24.dp
 
 @Composable
 @Suppress("NOTHING_TO_INLINE")
@@ -59,11 +70,43 @@ fun ResponsiveDrawer(
             },
         )
     } else {
+        val scope = rememberCoroutineScope()
         ModalNavigationDrawer(
             modifier = Modifier.imePadding().systemBarsPadding(),
             drawerState = drawerState,
-            gesturesEnabled = true,
-            content = mainContent,
+            // Full-surface gestures turned every horizontal pinch movement into a
+            // drawer drag. Only the edge strip below opens it; while it is open the
+            // sheet still accepts a swipe to close.
+            gesturesEnabled = drawerState.isOpen,
+            content = {
+                Box {
+                    mainContent()
+                    if (!drawerState.isOpen) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .align(Alignment.CenterStart)
+                                    .fillMaxHeight()
+                                    .width(EdgeSwipeWidth)
+                                    .pointerInput(drawerState) {
+                                        val threshold = EdgeSwipeWidth.toPx()
+                                        var dragged = 0f
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { dragged = 0f },
+                                            onHorizontalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragged += dragAmount
+                                                if (dragged > threshold) {
+                                                    dragged = -Float.MAX_VALUE
+                                                    scope.launch { drawerState.open() }
+                                                }
+                                            },
+                                        )
+                                    },
+                        )
+                    }
+                }
+            },
             drawerContent = {
                 ModalDrawerSheet(
                     windowInsets = if (fullscreen) WindowInsets() else DrawerDefaults.windowInsets,

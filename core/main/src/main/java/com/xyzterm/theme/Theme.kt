@@ -5,7 +5,9 @@ import android.util.LruCache
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -82,8 +84,11 @@ fun XyzTheme(
         }
 
     CompositionLocalProvider(LocalThemeHolder provides themeHolder) {
-        MaterialTheme(
+        // Material 3 Expressive: expressive motion (springy spatial specs) and
+        // shape scale drive every Material component in the app.
+        MaterialExpressiveTheme(
             colorScheme = colorScheme,
+            motionScheme = remember { MotionScheme.expressive() },
             typography = rememberAppTypography(LocalContext.current),
             shapes = shapes,
         ) {

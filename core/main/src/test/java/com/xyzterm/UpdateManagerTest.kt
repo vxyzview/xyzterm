@@ -30,22 +30,22 @@ class UpdateManagerTest {
 
     @Test
     fun prerelease_tags_are_still_newer_than_installed() {
-        assertTrue(isNewer("v1.1.0-rc1", "v1.0.7"))
-        assertFalse(isNewer("v1.0.7", "v1.1.0-rc1"))
-        assertFalse(isNewer("v1.2.3.4", "v1.2.3"))
+        assertTrue(UpdateManager.isNewer("v1.1.0-rc1", "v1.0.7"))
+        assertFalse(UpdateManager.isNewer("v1.0.7", "v1.1.0-rc1"))
+        assertFalse(UpdateManager.isNewer("v1.2.3.4", "v1.2.3"))
     }
 
     @Test
     fun final_release_outranks_equal_numbered_prerelease() {
-        assertTrue(isNewer("v1.0.7", "v1.0.7-rc1"))
-        assertFalse(isNewer("v1.0.7-rc1", "v1.0.7"))
+        assertTrue(UpdateManager.isNewer("v1.0.7", "v1.0.7-rc1"))
+        assertFalse(UpdateManager.isNewer("v1.0.7-rc1", "v1.0.7"))
     }
 
     @Test
     fun unparsable_numeric_components_never_count_as_newer() {
         val huge = "v999999999999999999999.0.0"
-        assertFalse(isNewer(huge, "v1.0.7"))
-        assertFalse(isNewer("v1.0.7", huge))
+        assertFalse(UpdateManager.isNewer(huge, "v1.0.7"))
+        assertFalse(UpdateManager.isNewer("v1.0.7", huge))
     }
 
     @Test

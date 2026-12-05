@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.xyzterm.activities.terminal
 
 import android.Manifest
@@ -37,9 +39,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -401,7 +402,7 @@ class Terminal : AppCompatActivity() {
                             verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
                         ) {
                             BrandHeader()
-                            CircularProgressIndicator()
+                            LoadingIndicator()
                             Text(
                                 text = stringResource(strings.service_connection_error),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -723,10 +724,10 @@ class Terminal : AppCompatActivity() {
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     ) {
                                         Icon(
-                                            painter = painterResource(drawables.terminal),
+                                            painter = painterResource(drawables.alpine_linux),
                                             contentDescription = null,
                                             modifier = Modifier.padding(10.dp),
-                                            tint = Color.Unspecified,
+                                            tint = MaterialTheme.colorScheme.primary,
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(16.dp))
@@ -746,7 +747,7 @@ class Terminal : AppCompatActivity() {
                                         )
                                     }
                                 }
-                                LinearProgressIndicator(
+                                LinearWavyProgressIndicator(
                                     progress = { progress ?: 0f },
                                     modifier =
                                         Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).semantics(
