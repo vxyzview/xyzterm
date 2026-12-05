@@ -12,7 +12,7 @@ use crate::compat::{
 use crate::execve::translate_execve_enter;
 use crate::mem::{errno, read_data, read_string, write_data};
 use crate::path::{
-    chop_finality, detranslate_path, get_fd_guest_path, getcwd2, join_paths, forget_fd_path,
+    detranslate_path, get_fd_guest_path, getcwd2, join_paths, forget_fd_path,
     forget_closed_fd_paths, translate_path, translate_path_guest, Type,
 };
 use crate::ptrace::translate_ptrace_enter;
@@ -260,12 +260,6 @@ fn translate_open_path(
     0
 }
 
-fn set_cwd(tracee: &mut Tracee, guest: &[u8]) {
-    if !tracee.fs.is_null() {
-        unsafe { (*tracee.fs).cwd = guest.to_vec() };
-    }
-}
-
 /// `translate_syscall_enter()`.
 pub fn translate_syscall_enter(tracee: &mut Tracee) -> c_int {
     let status = crate::extension::notify_extensions(tracee, crate::extension::Event::SyscallEnterStart);
@@ -311,54 +305,43 @@ fn translate_syscall_enter_inner(tracee: &mut Tracee) -> c_int {
 
     match sysnum {
         PR_chdir => {
+            // The kernel validates and performs a real chdir() on the
+            // translated host directory (ENOENT, ENOTDIR, EACCES come for
+            // free); PRoot commits the new guest cwd at the exit stage, but
+            // only if the kernel accepted it.
+            if !tracee.fs.is_null() {
+                unsafe { (*tracee.fs).pending_cwd.clear() };
+            }
             let mut path = Vec::new();
             let status = get_sysarg_path(tracee, &mut path, SYSARG_1);
             if status < 0 {
                 return status;
             }
-            let host = match translate_path(tracee, AT_FDCWD, &path, true) {
-                Ok(p) => p,
+            let (host, guest) = match translate_path_guest(tracee, AT_FDCWD, &path, true) {
+                Ok(v) => v,
                 Err(e) => return -e,
             };
-            let c_host = crate::path::cstring(&host);
-            let mut st: libc::stat = unsafe { std::mem::zeroed() };
-            let rc = unsafe { libc::stat(c_host.as_ptr(), &mut st) };
-            if rc < 0 {
-                return -errno();
-            }
-            if (st.st_mode as u32) & (libc::S_IFMT as u32) != (libc::S_IFDIR as u32) {
-                return -libc::ENOTDIR;
-            }
-            if st.st_mode & 0o100 == 0 {
-                return -libc::EACCES;
-            }
-            let mut guest = host.clone();
-            // No referrer: `host` is a directory, not a symbolic link target.
-            // Passing a referrer here made detranslate_path() look for a
-            // binding of that referrer and fail with EACCES, so the guest cwd
-            // was never updated (and the exit stage then hid the error).
-            let status = detranslate_path(tracee, &mut guest, None);
+            let status = set_sysarg_path(tracee, &host, SYSARG_1);
             if status < 0 {
                 return status;
             }
-            chop_finality(&mut guest);
-            set_cwd(tracee, &guest);
-            // The guest cwd lives in PRoot, not in the kernel: every relative
-            // path is translated against it. Running the real chdir() with the
-            // guest path would at best fail and at worst move the host cwd.
-            poke_reg(tracee, SYSARG_RESULT, 0);
-            set_sysnum(tracee, PR_void);
+            if !tracee.fs.is_null() {
+                unsafe { (*tracee.fs).pending_cwd = guest };
+            }
         }
         PR_fchdir => {
+            if !tracee.fs.is_null() {
+                unsafe { (*tracee.fs).pending_cwd.clear() };
+            }
             let fd = peek_reg(tracee, RegVersion::Original, SYSARG_1) as c_int;
             let mut guest = Vec::new();
             let status = get_fd_guest_path(tracee, fd, &mut guest);
             if status < 0 {
                 return status;
             }
-            set_cwd(tracee, &guest);
-            poke_reg(tracee, SYSARG_RESULT, 0);
-            set_sysnum(tracee, PR_void);
+            if !tracee.fs.is_null() {
+                unsafe { (*tracee.fs).pending_cwd = guest };
+            }
         }
         PR_open => {
             let mut path = Vec::new();

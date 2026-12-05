@@ -110,6 +110,9 @@ pub struct FileSystemNameSpace {
     pub bindings: BindingsList,
     pub cwd: Vec<u8>,
     pub covered_cwd: Vec<u8>,
+    /// Guest cwd computed by a chdir/fchdir enter stage, committed at its exit
+    /// stage once the kernel accepted the directory.
+    pub pending_cwd: Vec<u8>,
 }
 
 /// List of bindings as specified by the user but not canonicalized yet, plus
@@ -541,6 +544,7 @@ pub unsafe fn new_dummy_tracee(context: Ctx) -> *mut Tracee {
     (*(*tracee).fs).bindings = BindingsList::default();
     (*(*tracee).fs).cwd = Vec::new();
     (*(*tracee).fs).covered_cwd = Vec::new();
+    (*(*tracee).fs).pending_cwd = Vec::new();
     tracee
 }
 
@@ -1099,6 +1103,7 @@ unsafe fn attach_child(parent: &mut Tracee, clone_flags: Word, pid: i32) -> c_in
         }
         (*(*child).fs).cwd = (*(*parent).fs).cwd.clone();
         (*(*child).fs).covered_cwd = (*(*parent).fs).covered_cwd.clone();
+        (*(*child).fs).pending_cwd = Vec::new();
         (*(*child).fs).bindings = BindingsList::default();
 
         if parent.clone_stripped_newns && !(*(*parent).fs).bindings.guest.list.is_empty() {
@@ -1194,6 +1199,7 @@ pub unsafe fn unshare_fs(tracee: &mut Tracee, new_mount_ns: bool) -> c_int {
 
     (*fs).cwd = (*previous).cwd.clone();
     (*fs).covered_cwd = (*previous).covered_cwd.clone();
+    (*fs).pending_cwd = Vec::new();
     (*fs).bindings = BindingsList::default();
 
     tracee.fs = fs;

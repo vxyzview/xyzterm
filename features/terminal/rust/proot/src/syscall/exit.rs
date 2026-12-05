@@ -460,12 +460,20 @@ fn translate_syscall_exit_inner(tracee: &mut Tracee) {
                 set_result(tracee, status);
             }
         }
-        PR_chdir | PR_fchdir | PR_unshare | PR_setns | PR_mount | PR_umount | PR_umount2 | PR_pivot_root => {
-            // These are emulated inside PRoot (the real syscall is voided at
-            // the enter stage). Report success, but never hide an error the
-            // enter stage already decided on: forcing 0 here made a failed
-            // chdir look successful, so the shell believed it had changed
-            // directory while PRoot kept the old guest cwd.
+        PR_chdir | PR_fchdir => {
+            // Commit the guest cwd chosen by the enter stage, if the kernel
+            // accepted the host directory.
+            let result = peek_reg(tracee, RegVersion::Current, SYSARG_RESULT) as c_int;
+            if !tracee.fs.is_null() {
+                let pending = unsafe { std::mem::take(&mut (*tracee.fs).pending_cwd) };
+                if result == 0 && !pending.is_empty() {
+                    unsafe { (*tracee.fs).cwd = pending };
+                }
+            }
+        }
+        PR_unshare | PR_setns | PR_mount | PR_umount | PR_umount2 | PR_pivot_root => {
+            // Emulated inside PRoot; never hide an error already decided by
+            // the enter stage.
             let enter_status = tracee.status;
             set_result(tracee, if enter_status < 0 { enter_status } else { 0 });
         }
