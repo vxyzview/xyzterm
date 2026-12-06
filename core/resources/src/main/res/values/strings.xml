@@ -359,4 +359,34 @@
     <string name="install_failed_other">The Linux environment could not be installed. Try again.</string>
     <string name="deep_link_command_title">Command from another app</string>
     <string name="deep_link_command_msg">Another app wants to type this into your terminal:\n\n%s\n\nOnly accept if you trust the source. Nothing runs until you press Enter.</string>
+
+    <!-- Terminal overlays -->
+    <string name="actions">Actions</string>
+    <string name="paste">Paste</string>
+    <string name="reset_font_size">Reset font size</string>
+    <string name="search_scrollback">Search scrollback</string>
+
+    <!-- SSH profiles -->
+    <string name="ssh_profiles">SSH profiles</string>
+    <string name="ssh_profiles_desc">Saved hosts that open a session with ssh</string>
+    <string name="ssh_add_profile">Add profile</string>
+    <string name="ssh_host">Host</string>
+    <string name="ssh_username">User</string>
+    <string name="ssh_port">Port</string>
+    <string name="ssh_connect">Connect</string>
+    <string name="ssh_saved">Profile saved</string>
+    <string name="ssh_no_profiles">No SSH profiles yet</string>
+
+    <!-- Package manager -->
+    <string name="package_manager">Package manager</string>
+    <string name="package_manager_desc">Update, upgrade and inspect Alpine packages</string>
+    <string name="package_update_indexes">Update indexes</string>
+    <string name="package_upgrade_all">Upgrade all packages</string>
+    <string name="package_list_installed">List installed packages</string>
+    <string name="package_running">Running…</string>
+    <string name="package_terminal_missing">Install the terminal environment first</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_open_terminal">Open terminal</string>
+    <string name="widget_description">Launches xyzterm</string>
 </resources>

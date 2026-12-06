@@ -84,6 +84,20 @@ fun settingsEntries(): List<SettingsEntry> = buildList {
             SettingsRoutes.TerminalBinds.route,
         ),
     )
+    add(
+        SettingsEntry(
+            strings.ssh_profiles.getString(),
+            strings.ssh_profiles_desc.getString(),
+            SettingsRoutes.TerminalSshProfiles.route,
+        ),
+    )
+    add(
+        SettingsEntry(
+            strings.package_manager.getString(),
+            strings.package_manager_desc.getString(),
+            SettingsRoutes.TerminalPackages.route,
+        ),
+    )
     add(SettingsEntry(strings.about.getString(), strings.about_desc.getString(), SettingsRoutes.About.route))
     add(SettingsEntry(strings.support.getString(), strings.support_desc.getString(), SettingsRoutes.Support.route))
     add(SettingsEntry(strings.lang.getString(), "", SettingsRoutes.LanguageScreen.route))

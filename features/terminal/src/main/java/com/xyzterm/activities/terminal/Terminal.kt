@@ -71,6 +71,7 @@ import androidx.lifecycle.lifecycleScope
 import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
 import com.xyzterm.UpdateManager
+import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.commands.ActionContext
 import com.xyzterm.commands.KeyCombination
 import com.xyzterm.commands.KeybindingsManager
@@ -284,11 +285,23 @@ class Terminal : AppCompatActivity() {
 
     /**
      * Handles xyzterm:// URIs: xyzterm://session/<name> switches to (or creates) a named session.
+     * xyzterm://action/<name> runs a launcher-shortcut action (new-session, settings).
      * xyzterm://session/<name>?cmd=<text> prefills input; the user presses Enter to run it.
      */
     private fun handleDeepLink(uri: Uri) {
         val binder = sessionBinder?.get() ?: return
         when (uri.host) {
+            "action" ->
+                when (uri.lastPathSegment) {
+                    "new-session" ->
+                        lifecycleScope.launch(Dispatchers.Main) {
+                            val info = binder.createNumberedSession(TerminalBackEnd(), this@Terminal)
+                            this@Terminal.changeSession(info.id)
+                        }
+
+                    "settings" -> startActivity(Intent(this, SettingsActivity::class.java))
+                }
+
             "session" -> {
                 val name = uri.lastPathSegment?.trim().orEmpty()
                 // ponytail: deep-link session name is attacker-controlled; reject traversal

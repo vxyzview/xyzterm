@@ -20,6 +20,8 @@ import com.xyzterm.settings.SettingsRegistry
 import com.xyzterm.settings.editor.TerminalFontScreen
 import com.xyzterm.settings.terminal.SettingsTerminalScreen
 import com.xyzterm.settings.terminal.SnippetsScreen
+import com.xyzterm.settings.terminal.PackageManagerScreen
+import com.xyzterm.settings.terminal.SshProfilesScreen
 import com.xyzterm.settings.terminal.TerminalAdvancedSettings
 import com.xyzterm.settings.terminal.TerminalAppearanceSettings
 import com.xyzterm.settings.terminal.TerminalBackupsScreen
@@ -90,6 +92,12 @@ class TerminalFeature : Feature {
         routes.add(DynamicRoute(SettingsRoutes.TerminalFontScreen.route) { _, _ -> TerminalFontScreen() })
         routes.add(DynamicRoute(SettingsRoutes.TerminalBackups.route) { _, _ -> TerminalBackupsScreen() })
         routes.add(DynamicRoute(SettingsRoutes.TerminalBinds.route) { _, _ -> UserBindingsScreen() })
+        routes.add(
+            DynamicRoute(SettingsRoutes.TerminalSshProfiles.route) { navController, _ ->
+                SshProfilesScreen(navController)
+            },
+        )
+        routes.add(DynamicRoute(SettingsRoutes.TerminalPackages.route) { _, _ -> PackageManagerScreen() })
 
         routes.forEach { SettingsRegistry.registerRoute(it) }
 

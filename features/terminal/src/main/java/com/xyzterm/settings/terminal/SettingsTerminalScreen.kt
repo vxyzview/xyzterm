@@ -222,6 +222,20 @@ fun TerminalDataSettings(navController: NavController) {
                 route = SettingsRoutes.TerminalBinds,
             )
 
+            NextScreenCard(
+                label = stringResource(strings.ssh_profiles),
+                description = stringResource(strings.ssh_profiles_desc),
+                navController = navController,
+                route = SettingsRoutes.TerminalSshProfiles,
+            )
+
+            NextScreenCard(
+                label = stringResource(strings.package_manager),
+                description = stringResource(strings.package_manager_desc),
+                navController = navController,
+                route = SettingsRoutes.TerminalPackages,
+            )
+
             SettingsItem(
                 label = stringResource(strings.uninstall),
                 default = false,

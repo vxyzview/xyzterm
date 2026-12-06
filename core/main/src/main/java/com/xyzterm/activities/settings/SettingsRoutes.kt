@@ -29,6 +29,10 @@ sealed class SettingsRoutes(val route: String) {
 
     data object TerminalBinds : SettingsRoutes("terminal_binds")
 
+    data object TerminalSshProfiles : SettingsRoutes("terminal_ssh_profiles")
+
+    data object TerminalPackages : SettingsRoutes("terminal_packages")
+
     data object About : SettingsRoutes("about")
 
     data object TerminalFontScreen : SettingsRoutes("terminal_font_screen")
