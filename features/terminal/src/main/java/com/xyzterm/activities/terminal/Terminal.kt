@@ -291,8 +291,12 @@ class Terminal : AppCompatActivity() {
     private fun handleDeepLink(uri: Uri) {
         val binder = sessionBinder?.get() ?: return
         when (uri.host) {
-            "action" ->
-                when (uri.lastPathSegment) {
+            "action" -> {
+                // One-shot: a service rebind re-runs handleIntent with the same
+                // Intent, and creating another session each time would be wrong.
+                val action = uri.lastPathSegment
+                intent.data = null
+                when (action) {
                     "new-session" ->
                         lifecycleScope.launch(Dispatchers.Main) {
                             val info = binder.createNumberedSession(TerminalBackEnd(), this@Terminal)
@@ -301,6 +305,7 @@ class Terminal : AppCompatActivity() {
 
                     "settings" -> startActivity(Intent(this, SettingsActivity::class.java))
                 }
+            }
 
             "session" -> {
                 val name = uri.lastPathSegment?.trim().orEmpty()

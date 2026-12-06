@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,10 +35,13 @@ import kotlinx.coroutines.withContext
 @Composable
 fun PackageManagerScreen() {
     val scope = rememberCoroutineScope()
-    val installed = remember { isTerminalInstalled() }
+    var installed by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
     var action by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("") }
+
+    // Disk probe, never on the main thread.
+    LaunchedEffect(Unit) { installed = withContext(Dispatchers.IO) { isTerminalInstalled() } }
 
     val missing = stringResource(strings.package_terminal_missing)
     val runningLabel = stringResource(strings.package_running)
