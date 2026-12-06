@@ -132,6 +132,13 @@ fun TerminalAdvancedSettings(navController: NavController) {
             )
 
             SettingsItem(
+                label = stringResource(strings.bell_vibration),
+                description = stringResource(strings.bell_vibration_desc),
+                default = Settings.bell_vibration,
+                sideEffect = { Settings.bell_vibration = it },
+            )
+
+            SettingsItem(
                 label = stringResource(strings.command_finished_notifications),
                 description = stringResource(strings.command_finished_notifications_desc),
                 default = Settings.command_finished_notifications,

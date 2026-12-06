@@ -365,6 +365,9 @@
     <string name="paste">Paste</string>
     <string name="reset_font_size">Reset font size</string>
     <string name="search_scrollback">Search scrollback</string>
+    <string name="paste_multiline_warning">The clipboard contains multiple lines. Paste it into the terminal?</string>
+    <string name="bell_vibration">Bell vibration</string>
+    <string name="bell_vibration_desc">Haptic tick when the terminal bell rings</string>
 
     <!-- SSH profiles -->
     <string name="ssh_profiles">SSH profiles</string>

@@ -12,6 +12,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -37,6 +39,7 @@ import com.xyzterm.settings.Settings
 import com.xyzterm.settings.terminal.TerminalCursorStyle
 import com.xyzterm.terminal.virtualkeys.SpecialButton
 import com.xyzterm.utils.dialog
+import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.dpToPx
 import com.xyzterm.utils.openUrl
 import com.xyzterm.utils.toast
@@ -200,7 +203,15 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
 
     override fun onBell(session: TerminalSession) {
         bellPulse = true
+        vibrateBell()
         notifyBellInBackground(session)
+    }
+
+    private fun vibrateBell() {
+        if (!Settings.bell_vibration) return
+        val context = terminalView.get()?.context ?: return
+        val vibrator = context.getSystemService(Vibrator::class.java) ?: return
+        runCatching { vibrator.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE)) }
     }
 
     // Throttle: a job that rings repeatedly (e.g. `while true; echo -e '\a'`)
@@ -456,7 +467,20 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                             ?.toString()
                             .orEmpty()
                     if (clip.isNotEmpty()) {
-                        view?.mEmulator?.paste(clip)
+                        // A multi-line paste can run commands the user never read; confirm it first.
+                        val activity = Terminal.instance
+                        if (activity != null && clip.trimEnd().contains('\n')) {
+                            dialogRes(
+                                activity = activity,
+                                title = strings.paste.getString(),
+                                msg = strings.paste_multiline_warning.getString(),
+                                okRes = strings.paste,
+                                onOk = { view?.mEmulator?.paste(clip) },
+                                onCancel = {},
+                            )
+                        } else {
+                            view?.mEmulator?.paste(clip)
+                        }
                     }
                     return true
                 }

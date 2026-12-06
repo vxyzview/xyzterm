@@ -58,6 +58,7 @@ object Settings {
     var sandbox by CachedPreference("sandbox", true)
     var seccomp_mode by CachedPreference("seccomp_mode", "unspecified")
     var ssh_profiles by CachedPreference("ssh_profiles", "[]")
+    var bell_vibration by CachedPreference("bell_vibration", true)
     var custom_bindings by CachedPreference("custom_bindings", "[]")
     private var _desktop_mode by CachedPreference("desktop_mode", false)
     var desktop_mode: Boolean

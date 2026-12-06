@@ -3,6 +3,9 @@ name: Build & Upload to PixelDrain
 # Builds a signed release APK on every push to dev/main and uploads it to
 # PixelDrain (no GitHub artifact / release). Doc-only pushes are skipped.
 # Separate from android.yml (which builds tagged releases).
+#
+# One matrix job per ABI so the two flavors build in parallel (each is a full
+# native + R8 build), then a single publish job uploads both.
 
 on:
   push:
@@ -24,11 +27,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-release:
-    name: Build Release
+  build:
+    name: Build ${{ matrix.abi }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm
+            task: assembleArmRelease
+          - abi: arm64
+            task: assembleArm64Release
 
     steps:
       - uses: actions/checkout@v7
@@ -80,15 +91,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Set Commit Hash
-        id: commit_hash
-        run: echo "COMMIT_HASH=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
-
       - name: Accept Android SDK licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Build with Gradle
-        run: ./gradlew assembleRelease --no-daemon --warning-mode all
+        run: ./gradlew ${{ matrix.task }} --no-daemon --warning-mode all
         env:
           KEYSTORE_FILE: /tmp/xyzterm.keystore
           SIGNING_PROPERTIES_FILE: /tmp/signing.properties
@@ -96,18 +103,40 @@ jobs:
 
       - name: Verify per-ABI rootfs assets
         run: |
-          for abi in arm arm64; do
-            apk=$(find "app/build/outputs/apk/$abi/release" -name '*.apk' | head -1)
-            echo "=== $apk ==="
-            unzip -l "$apk" | grep "assets/terminal/" || true
-            unzip -l "$apk" | grep -q "assets/terminal/rootfs-$abi.zip"
-            unzip -l "$apk" | grep -q "assets/terminal/rootfs-$abi.tsv"
-            other=$([ "$abi" = arm ] && echo arm64 || echo arm)
-            if unzip -l "$apk" | grep -q "assets/terminal/rootfs-$other.zip"; then
-              echo "Wrong rootfs bundled in $apk" >&2
-              exit 1
-            fi
-          done
+          abi=${{ matrix.abi }}
+          apk=$(find "app/build/outputs/apk/$abi/release" -name '*.apk' | head -1)
+          echo "=== $apk ==="
+          unzip -l "$apk" | grep "assets/terminal/" || true
+          unzip -l "$apk" | grep -q "assets/terminal/rootfs-$abi.zip"
+          unzip -l "$apk" | grep -q "assets/terminal/rootfs-$abi.tsv"
+          other=$([ "$abi" = arm ] && echo arm64 || echo arm)
+          if unzip -l "$apk" | grep -q "assets/terminal/rootfs-$other.zip"; then
+            echo "Wrong rootfs bundled in $apk" >&2
+            exit 1
+          fi
+
+      - name: Upload ${{ matrix.abi }} APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: apk-${{ matrix.abi }}
+          path: app/build/outputs/apk/${{ matrix.abi }}/release/*.apk
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PixelDrain
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download APKs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: apk-*
+          path: apk
+
+      - name: Set Commit Hash
+        run: echo "COMMIT_HASH=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
 
       - name: Extract version
         id: version
@@ -120,8 +149,8 @@ jobs:
       - name: Rename APKs with version + commit
         run: |
           for abi in arm arm64; do
-            apk=$(find "app/build/outputs/apk/$abi/release" -name '*.apk' | head -1)
-            mv "$apk" "app/xyzterm-${{ env.VERSION }}-${{ env.COMMIT_HASH }}-$abi.apk"
+            apk=$(find "apk/apk-$abi" -name '*.apk' | head -1)
+            cp "$apk" "apk/xyzterm-${{ env.VERSION }}-${{ env.COMMIT_HASH }}-$abi.apk"
           done
 
       - name: Upload APK to PixelDrain
@@ -134,7 +163,7 @@ jobs:
           COMMIT_HASH: ${{ env.COMMIT_HASH }}
         run: |
           for abi in arm arm64; do
-            FILE="app/xyzterm-$VERSION-$COMMIT_HASH-$abi.apk"
+            FILE="apk/xyzterm-$VERSION-$COMMIT_HASH-$abi.apk"
             RESP=$(curl -s -T "$FILE" \
               -u ":$PIXELDRAIN_API_KEY" \
               "https://pixeldrain.com/api/file/")

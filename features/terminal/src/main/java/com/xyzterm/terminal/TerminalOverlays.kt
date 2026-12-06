@@ -21,11 +21,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,6 +74,7 @@ internal fun sessionAccent(name: String): Color {
 internal fun SessionTabStrip(
     terminalActivity: Terminal,
     scope: CoroutineScope,
+    onNewSession: () -> Unit,
 ) {
     val service = terminalActivity.sessionBinder?.get()?.getService() ?: return
     val sessions = service.sessionList
@@ -103,6 +106,11 @@ internal fun SessionTabStrip(
                 },
                 shape = MaterialTheme.shapes.extraLarge,
             )
+        }
+        item(key = "__new_session__") {
+            FilledIconButton(onClick = onNewSession, shape = CircleShape, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.Add, stringResource(strings.add_session))
+            }
         }
     }
 }

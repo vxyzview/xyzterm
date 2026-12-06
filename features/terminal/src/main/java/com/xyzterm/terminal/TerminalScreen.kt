@@ -107,6 +107,7 @@ import com.xyzterm.theme.LocalThemeHolder
 import com.xyzterm.theme.ThemeHolder
 import com.xyzterm.theme.yellowStatus
 import com.xyzterm.utils.DEFAULT_TERMINAL_FONT_PATH
+import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.FontCache
 import com.xyzterm.utils.dpToPx
 import com.xyzterm.utils.isDarkTheme
@@ -163,7 +164,7 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
                     Column(modifier = Modifier.padding(paddingValues)) {
                         if (showSearch) ScrollbackSearchBar(onDismiss = { showSearch = false })
 
-                        SessionTabStrip(terminalActivity, scope)
+                        SessionTabStrip(terminalActivity, scope, onNewSession = { newSession(terminalActivity, scope) })
 
                         TerminalView(isDarkMode, currentTheme, surfaceColor, onSurfaceColor, terminalActivity)
 
@@ -183,6 +184,8 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
 
         if (showPalette) {
             val clipboard = context.getSystemService(ClipboardManager::class.java)
+            val pasteLabel = stringResource(strings.paste)
+            val pasteWarning = stringResource(strings.paste_multiline_warning)
             CommandPaletteSheet(
                 onDismiss = { showPalette = false },
                 actions =
@@ -195,10 +198,25 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
                             showPalette = false
                             showSearch = true
                         },
-                        PaletteAction(Icons.Default.Send, stringResource(strings.paste)) {
+                        PaletteAction(Icons.Default.Send, pasteLabel) {
                             showPalette = false
                             val text = clipboard?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                            if (text.isNotEmpty()) terminalView.get()?.mEmulator?.paste(text)
+                            if (text.isEmpty()) {
+                                return@PaletteAction
+                            }
+                            // A multi-line paste can run commands the user never read; confirm it first.
+                            if (text.trimEnd().contains('\n')) {
+                                dialogRes(
+                                    activity = terminalActivity,
+                                    title = pasteLabel,
+                                    msg = pasteWarning,
+                                    okRes = strings.paste,
+                                    onOk = { terminalView.get()?.mEmulator?.paste(text) },
+                                    onCancel = {},
+                                )
+                            } else {
+                                terminalView.get()?.mEmulator?.paste(text)
+                            }
                         },
                         PaletteAction(Icons.Default.Refresh, stringResource(strings.reset_font_size)) {
                             showPalette = false
