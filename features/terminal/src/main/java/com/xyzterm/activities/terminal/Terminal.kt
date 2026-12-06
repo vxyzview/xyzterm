@@ -602,45 +602,48 @@ class Terminal : AppCompatActivity() {
 
                 InstallStage.UnsupportedCpu -> {
                     SetupShell(step = 3) {
-                        SetupCard {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                        SetupCard(color = MaterialTheme.colorScheme.warningSurface) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(
-                                        modifier = Modifier.size(44.dp),
-                                        shape = MaterialTheme.shapes.medium,
-                                        color = MaterialTheme.colorScheme.warningSurface,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Warning,
-                                            contentDescription = null,
-                                            modifier = Modifier.padding(10.dp),
-                                            tint = MaterialTheme.colorScheme.onWarningSurface,
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(14.dp))
+                                Surface(
+                                    modifier = Modifier.size(48.dp),
+                                    shape = MaterialTheme.shapes.large,
+                                    color = MaterialTheme.colorScheme.onWarningSurface.copy(alpha = 0.12f),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Warning,
+                                        contentDescription = null,
+                                        modifier = Modifier.padding(12.dp),
+                                        tint = MaterialTheme.colorScheme.onWarningSurface,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
                                     Text(
                                         text = stringResource(strings.unsupported_cpu),
                                         style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1f),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onWarningSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(strings.unsupported_cpu_desc),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onWarningSurface,
                                     )
                                 }
-                                Text(
-                                    text = stringResource(strings.unsupported_cpu_desc),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Button(
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                                    shape = CircleShape,
-                                    onClick = { finishAffinity() },
-                                ) {
-                                    Text(text = stringResource(strings.ok))
-                                }
                             }
+                        }
+                        Button(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            shape = CircleShape,
+                            onClick = { finishAffinity() },
+                        ) {
+                            Text(text = stringResource(strings.ok))
                         }
                     }
                 }
@@ -662,32 +665,42 @@ class Terminal : AppCompatActivity() {
                     SetupShell(step = 3) {
                         SetupCard(color = MaterialTheme.colorScheme.errorContainer) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Warning,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(28.dp),
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Text(
-                                        text = stringResource(strings.install_failed),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    Surface(
+                                        modifier = Modifier.size(48.dp),
+                                        shape = MaterialTheme.shapes.large,
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.12f),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Warning,
+                                            contentDescription = null,
+                                            modifier = Modifier.padding(12.dp),
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(14.dp))
+                                    Column(
                                         modifier = Modifier.weight(1f),
-                                    )
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(strings.install_failed),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                        )
+                                        Text(
+                                            text = errorMessage.ifBlank { stringResource(strings.install_failed) },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                        )
+                                    }
                                 }
-                                Text(
-                                    text = errorMessage.ifBlank { stringResource(strings.install_failed) },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                )
                                 Button(
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                                     shape = CircleShape,
                                     onClick = { retryKey++ },
                                 ) {
@@ -767,6 +780,107 @@ class Terminal : AppCompatActivity() {
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                }
+                            }
+                        }
+                        SetupCard(color = MaterialTheme.colorScheme.warningSurface) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Warning,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onWarningSurface,
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = stringResource(strings.warn_dont_leave_setup),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onWarningSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+                InstallStage.Copying -> {
+                    val progress =
+                        if (totalBytes > 0) {
+                            (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                        } else {
+                            null
+                        }
+                    val percent = ((progress ?: 0f) * 100).toInt()
+                    val installStatus = "${stringResource(strings.installing)} $percent%"
+                    SetupShell(step = 3) {
+                        SetupHeading(
+                            title = stringResource(strings.install_heading),
+                            description = stringResource(strings.install_desc),
+                        )
+                        SetupCard {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(18.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        modifier = Modifier.size(72.dp),
+                                        shape = MaterialTheme.shapes.extraLarge,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(drawables.alpine_linux),
+                                            contentDescription = null,
+                                            modifier = Modifier.padding(16.dp),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(18.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "$percent%",
+                                            style =
+                                                MaterialTheme.typography.displayMedium.copy(
+                                                    fontFeatureSettings = "tnum",
+                                                ),
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                        Text(
+                                            text = stringResource(strings.installing),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                LinearWavyProgressIndicator(
+                                    progress = { progress ?: 0f },
+                                    modifier =
+                                        Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).semantics(
+                                            mergeDescendants = true,
+                                        ) {
+                                            contentDescription = installStatus
+                                        },
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(strings.install_patience),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (totalBytes > 0) {
+                                        Text(
+                                            text = "${formatFileSize(downloadedBytes)} / ${formatFileSize(totalBytes)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }

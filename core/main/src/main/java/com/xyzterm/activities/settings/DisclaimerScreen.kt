@@ -1,5 +1,7 @@
 package com.xyzterm.activities.settings
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,9 +23,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -84,7 +86,7 @@ fun DisclaimerScreen(
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                 )
                 TermsSection(
                     title = stringResource(strings.terminal_risks),
@@ -93,7 +95,7 @@ fun DisclaimerScreen(
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                 )
                 TermsSection(
                     title = stringResource(strings.no_warranty),
@@ -101,7 +103,7 @@ fun DisclaimerScreen(
                 )
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                 )
                 TermsSection(
                     title = stringResource(strings.not_liable),
@@ -110,41 +112,70 @@ fun DisclaimerScreen(
             }
         }
 
-        Row(
+        // Consent as a tonal card: checking it fills the card, so the state reads at a glance.
+        val consentColor by
+            animateColorAsState(
+                targetValue =
+                    if (consentChecked) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                label = "consentCard",
+            )
+        Surface(
             modifier =
                 Modifier.fillMaxWidth().toggleable(value = consentChecked, role = Role.Checkbox) {
                     consentChecked = it
                 },
-            verticalAlignment = Alignment.Top,
+            shape = MaterialTheme.shapes.large,
+            color = consentColor,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
         ) {
-            Checkbox(
-                checked = consentChecked,
-                onCheckedChange = null,
-                modifier = Modifier.clearAndSetSemantics {},
-            )
-            Text(
-                text = stringResource(strings.consent_statement),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f).padding(top = 12.dp),
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = consentChecked,
+                    onCheckedChange = null,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+                Text(
+                    text = stringResource(strings.consent_statement),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color =
+                        if (consentChecked) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                )
+            }
         }
 
+        val hintColor by
+            animateColorAsState(
+                targetValue =
+                    if (canAccept) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                label = "termsHint",
+            )
         Text(
             text = stringResource(if (canAccept) strings.terms_ready else strings.terms_scroll_hint),
             style = MaterialTheme.typography.bodyMedium,
-            color =
-                if (canAccept) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+            fontWeight = if (canAccept) FontWeight.SemiBold else FontWeight.Normal,
+            color = hintColor,
             modifier = Modifier.fillMaxWidth(),
         )
 
         Button(
             enabled = canAccept,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             shape = CircleShape,
             onClick = {
                 Settings.shown_disclaimer = true
@@ -153,9 +184,8 @@ fun DisclaimerScreen(
         ) {
             Text(text = stringResource(strings.i_accept), maxLines = 1)
         }
-        OutlinedButton(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            shape = CircleShape,
+        TextButton(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             onClick = onDecline,
         ) {
             Text(text = stringResource(strings.decline), maxLines = 1)
@@ -171,12 +201,12 @@ private fun TermsSection(
     important: Boolean = false,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Surface(
-            modifier = Modifier.size(34.dp),
-            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.size(36.dp),
+            shape = MaterialTheme.shapes.large,
             color =
                 if (important) {
                     MaterialTheme.colorScheme.warningSurface

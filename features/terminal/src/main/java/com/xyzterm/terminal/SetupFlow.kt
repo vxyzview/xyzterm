@@ -4,6 +4,17 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,14 +37,16 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -92,67 +107,112 @@ fun SetupFlow(
         )
     }
 
-    when (step) {
-        SetupStep.Terms ->
-            DisclaimerScreen(
-                onAccept = { step = SetupStep.Permissions },
-                onDecline = { activity.finishAffinity() },
-            )
+    AnimatedContent(
+        targetState = step,
+        transitionSpec = {
+            val forward = targetState.ordinal > initialState.ordinal
+            val slide =
+                spring<androidx.compose.ui.unit.IntOffset>(
+                    dampingRatio = 0.7f,
+                    stiffness = Spring.StiffnessMediumLow,
+                )
+            (slideInHorizontally(slide) { if (forward) it / 8 else -it / 8 } + fadeIn(tween(240)))
+                .togetherWith(
+                    slideOutHorizontally(slide) { if (forward) -it / 8 else it / 8 } + fadeOut(tween(140)),
+                )
+        },
+        label = "setupStep",
+    ) { current ->
+        when (current) {
+            SetupStep.Terms ->
+                DisclaimerScreen(
+                    onAccept = { step = SetupStep.Permissions },
+                    onDecline = { activity.finishAffinity() },
+                )
 
-        SetupStep.Permissions -> PermissionStep(activity = activity, onContinue = { step = SetupStep.Install })
+            SetupStep.Permissions -> PermissionStep(activity = activity, onContinue = { step = SetupStep.Install })
 
-        SetupStep.Install -> installContent()
+            SetupStep.Install -> installContent()
+        }
     }
 }
 
-/** Final step after the install finishes: flat Material 3 tonal surfaces, no gradients. */
+/** Final step after the install finishes: expressive tonal surfaces with a springy entrance. */
 @Composable
 fun SetupCompleteScreen(
     onOpen: () -> Unit,
     onHome: () -> Unit,
 ) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    val scale by
+        animateFloatAsState(
+            targetValue = if (visible) 1f else 0.82f,
+            animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+            label = "completeScale",
+        )
+    val alpha by
+        animateFloatAsState(
+            targetValue = if (visible) 1f else 0f,
+            animationSpec = tween(300),
+            label = "completeAlpha",
+        )
+
     SetupShell(step = 3) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier =
+                Modifier.fillMaxWidth().graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Surface(
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(112.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(56.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+            // Layered hero: a soft halo behind the tonal tile.
+            Box(contentAlignment = Alignment.Center) {
+                Surface(
+                    modifier = Modifier.size(148.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                ) {}
+                Surface(
+                    modifier = Modifier.size(112.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(56.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
                 }
             }
 
             Text(
                 text = stringResource(strings.setup_complete_title),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
             )
             Text(
                 text = stringResource(strings.setup_complete_desc),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
 
             SetupCard {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.size(44.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Icon(
@@ -174,16 +234,16 @@ fun SetupCompleteScreen(
 
             Button(
                 onClick = onOpen,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 shape = CircleShape,
             ) {
                 Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(text = stringResource(strings.setup_complete_open))
             }
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = onHome,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 shape = CircleShape,
             ) {
                 Icon(imageVector = Icons.Filled.Home, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -249,7 +309,7 @@ private fun PermissionStep(
                 if (showNotifications) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                     )
                     PermissionRow(
                         icon = Icons.Outlined.Settings,
@@ -263,7 +323,7 @@ private fun PermissionStep(
         }
 
         Button(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             shape = CircleShape,
             enabled = canContinue,
             onClick = onContinue,
@@ -271,9 +331,8 @@ private fun PermissionStep(
             Text(text = stringResource(strings.permission_continue))
         }
         if (!canContinue) {
-            OutlinedButton(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                shape = CircleShape,
+            TextButton(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 onClick = {
                     skipped = true
                     onContinue()
@@ -291,6 +350,7 @@ private fun PermissionProgress(
     required: Int,
 ) {
     val status = stringResource(strings.permission_allowed_count, allowed, required)
+    val complete = allowed == required
     Row(
         modifier =
             Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
@@ -298,36 +358,60 @@ private fun PermissionProgress(
                 contentDescription = status
             },
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(required) { index ->
+                val filled = index < allowed
+                val fraction by
+                    animateFloatAsState(
+                        targetValue = if (filled) 1f else 0f,
+                        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+                        label = "permissionSegment",
+                    )
                 Box(
                     modifier =
                         Modifier.weight(1f)
-                            .height(6.dp)
+                            .height(8.dp)
                             .clip(CircleShape)
                             .background(
-                                if (index < allowed) {
+                                if (filled) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerHighest
                                 },
-                            ),
+                            )
+                            .graphicsLayer {
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                scaleX = 0.35f + 0.65f * fraction
+                            },
                 )
             }
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = status,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (allowed == required) FontWeight.SemiBold else FontWeight.Medium,
-            color =
-                if (allowed == required) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-        )
+        val pillColor by
+            animateColorAsState(
+                targetValue =
+                    if (complete) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                label = "permissionPill",
+            )
+        Surface(shape = CircleShape, color = pillColor) {
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                color =
+                    if (complete) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+        }
     }
 }
 
@@ -339,6 +423,16 @@ private fun PermissionRow(
     granted: Boolean,
     onClick: () -> Unit,
 ) {
+    val tileColor by
+        animateColorAsState(
+            targetValue =
+                if (granted) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                },
+            label = "permissionTile",
+        )
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -355,19 +449,14 @@ private fun PermissionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            modifier = Modifier.size(40.dp),
-            shape = MaterialTheme.shapes.medium,
-            color =
-                if (granted) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.secondaryContainer
-                },
+            modifier = Modifier.size(44.dp),
+            shape = MaterialTheme.shapes.large,
+            color = tileColor,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.padding(10.dp),
+                modifier = Modifier.padding(11.dp),
                 tint =
                     if (granted) {
                         MaterialTheme.colorScheme.onPrimaryContainer
@@ -376,7 +465,7 @@ private fun PermissionRow(
                     },
             )
         }
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(text = label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
@@ -404,7 +493,7 @@ private fun PermissionRow(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight
                 },
             contentDescription = null,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(22.dp),
             tint =
                 if (granted) {
                     MaterialTheme.colorScheme.primary
