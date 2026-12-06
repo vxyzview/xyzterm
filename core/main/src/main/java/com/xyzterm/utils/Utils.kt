@@ -45,11 +45,14 @@ fun toast(message: String?) {
     }
 
     runOnUiThread {
-        val context = ActivityProvider.currentActivity as? Context
+        // An activity is preferred (it carries the app's theme), but the app
+        // context still shows a toast: background callers and toasts fired right
+        // as an activity finishes must not be dropped.
+        val context = ActivityProvider.currentActivity as? Context ?: application
         if (context != null) {
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         } else {
-            Log.w("Utils", "no valid ui context available for making toast: $message")
+            Log.w("Utils", "no context available for making toast: $message")
         }
     }
 }

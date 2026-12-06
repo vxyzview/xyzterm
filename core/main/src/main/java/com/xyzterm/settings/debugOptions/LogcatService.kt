@@ -72,6 +72,9 @@ class LogcatService : Service() {
                 "WindowManager",
                 "ImeFocusController",
                 "Insets",
+                "ImeBackDispatcher",
+                "RemoteInputConnectionImpl",
+                "AssistStructure",
             )
         return line.isNotEmpty() && !noisyKeywords.any { line.contains(it, ignoreCase = true) }
     }

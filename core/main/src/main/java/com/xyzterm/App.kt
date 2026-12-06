@@ -10,6 +10,7 @@ import com.github.anrwatchdog.ANRWatchDog
 import com.xyzterm.commands.CommandProvider
 import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.crashhandler.CrashHandler
+import com.xyzterm.extension.ActivityProvider
 import com.xyzterm.file.child
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.resources.Res
@@ -47,6 +48,9 @@ open class App : Application() {
         super.onCreate()
         application = this
         Res.application = this
+        // Tracks the resumed activity; toast() and dialogs() read it. Without this
+        // registration currentActivity stays null forever and every toast is dropped.
+        registerActivityLifecycleCallbacks(ActivityProvider)
 
         // ponytail: must run BEFORE FeatureRegistry.initFeatures (below chain reaches
         // ToolbarConfiguration, whose object-init reads CommandProvider.SettingsCommand,
