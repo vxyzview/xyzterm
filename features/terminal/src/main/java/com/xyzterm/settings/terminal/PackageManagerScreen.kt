@@ -56,17 +56,16 @@ fun PackageManagerScreen() {
                 withContext(Dispatchers.IO) {
                     runCatching { ShellUtils.runSandbox(*command, timeoutSeconds = 600) }.getOrNull()
                 }
-            output =
-                buildString {
-                    append("$ ").append(command.joinToString(" ")).appendLine()
-                    if (result == null) {
-                        appendLine("failed")
-                    } else {
-                        appendLine("exit ${result.exitCode}")
-                        if (result.output.isNotBlank()) appendLine(result.output)
-                        if (result.error.isNotBlank()) appendLine(result.error)
-                    }
+            output = buildString {
+                append("$ ").append(command.joinToString(" ")).appendLine()
+                if (result == null) {
+                    appendLine("failed")
+                } else {
+                    appendLine("exit ${result.exitCode}")
+                    if (result.output.isNotBlank()) appendLine(result.output)
+                    if (result.error.isNotBlank()) appendLine(result.error)
                 }
+            }
             running = false
         }
     }
@@ -118,9 +117,7 @@ fun PackageManagerScreen() {
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = FontFamily.Monospace,
                             modifier =
-                                Modifier.padding(16.dp)
-                                    .heightIn(max = 420.dp)
-                                    .verticalScroll(rememberScrollState()),
+                                Modifier.padding(16.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                         )
                     }
                 }

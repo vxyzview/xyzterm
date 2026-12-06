@@ -167,8 +167,8 @@ internal fun CommandPaletteSheet(
 }
 
 /**
- * Rows (external coordinates) containing [query], oldest first. External row 0 is the first visible
- * screen line; transcript lines above it are negative, matching [com.termux.view.TerminalView.setTopRow].
+ * Rows (external coordinates) containing [query], oldest first. External row 0 is the first visible screen line;
+ * transcript lines above it are negative, matching [com.termux.view.TerminalView.setTopRow].
  */
 internal fun findScrollbackMatches(
     emulator: com.termux.terminal.TerminalEmulator,

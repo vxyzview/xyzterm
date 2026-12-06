@@ -18,9 +18,9 @@ import com.xyzterm.settings.Settings
 import com.xyzterm.settings.SettingsCategory
 import com.xyzterm.settings.SettingsRegistry
 import com.xyzterm.settings.editor.TerminalFontScreen
+import com.xyzterm.settings.terminal.PackageManagerScreen
 import com.xyzterm.settings.terminal.SettingsTerminalScreen
 import com.xyzterm.settings.terminal.SnippetsScreen
-import com.xyzterm.settings.terminal.PackageManagerScreen
 import com.xyzterm.settings.terminal.SshProfilesScreen
 import com.xyzterm.settings.terminal.TerminalAdvancedSettings
 import com.xyzterm.settings.terminal.TerminalAppearanceSettings

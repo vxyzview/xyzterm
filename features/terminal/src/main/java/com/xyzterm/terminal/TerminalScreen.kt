@@ -61,7 +61,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -156,9 +155,11 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
             drawerState = drawerState,
             fullscreen = Settings.fullscreen,
             mainContent = {
-                Scaffold(topBar = {
-                    TerminalTopBar(terminalActivity, scope, drawerState, onOpenPalette = { showPalette = true })
-                }) { paddingValues ->
+                Scaffold(
+                    topBar = {
+                        TerminalTopBar(terminalActivity, scope, drawerState, onOpenPalette = { showPalette = true })
+                    },
+                ) { paddingValues ->
                     Column(modifier = Modifier.padding(paddingValues)) {
                         if (showSearch) ScrollbackSearchBar(onDismiss = { showSearch = false })
 

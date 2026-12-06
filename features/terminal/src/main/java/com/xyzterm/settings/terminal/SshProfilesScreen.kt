@@ -154,7 +154,9 @@ fun SshProfilesScreen(navController: NavController) {
             onDismiss = { showEditor = false },
             onSave = { profile ->
                 val existing = editing
-                persist(if (existing == null) profiles + profile else profiles.map { if (it == existing) profile else it })
+                persist(
+                    if (existing == null) profiles + profile else profiles.map { if (it == existing) profile else it },
+                )
                 showEditor = false
                 toast(strings.ssh_saved)
             },

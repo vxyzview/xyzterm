@@ -30,13 +30,13 @@ internal fun sshArgs(profile: SshProfile): List<String> = buildList {
 private val gson = Gson()
 
 /** Decodes the stored JSON; malformed entries are skipped instead of failing the whole list. */
-internal fun decodeSshProfiles(json: String): List<SshProfile> =
-    runCatching {
-        gson.fromJson(json, Array<SshProfile>::class.java)
-            ?.filter { it.host.isNotBlank() }
-            ?.map { it.copy(port = it.port.ifBlank { "22" }) }
-            .orEmpty()
-    }
-        .getOrDefault(emptyList())
+internal fun decodeSshProfiles(json: String): List<SshProfile> = runCatching {
+    gson
+        .fromJson(json, Array<SshProfile>::class.java)
+        ?.filter { it.host.isNotBlank() }
+        ?.map { it.copy(port = it.port.ifBlank { "22" }) }
+        .orEmpty()
+}
+    .getOrDefault(emptyList())
 
 internal fun encodeSshProfiles(profiles: List<SshProfile>): String = gson.toJson(profiles)

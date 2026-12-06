@@ -19,7 +19,10 @@ class SshProfilesTest {
 
     @Test
     fun `entries without a host are skipped and a missing port defaults to 22`() {
-        val decoded = decodeSshProfiles("""[{"name":"a","user":"u","host":"","port":"1"},{"name":"b","user":"u","host":"h","port":""}]""")
+        val decoded =
+            decodeSshProfiles(
+                """[{"name":"a","user":"u","host":"","port":"1"},{"name":"b","user":"u","host":"h","port":""}]""",
+            )
         assertEquals(1, decoded.size)
         assertEquals("22", decoded.single().port)
     }
