@@ -83,6 +83,9 @@ val downloadRootfs =
         stagingDir.set(layout.buildDirectory.dir("rootfs"))
         armAssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm/assets/terminal"))
         arm64AssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm64/assets/terminal"))
+        // Reproducible from the pinned Alpine version and package list, so a
+        // restored Gradle build cache skips the ~400 MB download and repack.
+        outputs.cacheIf { true }
     }
 
 tasks.named("preBuild") { dependsOn(downloadRootfs) }

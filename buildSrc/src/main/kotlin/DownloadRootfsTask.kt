@@ -8,6 +8,7 @@ import java.nio.file.FileVisitResult
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.gradle.api.DefaultTask
@@ -59,125 +60,150 @@ abstract class DownloadRootfsTask : DefaultTask() {
         workDir.mkdirs()
         val apk = installApkTools(base, alpineArchFor(System.getProperty("os.arch")), workDir)
 
-        for ((abi, alpineArch) in mapOf("arm" to "armv7", "arm64" to "aarch64")) {
-            val staging = File(workDir, abi)
-            staging.mkdirs()
-            val remote = "alpine-minirootfs-$release-$alpineArch.tar.gz"
-            val minirootfs = File(staging, remote)
-            URI("$base/releases/$alpineArch/$remote").toURL().openStream().use { input ->
-                FileOutputStream(minirootfs).use { output -> input.copyTo(output) }
-            }
-            val expected =
-                URI("$base/releases/$alpineArch/$remote.sha256")
-                    .toURL()
-                    .readText()
-                    .trim()
-                    .split(Regex("\\s+"))
-                    .first()
-            check(sha256(minirootfs) == expected) { "SHA-256 mismatch for $remote" }
+        // Both ABIs are independent downloads + installs and this task dominates
+        // build time, so run them in parallel and propagate the first failure.
+        val failure = AtomicReference<Throwable?>(null)
+        val threads =
+            mapOf("arm" to "armv7", "arm64" to "aarch64")
+                .map { (abi, alpineArch) ->
+                    Thread {
+                            try {
+                                buildAbi(abi, alpineArch, apk, base, release, workDir, dirs.getValue(abi))
+                            } catch (t: Throwable) {
+                                failure.compareAndSet(null, t)
+                            }
+                        }
+                        .apply { start() }
+                }
+        threads.forEach { it.join() }
+        failure.get()?.let { throw it }
+    }
 
-            val tree = File(staging, "tree")
-            tree.mkdirs()
-            val extract =
-                ProcessBuilder("tar", "-xzf", minirootfs.absolutePath, "-C", tree.absolutePath)
-                    .redirectErrorStream(true)
-                    .start()
-            check(extract.waitFor() == 0) { "Failed to extract $remote" }
+    private fun buildAbi(
+        abi: String,
+        alpineArch: String,
+        apk: File,
+        base: String,
+        release: String,
+        workDir: File,
+        assets: File,
+    ) {
+        val staging = File(workDir, abi)
+        staging.mkdirs()
+        val remote = "alpine-minirootfs-$release-$alpineArch.tar.gz"
+        val minirootfs = File(staging, remote)
+        URI("$base/releases/$alpineArch/$remote").toURL().openStream().use { input ->
+            FileOutputStream(minirootfs).use { output -> input.copyTo(output) }
+        }
+        val expected =
+            URI("$base/releases/$alpineArch/$remote.sha256")
+                .toURL()
+                .readText()
+                .trim()
+                .split(Regex("\\s+"))
+                .first()
+        check(sha256(minirootfs) == expected) { "SHA-256 mismatch for $remote" }
 
-            val install =
-                ProcessBuilder(
-                    apk.absolutePath,
-                    "--root",
-                    tree.absolutePath,
-                    "--arch",
-                    alpineArch,
-                    "--keys-dir",
-                    File(tree, "etc/apk/keys").absolutePath,
-                    "--repository",
-                    "$base/main",
-                    "--repository",
-                    "$base/community",
-                    "--no-scripts",
-                    "--no-cache",
-                    "add",
-                )
-                    .apply { command().addAll(packages.get()) }
-                    .redirectErrorStream(true)
-                    .start()
-            val installLog = install.inputStream.bufferedReader().use { it.readText() }
-            check(install.waitFor() == 0) { "apk add failed for $abi:\n$installLog" }
+        val tree = File(staging, "tree")
+        tree.mkdirs()
+        val extract =
+            ProcessBuilder("tar", "-xzf", minirootfs.absolutePath, "-C", tree.absolutePath)
+                .redirectErrorStream(true)
+                .start()
+        check(extract.waitFor() == 0) { "Failed to extract $remote" }
 
-            // ~half of a full image is data the shell never needs. Drop it before
-            // packaging so the APK and every update download stay smaller.
-            TRIMMABLE.forEach { File(tree, it).deleteRecursively() }
-            // Some Alpine helpers ship with restrictive modes; give the build
-            // user access so they can be packaged. Runtime modes come from the manifest.
-            Files.walkFileTree(
-                tree.toPath(),
-                object : SimpleFileVisitor<Path>() {
-                    override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
-                        grantBuildUser(dir)
-                        return FileVisitResult.CONTINUE
-                    }
-
-                    override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                        grantBuildUser(file)
-                        return FileVisitResult.CONTINUE
-                    }
-                },
+        val install =
+            ProcessBuilder(
+                apk.absolutePath,
+                "--root",
+                tree.absolutePath,
+                "--arch",
+                alpineArch,
+                "--keys-dir",
+                File(tree, "etc/apk/keys").absolutePath,
+                "--repository",
+                "$base/main",
+                "--repository",
+                "$base/community",
+                "--no-scripts",
+                "--no-cache",
+                "add",
             )
+                .apply { command().addAll(packages.get()) }
+                .redirectErrorStream(true)
+                .start()
+        val installLog = install.inputStream.bufferedReader().use { it.readText() }
+        check(install.waitFor() == 0) { "apk add failed for $abi:\n$installLog" }
 
-            val assets = dirs.getValue(abi)
-            assets.mkdirs()
-            val manifest = StringBuilder("B\t0\n")
-            var totalBytes = 0L
-            var entryCount = 0
-            val zip = File(assets, "rootfs-$abi.zip")
-            ZipOutputStream(FileOutputStream(zip)).use { out ->
-                Files.walk(tree.toPath()).use { paths ->
-                    paths.iterator().let { it ->
-                        while (it.hasNext()) {
-                            val path = it.next()
-                            val rel = tree.toPath().relativize(path).toString().replace(File.separatorChar, '/')
-                            if (rel.isEmpty()) continue
-                            val kind =
-                                when {
-                                    Files.isSymbolicLink(path) -> "l"
-                                    Files.isDirectory(path) -> "d"
-                                    Files.isRegularFile(path) -> "f"
-                                    else -> continue
-                                }
-                            val mode = posixMode(path)
-                            val target = if (kind == "l") Files.readSymbolicLink(path).toString() else null
-                            val size = if (kind == "f") Files.size(path) else 0L
-                            totalBytes += size
-                            when (kind) {
-                                "d" -> manifest.append("D\t").append(rel).append('\t').append(mode)
-                                "l" -> manifest.append("L\t").append(rel).append('\t').append(mode).append('\t')
-                                    .append(target)
-                                else -> manifest.append("F\t").append(rel).append('\t').append(mode).append('\t')
-                                    .append(size)
-                            }
-                            manifest.append('\n')
-                            entryCount++
+        // ~half of a full image is data the shell never needs. Drop it before
+        // packaging so the APK and every update download stay smaller.
+        TRIMMABLE.forEach { File(tree, it).deleteRecursively() }
+        // Some Alpine helpers ship with restrictive modes; give the build
+        // user access so they can be packaged. Runtime modes come from the manifest.
+        Files.walkFileTree(
+            tree.toPath(),
+            object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    grantBuildUser(dir)
+                    return FileVisitResult.CONTINUE
+                }
 
-                            if (kind == "f") {
-                                val entry = ZipEntry(rel)
-                                entry.time = 0L
-                                out.putNextEntry(entry)
-                                Files.newInputStream(path).use { input -> input.copyTo(out) }
-                                out.closeEntry()
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    grantBuildUser(file)
+                    return FileVisitResult.CONTINUE
+                }
+            },
+        )
+
+        assets.mkdirs()
+        val manifest = StringBuilder("B\t0\n")
+        var totalBytes = 0L
+        var entryCount = 0
+        val zip = File(assets, "rootfs-$abi.zip")
+        ZipOutputStream(FileOutputStream(zip)).use { out ->
+            Files.walk(tree.toPath()).use { paths ->
+                paths.iterator().let { it ->
+                    while (it.hasNext()) {
+                        val path = it.next()
+                        val rel = tree.toPath().relativize(path).toString().replace(File.separatorChar, '/')
+                        if (rel.isEmpty()) continue
+                        val kind =
+                            when {
+                                Files.isSymbolicLink(path) -> "l"
+                                Files.isDirectory(path) -> "d"
+                                Files.isRegularFile(path) -> "f"
+                                else -> continue
                             }
+                        val mode = posixMode(path)
+                        val target = if (kind == "l") Files.readSymbolicLink(path).toString() else null
+                        val size = if (kind == "f") Files.size(path) else 0L
+                        totalBytes += size
+                        when (kind) {
+                            "d" -> manifest.append("D\t").append(rel).append('\t').append(mode)
+                            "l" -> manifest.append("L\t").append(rel).append('\t').append(mode).append('\t')
+                                .append(target)
+                            else -> manifest.append("F\t").append(rel).append('\t').append(mode).append('\t')
+                                .append(size)
+                        }
+                        manifest.append('\n')
+                        entryCount++
+
+                        if (kind == "f") {
+                            val entry = ZipEntry(rel)
+                            entry.time = 0L
+                            out.putNextEntry(entry)
+                            Files.newInputStream(path).use { input -> input.copyTo(out) }
+                            out.closeEntry()
                         }
                     }
                 }
             }
-            val body = manifest.toString().substringAfter('\n')
-            File(assets, "rootfs-$abi.tsv").writeText("B\t$totalBytes\n$body")
-            logger.lifecycle("rootfs $abi: $entryCount entries, $totalBytes bytes")
-            File(assets, "archm-$abi.bin").delete()
-            File(assets, "archm-$abi.bin.part").delete()
         }
+        val body = manifest.toString().substringAfter('\n')
+        File(assets, "rootfs-$abi.tsv").writeText("B\t$totalBytes\n$body")
+        logger.lifecycle("rootfs $abi: $entryCount entries, $totalBytes bytes")
+        File(assets, "archm-$abi.bin").delete()
+        File(assets, "archm-$abi.bin.part").delete()
     }
 }
 

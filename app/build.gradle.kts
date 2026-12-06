@@ -51,6 +51,13 @@ android {
         getByName("arm64") { assets.directories.add("src/arm64/assets") }
     }
 
+    androidResources {
+        // The rootfs is already a compressed zip and the manifest is tiny text.
+        // Letting the APK deflate the zip again doubles first-launch
+        // decompression work for no size win.
+        noCompress.addAll(listOf("zip", "tsv"))
+    }
+
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false

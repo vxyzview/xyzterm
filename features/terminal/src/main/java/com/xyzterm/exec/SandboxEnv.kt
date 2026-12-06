@@ -68,10 +68,9 @@ object SandboxEnv {
             )
             .forEach { env[it] = System.getenv(it).orEmpty() }
 
-        when (Settings.seccomp_mode) {
-            "yes" -> env["SECCOMP"] = "1"
-            "no" -> env["PROOT_NO_SECCOMP"] = "1"
-        }
+        // proot only reads PROOT_NO_SECCOMP (to disable its seccomp fast path);
+        // there is no flag to force seccomp on, so "yes" was a no-op option.
+        if (Settings.seccomp_mode == "no") env["PROOT_NO_SECCOMP"] = "1"
 
         // sandbox.sh builds its own proot args and never runs getDefaultBindings(),
         // so hand it the user's custom binds here. Newline-separated entries of
