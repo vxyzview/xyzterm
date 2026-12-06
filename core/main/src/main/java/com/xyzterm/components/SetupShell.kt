@@ -117,8 +117,8 @@ fun SetupCard(
 }
 
 /**
- * Ambient expressive backdrop: a few oversized tonal shapes clipped by the window, the Material 3 Expressive
- * "shape at the edge" motif. Static (no animation) so it costs one draw per frame at most.
+ * Ambient expressive backdrop: a few oversized tonal shapes clipped by the window, the Material 3 Expressive "shape at
+ * the edge" motif. Static (no animation) so it costs one draw per frame at most.
  */
 @Composable
 private fun SetupAmbientBackdrop() {
@@ -206,11 +206,7 @@ fun SetupShell(
                 SetupStepRail(step = step)
                 Spacer(modifier = Modifier.height(if (compactHeight) 10.dp else 20.dp))
                 Column(
-                    modifier =
-                        Modifier.widthIn(max = 560.dp)
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .verticalScroll(scrollState),
+                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f).verticalScroll(scrollState),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     content()

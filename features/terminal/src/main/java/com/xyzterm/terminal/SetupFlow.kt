@@ -116,10 +116,9 @@ fun SetupFlow(
                     dampingRatio = 0.7f,
                     stiffness = Spring.StiffnessMediumLow,
                 )
-            (slideInHorizontally(slide) { if (forward) it / 8 else -it / 8 } + fadeIn(tween(240)))
-                .togetherWith(
-                    slideOutHorizontally(slide) { if (forward) -it / 8 else it / 8 } + fadeOut(tween(140)),
-                )
+            (slideInHorizontally(slide) { if (forward) it / 8 else -it / 8 } + fadeIn(tween(240))).togetherWith(
+                slideOutHorizontally(slide) { if (forward) -it / 8 else it / 8 } + fadeOut(tween(140)),
+            )
         },
         label = "setupStep",
     ) { current ->
