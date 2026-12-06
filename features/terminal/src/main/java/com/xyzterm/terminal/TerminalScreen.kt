@@ -203,7 +203,8 @@ private fun DrawerActionRow(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).semantics { role = Role.Button }.pressScale(),
+        modifier =
+            modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).semantics { role = Role.Button }.pressScale(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = cardBorder(),
@@ -287,9 +288,9 @@ private fun TerminalTopBar(terminalActivity: Terminal, scope: CoroutineScope, dr
                         )
                     Box(
                         modifier =
-                            Modifier.size(8.dp)
-                                .background(dotColor, CircleShape)
-                                .semantics { contentDescription = sessionStateLabel },
+                            Modifier.size(8.dp).background(dotColor, CircleShape).semantics {
+                                contentDescription = sessionStateLabel
+                            },
                     )
                     SessionTitle(terminalActivity)
                 }

@@ -45,8 +45,7 @@ fun Modifier.pressScale(pressedScale: Float = 0.97f): Modifier {
                 ),
             label = "pressScale",
         )
-    return this
-        .pointerInput(Unit) {
+    return this.pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 pressed = true
