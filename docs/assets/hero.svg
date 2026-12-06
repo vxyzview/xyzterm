@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-label="xyzterm - a real Alpine Linux shell in your pocket">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A3A40"/>
+      <stop offset="1" stop-color="#051C20"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7CF2DC"/>
+      <stop offset="1" stop-color="#3ED0B4"/>
+    </linearGradient>
+  </defs>
+
+  <!-- plate -->
+  <rect width="1200" height="420" fill="url(#plate)"/>
+
+  <!-- expressive blobs -->
+  <circle cx="110" cy="60" r="170" fill="#7CF2DC" opacity="0.08"/>
+  <circle cx="1120" cy="380" r="200" fill="#FFB4A9" opacity="0.08"/>
+  <circle cx="980" cy="40" r="90" fill="#C9C2FF" opacity="0.10"/>
+
+  <!-- mountain: Alpine -->
+  <path d="M905,330 L975,205 L1015,270 L1050,215 L1135,330 Z" fill="#7CF2DC" opacity="0.14"/>
+  <path d="M955,330 L1015,235 L1075,330 Z" fill="#7CF2DC" opacity="0.10"/>
+
+  <!-- spark -->
+  <path d="M1075,95 C1080,112 1083,115 1100,120 C1083,125 1080,128 1075,145 C1070,128 1067,125 1050,120 C1067,115 1070,112 1075,95 Z" fill="#FFB4A9"/>
+
+  <!-- terminal card -->
+  <g transform="translate(70,90)">
+    <rect width="430" height="240" rx="52" fill="#0F4A52" stroke="#2E8C87" stroke-width="2"/>
+    <circle cx="44" cy="42" r="9" fill="#FFB4A9"/>
+    <circle cx="74" cy="42" r="9" fill="#FFD59E"/>
+    <circle cx="104" cy="42" r="9" fill="#7CF2DC"/>
+    <text x="42" y="165" font-family="ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace" font-size="72" font-weight="700" fill="url(#mint)">&gt;_</text>
+    <rect x="42" y="196" width="180" height="14" rx="7" fill="#7CF2DC" opacity="0.25"/>
+  </g>
+
+  <!-- wordmark -->
+  <text x="560" y="185" font-family="ui-rounded, 'SF Pro Rounded', 'Segoe UI', system-ui, sans-serif" font-size="104" font-weight="800" fill="#E8FFFA" letter-spacing="-2">xyzterm</text>
+  <text x="564" y="243" font-family="ui-rounded, 'SF Pro Rounded', 'Segoe UI', system-ui, sans-serif" font-size="30" font-weight="600" fill="#9AD9CF">a real Alpine Linux shell in your pocket</text>
+
+  <!-- chips -->
+  <g font-family="ui-rounded, 'SF Pro Rounded', 'Segoe UI', system-ui, sans-serif" font-size="20" font-weight="700">
+    <rect x="564" y="285" width="128" height="44" rx="22" fill="#7CF2DC" opacity="0.16"/>
+    <text x="584" y="314" fill="#7CF2DC">proot</text>
+
+    <rect x="706" y="285" width="150" height="44" rx="22" fill="#FFB4A9" opacity="0.16"/>
+    <text x="726" y="314" fill="#FFB4A9">no root</text>
+
+    <rect x="870" y="285" width="176" height="44" rx="22" fill="#C9C2FF" opacity="0.16"/>
+    <text x="890" y="314" fill="#C9C2FF">arm + arm64</text>
+  </g>
+</svg>
