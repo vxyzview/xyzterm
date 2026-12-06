@@ -32,4 +32,8 @@ android {
     kotlin { jvmToolchain(21) }
 }
 
-dependencies { implementation(libs.androidx.core.ktx) }
+dependencies {
+    implementation(libs.androidx.core.ktx)
+    // The drawable icons reference ?attr/colorControlNormal, defined by appcompat.
+    implementation(libs.androidx.appcompat)
+}
