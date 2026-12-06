@@ -107,8 +107,8 @@ import com.xyzterm.theme.LocalThemeHolder
 import com.xyzterm.theme.ThemeHolder
 import com.xyzterm.theme.yellowStatus
 import com.xyzterm.utils.DEFAULT_TERMINAL_FONT_PATH
-import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.FontCache
+import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.dpToPx
 import com.xyzterm.utils.isDarkTheme
 import java.lang.ref.WeakReference

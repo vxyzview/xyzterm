@@ -11,15 +11,12 @@ data class Snippet(val label: String, val command: String)
 
 object SnippetStore {
     /**
-     * Expands the insertion-time variables $CWD, $CLIP and $DATE. There is no escape for a literal marker; the
-     * commands are shell text where these tokens are far more useful than they are likely to appear by accident.
+     * Expands the insertion-time variables $CWD, $CLIP and $DATE. There is no escape for a literal marker; the commands
+     * are shell text where these tokens are far more useful than they are likely to appear by accident.
      */
     fun expand(command: String, cwd: String?, clipboard: String?, date: Date = Date()): String {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(date)
-        return command
-            .replace("\$CWD", cwd.orEmpty())
-            .replace("\$CLIP", clipboard.orEmpty())
-            .replace("\$DATE", stamp)
+        return command.replace("\$CWD", cwd.orEmpty()).replace("\$CLIP", clipboard.orEmpty()).replace("\$DATE", stamp)
     }
 
     fun decode(json: String): List<Snippet> = runCatching {
