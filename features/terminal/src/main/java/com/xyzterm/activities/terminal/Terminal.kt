@@ -719,14 +719,14 @@ class Terminal : AppCompatActivity() {
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Surface(
-                                        modifier = Modifier.size(56.dp),
-                                        shape = MaterialTheme.shapes.medium,
+                                        modifier = Modifier.size(64.dp),
+                                        shape = MaterialTheme.shapes.large,
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     ) {
                                         Icon(
                                             painter = painterResource(drawables.alpine_linux),
                                             contentDescription = null,
-                                            modifier = Modifier.padding(10.dp),
+                                            modifier = Modifier.padding(12.dp),
                                             tint = MaterialTheme.colorScheme.primary,
                                         )
                                     }

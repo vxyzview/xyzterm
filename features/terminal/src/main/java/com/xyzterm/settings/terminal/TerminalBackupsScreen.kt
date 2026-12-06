@@ -40,6 +40,7 @@ import com.xyzterm.components.SingleInputDialog
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.file.toFileObject
 import com.xyzterm.resources.getFilledString
 import com.xyzterm.resources.getString
@@ -545,7 +546,7 @@ private fun BackupItem(backup: File, onRestore: () -> Unit, onDelete: () -> Unit
 
     // Tap anywhere on the entry to restore; trash icon deletes.
     PreferenceTemplate(
-        modifier = Modifier.clickable(onClick = onRestore),
+        modifier = Modifier.clickable(onClick = onRestore).pressScale(),
         verticalPadding = 10.dp,
         title = { Text(text = backup.name) },
         description = { Text(text = details) },

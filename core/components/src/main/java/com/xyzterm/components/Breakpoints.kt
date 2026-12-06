@@ -6,4 +6,7 @@ import androidx.compose.ui.unit.dp
 object Breakpoints {
     val ExpandedWidth = 840.dp
     val PermanentDrawerWidth = 1080.dp
+
+    /** Preference content stops growing here; on tablets it is centered instead of stretched edge to edge. */
+    val ContentMaxWidth = 760.dp
 }

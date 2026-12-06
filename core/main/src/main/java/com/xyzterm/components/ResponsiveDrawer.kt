@@ -37,7 +37,8 @@ inline fun getDrawerWidth(): Dp {
     val density = LocalDensity.current
     val widthPx = LocalWindowInfo.current.containerSize.width
     val width = with(density) { (widthPx * 0.83f).toDp() }
-    return width
+    // A modal drawer is a side panel, not a page: stop growing on tablets.
+    return width.coerceAtMost(420.dp)
 }
 
 @Composable

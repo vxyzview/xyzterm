@@ -92,6 +92,7 @@ import com.xyzterm.components.SingleInputDialog
 import com.xyzterm.components.XyzDropdownMenuItem
 import com.xyzterm.components.compose.preferences.base.ProvideIsExpandedScreen
 import com.xyzterm.components.compose.utils.cardBorder
+import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.exec.pendingCommand
 import com.xyzterm.file.child
 import com.xyzterm.file.sandboxDir
@@ -177,7 +178,8 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
 private fun InputPanel(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
+        // Expressive top corners: the panel reads as a tray docked to the bottom edge.
+        shape = MaterialTheme.shapes.large.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = cardBorder(),
     ) {
@@ -201,7 +203,7 @@ private fun DrawerActionRow(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).semantics { role = Role.Button },
+        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).semantics { role = Role.Button }.pressScale(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = cardBorder(),
@@ -272,17 +274,21 @@ private fun TerminalTopBar(terminalActivity: Terminal, scope: CoroutineScope, dr
                     }
                     val sessionStateLabel =
                         stringResource(if (bellPulse) strings.session_attention else strings.session_running)
+                    // The dot cross-fades instead of snapping when the bell rings.
+                    val dotColor by
+                        animateColorAsState(
+                            targetValue =
+                                if (bellPulse) {
+                                    MaterialTheme.colorScheme.yellowStatus
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                            label = "sessionDot",
+                        )
                     Box(
                         modifier =
                             Modifier.size(8.dp)
-                                .background(
-                                    if (bellPulse) {
-                                        MaterialTheme.colorScheme.yellowStatus
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
-                                    CircleShape,
-                                )
+                                .background(dotColor, CircleShape)
                                 .semantics { contentDescription = sessionStateLabel },
                     )
                     SessionTitle(terminalActivity)
@@ -681,7 +687,7 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                             shape = MaterialTheme.shapes.large,
                             color = rowColor,
                             border = if (isSelected) null else cardBorder(),
-                            modifier = Modifier.fillMaxWidth().animateItem(),
+                            modifier = Modifier.fillMaxWidth().animateItem().pressScale(),
                         ) {
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(modifier = Modifier.width(16.dp))

@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.pressScale
 
 @Composable
 fun PreferenceCategory(
@@ -47,7 +48,11 @@ fun PreferenceCategory(
     enabled: Boolean = true,
 ) {
     PreferenceTemplate(
-        modifier = modifier.semantics { role = Role.Button }.clickable(enabled = enabled) { onNavigate() },
+        modifier =
+            modifier
+                .semantics { role = Role.Button }
+                .clickable(enabled = enabled) { onNavigate() }
+                .pressScale(),
         verticalPadding = 14.dp,
         title = {
             Text(
