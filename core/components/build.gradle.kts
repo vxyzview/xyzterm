@@ -7,6 +7,8 @@ plugins {
 android {
     namespace = "com.xyzterm.components"
     compileSdk = 37
+    // Compose 1.13 (BOM 2026.12.00) requires compiling against API 37.1+.
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 26
