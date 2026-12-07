@@ -15,6 +15,7 @@ import android.os.PowerManager
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.xyzterm.activities.terminal.Terminal
@@ -417,6 +418,19 @@ class SessionService : Service() {
                 wakeLockIntent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+        // Inline reply: type a command here instead of opening the app. RemoteInput
+        // fills in the result, so this PendingIntent has to stay mutable.
+        val replyPendingIntent =
+            PendingIntent.getBroadcast(
+                this,
+                3,
+                Intent(this, TerminalInputReceiver::class.java).apply { action = TerminalInputReceiver.ACTION_REPLY },
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        val remoteInput =
+            RemoteInput.Builder(TerminalInputReceiver.KEY_TEXT)
+                .setLabel(strings.terminal_input_hint.getString())
+                .build()
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(strings.notification_title.getString())
@@ -424,6 +438,11 @@ class SessionService : Service() {
             .setSmallIcon(drawables.terminal)
             .setContentIntent(pendingIntent)
             .addAction(NotificationCompat.Action.Builder(null, strings.exit.getString(), exitPendingIntent).build())
+            .addAction(
+                NotificationCompat.Action.Builder(null, strings.type_command.getString(), replyPendingIntent)
+                    .addRemoteInput(remoteInput)
+                    .build(),
+            )
             .addAction(
                 NotificationCompat.Action.Builder(
                         null,

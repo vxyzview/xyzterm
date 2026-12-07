@@ -21,6 +21,10 @@
         </receiver>
 
         <receiver
+            android:name="com.xyzterm.terminal.TerminalInputReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="com.xyzterm.terminal.TerminalWidgetProvider"
             android:exported="false"
             android:label="@string/app_name">

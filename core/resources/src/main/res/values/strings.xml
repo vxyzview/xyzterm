@@ -393,4 +393,11 @@
     <string name="widget_open_terminal">Open terminal</string>
     <string name="widget_description">Terminal controls and quick commands</string>
     <string name="widget_no_session">No session running</string>
+    <string name="widget_key_enter">Enter</string>
+    <string name="widget_key_tab">Tab</string>
+    <string name="widget_key_up">Up</string>
+    <string name="widget_key_ctrl_c">^C</string>
+    <string name="widget_key_esc">Esc</string>
+    <string name="type_command">Type command</string>
+    <string name="terminal_input_hint">Command for the active session</string>
 </resources>

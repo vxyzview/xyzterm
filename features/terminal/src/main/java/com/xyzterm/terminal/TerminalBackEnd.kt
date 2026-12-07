@@ -139,6 +139,8 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
 
     override fun onTextChanged(changedSession: TerminalSession) {
         terminalView.get()?.onScreenUpdated()
+        // Mirror the active shell on the home-screen widget while the app is in the background.
+        TerminalWidgetProvider.onSessionOutput()
         // A plain `cd` does not change the title, so refresh on output too.
         if (Terminal.visibleSession === changedSession) refreshCwd(changedSession)
     }
