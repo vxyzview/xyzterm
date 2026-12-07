@@ -4,14 +4,14 @@
 
 <br />
 
-[![Latest release](https://img.shields.io/badge/release-v1.0.9-7CF2DC?style=for-the-badge&labelColor=0A3A40)](https://github.com/vxyzview/xyzterm/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.2.4-7CF2DC?style=for-the-badge&labelColor=0A3A40)](https://github.com/vxyzview/xyzterm/releases/latest)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&labelColor=0A3A40)](https://www.android.com/)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-C9C2FF?style=for-the-badge&labelColor=0A3A40)](https://www.gnu.org/licenses/gpl-3.0.en.html)
 
 [![F-Droid pending](https://img.shields.io/badge/F--Droid-pending-FFB4A9?style=flat-square&labelColor=0A3A40)](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/46623)
 [![CI](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml/badge.svg?style=flat-square)](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml)
-[![Reproducible](https://img.shields.io/badge/builds-reproducible-7CF2DC?style=flat-square&labelColor=0A3A40)](.github/workflows/reproducible.yml)
-[![No telemetry](https://img.shields.io/badge/telemetry-none-7CF2DC?style=flat-square&labelColor=0A3A40)](#privacy)
+[![Reproducible](https://img.shields.io/badge/builds-reproducible-7CF2DC?style=flat-square)](.github/workflows/reproducible.yml)
+[![No telemetry](https://img.shields.io/badge/telemetry-none-7CF2DC?style=flat-square)](#privacy)
 
 <sub>Copyright © 2026 vxyzview · free software, GPL-3.0-or-later</sub>
 
@@ -24,65 +24,56 @@
 <p>Nothing sits between you and the prompt.</p>
 </div>
 
-<table align="center">
-<tr>
-<td align="center"><b>Base</b><br/>Alpine Linux, per ABI</td>
-<td align="center"><b>Runtime</b><br/>proot, no root</td>
-<td align="center"><b>Interface</b><br/>terminal + Material You</td>
-<td align="center"><b>Network</b><br/>only what you run</td>
-</tr>
-</table>
-
----
-
 ## What is xyzterm?
 
-**xyzterm** is a minimal, terminal-only Android app that runs a **real [proot](https://github.com/termux/proot)-based Alpine Linux environment** with a full terminal emulator.
+**xyzterm** is a minimal, terminal-only Android app that runs a real **Alpine Linux** environment through **[proot](https://github.com/termux/proot)** - no root, no unlock, no custom ROM - with a full terminal emulator on top.
 
-Tap the icon and you are in a shell. That's it. No code editor, no file manager, no git UI, no extension marketplace - nothing between you and the command line. A pocket Linux box that respects your attention as much as your privacy.
+Tap the icon and you are in a shell. No code editor, no file manager, no extension marketplace - nothing between you and the command line. A pocket Linux box that respects your attention as much as your privacy.
 
 > **The shell is the product.** Everything else stays out of the way.
 
----
-
 ## Highlights
 
-### ⚡ The terminal
+### The terminal
 
 | | |
 |---|---|
-| 🐧 **Real Alpine Linux, no root** | A proot userspace rootfs per ABI (`arm`, `arm64`), bundled inside the APK and installed on first launch. x86 devices have no bundled rootfs and are unsupported. No privileged binaries, no unlocked bootloader, no warranty voided. |
-| ⌨️ **Full terminal emulator** | Configurable font, font size, cursor style, scrollback buffer and colors. |
-| 🧰 **Extra-keys row** | ESC / CTRL / ALT / arrows / TAB / HOME / END / PGUP / PGDN one tap away, fully customizable in [Termux extra-keys JSON format](https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row) with live validation. |
-| 🎛 **Hardware keyboard, mouse, gamepad** | Ctrl/Alt/Shift pass through, mouse reporting works in TUI apps, controller buttons map to Enter/Esc/Tab/Page keys. Default shortcuts are in [KEYBINDS.md](docs/KEYBINDS.md). |
-| 📋 **Clipboard keybindings** | Paste multi-line input safely, without auto-execution surprises. |
+| **Real Alpine Linux, no root** | A proot userspace rootfs per ABI (`arm`, `arm64`), bundled inside the APK and installed on first launch. x86 devices have no bundled rootfs and are unsupported. No privileged binaries, no unlocked bootloader, no warranty voided. |
+| **Full terminal emulator** | Configurable font, font size, cursor style, scrollback buffer and colors, with in-terminal scrollback search. |
+| **Extra-keys row** | ESC / CTRL / ALT / arrows / TAB / HOME / END / PGUP / PGDN one tap away, fully customizable in [Termux extra-keys JSON format](https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row) with live validation. |
+| **Hardware keyboard, mouse, gamepad** | Ctrl/Alt/Shift pass through, mouse reporting works in TUI apps, controller buttons map to Enter/Esc/Tab/Page keys. Default shortcuts are in [KEYBINDS.md](docs/KEYBINDS.md). |
+| **Clipboard, done safely** | Ctrl+Shift+C/V keybindings, multi-line pastes ask before running, huge scrollback is copied and shared through a file instead of crashing on a binder limit. |
 
-### 🗂 Sessions & data
-
-| | |
-|---|---|
-| 🪟 **Multiple named sessions** | Add, rename, delete, switch from the drawer; sessions persist across restarts and survive backgrounding. |
-| 📁 **Custom binds** | Expose any host folder inside the Alpine environment at a guest path of your choosing (Settings → Terminal → Custom binds). |
-| 💾 **Backup & restore** | Export the whole sandbox as a `.tar.gz` (optionally encrypted) and restore it on a new device. Auto-backup with automatic pruning. |
-| 🔌 **Expose to other apps** | An optional SAF document provider lets file managers reach the sandbox. |
-
-### 🎨 Look & feel
+### Sessions & data
 
 | | |
 |---|---|
-| 🌈 **Terminal themes** | Including pure-black **AMOLED** and Android **dynamic color (Material You)**. |
-| ✨ **Material 3 Expressive** | Expressive motion, bold type and springy, tactile components throughout. |
-| 🧭 **App-wide theming** | Light / dark / auto, multiple built-in themes, icon packs. |
-| 🪶 **Minimal by design** | Settings screens contain exactly what a terminal needs. Nothing else. |
+| **Multiple named sessions** | Add, rename, delete, switch from the drawer or the tab strip; sessions persist across restarts and survive backgrounding. |
+| **Home-screen widget** | Mirrors the active shell, sends quick keys and runs your first three snippets without opening the app. |
+| **Snippets** | One-tap command chips with `$CWD`, `$CLIP` and `$DATE` expanded at insertion time. |
+| **SSH profiles** | Save `user@host:port` destinations and open a session running `ssh` with one tap. |
+| **Custom binds** | Expose any host folder inside the Alpine environment at a guest path of your choosing (Settings → Terminal → Custom binds). |
+| **Backup & restore** | Export the whole sandbox as a `.tar.gz` (optionally encrypted), restore it on a new device, and auto-backup with pruning plus an optional SAF mirror that survives uninstall. Light mode backs up your home and the package list only. |
+| **Package manager** | Run `apk update`, `apk upgrade` and `apk info` from the settings UI and read the output in place. |
+| **Expose to other apps** | An optional SAF document provider lets file managers reach your home directory. |
 
-### 🛡 Trust
+### Look & feel
 
 | | |
 |---|---|
-| 🕵️ **Zero telemetry** | No analytics, no third-party crash reporting, no network calls you didn't make yourself. |
-| ✅ **Verified rootfs** | CI downloads the pinned Alpine minirootfs, checks its published SHA-256, installs the shell packages and bundles one per ABI. No rootfs is downloaded at runtime. |
-| 🔏 **Stable release signing** | Every GitHub release is signed with the same key, so updates install in place. |
-| 🔁 **Reproducible builds** | Verify our APKs match the source with [apksigcopier + diffoscope](docs/CONTRIBUTING.md). |
+| **Terminal themes** | Including pure-black **AMOLED** and Android **dynamic color (Material You)**. |
+| **Material 3 Expressive** | Expressive motion, bold type and springy, tactile components throughout. |
+| **App-wide theming** | Light / dark / auto, multiple built-in themes. |
+| **Minimal by design** | Settings screens contain exactly what a terminal needs. Nothing else. |
+
+### Trust
+
+| | |
+|---|---|
+| **Zero telemetry** | No analytics, no third-party crash reporting, no network calls you didn't make yourself. |
+| **Verified rootfs** | CI downloads the pinned Alpine minirootfs, checks its published SHA-256, installs the shell packages and bundles one per ABI. No rootfs is downloaded at runtime. |
+| **Stable release signing** | Every GitHub release is signed with the same key, so updates install in place. |
+| **Reproducible builds** | Verify our APKs match the source with [apksigcopier + diffoscope](docs/CONTRIBUTING.md). |
 
 ---
 
@@ -107,7 +98,7 @@ Tap the icon and you are in a shell. That's it. No code editor, no file manager,
 
 ## Get started
 
-1. **Install** [v1.0.9 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.0.9) - pick the APK matching your device's ABI - or [build it yourself](#build).
+1. **Install** [v1.2.4 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.2.4) - pick the APK matching your device's ABI - or [build it yourself](#build).
 2. **Open xyzterm** - the bundled Alpine rootfs installs automatically on first launch (a one-time local setup, no download).
 3. **You're in a real Alpine Linux shell.**
 
@@ -122,6 +113,7 @@ apk update && apk upgrade   # if that's your thing
 - Long-press / drawer (<kbd>☰</kbd>) manages sessions - spin up one per project
 - The gear icon opens terminal settings: fonts, cursor, scrollback, backups
 - Broken your extra-keys JSON? The editor validates live and *Reset all* restores defaults
+- Place the widget on your home screen for a live mirror of the active shell
 
 </details>
 

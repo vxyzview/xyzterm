@@ -1,1 +1,1 @@
-Real Arch Linux shell — no root, no telemetry
+Real Alpine Linux shell — no root, no telemetry
