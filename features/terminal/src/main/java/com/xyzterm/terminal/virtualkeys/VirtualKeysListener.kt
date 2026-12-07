@@ -52,9 +52,9 @@ internal fun applyVirtualKeyModifiers(text: String, ctrl: Boolean, shift: Boolea
 }
 
 /**
- * Expands one extra key or a macro ("CTRL c d") into terminal bytes. Modifier tokens apply to the next key only,
- * like a sticky modifier; the keys of a macro are sent one after another. A plain key is never split on spaces -
- * only a macro is a space-separated sequence.
+ * Expands one extra key or a macro ("CTRL c d") into terminal bytes. Modifier tokens apply to the next key only, like a
+ * sticky modifier; the keys of a macro are sent one after another. A plain key is never split on spaces - only a macro
+ * is a space-separated sequence.
  */
 internal fun virtualKeyBytes(
     key: String,

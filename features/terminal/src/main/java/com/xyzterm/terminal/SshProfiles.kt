@@ -31,8 +31,8 @@ private val gson = Gson()
 
 /**
  * Host and user become ssh arguments, and sandbox.sh re-joins those into one shell string (`bash -c "$*"`). A value
- * with shell syntax, or a leading "-" (read as an ssh option), could run arbitrary commands, so only plain
- * destination characters are accepted.
+ * with shell syntax, or a leading "-" (read as an ssh option), could run arbitrary commands, so only plain destination
+ * characters are accepted.
  */
 internal fun isValidSshHost(host: String): Boolean =
     host.isNotEmpty() && !host.startsWith("-") && host.all { it.isLetterOrDigit() || it in ".-:_%" }
