@@ -23,7 +23,17 @@ import com.google.android.material.color.MaterialColors
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.isDarkTheme
 
-val currentTheme = derivedStateOf { builtInThemes.find { it.id == Settings.theme } ?: omColor }
+// Resolved by id so startup only builds the selected theme; the full list is
+// built lazily when the theme picker reads it.
+val currentTheme = derivedStateOf {
+    when (Settings.theme) {
+        "lime" -> lime
+        "tokyonight" -> tokyonight
+        "gruvbox" -> gruvbox
+        "ayu" -> ayu
+        else -> omColor
+    }
+}
 
 /** Sentinel theme id for the device's wallpaper-derived dynamic (Material You) colors. Always on. */
 const val DYNAMIC_THEME_ID = "dynamic"

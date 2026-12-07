@@ -100,7 +100,8 @@ fun SetupFlow(
         mutableStateOf(
             when {
                 !Settings.shown_disclaimer -> SetupStep.Terms
-                FilePermission.needsStoragePermission(activity) || activity.notificationPermissionNeeded() ->
+                FilePermission.needsStoragePermission(activity) ||
+                    (activity.notificationPermissionNeeded() && !Settings.shown_permissions) ->
                     SetupStep.Permissions
                 else -> SetupStep.Install
             },
@@ -129,7 +130,14 @@ fun SetupFlow(
                     onDecline = { activity.finishAffinity() },
                 )
 
-            SetupStep.Permissions -> PermissionStep(activity = activity, onContinue = { step = SetupStep.Install })
+            SetupStep.Permissions ->
+                PermissionStep(
+                    activity = activity,
+                    onContinue = {
+                        Settings.shown_permissions = true
+                        step = SetupStep.Install
+                    },
+                )
 
             SetupStep.Install -> installContent()
         }

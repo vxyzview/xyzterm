@@ -111,6 +111,7 @@ import com.xyzterm.theme.warningSurface
 import com.xyzterm.utils.AppDialogHost
 import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.formatFileSize
+import com.xyzterm.utils.toast
 import java.io.File
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -277,13 +278,35 @@ class Terminal : AppCompatActivity() {
 
         val sessionId = File(pwd).name.takeIf { it.isNotBlank() } ?: return
 
-        lifecycleScope.launch(Dispatchers.Main) {
-            val client = TerminalBackEnd()
-            val info = binder.getSessionInfoByPwd(pwd) ?: binder.createSession(sessionId, client, this@Terminal)
+        // Already open for this directory: just switch to it.
+        val existing = binder.getSessionInfoByPwd(pwd)
+        if (existing != null) {
+            lifecycleScope.launch(Dispatchers.Main) { this@Terminal.changeSession(existing.id) }
+            return
+        }
+        // No shell attached yet: attachOrCreateSession creates one at this cwd
+        // (getPwd reads the intent), so creating a second one here would leave a
+        // stray session behind and attach the wrong one.
+        if (terminalView.get()?.mTermSession == null) {
+            binder.getService().currentSession.value = sessionId
+            return
+        }
+        if (!hasSessionRoom()) {
+            toast(strings.session_limit_reached)
+            return
+        }
 
+        lifecycleScope.launch(Dispatchers.Main) {
+            val info = binder.createSession(sessionId, TerminalBackEnd(), this@Terminal)
             this@Terminal.changeSession(info.id)
             setIntent(intent)
         }
+    }
+
+    /** Externally triggered session creation is capped so another app cannot spawn shells without bound. */
+    private fun hasSessionRoom(): Boolean {
+        val service = sessionBinder?.get()?.getService() ?: return false
+        return service.sessionList.size < SessionService.MAX_SESSIONS
     }
 
     /**
@@ -302,6 +325,10 @@ class Terminal : AppCompatActivity() {
                 when (action) {
                     "new-session" ->
                         lifecycleScope.launch(Dispatchers.Main) {
+                            if (!hasSessionRoom()) {
+                                toast(strings.session_limit_reached)
+                                return@launch
+                            }
                             val info = binder.createNumberedSession(TerminalBackEnd(), this@Terminal)
                             this@Terminal.changeSession(info.id)
                         }
@@ -335,6 +362,10 @@ class Terminal : AppCompatActivity() {
                 }
                 lifecycleScope.launch(Dispatchers.Main) {
                     if (name !in binder.getService().sessionList) {
+                        if (!hasSessionRoom()) {
+                            toast(strings.session_limit_reached)
+                            return@launch
+                        }
                         binder.createSession(name, TerminalBackEnd(), this@Terminal)
                     }
                     this@Terminal.changeSession(name)

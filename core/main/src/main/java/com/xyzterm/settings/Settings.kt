@@ -18,6 +18,8 @@ import kotlin.reflect.KProperty
 // NOTE: USE snake_case FOR KEYS!
 object Settings {
     var shown_disclaimer by CachedPreference("shown_disclaimer", false)
+    // The optional permission step is offered once; "Not now" must not bring it back on every launch.
+    var shown_permissions by CachedPreference("shown_permissions", false)
     var shown_setup_complete by CachedPreference("shown_setup_complete", false)
     var amoled by CachedPreference("amoled", false)
     var check_for_update by CachedPreference("check_update", false)

@@ -15,6 +15,7 @@ import com.xyzterm.settings.Settings
 import com.xyzterm.utils.GithubReleasesApi
 import com.xyzterm.utils.application
 import com.xyzterm.utils.dialogRes
+import com.xyzterm.utils.okHttpClient
 import com.xyzterm.utils.toast
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +23,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** Only well-formed release tags may reach the APK filename/path. */
@@ -145,7 +145,7 @@ object UpdateManager {
                                 "https://github.com/$UPDATE_OWNER/$UPDATE_REPO/releases/latest/download/$apkName",
                             )
                             .build()
-                    OkHttpClient().newCall(request).execute().use { response ->
+                    okHttpClient.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) error("download failed: ${response.code}")
                         target.outputStream().use { response.body.byteStream().copyTo(it) }
                     }

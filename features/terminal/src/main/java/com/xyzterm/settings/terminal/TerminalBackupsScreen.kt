@@ -96,7 +96,16 @@ fun TerminalBackupsScreen() {
             }
     }
 
+    // Reading the sandbox while a shell writes to it produces a torn archive,
+    // so both backup paths refuse while sessions are live (restore does the same).
+    fun sessionsActive(): Boolean {
+        val active = Terminal.instance?.sessionBinder?.get()?.getService()?.hasActiveWork() == true
+        if (active) toast(strings.backup_sessions_active)
+        return active
+    }
+
     fun launchExport(passphrase: String) {
+        if (sessionsActive()) return
         (activity as? SettingsActivity)?.fileManager?.let { fileManager ->
             fileManager.createNewFile(
                 mimeType = "application/octet-stream",
@@ -246,6 +255,7 @@ fun TerminalBackupsScreen() {
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
+                        if (sessionsActive()) return@Button
                         val loading = LoadingPopup(activity, null)
                         loading.show()
                         DefaultScope.launch(Dispatchers.IO) {
@@ -394,13 +404,22 @@ fun TerminalBackupsScreen() {
                         )
                     },
                     onDelete = {
-                        DefaultScope.launch(Dispatchers.IO) {
-                            val ok = runCatching { backup.delete() }.getOrDefault(false)
-                            withContext(Dispatchers.Main + NonCancellable) {
-                                toast(if (ok) strings.success else strings.failed)
-                            }
-                            refreshTrigger++
-                        }
+                        dialogRes(
+                            activity = activity,
+                            title = strings.delete.getString(),
+                            msg = backup.name,
+                            okRes = strings.delete,
+                            onCancel = {},
+                            onOk = {
+                                DefaultScope.launch(Dispatchers.IO) {
+                                    val ok = runCatching { backup.delete() }.getOrDefault(false)
+                                    withContext(Dispatchers.Main + NonCancellable) {
+                                        toast(if (ok) strings.success else strings.failed)
+                                    }
+                                    refreshTrigger++
+                                }
+                            },
+                        )
                     },
                 )
             }

@@ -476,15 +476,18 @@ class SessionService : Service() {
     }
 
     private val notificationHandler = Handler(Looper.getMainLooper())
-    private val notificationRunnable = Runnable { postNotificationNow() }
+    // The widget costs an IPC per update, so it shares the notification's
+    // coalescing window instead of refreshing on every session change.
+    private val notificationRunnable = Runnable {
+        postNotificationNow()
+        TerminalWidgetProvider.refresh(applicationContext)
+    }
 
     private fun updateNotification() {
         // Coalesce bursts (a script spawning many shells) into a single post.
         // ponytail: 500ms window, last call wins; bump if session churn needs tighter counts.
         notificationHandler.removeCallbacks(notificationRunnable)
         notificationHandler.postDelayed(notificationRunnable, 500)
-        // Same coalescing idea for the widget's active-session line.
-        notificationHandler.post { TerminalWidgetProvider.refresh(applicationContext) }
     }
 
     private fun postNotificationNow() {
@@ -506,6 +509,9 @@ class SessionService : Service() {
 
     companion object {
         const val SAVED_SESSIONS_KEY = "saved_sessions"
+
+        /** Cap for externally triggered session creation (deep links, cwd intents). */
+        const val MAX_SESSIONS = 32
         private var instanceRef = WeakReference<SessionService>(null)
         val instance: SessionService?
             get() = instanceRef.get()

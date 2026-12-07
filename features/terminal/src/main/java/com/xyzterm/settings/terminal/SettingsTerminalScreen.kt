@@ -256,6 +256,11 @@ fun TerminalDataSettings(navController: NavController) {
                         onCancel = {},
                         okRes = strings.delete,
                         onOk = {
+                            // Deleting the rootfs under live shells strands them on deleted files.
+                            if (Terminal.instance?.sessionBinder?.get()?.getService()?.hasActiveWork() == true) {
+                                toast(strings.uninstall_sessions_active)
+                                return@dialogRes
+                            }
                             DefaultScope.launch(Dispatchers.IO) {
                                 val loading = LoadingPopup(activity, null)
                                 withContext(Dispatchers.Main) { runCatching { loading.show() } }
