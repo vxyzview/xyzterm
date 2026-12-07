@@ -17,9 +17,9 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 
 /**
- * Home-screen terminal controls. A widget cannot host a live terminal or a keyboard (RemoteViews only), so this
- * mirrors the active shell's last lines and sends keys/commands into it; typing full commands happens through the
- * terminal notification's reply field.
+ * Home-screen terminal controls. A widget cannot host a live terminal or a keyboard (RemoteViews only), so this mirrors
+ * the active shell's last lines and sends keys/commands into it; typing full commands happens through the terminal
+ * notification's reply field.
  */
 class TerminalWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -65,12 +65,11 @@ class TerminalWidgetProvider : AppWidgetProvider() {
                 Triple(R.id.widget_key_esc, "esc", "\u001b"),
             )
 
-        private val SNIPPET_IDS =
-            listOf(R.id.widget_snippet_0, R.id.widget_snippet_1, R.id.widget_snippet_2)
+        private val SNIPPET_IDS = listOf(R.id.widget_snippet_0, R.id.widget_snippet_1, R.id.widget_snippet_2)
 
         /**
-         * The last [maxLines] non-empty rows of the visible screen, which is the live part of the shell.
-         * Long lines are clipped so one `ls` cannot blow up the widget.
+         * The last [maxLines] non-empty rows of the visible screen, which is the live part of the shell. Long lines are
+         * clipped so one `ls` cannot blow up the widget.
          */
         internal fun terminalTail(
             session: TerminalSession?,
@@ -194,12 +193,7 @@ class TerminalWidgetProvider : AppWidgetProvider() {
             }
             // Clipboard reads are restricted in the background, so $CLIP may be empty here.
             val clipboard =
-                context
-                    .getSystemService(ClipboardManager::class.java)
-                    ?.primaryClip
-                    ?.getItemAt(0)
-                    ?.text
-                    ?.toString()
+                context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString()
             session.write(SnippetStore.expand(snippet.command, TerminalLiveState.cwds[session], clipboard) + "\n")
         }
 
