@@ -101,8 +101,7 @@ fun SetupFlow(
             when {
                 !Settings.shown_disclaimer -> SetupStep.Terms
                 FilePermission.needsStoragePermission(activity) ||
-                    (activity.notificationPermissionNeeded() && !Settings.shown_permissions) ->
-                    SetupStep.Permissions
+                    (activity.notificationPermissionNeeded() && !Settings.shown_permissions) -> SetupStep.Permissions
                 else -> SetupStep.Install
             },
         )
