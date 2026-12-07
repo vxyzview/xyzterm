@@ -271,6 +271,9 @@ class SessionService : Service() {
     /** True while shells are running or being restored — backups and restores must wait. */
     fun hasActiveWork(): Boolean = restorePending || sessionList.isNotEmpty()
 
+    /** Live session by id; the widget writes its quick commands into the active shell through this. */
+    fun getLiveSession(id: SessionId): TerminalSession? = sessions[id]
+
     /** Runs [callback] once the in-flight session restore has published, or immediately. */
     fun onRestored(callback: () -> Unit) {
         if (restorePending && !activePublished) {
@@ -458,6 +461,8 @@ class SessionService : Service() {
         // ponytail: 500ms window, last call wins; bump if session churn needs tighter counts.
         notificationHandler.removeCallbacks(notificationRunnable)
         notificationHandler.postDelayed(notificationRunnable, 500)
+        // Same coalescing idea for the widget's active-session line.
+        notificationHandler.post { TerminalWidgetProvider.refresh(applicationContext) }
     }
 
     private fun postNotificationNow() {

@@ -94,6 +94,7 @@ import com.xyzterm.terminal.SetupCompleteScreen
 import com.xyzterm.terminal.SetupFlow
 import com.xyzterm.terminal.TerminalBackEnd
 import com.xyzterm.terminal.TerminalScreen
+import com.xyzterm.terminal.TerminalWidgetProvider
 import com.xyzterm.terminal.changeSession
 import com.xyzterm.terminal.fullScrollbackBounds
 import com.xyzterm.terminal.gamepadBytes
@@ -245,6 +246,8 @@ class Terminal : AppCompatActivity() {
         super.onResume()
         instance = this
         isForeground = true
+        // The widget shows the active session, which may have changed while we were away.
+        TerminalWidgetProvider.refresh(this)
     }
 
     fun handleIntent(intent: Intent) {

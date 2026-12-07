@@ -391,5 +391,6 @@
 
     <!-- Home screen widget -->
     <string name="widget_open_terminal">Open terminal</string>
-    <string name="widget_description">Launches xyzterm</string>
+    <string name="widget_description">Terminal controls and quick commands</string>
+    <string name="widget_no_session">No session running</string>
 </resources>
