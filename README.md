@@ -4,14 +4,14 @@
 
 <br />
 
-[![Latest release](https://img.shields.io/badge/release-v1.2.4-7CF2DC?style=for-the-badge&labelColor=0A3A40)](https://github.com/vxyzview/xyzterm/releases/latest)
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&labelColor=0A3A40)](https://www.android.com/)
-[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-C9C2FF?style=for-the-badge&labelColor=0A3A40)](https://www.gnu.org/licenses/gpl-3.0.en.html)
+[![Latest release](https://img.shields.io/badge/release-v1.2.4-D4AB88?style=for-the-badge&labelColor=1A1816)](https://github.com/vxyzview/xyzterm/releases/latest)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-9CCFD8?style=for-the-badge&labelColor=1A1816)](https://www.android.com/)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-D3C4B4?style=for-the-badge&labelColor=1A1816)](https://www.gnu.org/licenses/gpl-3.0.en.html)
 
-[![F-Droid pending](https://img.shields.io/badge/F--Droid-pending-FFB4A9?style=flat-square&labelColor=0A3A40)](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/46623)
+[![F-Droid pending](https://img.shields.io/badge/F--Droid-pending-FFB4AB?style=flat-square&labelColor=1A1816)](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/46623)
 [![CI](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml/badge.svg?style=flat-square)](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml)
-[![Reproducible](https://img.shields.io/badge/builds-reproducible-7CF2DC?style=flat-square)](.github/workflows/reproducible.yml)
-[![No telemetry](https://img.shields.io/badge/telemetry-none-7CF2DC?style=flat-square)](#privacy)
+[![Reproducible](https://img.shields.io/badge/builds-reproducible-D4AB88?style=flat-square&labelColor=1A1816)](.github/workflows/reproducible.yml)
+[![No telemetry](https://img.shields.io/badge/telemetry-none-9CCFD8?style=flat-square&labelColor=1A1816)](#privacy)
 
 <sub>Copyright © 2026 vxyzview · free software, GPL-3.0-or-later</sub>
 

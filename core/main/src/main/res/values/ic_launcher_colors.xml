@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Deep teal plate; the mint glyph carries the expression. -->
-    <color name="ic_launcher_background">#FF0A3A40</color>
+    <!-- M3Y OmColor dark plate (surfaceContainerHigh); the tan prompt carries the expression. -->
+    <color name="ic_launcher_background">#FF1A1816</color>
 </resources>
