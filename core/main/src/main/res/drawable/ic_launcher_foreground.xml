@@ -1,35 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Expressive launcher glyph: a chunky rounded prompt with a spark accent.
-  108x108 adaptive-icon canvas; everything stays inside the 72dp safe zone.
+  Launcher glyph: a terminal prompt (chevron + underscore), one flat color.
+  108x108 adaptive-icon canvas. The group is centered by its visual bounds,
+  including the round caps (half the 10dp stroke): x 30..78, y 35..73, so its
+  center is exactly 54,54. Everything stays inside the 66dp safe circle.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Soft tonal halo behind the glyph -->
-    <path
-        android:fillAlpha="0.35"
-        android:fillColor="#FF2E8C87"
-        android:pathData="M54,22 a32,32 0 1,0 0.001,0 z" />
-    <!-- Prompt chevron -->
     <path
         android:fillColor="@android:color/transparent"
-        android:pathData="M40,42 L53,54 L40,66"
+        android:pathData="M35,40 L49,54 L35,68"
         android:strokeColor="#FF7CF2DC"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeWidth="9" />
-    <!-- Prompt underscore -->
+        android:strokeWidth="10" />
     <path
         android:fillColor="@android:color/transparent"
-        android:pathData="M59,66 H74"
+        android:pathData="M55,68 H73"
         android:strokeColor="#FF7CF2DC"
         android:strokeLineCap="round"
-        android:strokeWidth="9" />
-    <!-- Spark accent -->
-    <path
-        android:fillColor="#FFFFB4A9"
-        android:pathData="M76,32 C77.6,37.4 78.6,38.4 84,40 C78.6,41.6 77.6,42.6 76,48 C74.4,42.6 73.4,41.6 68,40 C73.4,38.4 74.4,37.4 76,32 Z" />
+        android:strokeWidth="10" />
 </vector>
