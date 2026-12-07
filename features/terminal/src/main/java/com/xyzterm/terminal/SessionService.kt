@@ -163,7 +163,7 @@ class SessionService : Service() {
                     fun publish(built: Pair<String, Pair<TerminalSession, String>>) {
                         val (id, pair) = built
                         val (session, pwd) = pair
-                        if (!daemonRunning || id in sessions) {
+                        if (!daemonRunning || sessions.containsKey(id)) {
                             // Already created elsewhere or service stopped — drop the duplicate.
                             session.finishIfRunning()
                         } else {
