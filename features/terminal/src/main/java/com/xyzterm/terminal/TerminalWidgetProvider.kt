@@ -16,8 +16,8 @@ import com.xyzterm.settings.Settings
 
 /**
  * Home-screen terminal controls. A widget cannot host a live terminal or a keyboard, but it can drive the running
- * shell: the configured snippets become one-tap command buttons that are written into the active session, so
- * packages can be installed without opening the app.
+ * shell: the configured snippets become one-tap command buttons that are written into the active session, so packages
+ * can be installed without opening the app.
  */
 class TerminalWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -45,8 +45,7 @@ class TerminalWidgetProvider : AppWidgetProvider() {
         const val ACTION_OPEN = "com.xyzterm.widget.OPEN"
         private const val EXTRA_INDEX = "index"
 
-        private val SNIPPET_IDS =
-            listOf(R.id.widget_snippet_0, R.id.widget_snippet_1, R.id.widget_snippet_2)
+        private val SNIPPET_IDS = listOf(R.id.widget_snippet_0, R.id.widget_snippet_1, R.id.widget_snippet_2)
 
         /** Re-renders every placed widget; cheap enough for resume and snippet edits. */
         fun refresh(context: Context) {
@@ -112,12 +111,7 @@ class TerminalWidgetProvider : AppWidgetProvider() {
             }
             // Clipboard reads are restricted in the background, so $CLIP may be empty here.
             val clipboard =
-                context
-                    .getSystemService(ClipboardManager::class.java)
-                    ?.primaryClip
-                    ?.getItemAt(0)
-                    ?.text
-                    ?.toString()
+                context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString()
             session.write(SnippetStore.expand(snippet.command, TerminalLiveState.cwds[session], clipboard) + "\n")
         }
 
