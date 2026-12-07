@@ -142,13 +142,15 @@ object KeybindingsManager {
     private fun buildKeybindMap(): MutableMap<KeyCombination, String> {
         val map = mutableMapOf<KeyCombination, String>()
 
-        customKeybinds.forEach { (commandId, keyCombination) -> map[keyCombination] = commandId }
-
         for (command in CommandProvider.commandList) {
             if (command.id in customKeybinds) continue
 
             command.defaultKeybinds?.let { map[it] = command.id }
         }
+
+        // Custom binds go last so a user's key is never shadowed by another
+        // command's default combination.
+        customKeybinds.forEach { (commandId, keyCombination) -> map[keyCombination] = commandId }
 
         return map
     }

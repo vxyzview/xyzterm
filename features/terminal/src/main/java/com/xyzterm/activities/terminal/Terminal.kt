@@ -492,15 +492,6 @@ class Terminal : AppCompatActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onDestroy() {
-        if (!isFinishing) {
-            super.onDestroy()
-            return
-        }
-
-        super.onDestroy()
-    }
-
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         FilePermission.onRequestPermissionsResult(requestCode, grantResults, lifecycleScope, this)
@@ -801,107 +792,6 @@ class Terminal : AppCompatActivity() {
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                }
-                            }
-                        }
-                        SetupCard(color = MaterialTheme.colorScheme.warningSurface) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Warning,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onWarningSurface,
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = stringResource(strings.warn_dont_leave_setup),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onWarningSurface,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
-                }
-                InstallStage.Copying -> {
-                    val progress =
-                        if (totalBytes > 0) {
-                            (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
-                        } else {
-                            null
-                        }
-                    val percent = ((progress ?: 0f) * 100).toInt()
-                    val installStatus = "${stringResource(strings.installing)} $percent%"
-                    SetupShell(step = 3) {
-                        SetupHeading(
-                            title = stringResource(strings.install_heading),
-                            description = stringResource(strings.install_desc),
-                        )
-                        SetupCard {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(18.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(
-                                        modifier = Modifier.size(72.dp),
-                                        shape = MaterialTheme.shapes.extraLarge,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(drawables.alpine_linux),
-                                            contentDescription = null,
-                                            modifier = Modifier.padding(16.dp),
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(18.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "$percent%",
-                                            style =
-                                                MaterialTheme.typography.displayMedium.copy(
-                                                    fontFeatureSettings = "tnum",
-                                                ),
-                                            fontWeight = FontWeight.ExtraBold,
-                                        )
-                                        Text(
-                                            text = stringResource(strings.installing),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                LinearWavyProgressIndicator(
-                                    progress = { progress ?: 0f },
-                                    modifier =
-                                        Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).semantics(
-                                            mergeDescendants = true,
-                                        ) {
-                                            contentDescription = installStatus
-                                        },
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(strings.install_patience),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (totalBytes > 0) {
-                                        Text(
-                                            text = "${formatFileSize(downloadedBytes)} / ${formatFileSize(totalBytes)}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
                                 }
                             }
                         }

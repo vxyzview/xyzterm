@@ -46,6 +46,9 @@ import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.SshProfile
 import com.xyzterm.terminal.decodeSshProfiles
 import com.xyzterm.terminal.encodeSshProfiles
+import com.xyzterm.terminal.isValidSshHost
+import com.xyzterm.terminal.isValidSshProfile
+import com.xyzterm.terminal.isValidSshUser
 import com.xyzterm.terminal.sshArgs
 import com.xyzterm.terminal.sshSessionId
 import com.xyzterm.terminal.sshTarget
@@ -185,6 +188,11 @@ private fun SshProfileDialog(
                     onValueChange = { host = it },
                     label = { Text(stringResource(strings.ssh_host)) },
                     singleLine = true,
+                    isError = host.isNotBlank() && !isValidSshHost(host.trim()),
+                    supportingText =
+                        if (host.isNotBlank() && !isValidSshHost(host.trim())) {
+                            { Text(stringResource(strings.name_invalid_err)) }
+                        } else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -192,6 +200,7 @@ private fun SshProfileDialog(
                     onValueChange = { user = it },
                     label = { Text(stringResource(strings.ssh_username)) },
                     singleLine = true,
+                    isError = !isValidSshUser(user.trim()),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -213,7 +222,7 @@ private fun SshProfileDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = host.isNotBlank(),
+                enabled = isValidSshProfile(SshProfile(name, user, host, port)),
                 onClick = {
                     onSave(
                         SshProfile(

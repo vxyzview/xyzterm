@@ -26,6 +26,7 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
 import java.lang.ref.WeakReference
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -44,8 +45,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 class SessionService : Service() {
-    private val sessions = hashMapOf<SessionId, TerminalSession>()
-    private val sessionWorkDirs = mutableMapOf<SessionId, SessionPwd>()
+    // Read from terminal reader/widget threads (sessionIdFor, getLiveSession) and
+    // written on Main; a plain HashMap is not safe under that.
+    private val sessions = ConcurrentHashMap<SessionId, TerminalSession>()
+    private val sessionWorkDirs = ConcurrentHashMap<SessionId, SessionPwd>()
     // Serializes the check-then-create window so two deep links cannot spawn one id twice.
     private val sessionCreationMutex = Mutex()
     val sessionList = mutableStateListOf<String>()

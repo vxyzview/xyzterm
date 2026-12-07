@@ -1,6 +1,7 @@
 package com.xyzterm.terminal
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,5 +39,28 @@ class SshProfilesTest {
     fun `session id only contains session-name characters`() {
         val id = sshSessionId(SshProfile("", "me", "user@example.com", "22"))
         assertTrue(id, id.matches(Regex("[A-Za-z0-9._-]+")))
+    }
+
+    @Test
+    fun `hosts that ssh would read as options or a shell word are rejected`() {
+        assertFalse(isValidSshHost("-oProxyCommand=id"))
+        assertFalse(isValidSshHost("example.com; id"))
+        assertFalse(isValidSshHost("two words"))
+        assertTrue(isValidSshHost("example.com"))
+        assertTrue(isValidSshHost("fe80::1%wlan0"))
+    }
+
+    @Test
+    fun `profiles with shell syntax in host, user or port are dropped on decode`() {
+        val dollar = 36.toChar()
+        val json =
+            """[
+                {"name":"a","user":"u","host":"h; rm -rf /","port":"22"},
+                {"name":"b","user":"u","host":"-oProxyCommand=id","port":"22"},
+                {"name":"c","user":"u${dollar}(id)","host":"h","port":"22"},
+                {"name":"d","user":"u","host":"h","port":"22; id"},
+                {"name":"ok","user":"root","host":"example.com","port":"2222"}
+            ]"""
+        assertEquals(listOf("ok"), decodeSshProfiles(json).map { it.name })
     }
 }

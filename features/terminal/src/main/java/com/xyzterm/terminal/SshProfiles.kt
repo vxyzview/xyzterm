@@ -29,11 +29,29 @@ internal fun sshArgs(profile: SshProfile): List<String> = buildList {
 
 private val gson = Gson()
 
+/**
+ * Host and user become ssh arguments, and sandbox.sh re-joins those into one shell string (`bash -c "$*"`). A value
+ * with shell syntax, or a leading "-" (read as an ssh option), could run arbitrary commands, so only plain
+ * destination characters are accepted.
+ */
+internal fun isValidSshHost(host: String): Boolean =
+    host.isNotEmpty() && !host.startsWith("-") && host.all { it.isLetterOrDigit() || it in ".-:_%" }
+
+internal fun isValidSshUser(user: String): Boolean =
+    user.isEmpty() || (!user.startsWith("-") && user.all { it.isLetterOrDigit() || it in "._-" })
+
+/** Empty means "default"; anything else must be a real TCP port. */
+internal fun isValidSshPort(port: String): Boolean =
+    port.isEmpty() || (port.all(Char::isDigit) && port.toIntOrNull()?.let { it in 1..65535 } == true)
+
+internal fun isValidSshProfile(profile: SshProfile): Boolean =
+    isValidSshHost(profile.host.trim()) && isValidSshUser(profile.user.trim()) && isValidSshPort(profile.port.trim())
+
 /** Decodes the stored JSON; malformed entries are skipped instead of failing the whole list. */
 internal fun decodeSshProfiles(json: String): List<SshProfile> = runCatching {
     gson
         .fromJson(json, Array<SshProfile>::class.java)
-        ?.filter { it.host.isNotBlank() }
+        ?.filter { isValidSshProfile(it) }
         ?.map { it.copy(port = it.port.ifBlank { "22" }) }
         .orEmpty()
 }

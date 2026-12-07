@@ -117,6 +117,7 @@ class TerminalFeature : Feature {
                 val intent = Intent(activity, Terminal::class.java)
                 activity.startActivity(intent)
             } catch (_: Exception) {
+                pendingCommand = null
                 toast("Terminal feature is not available in this build")
             }
         }

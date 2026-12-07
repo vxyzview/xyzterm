@@ -30,6 +30,7 @@ import com.xyzterm.components.ResetButton
 import com.xyzterm.components.compose.preferences.base.LocalIsExpandedScreen
 import com.xyzterm.components.compose.preferences.base.PreferenceScaffold
 import com.xyzterm.file.child
+import com.xyzterm.file.isSafeFileName
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
@@ -78,7 +79,10 @@ fun TerminalFontScreen() {
                                 }
                             }
 
-                            val destinationFile = File(context.filesDir, "fonts/$fileName")
+                            // DISPLAY_NAME comes from the picked provider: a name like
+                            // "../../local/bin/sandbox" would write outside fonts/.
+                            val safeName = fileName.takeIf { isSafeFileName(it) } ?: "terminal-font.ttf"
+                            val destinationFile = File(context.filesDir, "fonts/$safeName")
                             destinationFile.parentFile?.mkdirs()
                             // A re-picked font often lands on the same path — drop the
                             // stale cache entry or the preview keeps the old glyphs.
