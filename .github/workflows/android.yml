@@ -134,28 +134,19 @@ jobs:
           esac
           NOTES_FILE="$RUNNER_TEMP/xyzterm-release-notes.md"
           cat > "$NOTES_FILE" <<'RELEASE_NOTES'
-          ## xyzterm __VERSION__ — Alpine shell, widgets and input polish
-
-          ### Added
-          - Interactive home-screen widget: live terminal mirror, quick keys and snippet buttons.
-          - Snippets row with `$CWD`, `$CLIP` and `$DATE` expansion, plus bell vibration.
-          - Full or light backups (encrypted, mirrored to a SAF folder) restored from the app, and a package manager screen for `apk` updates.
+          ## xyzterm __VERSION__ — new look
 
           ### Changed
-          - Material 3 Expressive redesign of the setup flow, settings and navigation motion.
-          - The bundled rootfs is Alpine Linux (armv7/arm64) with bash and common CLI tools.
+          - New launcher icon: one centered terminal prompt, precisely aligned, in the M3Y OmColor palette.
+          - README hero banner and badges restyled to match the theme, and the store icon regenerated from the same geometry.
 
           ### Fixed
-          - Extra-key CTRL/ALT/SHIFT now apply to the next key, macros send each key, and named keys (BKSP, DEL, F1-F12) send their real sequences.
-          - Custom keybindings are no longer shadowed by another command's default shortcut.
-          - SSH profile fields are validated, so a profile cannot inject shell syntax or ssh options.
-          - Session maps are thread-safe, and the widget refresh is coalesced with the notification update.
-          - Backups and uninstall refuse to run while shells are active; deep-linked sessions are capped and a `cwd` intent no longer opens a duplicate shell.
-          - A picked font can no longer be written outside the app font folder.
+          - App and store metadata now say Alpine Linux (they still said Arch).
 
           ### Requirements and install
           - Android 8.0+ (`minSdk 26`), `arm64-v8a` or `armeabi-v7a`. x86_64 is not supported.
           - Install `xyzterm-__VERSION__-arm64.apk` (arm64) or `xyzterm-__VERSION__-arm.apk` (armv7). The rootfs is bundled and staged locally on first launch; there is no download.
+          - Coming from an older version? The 1.2.4 notes list the full feature and fix set.
 
           Licensed under GPL-3.0-or-later. Built from source on GitHub Actions.
           RELEASE_NOTES

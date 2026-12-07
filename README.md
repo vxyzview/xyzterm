@@ -4,7 +4,7 @@
 
 <br />
 
-[![Latest release](https://img.shields.io/badge/release-v1.2.4-D4AB88?style=for-the-badge&labelColor=1A1816)](https://github.com/vxyzview/xyzterm/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.2.5-D4AB88?style=for-the-badge&labelColor=1A1816)](https://github.com/vxyzview/xyzterm/releases/latest)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-9CCFD8?style=for-the-badge&labelColor=1A1816)](https://www.android.com/)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-D3C4B4?style=for-the-badge&labelColor=1A1816)](https://www.gnu.org/licenses/gpl-3.0.en.html)
 
@@ -98,7 +98,7 @@ Tap the icon and you are in a shell. No code editor, no file manager, no extensi
 
 ## Get started
 
-1. **Install** [v1.2.4 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.2.4) - pick the APK matching your device's ABI - or [build it yourself](#build).
+1. **Install** [v1.2.5 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.2.5) - pick the APK matching your device's ABI - or [build it yourself](#build).
 2. **Open xyzterm** - the bundled Alpine rootfs installs automatically on first launch (a one-time local setup, no download).
 3. **You're in a real Alpine Linux shell.**
 

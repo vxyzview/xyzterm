@@ -21,8 +21,8 @@ android {
 
         // versioning
         // 1.1.5 shipped 23/24 on another line; never reuse a versionCode.
-        versionCode = 25
-        versionName = "1.2.4"
+        versionCode = 27
+        versionName = "1.2.5"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -38,12 +38,12 @@ android {
     productFlavors {
         create("arm") {
             dimension = "abi"
-            versionCode = 25
+            versionCode = 27
             ndk { abiFilters += "armeabi-v7a" }
         }
         create("arm64") {
             dimension = "abi"
-            versionCode = 26
+            versionCode = 28
             ndk { abiFilters += "arm64-v8a" }
         }
     }
