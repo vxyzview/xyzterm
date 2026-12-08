@@ -52,7 +52,7 @@ link_oracle "$WORK/oracle" extension/link2symlink/link2symlink.c.o "$HERE/oracle
 # readlink_proc cases belong to path-proc-rs
 grep '"readlink_proc"' "$WORK/oracle.jsonl" >"$RUST/path-proc-rs/tests/oracle-cases.jsonl" || true
 # link2symlink-rs replays only what it ports: the file is filtered below.
-grep -vE '"fn": ?"(is_internal_file|resolve_faked_hard_link|readlink_proc)"' "$WORK/oracle.jsonl" \
+grep -vE '"fn": ?"(is_internal_file|find_moved_intermediate|resolve_faked_hard_link|readlink_proc)"' "$WORK/oracle.jsonl" \
 	>"$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
 
 echo "== path/canon helpers (canon.c + canon_test.c)"
