@@ -47,6 +47,14 @@ static void jstr(const char *s)
 	putchar('"');
 }
 
+/* The tree's base: /tmp normally; L2S_BASE overrides it (this sandbox mangles
+ * symlinks in /tmp, so it ran with a home directory). */
+static const char *base_dir(void)
+{
+	const char *base = getenv("L2S_BASE");
+	return base != NULL ? base : "/tmp";
+}
+
 int main(void)
 {
 	static const struct { int fn; const char *a, *b; } str_cases[] = {
@@ -165,7 +173,7 @@ int main(void)
 	/* in_same_directory: path strings first, then the identity of both
 	 * directories when they are spelled differently. */
 	{
-		char tmpl[] = "/home/xyzterm/l2s-sd-XXXXXX";
+		char tmpl[PATH_MAX]; snprintf(tmpl, sizeof(tmpl), "%s/l2s-sd-XXXXXX", base_dir());
 		char *base = mkdtemp(tmpl);
 		if (base == NULL) { perror("mkdtemp"); return 1; }
 		char p[PATH_MAX];
@@ -202,7 +210,7 @@ int main(void)
 	/* find_moved_final: splice the final's name into the intermediate's
 	 * directory and lstat it (a regular file only, not a symlink). */
 	{
-		char tmpl[] = "/home/xyzterm/l2s-mv-XXXXXX";
+		char tmpl[PATH_MAX]; snprintf(tmpl, sizeof(tmpl), "%s/l2s-mv-XXXXXX", base_dir());
 		char *dir = mkdtemp(tmpl);
 		if (dir == NULL) { perror("mkdtemp"); return 1; }
 		char p[PATH_MAX];
@@ -240,7 +248,7 @@ int main(void)
 	/* resolve_faked_hard_link: follow link -> intermediate -> final with
 	 * plain names (the l2s directory is not involved here). */
 	{
-		char tmpl[] = "/home/xyzterm/l2s-rf-XXXXXX";
+		char tmpl[PATH_MAX]; snprintf(tmpl, sizeof(tmpl), "%s/l2s-rf-XXXXXX", base_dir());
 		char *dir = mkdtemp(tmpl);
 		if (dir == NULL) { perror("mkdtemp"); return 1; }
 		char p[PATH_MAX];
@@ -280,7 +288,7 @@ int main(void)
 	}
 	/* replace_symlink: repair a dangling chain link to a plain target. */
 	{
-		char tmpl[] = "/home/xyzterm/l2s-rs-XXXXXX";
+		char tmpl[PATH_MAX]; snprintf(tmpl, sizeof(tmpl), "%s/l2s-rs-XXXXXX", base_dir());
 		char *dir = mkdtemp(tmpl);
 		if (dir == NULL) { perror("mkdtemp"); return 1; }
 		char link[PATH_MAX], gone[PATH_MAX], tgt[PATH_MAX];
@@ -299,7 +307,7 @@ int main(void)
 	/* is_internal_file: a tree in a tmpdir, PROOT_L2S_DIR set, then one
 	 * line per entry asked about. */
 	{
-		char tmpl[] = "/home/xyzterm/l2s-fs-XXXXXX";
+		char tmpl[PATH_MAX]; snprintf(tmpl, sizeof(tmpl), "%s/l2s-fs-XXXXXX", base_dir());
 		char *dir = mkdtemp(tmpl);
 		if (dir == NULL) { perror("mkdtemp"); return 1; }
 		setenv("PROOT_L2S_DIR", dir, 1);

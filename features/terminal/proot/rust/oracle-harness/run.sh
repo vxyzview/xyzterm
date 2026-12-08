@@ -33,11 +33,13 @@ link_oracle() { # <output> <main source> <extra source>...
 
 echo "== link2symlink, path/proc, path/path helpers (oracle.c + l2s_test.c)"
 link_oracle "$WORK/oracle" "$HERE/oracle.c" "$HERE/l2s_test.c"
-(cd "$WORK" && ./oracle) >"$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
+(cd "$WORK" && ./oracle) >"$WORK/oracle.jsonl"
 # readlink_proc cases belong to path-proc-rs
-grep '"readlink_proc"' "$RUST/link2symlink-rs/tests/oracle-cases.jsonl" \
-	>"$RUST/path-proc-rs/tests/oracle-cases.jsonl"
-sed -i '/"readlink_proc"/d' "$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
+grep '"readlink_proc"' "$WORK/oracle.jsonl" >"$RUST/path-proc-rs/tests/oracle-cases.jsonl" || true
+# is_internal_file is recorded but not ported yet: no Rust function to replay it.
+grep -v '"is_internal_file"' "$WORK/oracle.jsonl" >"$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
+grep -v '"readlink_proc"' "$RUST/link2symlink-rs/tests/oracle-cases.jsonl" >"$WORK/l2s.jsonl"
+mv "$WORK/l2s.jsonl" "$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
 
 echo "== path/canon helpers (canon.c + canon_test.c)"
 link_oracle "$WORK/canon" "$HERE/canon.c" "$HERE/canon_test.c"
