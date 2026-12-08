@@ -68,6 +68,94 @@ pub fn get_link_count(host_path: &[u8]) -> std::ffi::c_int {
     count
 }
 
+/// Port of `is_l2s_file()`: whether the name encodes a link count, that is,
+/// whether this extension made it (the file itself is not looked at).
+pub fn is_l2s_file(host_path: &[u8]) -> bool {
+    get_link_count(host_path) >= 0
+}
+
+/// Port of `my_readlink()` without the l2s directory descriptor (see
+/// `replace_symlink` for why): the content of the symbolic link at `symlink`,
+/// or -errno. The C result includes no NUL.
+pub fn read_link(symlink: &[u8]) -> Result<Vec<u8>, i32> {
+    const PATH_MAX: usize = 4096;
+    use std::os::unix::ffi::OsStrExt;
+    let target = std::fs::read_link(std::ffi::OsStr::from_bytes(symlink))
+        .map_err(|error| error.raw_os_error().unwrap_or(5))?;
+    let bytes = target.as_os_str().as_bytes();
+    if bytes.len() >= PATH_MAX {
+        return Err(36); // -ENAMETOOLONG
+    }
+    Ok(bytes.to_vec())
+}
+
+/// Port of `is_final_file()`: whether `path` is the final file of a chain
+/// this extension made, that is, its intermediate (the name up to the last
+/// dot) points back at it.
+pub fn is_final_file(path: &[u8]) -> bool {
+    if !is_l2s_file(path) {
+        return false;
+    }
+    let Some(dot) = path.iter().rposition(|&c| c == b'.') else {
+        return false;
+    };
+    let intermediate = &path[..dot];
+    let Ok(target) = read_link(intermediate) else {
+        return false;
+    };
+    is_same_entry(&target, path)
+}
+
+/// Port of `is_internal_file()`: whether `path` is the intermediate or the
+/// final file of a chain this extension made (so it is no name of any file to
+/// the tracee), `dtype` being its `d_type` or `DT_UNKNOWN`.
+///
+/// Each half of a chain has to point to the other, next to it. The C code
+/// repairs a chain whose directory was renamed while reading it
+/// (`repair_chain_link`); that repair is not ported, so a moved chain reads as
+/// broken here.
+pub fn is_internal_file(path: &[u8], dtype: u8) -> bool {
+    const DT_UNKNOWN: u8 = 0;
+    const DT_LNK: u8 = 10;
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+
+    let Some((_, name)) = split_name(path) else {
+        return false;
+    };
+    if !name.starts_with(PREFIX) {
+        return false;
+    }
+    let os_path = std::ffi::OsStr::from_bytes(path);
+
+    let mut dtype = dtype;
+    if dtype == DT_UNKNOWN {
+        let Ok(metadata) = std::fs::symlink_metadata(os_path) else {
+            return false;
+        };
+        // IFTODT(mode): the file type bits, moved down 12.
+        dtype = u8::try_from((metadata.mode() & 0o170000) >> 12).unwrap_or(DT_UNKNOWN);
+    }
+
+    if dtype != DT_LNK {
+        return is_final_file(path);
+    }
+
+    // An intermediate points to its own name followed by the link count of
+    // its file.
+    let Ok(target) = read_link(path) else {
+        return false;
+    };
+    if !is_intermediate_of(path, &target) || !in_same_directory(path, &target) {
+        return false;
+    }
+
+    match std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(&target)) {
+        Ok(metadata) => !metadata.file_type().is_symlink(),
+        Err(_) => false,
+    }
+}
+
 /// Port of `is_intermediate_of()`: whether `link` names `<PREFIX><name><NNNN>`
 /// and `final` names `<PREFIX><name><NNNN>.<count>`, a file this extension made.
 pub fn is_intermediate_of(link: &[u8], final_path: &[u8]) -> bool {
