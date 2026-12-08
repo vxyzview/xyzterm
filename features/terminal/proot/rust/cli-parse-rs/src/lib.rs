@@ -95,3 +95,27 @@ pub fn parse_integer(value: &str) -> Option<i64> {
     let end = sign_len + digit_count;
     trimmed[..end].parse().ok() // Err is ERANGE
 }
+
+/// Port of `expand_front_variable()`: expand the environment variable in
+/// front of `string`, if any, e.g. `$HOME` or `$HOME/.config`; anything else,
+/// or a variable that is not set, is returned unchanged. `getenv` is the
+/// caller's environment lookup (the C code reads the process environment).
+pub fn expand_front_variable(string: &str, getenv: impl Fn(&str) -> Option<String>) -> String {
+    if !string.starts_with('$') {
+        return string.to_string();
+    }
+
+    let Some(suffix) = string.find('/') else {
+        return getenv(&string[1..]).unwrap_or_else(|| string.to_string());
+    };
+
+    if suffix <= 1 {
+        return string.to_string();
+    }
+
+    let Some(expanded) = getenv(&string[1..suffix]) else {
+        return string.to_string();
+    };
+
+    format!("{expanded}{}", &string[suffix..])
+}

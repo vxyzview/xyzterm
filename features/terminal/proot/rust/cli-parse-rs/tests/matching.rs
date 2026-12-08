@@ -1,7 +1,9 @@
 //! The arguments the host-built proot was run on (see rust/HANDOFF.md), with
 //! the errors it printed, checked against the ported matching.
 
-use cli_parse_rs::{match_argument, parse_integer, Argument, Match, ParseError};
+use cli_parse_rs::{
+    expand_front_variable, match_argument, parse_integer, Argument, Match, ParseError,
+};
 
 const ROOTFS: &[Argument] = &[
     Argument {
@@ -111,4 +113,28 @@ fn the_c_answers_are_kept() {
     assert_eq!(parse_integer(" -2"), Some(-2));
     // Out of range sets ERANGE, an error.
     assert_eq!(parse_integer("99999999999999999999"), None);
+}
+
+#[test]
+fn front_variables_expand_like_c() {
+    let env = |name: &str| match name {
+        "HOME" => Some("/home/u".to_string()),
+        "EMPTY" => Some(String::new()),
+        _ => None,
+    };
+    // No leading '$': unchanged.
+    assert_eq!(expand_front_variable("plain/path", env), "plain/path");
+    // A bare variable, with or without a set value.
+    assert_eq!(expand_front_variable("$HOME", env), "/home/u");
+    assert_eq!(expand_front_variable("$NOPE", env), "$NOPE");
+    // A variable in front of a suffix.
+    assert_eq!(
+        expand_front_variable("$HOME/.config", env),
+        "/home/u/.config"
+    );
+    assert_eq!(expand_front_variable("$NOPE/x", env), "$NOPE/x");
+    // "$/x": size <= 1, unchanged.
+    assert_eq!(expand_front_variable("$/x", env), "$/x");
+    // A set but empty variable expands to nothing in front of the suffix.
+    assert_eq!(expand_front_variable("$EMPTY/x", env), "/x");
 }
