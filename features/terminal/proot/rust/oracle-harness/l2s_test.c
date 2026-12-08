@@ -569,14 +569,14 @@ size_t hash_lost_intermediate(const char *intermediate)
 	return hash % LOST_INTERMEDIATES_SIZE;
 }
 
-static bool is_lost_intermediate(const char *intermediate)
+bool is_lost_intermediate(const char *intermediate)
 {
 	const char *entry = lost_intermediates[hash_lost_intermediate(intermediate)];
 
 	return entry != NULL && strcmp(entry, intermediate) == 0;
 }
 
-static void remember_lost_intermediate(const char *intermediate)
+void remember_lost_intermediate(const char *intermediate)
 {
 	size_t index = hash_lost_intermediate(intermediate);
 	char *copy;

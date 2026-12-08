@@ -248,6 +248,32 @@ pub fn hash_lost_intermediate(intermediate: &[u8]) -> usize {
     hash % LOST_INTERMEDIATES_SIZE
 }
 
+/// The intermediates looked for in vain, `lost_intermediates` in the C code:
+/// one entry per hash slot, and a new one replaces the entry that hashes the
+/// same. The C keeps it in a static; this is an owned copy for the caller.
+pub struct LostIntermediates(Vec<Option<Vec<u8>>>);
+
+impl Default for LostIntermediates {
+    fn default() -> Self {
+        Self(vec![None; LOST_INTERMEDIATES_SIZE])
+    }
+}
+
+impl LostIntermediates {
+    /// Port of `is_lost_intermediate()`.
+    pub fn contains(&self, intermediate: &[u8]) -> bool {
+        match &self.0[hash_lost_intermediate(intermediate)] {
+            Some(entry) => entry == intermediate,
+            None => false,
+        }
+    }
+
+    /// Port of `remember_lost_intermediate()`.
+    pub fn remember(&mut self, intermediate: &[u8]) {
+        self.0[hash_lost_intermediate(intermediate)] = Some(intermediate.to_vec());
+    }
+}
+
 /// Port of `find_moved_final()`: the final file of `intermediate`, looked
 /// for next to `intermediate` under the name `final` has, once their
 /// directory was renamed. Returns the path found, a regular file only.

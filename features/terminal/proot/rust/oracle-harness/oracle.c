@@ -25,6 +25,8 @@ bool is_internal_file(const char path[PATH_MAX], unsigned char type);
 int replace_symlink(const char path[PATH_MAX], const char target[PATH_MAX]);
 bool in_same_directory(const char *path1, const char *path2);
 bool is_same_entry(const char *path1, const char *path2);
+bool is_lost_intermediate(const char *intermediate);
+void remember_lost_intermediate(const char *intermediate);
 bool find_moved_final(const char intermediate[PATH_MAX], const char final[PATH_MAX], char moved[PATH_MAX]);
 int resolve_faked_hard_link(const char link[PATH_MAX], char final[PATH_MAX]);
 int readlink_proc(const Tracee *tracee, char result[PATH_MAX], const char base[PATH_MAX], const char component[NAME_MAX], int comparison);
@@ -171,6 +173,18 @@ int main(void)
 		printf(",%d],\"ok\":%d,\"out\":", nc_cases[i].count, st);
 		if (st == 0) jstr(out); else printf("null");
 		printf("}\n");
+	}
+	/* The lost_intermediates table: remember replaces on a hash collision. */
+	{
+		static const char *lost_cases[] = { "/d/.l2s.a1234", "/d/.l2s.b1234", "", "x", "/d/.l2s.a1234" };
+		for (i = 0; i < sizeof(lost_cases)/sizeof(lost_cases[0]); i++) {
+			bool before = is_lost_intermediate(lost_cases[i]);
+			remember_lost_intermediate(lost_cases[i]);
+			bool after = is_lost_intermediate(lost_cases[i]);
+			printf("{\"fn\":\"lost_intermediate\",\"args\":["); jstr(lost_cases[i]);
+			printf("],\"before\":%s,\"after\":%s,\"hash\":%zu}\n",
+				before ? "true" : "false", after ? "true" : "false", hash_lost_intermediate(lost_cases[i]));
+		}
 	}
 	/* is_same_entry: the same string, or the same name in the same directory. */
 	{

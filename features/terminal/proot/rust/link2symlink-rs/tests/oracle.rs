@@ -127,7 +127,11 @@ impl Parser<'_> {
 }
 
 fn field<'v>(fields: &'v [(String, Value)], name: &str) -> &'v Value {
-    &fields.iter().find(|(k, _)| k == name).unwrap().1
+    &fields
+        .iter()
+        .find(|(k, _)| k == name)
+        .unwrap_or_else(|| panic!("missing {name} in {fields:?}"))
+        .1
 }
 
 fn as_str(v: &Value) -> &[u8] {
@@ -149,6 +153,9 @@ fn every_oracle_case_matches() {
     std::fs::write(base.join("reg.0001"), b"").unwrap();
     std::os::unix::fs::symlink("reg.0001", base.join("lnk.0001")).unwrap();
 
+    // The C lost_intermediates table persists across its cases.
+    let mut table = link2symlink_rs::LostIntermediates::default();
+
     let mut checked = 0;
     for line in include_str!("oracle-cases.jsonl")
         .lines()
@@ -159,14 +166,18 @@ fn every_oracle_case_matches() {
             at: 0,
         }
         .object();
-        compare_case(&fields, &base);
+        compare_case(&fields, &base, &mut table);
         checked += 1;
     }
     std::fs::remove_dir_all(&base).unwrap();
-    assert_eq!(checked, 100, "every oracle case was replayed");
+    assert_eq!(checked, 105, "every oracle case was replayed");
 }
 
-fn compare_case(fields: &[(String, Value)], base: &std::path::Path) {
+fn compare_case(
+    fields: &[(String, Value)],
+    base: &std::path::Path,
+    table: &mut link2symlink_rs::LostIntermediates,
+) {
     let name = match field(fields, "fn") {
         Value::Str(s) => s.as_str(),
         _ => panic!("fn is not a string"),
@@ -175,7 +186,12 @@ fn compare_case(fields: &[(String, Value)], base: &std::path::Path) {
         Value::List(items) => items.as_slice(),
         _ => panic!("args is not a list"),
     };
-    let expected = field(fields, "ok");
+    // lost_intermediate cases carry before/after instead of ok.
+    let expected = fields
+        .iter()
+        .find(|(k, _)| k == "ok")
+        .map(|(_, v)| v)
+        .unwrap_or(&Value::Null);
     // The cases that ran in a temporary tree name the oracle's base: replay
     // them on ours, which the test rebuilt with the same shape.
     let remap = |arg: &Value| -> Vec<u8> {
@@ -194,6 +210,21 @@ fn compare_case(fields: &[(String, Value)], base: &std::path::Path) {
         "is_same_entry" => {
             let got = Value::Bool(is_same_entry(&remap(&args[0]), &remap(&args[1])));
             assert_eq!(&got, expected, "{fields:?}");
+        }
+        "lost_intermediate" => {
+            // The C table lives across the cases: replay them in order.
+            let argument = as_str(&args[0]);
+            assert_eq!(
+                Value::Bool(table.contains(argument)),
+                *field(fields, "before"),
+                "{fields:?}"
+            );
+            table.remember(argument);
+            assert_eq!(
+                Value::Bool(table.contains(argument)),
+                *field(fields, "after"),
+                "{fields:?}"
+            );
         }
         "find_moved_final" => {
             let got = find_moved_final(&remap(&args[0]), &remap(&args[1]));
