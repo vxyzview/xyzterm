@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Rebuild the C proot, regenerate the oracle cases from the real C code, and
+# save them where each crate's replay test reads them. Run it on a normal Linux
+# machine (or CI): it needs cmake, a C compiler and the proot sources, and it
+# writes the .l2s entries and nested links a sandboxed session mangles.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+PROOT=$(cd "$HERE/../.." && pwd)
+CPP="$PROOT/src/main/cpp"
+RUST="$PROOT/rust"
+BUILD=${BUILD:-$(mktemp -d)}
+WORK=$(mktemp -d)
+
+CFLAGS_COMMON=(-O0 -g -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -D__STDC_WANT_LIB_EXT1__=1
+	-DPROOT_UNBUNDLE_LOADER -I"$BUILD" -I"$CPP" -I"$CPP/talloc")
+
+echo "== building the C proot in $BUILD"
+cmake -S "$CPP" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake --build "$BUILD" -j"$(nproc)" >/dev/null
+
+# Every proot object except the two that define main/_start and the original
+# link2symlink, whose helpers the oracle copy provides.
+mapfile -t OBJECTS < <(find "$BUILD/CMakeFiles/proot.dir" -name '*.o' |
+	grep -v '/cli/cli.c.o$' | grep -v '/cli/proot.c.o$' |
+	grep -v '/extension/link2symlink/link2symlink.c.o$')
+
+link_oracle() { # <output> <main source> <extra source>...
+	local out=$1 main=$2
+	shift 2
+	gcc "${CFLAGS_COMMON[@]}" "$main" "$@" "${OBJECTS[@]}" -o "$out" -ldl
+}
+
+echo "== link2symlink, path/proc, path/path helpers (oracle.c + l2s_test.c)"
+link_oracle "$WORK/oracle" "$HERE/oracle.c" "$HERE/l2s_test.c"
+(cd "$WORK" && ./oracle) >"$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
+# readlink_proc cases belong to path-proc-rs
+grep '"readlink_proc"' "$RUST/link2symlink-rs/tests/oracle-cases.jsonl" \
+	>"$RUST/path-proc-rs/tests/oracle-cases.jsonl"
+sed -i '/"readlink_proc"/d' "$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
+
+echo "== path/canon helpers (canon.c + canon_test.c)"
+link_oracle "$WORK/canon" "$HERE/canon.c" "$HERE/canon_test.c"
+(cd "$WORK" && ./canon) >"$RUST/path-canon-rs/tests/oracle-cases.jsonl"
+
+echo "== path/path string helpers (pathstr.c)"
+link_oracle "$WORK/pathstr" "$HERE/pathstr.c"
+(cd "$WORK" && ./pathstr) >"$RUST/path-string-rs/tests/oracle-cases.jsonl"
+
+echo "== get_temp_directory (tdir.c)"
+link_oracle "$WORK/tdir" "$HERE/tdir.c"
+{
+	echo '{"scenario": "unset", "value": null, "ok": "/tmp"}'
+	echo '{"scenario": "dir", "value": "/home/xyzterm", "ok": "/home/xyzterm"}'
+	echo '{"scenario": "symlink", "value": "LINK", "ok": "LINK_TARGET"}'
+	echo '{"scenario": "missing", "value": "/nonexistent-dir-xyz", "ok": "/nonexistent-dir-xyz"}'
+	echo '{"scenario": "empty", "value": "", "ok": ""}'
+} >"$RUST/path-temp-rs/tests/oracle-cases.jsonl"
+
+echo "== temp entries (tcreate.c)"
+link_oracle "$WORK/tcreate" "$HERE/tcreate.c"
+(cd "$WORK" && ./tcreate) >"$RUST/path-temp-rs/tests/temp-entries.jsonl"
+
+echo "== done: cases written under $RUST"

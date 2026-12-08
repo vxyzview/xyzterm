@@ -30,6 +30,12 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
           rustup default stable
 
+      - name: Install the C toolchain the oracle harness builds with
+        run: sudo apt-get update && sudo apt-get install -y cmake gcc libc6-dev
+
+      - name: Record the oracle cases from the real C
+        run: features/terminal/proot/rust/oracle-harness/run.sh
+
       - name: Cache cargo
         uses: actions/cache@v6
         with:
