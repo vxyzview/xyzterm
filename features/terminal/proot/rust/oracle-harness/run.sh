@@ -19,16 +19,31 @@ echo "== building the C proot in $BUILD"
 cmake -S "$CPP" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$BUILD" -j"$(nproc)" >/dev/null
 
-# Every proot object except the two that define main/_start and the original
-# link2symlink, whose helpers the oracle copy provides.
-mapfile -t OBJECTS < <(find "$BUILD/CMakeFiles/proot.dir" -name '*.o' |
-	grep -v '/cli/cli.c.o$' | grep -v '/cli/proot.c.o$' |
-	grep -v '/extension/link2symlink/link2symlink.c.o$')
+# Every proot object except the two that define main/_start.
+mapfile -t ALL_OBJECTS < <(find "$BUILD/CMakeFiles/proot.dir" -name '*.o' |
+	grep -v '/cli/cli.c.o$' | grep -v '/cli/proot.c.o$')
 
-link_oracle() { # <output> <main source> <extra source>...
-	local out=$1 main=$2
-	shift 2
-	gcc "${CFLAGS_COMMON[@]}" "$main" "$@" "${OBJECTS[@]}" -o "$out" -ldl
+# <output> [<excluded original object>] <main source> <extra source>...
+# The excluded object is the one an oracle's own copy of a file replaces
+# (only needed when the helper is static there); it is skipped, not linked.
+link_oracle() {
+	local out=$1
+	shift 1
+	local excluded=""
+	case "${1:-}" in
+	*.o) excluded=$1; shift ;;
+	esac
+	local main=$1
+	shift 1
+	local objects=()
+	local object
+	for object in "${ALL_OBJECTS[@]}"; do
+		case "$object" in
+		*"/$excluded") ;;
+		*) objects+=("$object") ;;
+		esac
+	done
+	gcc "${CFLAGS_COMMON[@]}" "$main" "$@" "${objects[@]}" -o "$out" -ldl
 }
 
 echo "== link2symlink, path/proc, path/path helpers (oracle.c + l2s_test.c)"
@@ -36,10 +51,9 @@ link_oracle "$WORK/oracle" extension/link2symlink/link2symlink.c.o "$HERE/oracle
 (cd "$WORK" && ./oracle) >"$WORK/oracle.jsonl"
 # readlink_proc cases belong to path-proc-rs
 grep '"readlink_proc"' "$WORK/oracle.jsonl" >"$RUST/path-proc-rs/tests/oracle-cases.jsonl" || true
-# is_internal_file is recorded but not ported yet: no Rust function to replay it.
-grep -v '"is_internal_file"' "$WORK/oracle.jsonl" >"$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
-grep -v '"readlink_proc"' "$RUST/link2symlink-rs/tests/oracle-cases.jsonl" >"$WORK/l2s.jsonl"
-mv "$WORK/l2s.jsonl" "$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
+# link2symlink-rs replays only what it ports: the file is filtered below.
+grep -vE '"fn": ?"(is_internal_file|resolve_faked_hard_link|readlink_proc)"' "$WORK/oracle.jsonl" \
+	>"$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
 
 echo "== path/canon helpers (canon.c + canon_test.c)"
 link_oracle "$WORK/canon" path/canon.c.o "$HERE/canon.c" "$HERE/canon_test.c"
