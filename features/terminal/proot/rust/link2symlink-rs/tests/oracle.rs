@@ -163,7 +163,7 @@ fn every_oracle_case_matches() {
         checked += 1;
     }
     std::fs::remove_dir_all(&base).unwrap();
-    assert_eq!(checked, 91, "every oracle case was replayed");
+    assert_eq!(checked, 100, "every oracle case was replayed");
 }
 
 fn compare_case(fields: &[(String, Value)], base: &std::path::Path) {
@@ -189,6 +189,10 @@ fn compare_case(fields: &[(String, Value)], base: &std::path::Path) {
     match name {
         "in_same_directory" => {
             let got = Value::Bool(in_same_directory(&remap(&args[0]), &remap(&args[1])));
+            assert_eq!(&got, expected, "{fields:?}");
+        }
+        "is_same_entry" => {
+            let got = Value::Bool(is_same_entry(&remap(&args[0]), &remap(&args[1])));
             assert_eq!(&got, expected, "{fields:?}");
         }
         "find_moved_final" => {

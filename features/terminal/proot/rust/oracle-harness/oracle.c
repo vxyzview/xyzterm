@@ -24,11 +24,13 @@ size_t hash_lost_intermediate(const char *intermediate);
 bool is_internal_file(const char path[PATH_MAX], unsigned char type);
 int replace_symlink(const char path[PATH_MAX], const char target[PATH_MAX]);
 bool in_same_directory(const char *path1, const char *path2);
+bool is_same_entry(const char *path1, const char *path2);
 bool find_moved_final(const char intermediate[PATH_MAX], const char final[PATH_MAX], char moved[PATH_MAX]);
 int resolve_faked_hard_link(const char link[PATH_MAX], char final[PATH_MAX]);
 int readlink_proc(const Tracee *tracee, char result[PATH_MAX], const char base[PATH_MAX], const char component[NAME_MAX], int comparison);
 bool is_intermediate_of(const char *link, const char *final);
 bool in_same_directory(const char *path1, const char *path2);
+bool is_same_entry(const char *path1, const char *path2);
 bool find_moved_final(const char intermediate[PATH_MAX], const char final[PATH_MAX], char moved[PATH_MAX]);
 int resolve_faked_hard_link(const char link[PATH_MAX], char final[PATH_MAX]);
 int readlink_proc(const Tracee *tracee, char result[PATH_MAX], const char base[PATH_MAX], const char component[NAME_MAX], int comparison);
@@ -169,6 +171,36 @@ int main(void)
 		printf(",%d],\"ok\":%d,\"out\":", nc_cases[i].count, st);
 		if (st == 0) jstr(out); else printf("null");
 		printf("}\n");
+	}
+	/* is_same_entry: the same string, or the same name in the same directory. */
+	{
+		char tmpl[PATH_MAX]; snprintf(tmpl, sizeof(tmpl), "%s/l2s-se-XXXXXX", base_dir());
+		char *base = mkdtemp(tmpl);
+		if (base == NULL) { perror("mkdtemp"); return 1; }
+		char p[PATH_MAX];
+		snprintf(p, sizeof(p), "%s/d1", base); mkdir(p, 0700);
+		snprintf(p, sizeof(p), "%s/d1x", base); symlink("d1", p);
+		static const char *se_cases[][2] = {
+			{"@B@/d1/x", "@B@/d1/x"},
+			{"@B@/d1/x", "@B@/d1/y"},
+			{"@B@/d1/x", "@B@/d2/x"},
+			{"@B@/d1x/x", "@B@/d1/x"},
+			{"@B@/d1/x", "@B@/./d1/x"},
+			{"x", "x"},
+			{"x", "y"},
+			{"@B@/d1/", "@B@/d1/"},
+			{"a/b", "c/b"},
+		};
+		for (i = 0; i < sizeof(se_cases)/sizeof(se_cases[0]); i++) {
+			char a[PATH_MAX], b[PATH_MAX];
+			const char *qa = se_cases[i][0], *qb = se_cases[i][1];
+			const char *sa = strstr(qa, "@B@"), *sb = strstr(qb, "@B@");
+			if (sa) snprintf(a, sizeof(a), "%.*s%s%s", (int)(sa - qa), qa, base, sa + 3); else snprintf(a, sizeof(a), "%s", qa);
+			if (sb) snprintf(b, sizeof(b), "%.*s%s%s", (int)(sb - qb), qb, base, sb + 3); else snprintf(b, sizeof(b), "%s", qb);
+			printf("{\"fn\":\"is_same_entry\",\"base\":"); jstr(base);
+			printf(",\"args\":["); jstr(a); printf(","); jstr(b);
+			printf("],\"ok\":%s}\n", is_same_entry(a, b) ? "true" : "false");
+		}
 	}
 	/* in_same_directory: path strings first, then the identity of both
 	 * directories when they are spelled differently. */

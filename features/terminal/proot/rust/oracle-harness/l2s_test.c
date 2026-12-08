@@ -888,7 +888,7 @@ bool in_same_directory(const char *path1, const char *path2)
  * Tell whether the host paths @path1 and @path2 name the same entry of
  * the same directory, however they spell it, c.f. in_same_directory().
  */
-static bool is_same_entry(const char *path1, const char *path2)
+bool is_same_entry(const char *path1, const char *path2)
 {
 	const char *name1;
 	const char *name2;

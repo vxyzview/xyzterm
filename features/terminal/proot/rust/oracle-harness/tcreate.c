@@ -37,7 +37,11 @@ static void normalize(const char *in, char *out)
 
 int main(void)
 {
-	char tmpl[] = "/home/xyzterm/tcreate-XXXXXX";
+	/* /tmp normally; L2S_BASE overrides it where /tmp is not usable. */
+	const char *base = getenv("L2S_BASE");
+	if (base == NULL) base = "/tmp";
+	char tmpl[PATH_MAX];
+	snprintf(tmpl, sizeof(tmpl), "%s/tcreate-XXXXXX", base);
 	char *dir = mkdtemp(tmpl);
 	setenv("PROOT_TMP_DIR", dir, 1);
 	char norm[PATH_MAX];

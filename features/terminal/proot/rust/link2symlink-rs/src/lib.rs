@@ -216,6 +216,20 @@ pub fn in_same_directory(path1: &[u8], path2: &[u8]) -> bool {
     stat1.dev() == stat2.dev() && stat1.ino() == stat2.ino()
 }
 
+/// Port of `is_same_entry()`: whether both host paths name the same entry of
+/// the same directory, however they spell it.
+pub fn is_same_entry(path1: &[u8], path2: &[u8]) -> bool {
+    if path1 == path2 {
+        return true;
+    }
+
+    let (Some((_, name1)), Some((_, name2))) = (split_name(path1), split_name(path2)) else {
+        return false;
+    };
+
+    name1 == name2 && in_same_directory(path1, path2)
+}
+
 /// Port of `replace_symlink()`: point the symbolic link at `path` to
 /// `target`, all at once, by creating a temporary link and renaming it over
 /// `path`. Returns -errno on error, 0 otherwise.
