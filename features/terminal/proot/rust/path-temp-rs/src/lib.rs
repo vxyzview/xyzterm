@@ -135,7 +135,13 @@ fn mkdtemp(template: &str) -> std::io::Result<PathBuf> {
         let candidate = PathBuf::from(format!("{prefix}{:06x}", random_suffix(attempt)));
         debug_assert!(!candidate.to_string_lossy().ends_with("XXXXXX"));
         match std::fs::create_dir(&candidate) {
-            Ok(()) => return Ok(candidate),
+            Ok(()) => {
+                // mkdtemp() makes it 0700 whatever the umask; create_dir()
+                // only asks for 0777.
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&candidate, std::fs::Permissions::from_mode(0o700))?;
+                return Ok(candidate);
+            }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
         }
