@@ -19,6 +19,11 @@ this file is the narrative around it.
 - Nested proot is impossible on this host: the session already runs under proot's ptrace
   (TracerPid set). proot itself cannot be run or tested here; use a device or the CI build.
 - The host C proot builds (musl portability fixes were made to the sources in this module).
+- The sandbox also mangles symlinks and files with l2s-shaped names (`.l2s.`), and silently
+  drops symlinks in /tmp: test such things outside it, or in CI.
+- CI: `.github/workflows/proot-rust.yml` runs every crate's tests, fmt and clippy on push and
+  pull request, and gates the rust-anything units once `RUST_ANYTHING_BIN` is a repo variable.
+  It caught a real bug the local umask (0077) hid: mkdtemp must chmod 0700 itself.
 
 ## Units done (gate passed)
 
