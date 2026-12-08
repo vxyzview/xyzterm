@@ -1,0 +1,432 @@
+{"fn": "compare_paths", "args": ["", "é:"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count} items", "﻿bom"], "ok": 3}
+{"fn": "compare_paths", "args": ["ns:key.path", "abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "emoji 👍🏽 mixİstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["😀", "a..b"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "./x/*"], "ok": 3}
+{"fn": "compare_paths", "args": ["ünïcödéab", "Hello World﻿bom"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO  padded  ", "ns:key.path﻿bom"], "ok": 3}
+{"fn": "compare_paths", "args": ["src/a/b.ts", "😀"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "emoji 👍🏽 mix"], "ok": 3}
+{"fn": "compare_paths", "args": ["ns:key.path", "a😀b😀ca..b"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO", "abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count", "{name} has {count} itemsΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": ["trailing.", "g"], "ok": 3}
+{"fn": "compare_paths", "args": ["ödéünïcö", "ünïcödéünïcödé"], "ok": 3}
+{"fn": "compare_paths", "args": [".leadingé", "ünïcödé"], "ok": 3}
+{"fn": "compare_paths", "args": [":./x/**/*.json", "﻿bom"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix", " "], "ok": 3}
+{"fn": "compare_paths", "args": ["a:", "😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "key_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": ["abc", "key_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": [":ünïcödé", ":"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b😀c", "ünïcödé"], "ok": 3}
+{"fn": "compare_paths", "args": ["a.b.c", "c"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2", "NE1\nLIN"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "hello world日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["bu", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["abc", "tab\tseparated"], "ok": 3}
+{"fn": "compare_paths", "args": ["src/a/b.tsa.b.c", "helloHello World"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO", "ΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": ["ns:key.path😀", "a😀b😀cİstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["﻿bom", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2", "hello"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count} items", "é😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.jsonline1\nline2", "abemoji 👍🏽 mix"], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語のテキスト", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["ab", "Hello Worldtab\tseparated"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix", "abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["", "İstanbul"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["﻿bom", "a..b"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello", "a.b.c"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello world", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["ab", "hello world"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello", "./x/**/*.jsona😀b😀c"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "Hello World"], "ok": 3}
+{"fn": "compare_paths", "args": ["ns:key.path", "a..b日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello", "İstanbulHello World"], "ok": 3}
+{"fn": "compare_paths", "args": ["ab", "a..b"], "ok": 3}
+{"fn": "compare_paths", "args": ["ns:key.path./x/**/*.json", "/*."], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣ", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["Hello World", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["abHELLO", "ΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", "a"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2", "a.b.c"], "ok": 3}
+{"fn": "compare_paths", "args": ["atrailing.", "a:b:c"], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣİstanbul", "./x/**/*.json"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello", "line1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["😀", "😀"], "ok": 0}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mixHello World", "👍🏽 mixHello"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello world", "{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": ["﻿bom", "o"], "ok": 3}
+{"fn": "compare_paths", "args": ["ame-1", "key_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b😀c", "./x/**/*.json"], "ok": 3}
+{"fn": "compare_paths", "args": ["a..b", "abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", ":"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO", "hello world"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.jsona", "😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "  padded  "], "ok": 3}
+{"fn": "compare_paths", "args": ["a", "hello"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "a:b:c"], "ok": 3}
+{"fn": "compare_paths", "args": ["tab\tseparated", ""], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["abc", "😀{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": ["me} has {count} items", "{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b😀c日本語のテキスト", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["src/a/b.ts😀", "a.b.c"], "ok": 3}
+{"fn": "compare_paths", "args": ["straße", "  padded  ΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "a:b:cline1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["😀", "a😀b😀c"], "ok": 3}
+{"fn": "compare_paths", "args": ["a", "😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO😀", "a😀b😀c:"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix", "ns:key.path"], "ok": 3}
+{"fn": "compare_paths", "args": ["ab", "a:b:cstraße"], "ok": 3}
+{"fn": "compare_paths", "args": ["﻿bom", "bo"], "ok": 3}
+{"fn": "compare_paths", "args": ["é", "ünïcödé日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["İstanbulstraße", "Hello World"], "ok": 3}
+{"fn": "compare_paths", "args": ["a..b", "a.b.c"], "ok": 3}
+{"fn": "compare_paths", "args": ["﻿bom", "ΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b😀c", "日本語のテキスト  padded  "], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "﻿boma:b:c"], "ok": 3}
+{"fn": "compare_paths", "args": ["key_name-1", "hello"], "ok": 3}
+{"fn": "compare_paths", "args": ["key_name-1", ".leading"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix:", "ab"], "ok": 3}
+{"fn": "compare_paths", "args": ["A", "a"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["src/a/b.ts", "trailing.é"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.jsontrailing.", "  padded  "], "ok": 3}
+{"fn": "compare_paths", "args": ["é", "{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": ["é", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["a..b", "a"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count} items", ".leading"], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣ", "{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": ["﻿bom", "trailing."], "ok": 3}
+{"fn": "compare_paths", "args": ["本語", "日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "hello world"], "ok": 3}
+{"fn": "compare_paths", "args": ["i", "abctrailing."], "ok": 3}
+{"fn": "compare_paths", "args": ["str", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["ünïcödé", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count} items", "日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["helloünïcödé", "ΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": ["abHello World", "line1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b😀c", "a..b"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "./x/**/*.json😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["key_name-1", "{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix", "Hello World"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello world", "日本語のテキストΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣ", "Hello World"], "ok": 3}
+{"fn": "compare_paths", "args": ["B:CS", "a:b:csrc/a/b.ts"], "ok": 3}
+{"fn": "compare_paths", "args": ["a.b.c", "hello"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2", ".leading"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2", "ünïcödé"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count} items", "ΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣa:b:c", "./x/**/*.json"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello world", "emoji 👍🏽 mix"], "ok": 3}
+{"fn": "compare_paths", "args": ["ïcödé", "ünïcödé"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2é", "a😀b😀c"], "ok": 3}
+{"fn": "compare_paths", "args": ["b", "a.b.c"], "ok": 3}
+{"fn": "compare_paths", "args": ["ne", "line1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix", "{name} has {count} items{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", "ab"], "ok": 3}
+{"fn": "compare_paths", "args": ["Hello World", "He"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "ab"], "ok": 3}
+{"fn": "compare_paths", "args": ["trailing.", "a"], "ok": 3}
+{"fn": "compare_paths", "args": ["a..b", "Hello World"], "ok": 3}
+{"fn": "compare_paths", "args": ["a..b", "ünïcödé"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:cé", ""], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["HELLOhello world", "é"], "ok": 3}
+{"fn": "compare_paths", "args": ["İstanbul", "a😀b😀c"], "ok": 3}
+{"fn": "compare_paths", "args": ["ns:key.path", "tab\tseparated"], "ok": 3}
+{"fn": "compare_paths", "args": ["a..b", ""], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["😀", "hello"], "ok": 3}
+{"fn": "compare_paths", "args": ["ünïcödé", ""], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["hello", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello world", "h"], "ok": 3}
+{"fn": "compare_paths", "args": ["src/a/b.ts", "line1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello world", "  padded  "], "ok": 3}
+{"fn": "compare_paths", "args": ["hellohello", "abca:b:c"], "ok": 3}
+{"fn": "compare_paths", "args": [":c", "a:b:c"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLOHELLO", "hello"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix", "日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", "tab\tseparated"], "ok": 3}
+{"fn": "compare_paths", "args": ["straße", "tab\tseparated"], "ok": 3}
+{"fn": "compare_paths", "args": ["😀", "line1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語のテキストhello", ":"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello world", "😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["key_name-1", "ns:key.path"], "ok": 3}
+{"fn": "compare_paths", "args": ["abc", "abc"], "ok": 0}
+{"fn": "compare_paths", "args": ["﻿bom", "hello world"], "ok": 3}
+{"fn": "compare_paths", "args": ["key_name-1:", "y_"], "ok": 3}
+{"fn": "compare_paths", "args": ["t", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["a..b", "line1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["İstanbul", "nb"], "ok": 3}
+{"fn": "compare_paths", "args": ["ünïcödé", "key_name-1  padded  "], "ok": 3}
+{"fn": "compare_paths", "args": ["trailing.", "ling"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "hello"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "a😀b😀c"], "ok": 3}
+{"fn": "compare_paths", "args": ["Hello World", "  padded  "], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語のテキスト", "﻿bom"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO", "ns:key.path"], "ok": 3}
+{"fn": "compare_paths", "args": ["  padded  ", ":ab"], "ok": 3}
+{"fn": "compare_paths", "args": ["😀", ":"], "ok": 3}
+{"fn": "compare_paths", "args": ["ス", "日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["1", "key_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", ""], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["tab\tseparated", "ab"], "ok": 3}
+{"fn": "compare_paths", "args": ["😀", "./x/**/*.json"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLOa.b.c", "hello worldkey_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": ["tab\tseparatedΣΊΣΥΦΟΣ", "eparat"], "ok": 3}
+{"fn": "compare_paths", "args": ["/a/", "src/a/b.ts"], "ok": 3}
+{"fn": "compare_paths", "args": ["﻿bom", "HELLO"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:cabc", "﻿bomİstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["a.b.ca.b.c", "abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["tab\tseparated", "a"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2", "Hello World"], "ok": 3}
+{"fn": "compare_paths", "args": ["a", "a"], "ok": 0}
+{"fn": "compare_paths", "args": ["{name} has {count} items", "helloa..b"], "ok": 3}
+{"fn": "compare_paths", "args": ["ns:key.path", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": [":", ":"], "ok": 0}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣ", "{name} has {count} itemsab"], "ok": 3}
+{"fn": "compare_paths", "args": ["straßea.b.c", "hello worlda.b.c"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix", ".leading"], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語のテキスト  padded  ", "キ"], "ok": 3}
+{"fn": "compare_paths", "args": ["é", "ΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": ["b{name} has ", "ab{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": ["a.b.c", "  padded  "], "ok": 3}
+{"fn": "compare_paths", "args": ["hello worldstraße", "ldstra"], "ok": 3}
+{"fn": "compare_paths", "args": ["é", "HELLO😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["key_name-1", "key_name-"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello world", "ΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": ["Hello World", "trailing."], "ok": 3}
+{"fn": "compare_paths", "args": ["abc", "b"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "ékey_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": ["  padded  ΣΊΣΥΦΟΣ", ""], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["trailing.😀", "  padded  "], "ok": 3}
+{"fn": "compare_paths", "args": ["aline1\nline2", "abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["İstanbul", "src/a/b.ts"], "ok": 3}
+{"fn": "compare_paths", "args": ["a.b.c", "."], "ok": 3}
+{"fn": "compare_paths", "args": ["straße", "hello"], "ok": 3}
+{"fn": "compare_paths", "args": ["a.b.c", "a"], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語のテキスト", "ünïcödé"], "ok": 3}
+{"fn": "compare_paths", "args": ["abc", ".leading"], "ok": 3}
+{"fn": "compare_paths", "args": ["src/a/b.tshello", "a"], "ok": 3}
+{"fn": "compare_paths", "args": ["ünïcödéa.b.c", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["ab", ""], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["line1\nline2./x/**/*.json", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["LO", "HELLO"], "ok": 3}
+{"fn": "compare_paths", "args": ["trailing.", "ns:key.path./x/**/*.json"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", "😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣ", "a"], "ok": 3}
+{"fn": "compare_paths", "args": ["😀", "﻿bomé"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b😀c", "a😀b😀c"], "ok": 0}
+{"fn": "compare_paths", "args": ["line1\nline2", "a..b"], "ok": 3}
+{"fn": "compare_paths", "args": ["aünïcödé", "a:b:c"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "aİstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello world", "o wor"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello worldns:key.path", ":key.pat"], "ok": 3}
+{"fn": "compare_paths", "args": ["key_name-1", "😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b😀chello", "he"], "ok": 3}
+{"fn": "compare_paths", "args": ["é", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["ünïcödé", "😀"], "ok": 3}
+{"fn": "compare_paths", "args": [":日本語のテキスト", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello", "hello"], "ok": 0}
+{"fn": "compare_paths", "args": ["日本語のテキスト", "key_name-1  padded  "], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣ", "ab"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count} items", "hello world"], "ok": 3}
+{"fn": "compare_paths", "args": ["/", "./x/**/*.json"], "ok": 3}
+{"fn": "compare_paths", "args": ["trailing.", ".leadinga😀b😀c"], "ok": 3}
+{"fn": "compare_paths", "args": ["bul", "İstanbulline1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["trailing.", "ILIN"], "ok": 3}
+{"fn": "compare_paths", "args": ["Hello Worldİstanbul", "src/a/b.ts"], "ok": 3}
+{"fn": "compare_paths", "args": ["b", "ab"], "ok": 3}
+{"fn": "compare_paths", "args": ["a.b.c", "key_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": ["M", "﻿bom"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b😀c", "ns:key.path"], "ok": 3}
+{"fn": "compare_paths", "args": ["Hello Worldhello world", "tab\tseparateda.b.c"], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語のテキスト", "﻿bomé"], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣ", "hello world"], "ok": 3}
+{"fn": "compare_paths", "args": ["é", "tab\tseparated"], "ok": 3}
+{"fn": "compare_paths", "args": ["é", "HELLO"], "ok": 3}
+{"fn": "compare_paths", "args": ["AT", "tab\tseparated"], "ok": 3}
+{"fn": "compare_paths", "args": ["DÉ", "ünïcödé"], "ok": 3}
+{"fn": "compare_paths", "args": ["İstanbul", ""], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["é", ":"], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語のテキスト", "line1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣ", "é"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2", "{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "a.b.c日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["key_name-1", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "src/a/b.ts"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "hello world"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "a😀b😀c"], "ok": 3}
+{"fn": "compare_paths", "args": ["abcİstanbul", "an"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "Hello World"], "ok": 3}
+{"fn": "compare_paths", "args": ["﻿bom", "abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["abcHello World", "a"], "ok": 3}
+{"fn": "compare_paths", "args": ["語の", "日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["a", "./x/**/*.jsonline1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO", "Hello World"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", "日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["trailing.straße", ".s"], "ok": 3}
+{"fn": "compare_paths", "args": ["İstanbul", "line1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["abc", "line1\nline2trailing."], "ok": 3}
+{"fn": "compare_paths", "args": ["a", "abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["pa", "tab\tseparated"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "a:b:c"], "ok": 3}
+{"fn": "compare_paths", "args": ["ab", "ünïcödé"], "ok": 3}
+{"fn": "compare_paths", "args": ["ns:key.path", "﻿bom"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO", "HELLO"], "ok": 0}
+{"fn": "compare_paths", "args": ["  padded  ", "a"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO", "trailing."], "ok": 3}
+{"fn": "compare_paths", "args": ["hellosrc/a/b.ts", "line1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["a..b", "tab\tseparated"], "ok": 3}
+{"fn": "compare_paths", "args": ["src/a/b.ts", "{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", "  padded  "], "ok": 3}
+{"fn": "compare_paths", "args": ["hello", "trailing.﻿bom"], "ok": 3}
+{"fn": "compare_paths", "args": ["key_name-1trailing.", "a..b"], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語のテキストstraße", "a:b:c日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["o", "hello"], "ok": 3}
+{"fn": "compare_paths", "args": ["éns:key.path", "a"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO", "abstraße"], "ok": 3}
+{"fn": "compare_paths", "args": ["😀", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語のテキスト", ":"], "ok": 3}
+{"fn": "compare_paths", "args": ["src/a/b.ts", ":"], "ok": 3}
+{"fn": "compare_paths", "args": ["bc", "😀abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["👍🏽", ".leadingemoji 👍🏽 mix"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count} items", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["src/a/b.tsHello World", "﻿bom"], "ok": 3}
+{"fn": "compare_paths", "args": ["İstanbul", "tab\tseparated"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count} items", "straßeline1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2./x/**/*.json", ".leading:"], "ok": 3}
+{"fn": "compare_paths", "args": ["raße", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["ns:key.path", "HELLO"], "ok": 3}
+{"fn": "compare_paths", "args": [":key.pa", "ns:key.path"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix", "src/a/b.ts"], "ok": 3}
+{"fn": "compare_paths", "args": ["src/a/b.ts", ".t"], "ok": 3}
+{"fn": "compare_paths", "args": ["é", "é"], "ok": 0}
+{"fn": "compare_paths", "args": ["{name} has {count} items", "src/a/b.ts"], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語のテキスト", "😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["tab\tseparated", "./x/**/*.json"], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣsrc/a/b.ts", "a..b"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", "ünïcödé"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello worldsrc/a/b.ts", "{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": ["trailing.tab\tseparated", "ünïcödé"], "ok": 3}
+{"fn": "compare_paths", "args": ["", "😀"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["key_name-1", "me-"], "ok": 3}
+{"fn": "compare_paths", "args": ["a.b.chello world", "a:b:ckey_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": ["ünïcödé", "é.leading"], "ok": 3}
+{"fn": "compare_paths", "args": ["ab", "😀a😀b😀c"], "ok": 3}
+{"fn": "compare_paths", "args": ["straßeHELLO", "ab"], "ok": 3}
+{"fn": "compare_paths", "args": ["ns:key.path", "ΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello日本語のテキスト", ""], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["asrc/a/b.ts", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["ab", "a"], "ok": 3}
+{"fn": "compare_paths", "args": ["", "HELLO"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["のテ", "日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2:", ""], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": [".leading", "emoji 👍🏽 mix"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO", "src/a/b.tskey_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣ", "Σ"], "ok": 3}
+{"fn": "compare_paths", "args": ["hello world", "o"], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣ", "key_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": ["a..b{name} has {count} items", "} ite"], "ok": 3}
+{"fn": "compare_paths", "args": ["😀é", "ünïcödé:"], "ok": 3}
+{"fn": "compare_paths", "args": ["helloemoji 👍🏽 mix", "ji 👍🏽 "], "ok": 3}
+{"fn": "compare_paths", "args": ["  padded  ", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["straßea😀b😀c", "a:b:c"], "ok": 3}
+{"fn": "compare_paths", "args": ["tanbu", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["a", "ΣΊΣΥΦΟΣ"], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語のテキスト", "a..b"], "ok": 3}
+{"fn": "compare_paths", "args": ["abc", "a:b:c"], "ok": 3}
+{"fn": "compare_paths", "args": ["İstanbulns:key.path", "emoji 👍🏽 mix"], "ok": 3}
+{"fn": "compare_paths", "args": ["  padded  ", "日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", ":"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "tab\tseparated"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mixabc", "日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix", "I 👍"], "ok": 3}
+{"fn": "compare_paths", "args": ["a", "ns:key.path"], "ok": 3}
+{"fn": "compare_paths", "args": ["aa", ".leading"], "ok": 3}
+{"fn": "compare_paths", "args": [".leading", "di"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix", "EMOJI "], "ok": 3}
+{"fn": "compare_paths", "args": ["i", "emoji 👍🏽 mix"], "ok": 3}
+{"fn": "compare_paths", "args": ["語のテキストa", "日本語のテキストab"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b😀c./x/**/*.json", "😀key_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "a:b:c"], "ok": 0}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "abcİstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["😀", ":hello"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "a.b.c"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count} items", "ünïcödéemoji 👍🏽 mix"], "ok": 3}
+{"fn": "compare_paths", "args": ["a..babc", "bab"], "ok": 3}
+{"fn": "compare_paths", "args": ["a.b.c", ":😀"], "ok": 3}
+{"fn": "compare_paths", "args": [":", "key_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": [":a.b.c", ".leading"], "ok": 3}
+{"fn": "compare_paths", "args": ["tab\tseparated", "Hello World"], "ok": 3}
+{"fn": "compare_paths", "args": ["éemoji 👍🏽 mix", "key_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "  padded  "], "ok": 3}
+{"fn": "compare_paths", "args": ["İstanbul", "ns:key.path"], "ok": 3}
+{"fn": "compare_paths", "args": ["  padded  ", "src/a/b.ts"], "ok": 3}
+{"fn": "compare_paths", "args": ["emoji 👍🏽 mix", "MOJ"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO", "İstanbul😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["lo", "hello"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2", "İstanbul"], "ok": 3}
+{"fn": "compare_paths", "args": ["trailing.", "日本語のテキスト"], "ok": 3}
+{"fn": "compare_paths", "args": ["Hello World", "ns:key.path"], "ok": 3}
+{"fn": "compare_paths", "args": ["trailing.", "trailing."], "ok": 0}
+{"fn": "compare_paths", "args": ["İstanbul", "ünïcödékey_name-1"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.jsonHello World", "ns:key.path"], "ok": 3}
+{"fn": "compare_paths", "args": ["tab\tseparated./x/**/*.json", "ns:key.path"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c", "a.b.c"], "ok": 3}
+{"fn": "compare_paths", "args": ["i 👍🏽", "emoji 👍🏽 mix"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b😀c", "﻿bom"], "ok": 3}
+{"fn": "compare_paths", "args": ["line1\nline2", "abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count} itemsabc", "trailing.trailing."], "ok": 3}
+{"fn": "compare_paths", "args": ["} has {c", "{name} has {count} items"], "ok": 3}
+{"fn": "compare_paths", "args": ["lo", "hello world"], "ok": 3}
+{"fn": "compare_paths", "args": ["tab\tseparated", "HELLO"], "ok": 3}
+{"fn": "compare_paths", "args": ["trailing.", "straße"], "ok": 3}
+{"fn": "compare_paths", "args": ["", "ns:key.pathİstanbul"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "﻿bom"], "ok": 3}
+{"fn": "compare_paths", "args": ["ns:key.pathé", "s:ke"], "ok": 3}
+{"fn": "compare_paths", "args": ["a.b.c", "line1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["Hello World", "abc"], "ok": 3}
+{"fn": "compare_paths", "args": ["HELLO", "O"], "ok": 3}
+{"fn": "compare_paths", "args": ["a:b:c日本語のテキスト", "src/a/b.ts"], "ok": 3}
+{"fn": "compare_paths", "args": ["{name} has {count} items", "line1\nline2"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b😀c", "😀"], "ok": 3}
+{"fn": "compare_paths", "args": ["./x/**/*.json", "emoji 👍🏽 mix"], "ok": 3}
+{"fn": "compare_paths", "args": ["héllo wörld", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["👍🏽 thumbs", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["日本語", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["é", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["İstanbul", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["straße", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["ılık ırmak", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["👨‍👩‍👧 family", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["a b", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["ΣΊΣΥΦΟΣ", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["a😀b", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["﻿bom", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["a²b x½ y①", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["aⅠb Ⅻ", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["a𐐀b 𝐀bc", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["कि ٣٤", "é:"], "ok": 3}
+{"fn": "compare_paths", "args": ["", "héllo wörld"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "👍🏽 thumbs"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "日本語"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", ""], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "é"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "straße"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "ılık ırmak"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "👨‍👩‍👧 family"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "a b"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "ΣΊΣΥΦΟΣ"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "a😀b"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "﻿bom"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "a²b x½ y①"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "aⅠb Ⅻ"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "a𐐀b 𝐀bc"], "error": "crash: SIGABRT"}
+{"fn": "compare_paths", "args": ["", "कि ٣٤"], "error": "crash: SIGABRT"}

@@ -1,0 +1,88 @@
+name: proot Rust port
+
+# Checks the Rust port of proot (features/terminal/proot/rust): every crate's
+# oracle-replay tests, plus the rust-anything units. Those units' gate needs the
+# C original compiled and run on the runner, which is where the checks this
+# sandbox can't do (nested proot, .l2s entries, x86-only code) can actually run.
+
+on:
+  push:
+    paths:
+      - "features/terminal/proot/rust/**"
+      - "features/terminal/proot/src/main/cpp/**"
+      - ".github/workflows/proot-rust.yml"
+  pull_request:
+    paths:
+      - "features/terminal/proot/rust/**"
+      - "features/terminal/proot/src/main/cpp/**"
+      - ".github/workflows/proot-rust.yml"
+  workflow_dispatch:
+
+jobs:
+  crates:
+    name: Crate tests (oracle replays)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin
+          key: ${{ runner.os }}-cargo-proot-${{ hashFiles('features/terminal/proot/rust/**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-proot-
+
+      - name: Test every crate
+        working-directory: features/terminal/proot/rust
+        run: |
+          status=0
+          for manifest in */Cargo.toml; do
+            dir=$(dirname "$manifest")
+            echo "::group::$dir"
+            (cd "$dir" && cargo test --locked) || status=1
+            (cd "$dir" && cargo fmt --check) || status=1
+            (cd "$dir" && cargo clippy --all-targets -- -D warnings) || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+  rust_anything:
+    name: rust-anything units
+    runs-on: ubuntu-latest
+    # Install rust-anything from source once it is published as a crate, or use
+    # a prebuilt release from its repository. Until then this job is skipped.
+    if: ${{ vars.RUST_ANYTHING_BIN != '' }}
+    env:
+      RUST_ANYTHING_BIN: ${{ vars.RUST_ANYTHING_BIN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+
+      - name: Install the C toolchain the original needs
+        run: sudo apt-get update && sudo apt-get install -y gcc libc6-dev
+
+      - name: Gate every unit
+        working-directory: features/terminal/proot
+        run: |
+          "$RUST_ANYTHING_BIN" --version
+          status=0
+          for crate in rust/*-rs; do
+            [ -f "$crate/rust-anything.json" ] || continue
+            echo "::group::$crate"
+            "$RUST_ANYTHING_BIN" gate "$crate" || status=1
+            echo "::endgroup::"
+          done
+          exit $status

@@ -1,0 +1,266 @@
+//! Pure helpers of proot's link2symlink extension (`extension/link2symlink/link2symlink.c`).
+//!
+//! The extension itself is glued to `Tracee`/`Extension` state, so the whole
+//! callback stays in C; these are the string helpers it uses, ported one by one
+//! and checked against the real C code by a C oracle harness
+//! (`tests/` documents the cases).
+
+/// The `.l2s.` infix of every name this extension makes (PREFIX in
+/// link2symlink.c; the app build does not define USERLAND).
+pub const PREFIX: &[u8] = b".l2s.";
+
+/// The number of slots of the `lost_intermediates` table.
+pub const LOST_INTERMEDIATES_SIZE: usize = 256;
+
+/// C's `isdigit` in the "C" locale: true only for '0'..'9'.
+fn is_digit(c: u8) -> bool {
+    c.is_ascii_digit()
+}
+
+/// The last '/' of `path` and the name after it.
+fn split_name(path: &[u8]) -> Option<(&[u8], &[u8])> {
+    let slash = path.iter().rposition(|&c| c == b'/')?;
+    Some((&path[..slash], &path[slash + 1..]))
+}
+
+/// Port of `get_link_count()`: the link count encoded in the name of an
+/// intermediate or final file, or -1 when the name has none.
+///
+/// The name is `<PREFIX><name><NNNN>[.<more digits>]`: the last dot starts
+/// 4 to 9 digits, and a longer count never starts with '0'.
+pub fn get_link_count(host_path: &[u8]) -> std::ffi::c_int {
+    let Some((_, name)) = split_name(host_path) else {
+        return -1;
+    };
+
+    if !name.starts_with(PREFIX) {
+        return -1;
+    }
+
+    // PREFIX ends with a dot, hence there's one.
+    let dot = match name.iter().rposition(|&c| c == b'.') {
+        Some(dot) => dot,
+        None => return -1,
+    };
+    if dot < PREFIX.len() + 4 {
+        return -1;
+    }
+
+    for i in 1..=4 {
+        if !is_digit(name[dot - i]) {
+            return -1;
+        }
+    }
+
+    let digits = &name[dot + 1..];
+    let length = digits.len();
+    if !(4..=10).contains(&length) || (length > 4 && digits[0] == b'0') {
+        return -1;
+    }
+
+    let mut count: std::ffi::c_int = 0;
+    for &d in digits {
+        if !is_digit(d) {
+            return -1;
+        }
+        count = count * 10 + std::ffi::c_int::from(d - b'0');
+    }
+    count
+}
+
+/// Port of `is_intermediate_of()`: whether `link` names `<PREFIX><name><NNNN>`
+/// and `final` names `<PREFIX><name><NNNN>.<count>`, a file this extension made.
+pub fn is_intermediate_of(link: &[u8], final_path: &[u8]) -> bool {
+    let (Some((_, link_name)), Some((_, final_name))) = (split_name(link), split_name(final_path))
+    else {
+        return false;
+    };
+
+    let length = link_name.len();
+    link_name.starts_with(PREFIX)
+        && final_name.starts_with(link_name)
+        && final_name.get(length) == Some(&b'.')
+        && get_link_count(final_path) >= 0
+}
+
+/// Port of `have_same_directory_name()`: whether both paths spell the same
+/// directory, by string alone (see `in_same_directory()` for the identity check).
+pub fn have_same_directory_name(path1: &[u8], path2: &[u8]) -> bool {
+    match (split_name(path1), split_name(path2)) {
+        (Some((dir1, _)), Some((dir2, _))) => dir1 == dir2,
+        _ => false,
+    }
+}
+
+/// Port of `name_link_count()`: rewrite the count of `final` to `link_count`,
+/// formatted as at least 4 digits, into `new_final` (C writes 4096 bytes at
+/// most, so a longer name is ENAMETOOLONG).
+pub fn name_link_count(
+    final_path: &[u8],
+    link_count: std::ffi::c_int,
+) -> Result<Vec<u8>, std::ffi::c_int> {
+    const PATH_MAX: usize = 4096;
+
+    let dot = match final_path.iter().rposition(|&c| c == b'.') {
+        Some(dot) => dot,
+        // strrchr() returns NULL and C's pointer arithmetic on it is
+        // undefined; this build crashes (SIGSEGV). Report it as -EFAULT: there
+        // is no better errno, and callers only pass names with a dot.
+        None => return Err(-14),
+    };
+
+    let mut new_final = final_path[..=dot].to_vec();
+    new_final.extend_from_slice(format!("{link_count:04}").as_bytes());
+    if new_final.len() >= PATH_MAX {
+        return Err(-36); // -ENAMETOOLONG
+    }
+    Ok(new_final)
+}
+
+/// Port of `is_final_name_of()`: whether `path` is a final file named after
+/// `intermediate`, that is, extends it with a '.' and a link count.
+pub fn is_final_name_of(path: &[u8], intermediate: &[u8]) -> bool {
+    let length = intermediate.len();
+    path.starts_with(intermediate) && path.get(length) == Some(&b'.') && get_link_count(path) >= 0
+}
+
+/// Port of `is_name_of_chain()`: whether `link` is named like `intermediate`
+/// or one of its final files, next to it.
+pub fn is_name_of_chain(link: &[u8], intermediate: &[u8]) -> bool {
+    let (Some((_, link_name)), Some((_, intermediate_name))) =
+        (split_name(link), split_name(intermediate))
+    else {
+        return false;
+    };
+
+    let length = intermediate_name.len();
+    if !link_name.starts_with(intermediate_name) {
+        return false;
+    }
+
+    match link_name.get(length) {
+        Some(&b'.') => {
+            if get_link_count(link) < 0 {
+                return false;
+            }
+        }
+        Some(_) => return false,
+        None => {}
+    }
+
+    have_same_directory_name(link, intermediate)
+}
+
+/// Port of `hash_lost_intermediate()`: djb2 over the bytes, modulo the table size.
+pub fn hash_lost_intermediate(intermediate: &[u8]) -> usize {
+    let mut hash: usize = 5381;
+    for &c in intermediate {
+        hash = hash.wrapping_mul(33).wrapping_add(usize::from(c));
+    }
+    hash % LOST_INTERMEDIATES_SIZE
+}
+
+/// Port of `find_moved_final()`: the final file of `intermediate`, looked
+/// for next to `intermediate` under the name `final` has, once their
+/// directory was renamed. Returns the path found, a regular file only.
+pub fn find_moved_final(intermediate: &[u8], final_path: &[u8]) -> Option<Vec<u8>> {
+    const PATH_MAX: usize = 4096;
+    let (directory, _) = split_name(intermediate)?;
+    let (_, final_name) = split_name(final_path)?;
+
+    let mut moved = directory.to_vec();
+    moved.push(b'/');
+    moved.extend_from_slice(final_name);
+    if moved.len() >= PATH_MAX {
+        return None;
+    }
+
+    use std::os::unix::ffi::OsStrExt;
+    let metadata = std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(&moved)).ok()?;
+    (!metadata.file_type().is_symlink()).then_some(moved)
+}
+
+/// Port of `in_same_directory()`: whether both host paths lie in the same
+/// directory, by their strings first and by the identity of both directories
+/// (device and inode) when they are spelled differently.
+pub fn in_same_directory(path1: &[u8], path2: &[u8]) -> bool {
+    let (Some((directory1, _)), Some((directory2, _))) = (split_name(path1), split_name(path2))
+    else {
+        return false;
+    };
+
+    if directory1 == directory2 {
+        return true;
+    }
+
+    // The directory of "/name" is "/".
+    let directory1 = if directory1.is_empty() {
+        b"/"
+    } else {
+        directory1
+    };
+    let directory2 = if directory2.is_empty() {
+        b"/"
+    } else {
+        directory2
+    };
+
+    use std::os::unix::ffi::OsStrExt;
+    let (Ok(stat1), Ok(stat2)) = (
+        std::fs::metadata(std::ffi::OsStr::from_bytes(directory1)),
+        std::fs::metadata(std::ffi::OsStr::from_bytes(directory2)),
+    ) else {
+        return false;
+    };
+    use std::os::unix::fs::MetadataExt;
+    stat1.dev() == stat2.dev() && stat1.ino() == stat2.ino()
+}
+
+/// Port of `replace_symlink()`: point the symbolic link at `path` to
+/// `target`, all at once, by creating a temporary link and renaming it over
+/// `path`. Returns -errno on error, 0 otherwise.
+///
+/// The C l2s_symlink/l2s_rename name the entries relative to the l2s directory
+/// descriptor when they lie directly in it; here the l2s directory state is not
+/// owned yet, so plain paths are used (the same result when PROOT_L2S_DIR is
+/// unset, which is the app's default).
+pub fn replace_symlink(path: &std::path::Path, target: &[u8]) -> std::ffi::c_int {
+    const PATH_MAX: usize = 4096;
+    let Some(parent) = path.parent() else {
+        return -22; // -EINVAL, no slash in the path
+    };
+    let pid = std::process::id();
+
+    for i in 0..100 {
+        let temporary = parent.join(format!(
+            "{PREFIX_STR}repair.{pid}.{i}",
+            PREFIX_STR = std::str::from_utf8(PREFIX).expect("PREFIX is ASCII")
+        ));
+        let temporary = match std::ffi::OsStr::new(&temporary).to_str() {
+            Some(text) if text.len() < PATH_MAX => temporary,
+            _ => return -36, // -ENAMETOOLONG
+        };
+        match std::os::unix::fs::symlink(
+            std::ffi::OsStr::new(std::str::from_utf8(target).unwrap_or("")),
+            &temporary,
+        ) {
+            Ok(()) => {
+                return match std::fs::rename(&temporary, path) {
+                    Ok(()) => 0,
+                    Err(error) => {
+                        let _ = std::fs::remove_file(&temporary);
+                        -error_code(&error)
+                    }
+                };
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return -error_code(&error),
+        }
+    }
+    -17 // -EEXIST
+}
+
+/// The errno of an io::Error, as the negative code the C code returns.
+fn error_code(error: &std::io::Error) -> std::ffi::c_int {
+    error.raw_os_error().unwrap_or(5) // EIO when there is no errno
+}

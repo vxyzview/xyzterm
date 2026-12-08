@@ -1,0 +1,154 @@
+{"fn": "detranslate_sysnum", "args": [2147483647, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [100, 100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-2147483648, -100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-2147483648, 42], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [42, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [42, -1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [42, 1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [100, 9223372036854775807], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, 1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [100, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [255, 100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, 100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [0, -2147483648], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [1, -1], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [0, 1], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [0, 9223372036854775807], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-100, 7], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [1, 255], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [1, 7], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [100, 2147483647], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, -1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [42, 9223372036854775807], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-2147483648, 2147483647], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-1, 9223372036854775807], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, 42], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, -100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [7, 1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-100, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-2147483648, -2147483648], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [255, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-1, -2147483648], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [42, 42], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, 42], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, -1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [42, 7], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, 2147483647], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [1, 2], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [255, 7], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, 1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-2147483648, 7], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-2147483648, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [0, -1], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [7, 42], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-100, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [42, -100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-1, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [0, 2], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [2147483647, 1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [1, 2147483647], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-2147483648, 9223372036854775807], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [42, 2147483647], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [0, 7], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-1, 42], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [0, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [100, -1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-2147483648, -1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [7, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [255, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [42, 100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, 2147483647], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, -100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, 255], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-100, 9223372036854775807], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [7, 255], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-100, 255], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [42, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [255, 9223372036854775807], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [7, 100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-1, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [1, -100], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [7, -2147483648], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, 7], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [7, 9223372036854775807], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, 7], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, 255], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, -1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [7, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [100, 255], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-2147483648, 100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [0, 255], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [255, -2147483648], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [7, 2147483647], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, 9223372036854775807], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [100, 7], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, -2147483648], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [255, 255], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, 2147483647], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-1, 1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-1, 255], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [100, -100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [1, 100], "ok": 93}
+{"fn": "detranslate_sysnum", "args": [-1, -100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [1, 42], "ok": 435}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, -2147483648], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [0, 42], "ok": 435}
+{"fn": "detranslate_sysnum", "args": [-100, 100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [100, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-100, 2147483647], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, 42], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-1, 100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [100, -2147483648], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [42, 255], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [0, 100], "ok": 46}
+{"fn": "detranslate_sysnum", "args": [1, 9223372036854775807], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [2147483647, -2147483648], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-2147483648, 255], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-100, -100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, 100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [1, 1], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [42, -2147483648], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-100, -2147483648], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [100, 1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [255, 2147483647], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, 9223372036854775807], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [0, 2147483647], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-1, 7], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, 7], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [255, 42], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-1, 2147483647], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [7, -1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [1, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-100, 1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-2147483648, 1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-100, -1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, 9223372036854775807], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, 255], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [255, -1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, -100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [255, -100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [7, 7], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [100, 42], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [0, -100], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [1, -2147483648], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-1, -1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-100, 42], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [255, 1], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-2147483648, 0], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [9223372036854775807, 100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [7, -100], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-7, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483648, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [-2147483649, 2], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [9007199254740993, 2], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [-9223372036854775808, 2], "ok": 18446744073709551615}
+{"fn": "detranslate_sysnum", "args": [2147483647, -7], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, 2147483648], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, -2147483649], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, 9007199254740993], "error": "crash: SIGABRT"}
+{"fn": "detranslate_sysnum", "args": [2147483647, -9223372036854775808], "ok": 18446744073709551615}

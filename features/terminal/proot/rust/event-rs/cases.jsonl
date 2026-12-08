@@ -1,0 +1,3 @@
+{"fn": "event_loop", "args": [], "ok": -1}
+{"fn": "seccomp_event_happens_after_enter_sigtrap", "args": [], "ok": true}
+{"fn": "seccomp_ptrace_event_is_supported", "args": [], "ok": false}

@@ -1,0 +1,234 @@
+{"fn": "is_env_name", "args": ["HELLO", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["ns:key.pathab", "emoji 👍🏽 mix"], "ok": false}
+{"fn": "is_env_name", "args": [":", "a:b:c"], "ok": false}
+{"fn": "is_env_name", "args": ["  padded  ", "emoji 👍🏽 mix"], "ok": false}
+{"fn": "is_env_name", "args": [".pat", "ns:key.path"], "ok": false}
+{"fn": "is_env_name", "args": ["a.b.c", "straße"], "ok": false}
+{"fn": "is_env_name", "args": ["日本語のテキスト", "a:b:cHello World"], "ok": false}
+{"fn": "is_env_name", "args": ["a:b:c", "a..b"], "ok": false}
+{"fn": "is_env_name", "args": ["abemoji 👍🏽 mix", "hello world"], "ok": false}
+{"fn": "is_env_name", "args": ["ΣΊΣΥΦΟΣHello World", "He"], "ok": false}
+{"fn": "is_env_name", "args": ["😀", "abHello World"], "ok": false}
+{"fn": "is_env_name", "args": ["﻿bom", ".leading"], "ok": false}
+{"fn": "is_env_name", "args": ["tab\tseparated", "tab\tseparatedtrailing."], "ok": false}
+{"fn": "is_env_name", "args": ["straße", "src/a/b.ts"], "ok": false}
+{"fn": "is_env_name", "args": ["😀﻿bom", "./x/**/*.json"], "ok": false}
+{"fn": "is_env_name", "args": ["emoji 👍🏽 mix", "abtab\tseparated"], "ok": false}
+{"fn": "is_env_name", "args": ["{name} has {count} items", ":"], "ok": false}
+{"fn": "is_env_name", "args": ["ünïcödé", ":"], "ok": false}
+{"fn": "is_env_name", "args": ["a😀b😀c", "😀c"], "ok": false}
+{"fn": "is_env_name", "args": [" W", "Hello World"], "ok": false}
+{"fn": "is_env_name", "args": ["a:b:c", "  padded  ns:key.path"], "ok": false}
+{"fn": "is_env_name", "args": ["﻿bom", "hello"], "ok": false}
+{"fn": "is_env_name", "args": ["tab\tseparated:", "  padded  "], "ok": false}
+{"fn": "is_env_name", "args": ["ünïcödéns:key.path", "ns:key.path"], "ok": false}
+{"fn": "is_env_name", "args": ["a", "HELLOa:b:c"], "ok": false}
+{"fn": "is_env_name", "args": ["src/a/b.ts", "{name} has {count} items"], "ok": false}
+{"fn": "is_env_name", "args": ["src/a/b.ts", "s"], "ok": false}
+{"fn": "is_env_name", "args": ["İstanbul", "t"], "ok": false}
+{"fn": "is_env_name", "args": ["Hello World", "LD"], "ok": false}
+{"fn": "is_env_name", "args": [".leadingtab\tseparated", "abc"], "ok": false}
+{"fn": "is_env_name", "args": ["a", "src/a/b.ts"], "ok": false}
+{"fn": "is_env_name", "args": ["key_name-1", "emoji 👍🏽 mix"], "ok": false}
+{"fn": "is_env_name", "args": ["ns:key.path", "line1\nline2"], "ok": false}
+{"fn": "is_env_name", "args": ["helloline1\nline2", "tab\tseparated"], "ok": false}
+{"fn": "is_env_name", "args": ["日本語のテキスト", "😀"], "ok": false}
+{"fn": "is_env_name", "args": ["src/a/b.ts", "hello"], "ok": false}
+{"fn": "is_env_name", "args": ["", "emoji 👍🏽 mixa:b:c"], "ok": false}
+{"fn": "is_env_name", "args": ["tab\tseparated", "😀"], "ok": false}
+{"fn": "is_env_name", "args": ["  padded  ", "hello worldns:key.path"], "ok": false}
+{"fn": "is_env_name", "args": ["a", ".leading"], "ok": false}
+{"fn": "is_env_name", "args": ["straße", "a"], "ok": false}
+{"fn": "is_env_name", "args": ["a.b.c", "a..b"], "ok": false}
+{"fn": "is_env_name", "args": ["tab\tseparateda", "hello world"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "./x/**/*.json"], "ok": false}
+{"fn": "is_env_name", "args": ["😀", "  padded  "], "ok": false}
+{"fn": "is_env_name", "args": ["./x/**/*.json", "a"], "ok": false}
+{"fn": "is_env_name", "args": ["./x/**/*.json", "abc"], "ok": false}
+{"fn": "is_env_name", "args": ["a..b", "line1\nline2"], "ok": false}
+{"fn": "is_env_name", "args": [".leading:", "./x/**/*.json"], "ok": false}
+{"fn": "is_env_name", "args": ["tab\tseparated", "é"], "ok": false}
+{"fn": "is_env_name", "args": ["ΣΊΣΥΦΟΣ", "a..b"], "ok": false}
+{"fn": "is_env_name", "args": [".path", "straßens:key.path"], "ok": false}
+{"fn": "is_env_name", "args": ["a😀", "a:b:c"], "ok": false}
+{"fn": "is_env_name", "args": ["A", "ns:key.path"], "ok": false}
+{"fn": "is_env_name", "args": ["emoji 👍🏽 mix", " 👍🏽"], "ok": false}
+{"fn": "is_env_name", "args": ["hello world", "﻿bom{name} has {count} items"], "ok": false}
+{"fn": "is_env_name", "args": ["ing", ".leading"], "ok": false}
+{"fn": "is_env_name", "args": ["hello", "😀hello"], "ok": false}
+{"fn": "is_env_name", "args": ["é", "{name} has {count} items"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO日本語のテキスト", "a😀b😀c"], "ok": false}
+{"fn": "is_env_name", "args": ["line1\nline2", "\nli"], "ok": false}
+{"fn": "is_env_name", "args": ["日本語のテキスト", "src/a/b.ts"], "ok": false}
+{"fn": "is_env_name", "args": ["a..b", "./x/**/*.json"], "ok": false}
+{"fn": "is_env_name", "args": ["bu", "İstanbul"], "ok": false}
+{"fn": "is_env_name", "args": ["", "ab"], "ok": false}
+{"fn": "is_env_name", "args": ["./x/**/*.json", "é  padded  "], "ok": false}
+{"fn": "is_env_name", "args": ["or", "Hello World"], "ok": false}
+{"fn": "is_env_name", "args": ["x/**/*.", "./x/**/*.json"], "ok": false}
+{"fn": "is_env_name", "args": ["Hello World", ""], "ok": false}
+{"fn": "is_env_name", "args": ["llo ", "Hello World"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "tab\tseparated"], "ok": false}
+{"fn": "is_env_name", "args": ["a😀b😀c", "a😀b😀c"], "ok": false}
+{"fn": "is_env_name", "args": [":", "ns:key.patha😀b😀c"], "ok": false}
+{"fn": "is_env_name", "args": ["a.b.c", "line1\nline2a:b:c"], "ok": false}
+{"fn": "is_env_name", "args": ["./x/**/*.json./x/**/*.json", "a😀b😀c"], "ok": false}
+{"fn": "is_env_name", "args": ["  padded  ns:key.path", "src/a/b.ts"], "ok": false}
+{"fn": "is_env_name", "args": ["key_name-1", "src/a/b.ts"], "ok": false}
+{"fn": "is_env_name", "args": ["src/a/b.ts", "C/A/B"], "ok": false}
+{"fn": "is_env_name", "args": ["Hello World", "a"], "ok": false}
+{"fn": "is_env_name", "args": ["emoji 👍🏽 mix😀", "emoji 👍🏽 mix"], "ok": false}
+{"fn": "is_env_name", "args": ["ns:key.path", "trailing.Hello World"], "ok": false}
+{"fn": "is_env_name", "args": ["abc", ".leading"], "ok": false}
+{"fn": "is_env_name", "args": ["key_name-1ünïcödé", "src/a/b.ts"], "ok": false}
+{"fn": "is_env_name", "args": ["﻿bom.leading", "hello world"], "ok": false}
+{"fn": "is_env_name", "args": ["key_name-1", "straßetab\tseparated"], "ok": false}
+{"fn": "is_env_name", "args": ["a😀b😀c", "😀C"], "ok": false}
+{"fn": "is_env_name", "args": ["ünïcödé", "straße"], "ok": false}
+{"fn": "is_env_name", "args": ["abc", "hello"], "ok": false}
+{"fn": "is_env_name", "args": ["{name} has {count} items", "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "is_env_name", "args": ["İstanbul", "abc"], "ok": false}
+{"fn": "is_env_name", "args": ["L", "HELLO"], "ok": false}
+{"fn": "is_env_name", "args": ["./x/**/*.json", "😀.leading"], "ok": false}
+{"fn": "is_env_name", "args": ["a.b.c", "a.b.ca:b:c"], "ok": false}
+{"fn": "is_env_name", "args": ["a:b:c", "HELLOa.b.c"], "ok": false}
+{"fn": "is_env_name", "args": ["aünïcödé", "  padded  "], "ok": false}
+{"fn": "is_env_name", "args": ["key_name-1", "src/a/b.tssrc/a/b.ts"], "ok": false}
+{"fn": "is_env_name", "args": ["a😀b😀chello", "ELL"], "ok": false}
+{"fn": "is_env_name", "args": ["", "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "is_env_name", "args": ["emoji 👍🏽 mix{name} has {count} items", "trailing."], "ok": false}
+{"fn": "is_env_name", "args": ["a..b", "a..b"], "ok": false}
+{"fn": "is_env_name", "args": [".leading", "src/a/b.tsa"], "ok": false}
+{"fn": "is_env_name", "args": ["a:b:c", ":"], "ok": false}
+{"fn": "is_env_name", "args": ["ab", "a:b:ca..b"], "ok": false}
+{"fn": "is_env_name", "args": ["😀", "abc"], "ok": false}
+{"fn": "is_env_name", "args": ["a.b.c", "a😀b😀c"], "ok": false}
+{"fn": "is_env_name", "args": [":", ":"], "ok": false}
+{"fn": "is_env_name", "args": ["./x/**/*.json", "key_name-1"], "ok": false}
+{"fn": "is_env_name", "args": ["IX", "emoji 👍🏽 mix"], "ok": false}
+{"fn": "is_env_name", "args": ["a.b.ca..b", "ca..b"], "ok": false}
+{"fn": "is_env_name", "args": ["é", "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "is_env_name", "args": ["a😀b😀c", "a.b.c"], "ok": false}
+{"fn": "is_env_name", "args": ["tab\tseparated", "hello"], "ok": false}
+{"fn": "is_env_name", "args": ["hello world", "trailing."], "ok": false}
+{"fn": "is_env_name", "args": ["ne", "line1\nline2"], "ok": false}
+{"fn": "is_env_name", "args": ["line1\nline2", "emoji 👍🏽 mix"], "ok": false}
+{"fn": "is_env_name", "args": ["é", "﻿boma"], "ok": false}
+{"fn": "is_env_name", "args": [".leadinga..b", "😀.leading"], "ok": false}
+{"fn": "is_env_name", "args": ["emoji 👍🏽 mixhello world", ".leading"], "ok": false}
+{"fn": "is_env_name", "args": ["line1\nline2", "  padded  "], "ok": false}
+{"fn": "is_env_name", "args": ["😀", "😀"], "ok": false}
+{"fn": "is_env_name", "args": ["日本語のテキスト", "a..b"], "ok": false}
+{"fn": "is_env_name", "args": ["😀", "tab\tseparated"], "ok": false}
+{"fn": "is_env_name", "args": [":", "tab\tseparated"], "ok": false}
+{"fn": "is_env_name", "args": ["", "日本語のテキスト"], "ok": false}
+{"fn": "is_env_name", "args": ["ünïcödé  padded  ", "./x/**/*.json"], "ok": false}
+{"fn": "is_env_name", "args": ["é", "é﻿bom"], "ok": false}
+{"fn": "is_env_name", "args": ["a.b.c", "trailing."], "ok": false}
+{"fn": "is_env_name", "args": ["lin", "trailing."], "ok": false}
+{"fn": "is_env_name", "args": ["./x/**/*.json", "emoji 👍🏽 mix"], "ok": false}
+{"fn": "is_env_name", "args": ["tab\tseparated  padded  ", "a😀b😀c"], "ok": false}
+{"fn": "is_env_name", "args": ["İstanbul", "Hello World"], "ok": false}
+{"fn": "is_env_name", "args": ["./x/**/*.json", "Hello World"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "  padded  "], "ok": false}
+{"fn": "is_env_name", "args": ["日本語のテキスト", "  padded  "], "ok": false}
+{"fn": "is_env_name", "args": ["ahello", "ns:key.pathabc"], "ok": false}
+{"fn": "is_env_name", "args": ["OR", "Hello World"], "ok": false}
+{"fn": "is_env_name", "args": ["tab\tseparated", "tab\tseparatedstraße"], "ok": false}
+{"fn": "is_env_name", "args": ["a😀b😀c", "./x/**/*.json"], "ok": false}
+{"fn": "is_env_name", "args": ["a:b:c", "B:C"], "ok": false}
+{"fn": "is_env_name", "args": ["trailing.", "iling."], "ok": false}
+{"fn": "is_env_name", "args": ["a..b", "a😀b😀c"], "ok": false}
+{"fn": "is_env_name", "args": ["key_name-1", "_"], "ok": false}
+{"fn": "is_env_name", "args": ["emoji 👍🏽 mix", "emoji 👍🏽 mix"], "ok": false}
+{"fn": "is_env_name", "args": ["line1\nline2", "é"], "ok": false}
+{"fn": "is_env_name", "args": ["Hello World", "日本語のテキスト"], "ok": false}
+{"fn": "is_env_name", "args": ["a", "{name} has {count} itemstrailing."], "ok": false}
+{"fn": "is_env_name", "args": ["﻿bom", "./x/**/*.jsonstraße"], "ok": false}
+{"fn": "is_env_name", "args": ["tab\tseparated", "a..bHello World"], "ok": false}
+{"fn": "is_env_name", "args": ["tab\tseparatedkey_name-1", "src/a/b.ts"], "ok": false}
+{"fn": "is_env_name", "args": ["{name} has {count} items", "trailing."], "ok": false}
+{"fn": "is_env_name", "args": [":Hello World", "HELLO"], "ok": false}
+{"fn": "is_env_name", "args": ["a.b.c", "hello"], "ok": false}
+{"fn": "is_env_name", "args": ["a:b:c", "c"], "ok": false}
+{"fn": "is_env_name", "args": ["a:b:c", "ab﻿bom"], "ok": false}
+{"fn": "is_env_name", "args": ["ünïcödé", "a:b:c"], "ok": false}
+{"fn": "is_env_name", "args": ["{name} has {count} itemsa.b.c", "./x/**/*.json"], "ok": false}
+{"fn": "is_env_name", "args": ["éa😀b😀c", ".leading"], "ok": false}
+{"fn": "is_env_name", "args": ["a.b.c", "line1\nline2😀"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "aba😀b😀c"], "ok": false}
+{"fn": "is_env_name", "args": ["ΣΊΣΥΦΟΣ", "line1\nline2"], "ok": false}
+{"fn": "is_env_name", "args": ["İstanbula", "./x/**/*.json"], "ok": false}
+{"fn": "is_env_name", "args": ["é:", "line1\nline2"], "ok": false}
+{"fn": "is_env_name", "args": ["a", "{name} has {count} items"], "ok": false}
+{"fn": "is_env_name", "args": ["hello.leading", "src/a/b.ts"], "ok": false}
+{"fn": "is_env_name", "args": ["a:b:c", "ns:key.path"], "ok": false}
+{"fn": "is_env_name", "args": ["", "a"], "ok": false}
+{"fn": "is_env_name", "args": ["src/a/b.ts", "﻿bom{name} has {count} items"], "ok": false}
+{"fn": "is_env_name", "args": ["ab", "﻿boma"], "ok": false}
+{"fn": "is_env_name", "args": ["  padded  ", "{name} has {count} items:"], "ok": false}
+{"fn": "is_env_name", "args": ["straße", "emoji 👍🏽 mix"], "ok": false}
+{"fn": "is_env_name", "args": ["line1\nline2", "abc"], "ok": false}
+{"fn": "is_env_name", "args": ["a..bHello World", "a:b:cab"], "ok": false}
+{"fn": "is_env_name", "args": ["{name} has {count} items", "ab"], "ok": false}
+{"fn": "is_env_name", "args": ["İstanbul", "b"], "ok": false}
+{"fn": "is_env_name", "args": ["{name} has {count} items", "a😀b😀c"], "ok": false}
+{"fn": "is_env_name", "args": ["İstanbul", ""], "ok": false}
+{"fn": "is_env_name", "args": ["ünïcödé", "😀"], "ok": false}
+{"fn": "is_env_name", "args": [".", "./x/**/*.json"], "ok": false}
+{"fn": "is_env_name", "args": [".leading", ".leading"], "ok": false}
+{"fn": "is_env_name", "args": ["./x/**/*.json", "﻿bom"], "ok": false}
+{"fn": "is_env_name", "args": ["a😀b😀c", "key_name-1"], "ok": false}
+{"fn": "is_env_name", "args": ["a", "a"], "ok": false}
+{"fn": "is_env_name", "args": ["emoji 👍🏽 mix", "e"], "ok": false}
+{"fn": "is_env_name", "args": ["line1\nline2", "trailing."], "ok": false}
+{"fn": "is_env_name", "args": ["a..b", "éa😀b😀c"], "ok": false}
+{"fn": "is_env_name", "args": ["hello world", "straße"], "ok": false}
+{"fn": "is_env_name", "args": ["straße", "ab"], "ok": false}
+{"fn": "is_env_name", "args": ["abc", ":"], "ok": false}
+{"fn": "is_env_name", "args": ["  padded  ", "﻿bom"], "ok": false}
+{"fn": "is_env_name", "args": ["./x/**/*.json", "😀"], "ok": false}
+{"fn": "is_env_name", "args": ["trailing.", "trailing."], "ok": false}
+{"fn": "is_env_name", "args": ["tab\tseparated", "HELLOhello"], "ok": false}
+{"fn": "is_env_name", "args": ["é", "é"], "ok": false}
+{"fn": "is_env_name", "args": ["./x/**/*.jsonhello world", "a:b:c"], "ok": false}
+{"fn": "is_env_name", "args": ["hello worldemoji 👍🏽 mix", "﻿bom"], "ok": false}
+{"fn": "is_env_name", "args": ["  padded  ", "src/a/b.ts"], "ok": false}
+{"fn": "is_env_name", "args": ["ünïcödé", "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "is_env_name", "args": [".leading", "ünïcödé"], "ok": false}
+{"fn": "is_env_name", "args": ["a😀b😀c", ":"], "ok": false}
+{"fn": "is_env_name", "args": ["ünïcödé", "d"], "ok": false}
+{"fn": "is_env_name", "args": ["héllo wörld", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["👍🏽 thumbs", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["日本語", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["é", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["İstanbul", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["straße", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["ılık ırmak", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["👨‍👩‍👧 family", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["a b", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["ΣΊΣΥΦΟΣ", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["a😀b", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["﻿bom", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["a²b x½ y①", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["aⅠb Ⅻ", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["a𐐀b 𝐀bc", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["कि ٣٤", "LO"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "héllo wörld"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "👍🏽 thumbs"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "日本語"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", ""], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "é"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "İstanbul"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "straße"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "ılık ırmak"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "👨‍👩‍👧 family"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "a b"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "ΣΊΣΥΦΟΣ"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "a😀b"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "﻿bom"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "a²b x½ y①"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "aⅠb Ⅻ"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "a𐐀b 𝐀bc"], "ok": false}
+{"fn": "is_env_name", "args": ["HELLO", "कि ٣٤"], "ok": false}

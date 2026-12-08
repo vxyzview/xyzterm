@@ -1,0 +1,8 @@
+[package]
+name = "link2symlink-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Rust port of pure helpers from proot's link2symlink extension"
+
+[dependencies]
