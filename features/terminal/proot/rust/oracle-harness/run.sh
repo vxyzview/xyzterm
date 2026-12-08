@@ -32,7 +32,7 @@ link_oracle() { # <output> <main source> <extra source>...
 }
 
 echo "== link2symlink, path/proc, path/path helpers (oracle.c + l2s_test.c)"
-link_oracle "$WORK/oracle" "$HERE/oracle.c" "$HERE/l2s_test.c"
+link_oracle "$WORK/oracle" extension/link2symlink/link2symlink.c.o "$HERE/oracle.c" "$HERE/l2s_test.c"
 (cd "$WORK" && ./oracle) >"$WORK/oracle.jsonl"
 # readlink_proc cases belong to path-proc-rs
 grep '"readlink_proc"' "$WORK/oracle.jsonl" >"$RUST/path-proc-rs/tests/oracle-cases.jsonl" || true
@@ -42,7 +42,7 @@ grep -v '"readlink_proc"' "$RUST/link2symlink-rs/tests/oracle-cases.jsonl" >"$WO
 mv "$WORK/l2s.jsonl" "$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
 
 echo "== path/canon helpers (canon.c + canon_test.c)"
-link_oracle "$WORK/canon" "$HERE/canon.c" "$HERE/canon_test.c"
+link_oracle "$WORK/canon" path/canon.c.o "$HERE/canon.c" "$HERE/canon_test.c"
 (cd "$WORK" && ./canon) >"$RUST/path-canon-rs/tests/oracle-cases.jsonl"
 
 echo "== path/path string helpers (pathstr.c)"
