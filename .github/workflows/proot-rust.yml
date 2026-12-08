@@ -48,9 +48,10 @@ jobs:
           for manifest in */Cargo.toml; do
             dir=$(dirname "$manifest")
             echo "::group::$dir"
-            (cd "$dir" && cargo test --locked) || status=1
-            (cd "$dir" && cargo fmt --check) || status=1
-            (cd "$dir" && cargo clippy --all-targets -- -D warnings) || status=1
+            # A failure is an annotation, so it is visible without the logs.
+            (cd "$dir" && cargo test --locked) || { echo "::error file=$dir::cargo test failed"; status=1; }
+            (cd "$dir" && cargo fmt --check) || { echo "::error file=$dir::cargo fmt --check failed"; status=1; }
+            (cd "$dir" && cargo clippy --all-targets -- -D warnings) || { echo "::error file=$dir::cargo clippy failed"; status=1; }
             echo "::endgroup::"
           done
           exit $status

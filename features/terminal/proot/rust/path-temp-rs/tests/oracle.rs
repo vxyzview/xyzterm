@@ -16,14 +16,18 @@ fn every_oracle_case_matches() {
         .filter(|l| !l.trim().is_empty())
     {
         let (scenario, value, expected) = parse_case(line);
-        match value.as_deref() {
-            None => std::env::remove_var("PROOT_TMP_DIR"),
-            Some("LINK") => {
-                let _ = std::fs::remove_file(&link);
-                std::os::unix::fs::symlink(&base, &link).unwrap();
-                std::env::set_var("PROOT_TMP_DIR", &link);
+        // SAFETY: the cases run in one test, so no other thread reads the
+        // environment while this one changes it.
+        unsafe {
+            match value.as_deref() {
+                None => std::env::remove_var("PROOT_TMP_DIR"),
+                Some("LINK") => {
+                    let _ = std::fs::remove_file(&link);
+                    std::os::unix::fs::symlink(&base, &link).unwrap();
+                    std::env::set_var("PROOT_TMP_DIR", &link);
+                }
+                Some(value) => std::env::set_var("PROOT_TMP_DIR", value),
             }
-            Some(value) => std::env::set_var("PROOT_TMP_DIR", value),
         }
 
         let got = path_temp_rs::get_temp_directory();
@@ -41,7 +45,8 @@ fn every_oracle_case_matches() {
 
         checked += 1;
     }
-    std::env::remove_var("PROOT_TMP_DIR");
+    // SAFETY: as above, this test is the only user of the environment here.
+    unsafe { std::env::remove_var("PROOT_TMP_DIR") };
     std::fs::remove_dir_all(&base).unwrap();
     assert_eq!(checked, 5, "every oracle case was replayed");
 }

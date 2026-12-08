@@ -8,7 +8,9 @@ fn the_c_profile_is_kept() {
     // One test: PROOT_TMP_DIR is process-wide.
     let base = std::env::temp_dir().join(format!("tcreate-replay-{}", std::process::id()));
     std::fs::create_dir_all(&base).unwrap();
-    std::env::set_var("PROOT_TMP_DIR", &base);
+    // SAFETY: the one test of this binary, so no other thread reads the
+    // environment while it changes.
+    unsafe { std::env::set_var("PROOT_TMP_DIR", &base) };
 
     let cases = include_str!("temp-entries.jsonl");
     let mut checked = 0;
@@ -69,7 +71,8 @@ fn the_c_profile_is_kept() {
         checked += 1;
     }
 
-    std::env::remove_var("PROOT_TMP_DIR");
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("PROOT_TMP_DIR") };
     std::fs::remove_dir_all(&base).unwrap();
     assert_eq!(checked, 4, "every recorded helper was replayed");
 }
