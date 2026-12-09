@@ -466,3 +466,161 @@ pub fn replace_symlink(path: &std::path::Path, target: &[u8]) -> std::ffi::c_int
 fn error_code(error: &std::io::Error) -> std::ffi::c_int {
     error.raw_os_error().unwrap_or(5) // EIO when there is no errno
 }
+
+/// The l2s directory, `PROOT_L2S_DIR`, kept as an open descriptor like the C
+/// statics (`l2s_directory`, `l2s_directory_fd`): an entry directly in it is
+/// named relative to the descriptor, so a tracee that swaps the directory for
+/// a symbolic link cannot redirect these operations.
+pub struct L2sDirectory {
+    path: Vec<u8>,
+    fd: std::os::fd::OwnedFd,
+}
+
+impl L2sDirectory {
+    /// Port of `get_l2s_directory()` + `open_l2s_directory()`: `None` when
+    /// `PROOT_L2S_DIR` is unset or empty, `Err(errno)` when it can't be
+    /// opened -- O_NOFOLLOW, so a symbolic link under that name is a refusal.
+    /// Trailing slashes are dropped (but for a lone "/").
+    pub fn open() -> Result<Option<Self>, i32> {
+        let Some(value) = std::env::var_os("PROOT_L2S_DIR") else {
+            return Ok(None);
+        };
+        use std::os::unix::ffi::OsStrExt;
+        let mut path = value.as_bytes().to_vec();
+        if path.is_empty() || path.len() >= 4096 {
+            return Ok(None);
+        }
+        while path.len() > 1 && path.last() == Some(&b'/') {
+            path.pop();
+        }
+
+        use rustix::fs::{Mode, OFlags};
+        let fd = rustix::fs::open(
+            std::ffi::OsStr::from_bytes(&path),
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(|error| -(error.raw_os_error().unsigned_abs() as i32))?;
+        Ok(Some(Self { path, fd }))
+    }
+
+    /// The configured directory, as the C code keeps it.
+    pub fn path(&self) -> &[u8] {
+        &self.path
+    }
+
+    /// Port of `l2s_entry()`: the entry's name when the path lies directly in
+    /// the l2s directory (`Some`), or the path itself when it doesn't (`None`).
+    /// `Err(errno)` when it lies there but the directory can't be used.
+    fn entry<'p>(&self, path: &'p [u8]) -> Option<&'p [u8]> {
+        let prefix = &self.path;
+        if !path.starts_with(prefix) || path.get(prefix.len()) != Some(&b'/') {
+            return Some(path);
+        }
+        let base = &path[prefix.len() + 1..];
+        if base.is_empty() || base.contains(&b'/') {
+            return Some(path);
+        }
+        Some(base)
+    }
+
+    /// Port of `l2s_lstat()`: `(dev, ino, mode)`, or -errno.
+    pub fn lstat(&self, path: &[u8]) -> Result<(u64, u64, u32), i32> {
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::MetadataExt;
+
+        match self.entry(path) {
+            Some(name) if name.as_ptr() == path.as_ptr() => {
+                let metadata = std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(path))
+                    .map_err(|error| error_code(&error))?;
+                Ok((metadata.dev(), metadata.ino(), metadata.mode()))
+            }
+            Some(name) => {
+                let stat = rustix::fs::statat(&self.fd, std::ffi::OsStr::from_bytes(name), rustix::fs::AtFlags::SYMLINK_NOFOLLOW)
+                    .map_err(|error| -(error.raw_os_error().unsigned_abs() as i32))?;
+                Ok((stat.st_dev as u64, stat.st_ino as u64, stat.st_mode as u32))
+            }
+            None => unreachable!("entry always answers"),
+        }
+    }
+
+    /// Port of `l2s_symlink()`: 0 or -errno. (The C returns -1 with errno set;
+    /// -errno carries the same information, as the other ports here do.)
+    pub fn symlink(&self, target: &[u8], path: &[u8]) -> std::ffi::c_int {
+        use std::os::unix::ffi::OsStrExt;
+        let target = std::ffi::OsStr::from_bytes(target);
+        match self.entry(path) {
+            Some(name) if name.as_ptr() == path.as_ptr() => {
+                match std::os::unix::fs::symlink(target, std::ffi::OsStr::from_bytes(path)) {
+                    Ok(()) => 0,
+                    Err(error) => -error_code(&error),
+                }
+            }
+            Some(name) => match rustix::fs::symlinkat(target, &self.fd, std::ffi::OsStr::from_bytes(name)) {
+                Ok(()) => 0,
+                Err(error) => -(error.raw_os_error().unsigned_abs() as i32),
+            },
+            None => unreachable!("entry always answers"),
+        }
+    }
+
+    /// Port of `l2s_unlink()`: 0 or -errno. (The C returns -1 with errno set;
+    /// -errno carries the same information, as the other ports here do.)
+    pub fn unlink(&self, path: &[u8]) -> std::ffi::c_int {
+        use std::os::unix::ffi::OsStrExt;
+        match self.entry(path) {
+            Some(name) if name.as_ptr() == path.as_ptr() => {
+                match std::fs::remove_file(std::ffi::OsStr::from_bytes(path)) {
+                    Ok(()) => 0,
+                    Err(error) => -error_code(&error),
+                }
+            }
+            Some(name) => match rustix::fs::unlinkat(&self.fd, std::ffi::OsStr::from_bytes(name), rustix::fs::AtFlags::empty()) {
+                Ok(()) => 0,
+                Err(error) => -(error.raw_os_error().unsigned_abs() as i32),
+            },
+            None => unreachable!("entry always answers"),
+        }
+    }
+
+    /// Port of `l2s_rename()`: 0 or -errno. (The C returns -1 with errno set.)
+    pub fn rename(&self, old_path: &[u8], new_path: &[u8]) -> std::ffi::c_int {
+        use std::os::unix::ffi::OsStrExt;
+        let old_name = match self.entry(old_path) {
+            Some(name) => name,
+            None => unreachable!("entry always answers"),
+        };
+        let new_name = match self.entry(new_path) {
+            Some(name) => name,
+            None => unreachable!("entry always answers"),
+        };
+        let old_in_l2s = old_name.as_ptr() != old_path.as_ptr();
+        let new_in_l2s = new_name.as_ptr() != new_path.as_ptr();
+
+        if !old_in_l2s && !new_in_l2s {
+            return match std::fs::rename(
+                std::ffi::OsStr::from_bytes(old_path),
+                std::ffi::OsStr::from_bytes(new_path),
+            ) {
+                Ok(()) => 0,
+                Err(error) => -error_code(&error),
+            };
+        }
+
+        // An absolute path with AT_FDCWD is the side that isn't in the l2s
+        // directory -- the file being moved into it, typically.
+        use std::os::fd::AsFd;
+        use rustix::fs::CWD;
+        let old_dir = if old_in_l2s { self.fd.as_fd() } else { CWD };
+        let new_dir = if new_in_l2s { self.fd.as_fd() } else { CWD };
+        match rustix::fs::renameat(
+            old_dir,
+            std::ffi::OsStr::from_bytes(old_name),
+            new_dir,
+            std::ffi::OsStr::from_bytes(new_name),
+        ) {
+            Ok(()) => 0,
+            Err(error) => -(error.raw_os_error().unsigned_abs() as i32),
+        }
+    }
+}

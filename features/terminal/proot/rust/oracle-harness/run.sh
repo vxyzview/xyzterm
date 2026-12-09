@@ -77,4 +77,13 @@ echo "== temp entries (tcreate.c)"
 link_oracle "$WORK/tcreate" "$HERE/tcreate.c"
 (cd "$WORK" && ./tcreate) >"$RUST/path-temp-rs/tests/temp-entries.jsonl"
 
+echo "== l2s directory operations (l2sdir.c)"
+cp "$CPP/extension/link2symlink/link2symlink.c" "$WORK/l2sdir_test.c"
+sed -i -E 's/^static int (l2s_symlink|l2s_unlink|l2s_rename|l2s_lstat)\(/int \1(/' "$WORK/l2sdir_test.c"
+link_oracle "$WORK/l2sdir" extension/link2symlink/link2symlink.c.o "$HERE/l2sdir.c" "$WORK/l2sdir_test.c"
+(cd "$WORK" && ./l2sdir) >"$WORK/l2sdir.jsonl"
+# The crate notes these in tests/l2s_directory.rs; the run output is kept as
+# the reference next to the oracle.
+cp "$WORK/l2sdir.jsonl" "$HERE/cases/l2sdir-cases.jsonl"
+
 echo "== done: cases written under $RUST"

@@ -6,3 +6,4 @@ license = "GPL-2.0-or-later"
 description = "Rust port of pure helpers from proot's link2symlink extension"
 
 [dependencies]
+rustix = { version = "1", features = ["fs"] }
