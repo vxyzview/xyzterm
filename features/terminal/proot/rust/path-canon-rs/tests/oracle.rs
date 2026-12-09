@@ -34,6 +34,7 @@ fn every_oracle_case_matches() {
                     Finality::NotFinal => 0,
                     Finality::FinalSlash => 2,
                     Finality::FinalNormal => 1,
+                    Finality::FinalDot => 3,
                 };
                 assert_eq!(component, get("component").as_str(), "{line}");
                 assert_eq!(code.to_string(), get("ok"), "{line}");

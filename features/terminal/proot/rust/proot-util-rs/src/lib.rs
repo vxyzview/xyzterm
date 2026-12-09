@@ -22,9 +22,9 @@ pub fn parse_kernel_release(release: &str) -> i32 {
 
     // KERNEL_VERSION(a, b, c) = ((a) << 16) + ((b) << 8) + (c), as ints: the
     // unsigned parts wrap, the additions are signed C additions.
-    let major = (major as u64 as u32) << 16;
-    let minor = (minor as u64 as u32) << 8;
-    let revision = revision as u64 as u32;
+    let major = (major as u32) << 16;
+    let minor = (minor as u32) << 8;
+    let revision = revision as u32;
     let packed = major.wrapping_add(minor).wrapping_add(revision);
     packed as i32
 }
@@ -35,7 +35,10 @@ pub fn parse_kernel_release(release: &str) -> i32 {
 fn strtoul(cursor: &mut &[u8]) -> u64 {
     let mut text = *cursor;
     let start = text;
-    while matches!(text.first(), Some(b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')) {
+    while matches!(
+        text.first(),
+        Some(b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+    ) {
         text = &text[1..];
     }
     let negative = match text.first() {
@@ -79,4 +82,11 @@ pub fn hasprefix(prefix: &str, string: &str) -> bool {
         at += 1;
     }
     at == prefix.len()
+}
+
+/// Port of `needs_kompat()` (`extension/kompat/kompat.c`): whether the
+/// expected kernel release is newer than the actual one and not newer than
+/// the virtual one the tracee is told about.
+pub fn needs_kompat(actual_release: i32, virtual_release: i32, expected_release: i32) -> bool {
+    expected_release > actual_release && expected_release <= virtual_release
 }

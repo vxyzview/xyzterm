@@ -6,7 +6,10 @@ use proot_util_rs::{hasprefix, parse_kernel_release};
 #[test]
 fn the_c_answers_are_kept() {
     let mut checked = 0;
-    for line in include_str!("oracle-cases.jsonl").lines().filter(|l| !l.trim().is_empty()) {
+    for line in include_str!("oracle-cases.jsonl")
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+    {
         let name = field(line, "fn");
         let args = field(line, "args");
         let expected: i64 = field(line, "ok").parse().unwrap();
@@ -15,7 +18,7 @@ fn the_c_answers_are_kept() {
             "parse_kernel_release" => parse_kernel_release(first).into(),
             "hasprefix" => {
                 let second = args.trim_start_matches('[').trim_end_matches(']');
-                let second = second.splitn(2, ',').nth(1).unwrap();
+                let (_, second) = second.split_once(',').unwrap();
                 i64::from(hasprefix(first, unquote(second)))
             }
             other => panic!("unknown function {other}"),
@@ -48,5 +51,8 @@ fn first_arg(array: &str) -> &str {
 }
 
 fn unquote(text: &str) -> &str {
-    text.trim_start().trim_start_matches('"').trim_end().trim_end_matches('"')
+    text.trim_start()
+        .trim_start_matches('"')
+        .trim_end()
+        .trim_end_matches('"')
 }

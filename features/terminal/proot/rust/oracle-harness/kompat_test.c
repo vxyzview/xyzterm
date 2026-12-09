@@ -73,7 +73,7 @@ typedef struct {
  * Return whether the @expected_release is newer than
  * @config->actual_release and older than @config->virtual_release.
  */
-static bool needs_kompat(const Config *config, int expected_release)
+bool needs_kompat(const Config *config, int expected_release)
 {
 	return (expected_release > config->actual_release
 		&& expected_release <= config->virtual_release);
