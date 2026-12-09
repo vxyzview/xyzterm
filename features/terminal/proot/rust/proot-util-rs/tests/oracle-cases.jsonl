@@ -1,0 +1,21 @@
+{"fn":"parse_kernel_release","args":[""],"ok":0}
+{"fn":"parse_kernel_release","args":["5"],"ok":327680}
+{"fn":"parse_kernel_release","args":["4.19"],"ok":267008}
+{"fn":"parse_kernel_release","args":["4.19.0"],"ok":267008}
+{"fn":"parse_kernel_release","args":["5.10.0-android"],"ok":330240}
+{"fn":"parse_kernel_release","args":["x"],"ok":0}
+{"fn":"parse_kernel_release","args":[" 6.1"],"ok":393472}
+{"fn":"parse_kernel_release","args":["99999999999999999999.1"],"ok":-65280}
+{"fn":"parse_kernel_release","args":["6..1"],"ok":393217}
+{"fn":"parse_kernel_release","args":["6.1."],"ok":393472}
+{"fn":"parse_kernel_release","args":["3.12.10"],"ok":199690}
+{"fn":"parse_kernel_release","args":["-1.2"],"ok":-65024}
+{"fn":"hasprefix","args":[".l2s.",".l2s.foo"],"ok":1}
+{"fn":"hasprefix","args":[".l2s.",".l2s."],"ok":1}
+{"fn":"hasprefix","args":[".l2s.",".l2s"],"ok":0}
+{"fn":"hasprefix","args":[".l2s.","x.l2s."],"ok":0}
+{"fn":"hasprefix","args":[".l2s.",""],"ok":0}
+{"fn":"hasprefix","args":["","abc"],"ok":1}
+{"fn":"hasprefix","args":["abc","ab"],"ok":0}
+{"fn":"hasprefix","args":["abc","abcd"],"ok":1}
+{"fn":"hasprefix","args":["long-prefix","long-prefix-and-more"],"ok":1}

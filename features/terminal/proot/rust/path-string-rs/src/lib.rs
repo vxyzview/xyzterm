@@ -90,6 +90,11 @@ fn compare_paths(path1: &[u8], path2: &[u8]) -> Comparison {
             _ => path,
         }
     }
+    // The C checks the lengths before removing the trailing '/', so "/"
+    // (length 1) is still compared, as a prefix of anything.
+    if path1.is_empty() || path2.is_empty() {
+        return Comparison::Other;
+    }
     let (path1, path2) = (trim(path1), trim(path2));
 
     let length_min = path1.len().min(path2.len());
