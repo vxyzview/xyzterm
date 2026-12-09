@@ -142,3 +142,12 @@ pub fn strip_root(path: &mut Vec<u8>, root: &[u8], sanity_check: bool) -> Result
         _ => Ok(0),
     }
 }
+
+/// Port of `belongs_to_guestfs()`: whether the host path is in the guest
+/// rootfs, that is, not from a binding: it is the root or below it.
+pub fn belongs_to_guestfs(root: &[u8], host_path: &[u8]) -> bool {
+    matches!(
+        compare_paths(root, host_path),
+        Comparison::PathsAreEqual | Comparison::Path1IsPrefix
+    )
+}
