@@ -1,0 +1,11 @@
+{"fn":"sysvipc_msg_match","args":[1,1,0],"ok":1}
+{"fn":"sysvipc_msg_match","args":[1,0,0],"ok":1}
+{"fn":"sysvipc_msg_match","args":[1,2,0],"ok":0}
+{"fn":"sysvipc_msg_match","args":[2,-1,0],"ok":0}
+{"fn":"sysvipc_msg_match","args":[1,-2,0],"ok":1}
+{"fn":"sysvipc_msg_match","args":[-3,-2,0],"ok":1}
+{"fn":"sysvipc_msg_match","args":[1,1,8192],"ok":0}
+{"fn":"sysvipc_msg_match","args":[1,2,8192],"ok":1}
+{"fn":"sysvipc_msg_match","args":[5,0,8192],"ok":0}
+{"fn":"sysvipc_msg_match","args":[0,0,0],"ok":1}
+{"fn":"sysvipc_msg_match","args":[-1,1,0],"ok":0}

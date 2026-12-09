@@ -90,3 +90,23 @@ pub fn hasprefix(prefix: &str, string: &str) -> bool {
 pub fn needs_kompat(actual_release: i32, virtual_release: i32, expected_release: i32) -> bool {
     expected_release > actual_release && expected_release <= virtual_release
 }
+
+/// `MSG_EXCEPT` from `<sys/msg.h>`.
+pub const MSG_EXCEPT: i32 = 0o20000;
+
+/// Port of `sysvipc_msg_match()` (`extension/sysvipc/sysvipc_msg.c`): whether a
+/// message of `sender_type` is taken by a receiver filtering on
+/// `receiver_filter` -- 0 takes any, a positive one takes its own type, a
+/// negative one every type up to its absolute value -- and `MSG_EXCEPT`
+/// inverts the answer.
+pub fn sysvipc_msg_match(sender_type: i32, receiver_filter: i32, receiver_flag: i32) -> bool {
+    let mut matched = receiver_filter == 0
+        || sender_type == receiver_filter
+        || (receiver_filter < 0 && sender_type <= receiver_filter.wrapping_neg());
+
+    if receiver_flag & MSG_EXCEPT != 0 {
+        matched = !matched;
+    }
+
+    matched
+}
