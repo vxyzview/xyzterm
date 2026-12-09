@@ -145,13 +145,27 @@ fn as_str(v: &Value) -> &[u8] {
 fn every_oracle_case_matches() {
     // The oracle ran in a temporary tree: rebuild it here, and map its base
     // path onto ours so the same scenarios are replayed.
-    let base = std::env::temp_dir().join(format!("l2s-sd-{}", std::process::id()));
+    // Under target/, not /tmp: some sandboxes drop symlinks in /tmp.
+    let base = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("l2s-sd-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(base.join("d1")).unwrap();
     std::fs::create_dir_all(base.join("d2")).unwrap();
     std::os::unix::fs::symlink("d1", base.join("d1x")).unwrap();
     std::fs::write(base.join("reg.0001"), b"").unwrap();
     std::os::unix::fs::symlink("reg.0001", base.join("lnk.0001")).unwrap();
+    // For find_moved_intermediate: a chain whose directory was renamed.
+    std::fs::create_dir_all(base.join("old")).unwrap();
+    std::fs::create_dir_all(base.join("new")).unwrap();
+    std::fs::write(base.join("old/.l2s.y1234.0005"), b"").unwrap();
+    std::os::unix::fs::symlink(
+        base.join("old/.l2s.y1234.0005"),
+        base.join("new/.l2s.y1234"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(base.join("old/.l2s.y1234"), base.join("new/.l2s.link5678"))
+        .unwrap();
+    std::fs::write(base.join("new/.l2s.zzz9999"), b"").unwrap();
 
     // The C lost_intermediates table persists across its cases.
     let mut table = link2symlink_rs::LostIntermediates::default();
@@ -170,7 +184,7 @@ fn every_oracle_case_matches() {
         checked += 1;
     }
     std::fs::remove_dir_all(&base).unwrap();
-    assert_eq!(checked, 105, "every oracle case was replayed");
+    assert_eq!(checked, 108, "every oracle case was replayed");
 }
 
 fn compare_case(
@@ -226,6 +240,18 @@ fn compare_case(
                 "{fields:?}"
             );
         }
+        "find_moved_intermediate" => {
+            let got = find_moved_intermediate(&remap(&args[0]), &remap(&args[1]));
+            match (got, field(fields, "out")) {
+                (Some(out), Value::Str(want)) => assert_eq!(
+                    String::from_utf8(out).unwrap(),
+                    String::from_utf8(remap(&Value::Str(want.clone()))).unwrap(),
+                    "{fields:?}"
+                ),
+                (None, Value::Null) => {}
+                (got, out) => panic!("unexpected result {got:?} for {out:?} in {fields:?}"),
+            }
+        }
         "find_moved_final" => {
             let got = find_moved_final(&remap(&args[0]), &remap(&args[1]));
             match (got, field(fields, "out")) {
@@ -273,7 +299,8 @@ fn compare_case(
         "replace_symlink" => {
             // The oracle's paths are machine-specific: replay the same
             // scenario in a fresh directory of our own.
-            let dir = std::env::temp_dir().join(format!("l2s-replay-{}", std::process::id()));
+            let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+                .join(format!("l2s-replay-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir(&dir).unwrap();
             let link = dir.join("chain-link");

@@ -294,6 +294,80 @@ pub fn find_moved_final(intermediate: &[u8], final_path: &[u8]) -> Option<Vec<u8
     (!metadata.file_type().is_symlink()).then_some(moved)
 }
 
+/// Port of `find_moved_intermediate()`: the intermediate the link pointed to,
+/// looked for once its directory was renamed. The deepest directory of
+/// `intermediate` that is left is where the rest of its path hangs; each
+/// ancestor of `link`'s directory is tried, and the first existing symlink
+/// whose target names the old intermediate or the candidate itself wins.
+pub fn find_moved_intermediate(link: &[u8], intermediate: &[u8]) -> Option<Vec<u8>> {
+    const PATH_MAX: usize = 4096;
+    use std::os::unix::ffi::OsStrExt;
+
+    // What lies below the deepest directory of intermediate that is left.
+    let mut directory = intermediate.to_vec();
+    let mut slash = directory.iter().rposition(|&c| c == b'/');
+    let below: &[u8] = loop {
+        let position = slash?;
+        if position == 0 {
+            break &intermediate[1..];
+        }
+        directory.truncate(position);
+        match std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(&directory)) {
+            Ok(_) => break &intermediate[directory.len() + 1..],
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) => {}
+            Err(_) => return None,
+        }
+        slash = directory.iter().rposition(|&c| c == b'/');
+    };
+
+    // The first component is the former name of the renamed directory,
+    // unless the intermediate itself is all that's gone.
+    let below = match below.iter().position(|&c| c == b'/') {
+        Some(position) => &below[position + 1..],
+        None => below,
+    };
+
+    let mut directory = link.to_vec();
+    let mut slash = directory.iter().rposition(|&c| c == b'/');
+    for _depth in 0..16 {
+        let position = slash?;
+        directory.truncate(position);
+
+        let mut candidate = directory.clone();
+        candidate.push(b'/');
+        candidate.extend_from_slice(below);
+        if candidate.len() >= PATH_MAX {
+            return None;
+        }
+
+        if candidate != intermediate {
+            if let Ok(metadata) = std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(&candidate))
+            {
+                if metadata.file_type().is_symlink() {
+                    if let Ok(content) = read_link(&candidate) {
+                        if is_final_name_of(&content, intermediate)
+                            || is_final_name_of(&content, &candidate)
+                        {
+                            return Some(candidate);
+                        }
+                    }
+                }
+            }
+        }
+
+        if directory.is_empty() {
+            return None;
+        }
+        slash = directory.iter().rposition(|&c| c == b'/');
+    }
+
+    None
+}
+
 /// Port of `in_same_directory()`: whether both host paths lie in the same
 /// directory, by their strings first and by the identity of both directories
 /// (device and inode) when they are spelled differently.

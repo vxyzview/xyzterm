@@ -28,6 +28,7 @@ bool is_same_entry(const char *path1, const char *path2);
 bool is_lost_intermediate(const char *intermediate);
 void remember_lost_intermediate(const char *intermediate);
 bool find_moved_final(const char intermediate[PATH_MAX], const char final[PATH_MAX], char moved[PATH_MAX]);
+bool find_moved_intermediate(const char link[PATH_MAX], const char intermediate[PATH_MAX], char moved[PATH_MAX]);
 int resolve_faked_hard_link(const char link[PATH_MAX], char final[PATH_MAX]);
 int readlink_proc(const Tracee *tracee, char result[PATH_MAX], const char base[PATH_MAX], const char component[NAME_MAX], int comparison);
 bool is_intermediate_of(const char *link, const char *final);
@@ -173,6 +174,58 @@ int main(void)
 		printf(",%d],\"ok\":%d,\"out\":", nc_cases[i].count, st);
 		if (st == 0) jstr(out); else printf("null");
 		printf("}\n");
+	}
+	/* find_moved_intermediate: a chain whose directory was renamed.
+	 * final: <B>/old/.l2s.x1234.0001, intermediate: <B>/old/.l2s.x1234,
+	 * link: <B>/new/.l2s.link1234 (the intermediate moved to new/).
+	 * The intermediate points to the final at its old path. */
+	{
+		char tmpl[PATH_MAX]; snprintf(tmpl, sizeof(tmpl), "%s/l2s-mi-XXXXXX", base_dir());
+		char *base = mkdtemp(tmpl);
+		if (base == NULL) { perror("mkdtemp"); return 1; }
+		char p[PATH_MAX];
+		snprintf(p, sizeof(p), "%s/old", base); mkdir(p, 0700);
+		snprintf(p, sizeof(p), "%s/new", base); mkdir(p, 0700);
+		char old_final[PATH_MAX], old_inter[PATH_MAX], new_link[PATH_MAX];
+		snprintf(old_final, sizeof(old_final), "%s/old/.l2s.x1234.0001", base);
+		FILE *f = fopen(old_final, "w"); if (f) fclose(f);
+		snprintf(old_inter, sizeof(old_inter), "%s/old/.l2s.x1234", base);
+		symlink(old_final, old_inter);
+		snprintf(new_link, sizeof(new_link), "%s/new/.l2s.link1234", base);
+		symlink(old_inter, new_link);
+		char moved[PATH_MAX];
+		moved[0] = 0;
+		bool found = find_moved_intermediate(new_link, old_inter, moved);
+		printf("{\"fn\":\"find_moved_intermediate\",\"base\":"); jstr(base);
+		printf(",\"args\":["); jstr(new_link); printf(","); jstr(old_inter);
+		printf("],\"ok\":%s,\"out\":", found ? "true" : "false"); jstr(found ? moved : NULL); printf("}\n");
+
+		/* not found: nothing of that name below the link's directory */
+		char lonely[PATH_MAX];
+		snprintf(lonely, sizeof(lonely), "%s/new/.l2s.zzz9999", base);
+		f = fopen(lonely, "w"); if (f) fclose(f);
+		moved[0] = 0;
+		found = find_moved_intermediate(new_link, lonely, moved);
+		printf("{\"fn\":\"find_moved_intermediate\",\"base\":"); jstr(base);
+		printf(",\"args\":["); jstr(new_link); printf(","); jstr(lonely);
+		printf("],\"ok\":%s,\"out\":", found ? "true" : "false"); jstr(found ? moved : NULL); printf("}\n");
+
+		/* found: the intermediate moved along with its directory and
+		 * still points at the final at its old path; the link points
+		 * at the intermediate's old path, which is gone. */
+		char gone_inter[PATH_MAX], moved_inter[PATH_MAX], final_path[PATH_MAX], link2[PATH_MAX];
+		snprintf(final_path, sizeof(final_path), "%s/old/.l2s.y1234.0005", base);
+		f = fopen(final_path, "w"); if (f) fclose(f);
+		snprintf(moved_inter, sizeof(moved_inter), "%s/new/.l2s.y1234", base);
+		symlink(final_path, moved_inter);
+		snprintf(gone_inter, sizeof(gone_inter), "%s/old/.l2s.y1234", base);
+		snprintf(link2, sizeof(link2), "%s/new/.l2s.link5678", base);
+		symlink(gone_inter, link2);
+		moved[0] = 0;
+		found = find_moved_intermediate(link2, gone_inter, moved);
+		printf("{\"fn\":\"find_moved_intermediate\",\"base\":"); jstr(base);
+		printf(",\"args\":["); jstr(link2); printf(","); jstr(gone_inter);
+		printf("],\"ok\":%s,\"out\":", found ? "true" : "false"); jstr(found ? moved : NULL); printf("}\n");
 	}
 	/* The lost_intermediates table: remember replaces on a hash collision. */
 	{

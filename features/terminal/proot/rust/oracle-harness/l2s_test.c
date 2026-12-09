@@ -626,7 +626,7 @@ bool find_moved_final(const char intermediate[PATH_MAX], const char final[PATH_M
  * was at @intermediate, at its former path or at its new one.  This
  * function returns false if there's none.
  */
-static bool find_moved_intermediate(const char link[PATH_MAX], const char intermediate[PATH_MAX],
+bool find_moved_intermediate(const char link[PATH_MAX], const char intermediate[PATH_MAX],
 				char moved[PATH_MAX])
 {
 	char directory[PATH_MAX];
