@@ -24,35 +24,42 @@ mapfile -t ALL_OBJECTS < <(find "$BUILD/CMakeFiles/proot.dir" -name '*.o' |
 	grep -v '/cli/cli.c.o$' | grep -v '/cli/proot.c.o$')
 
 # <output> [<excluded original object>] <main source> <extra source>...
-# The excluded object is the one an oracle's own copy of a file replaces
-# (only needed when the helper is static there); it is skipped, not linked.
+# The excluded objects are the ones an oracle's own copy of a file replaces
+# (only needed when the helper is static there); they are skipped, not linked.
 link_oracle() {
 	local out=$1
 	shift 1
-	local excluded=""
-	case "${1:-}" in
-	*.o) excluded=$1; shift ;;
-	esac
+	local excluded=()
+	while [ "${1:-}" != "" ] && [ "${1%.o}" != "$1" ]; do
+		excluded+=("$1")
+		shift
+	done
 	local main=$1
 	shift 1
 	local objects=()
 	local object
 	for object in "${ALL_OBJECTS[@]}"; do
-		case "$object" in
-		*"/$excluded") ;;
-		*) objects+=("$object") ;;
-		esac
+		local skip=""
+		local ex
+		for ex in "${excluded[@]}"; do
+			case "$object" in
+			*"/$ex") skip=1 ;;
+			esac
+		done
+		[ -n "$skip" ] || objects+=("$object")
 	done
 	gcc "${CFLAGS_COMMON[@]}" "$main" "$@" "${objects[@]}" -o "$out" -ldl
 }
 
 echo "== link2symlink, path/proc, path/path helpers (oracle.c + l2s_test.c)"
-link_oracle "$WORK/oracle" extension/link2symlink/link2symlink.c.o "$HERE/oracle.c" "$HERE/l2s_test.c"
+link_oracle "$WORK/oracle" extension/link2symlink/link2symlink.c.o \
+	"$HERE/oracle.c" "$HERE/l2s_test.c" "$HERE/proc_test.c"
 (cd "$WORK" && ./oracle) >"$WORK/oracle.jsonl"
-# readlink_proc cases belong to path-proc-rs
-grep '"readlink_proc"' "$WORK/oracle.jsonl" >"$RUST/path-proc-rs/tests/oracle-cases.jsonl" || true
+# readlink_proc and readlink_proc2 cases belong to path-proc-rs
+grep -E '"fn": ?"(readlink_proc|readlink_proc2)"' "$WORK/oracle.jsonl" \
+	>"$RUST/path-proc-rs/tests/oracle-cases.jsonl" || true
 # link2symlink-rs replays only what it ports: the file is filtered below.
-grep -vE '"fn": ?"(is_internal_file|resolve_faked_hard_link|readlink_proc)"' "$WORK/oracle.jsonl" \
+grep -vE '"fn": ?"(is_internal_file|resolve_faked_hard_link|readlink_proc|readlink_proc2)"' "$WORK/oracle.jsonl" \
 	>"$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
 
 echo "== path/canon helpers (canon.c + canon_test.c)"

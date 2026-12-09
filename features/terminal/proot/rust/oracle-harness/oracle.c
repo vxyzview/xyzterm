@@ -31,6 +31,7 @@ bool find_moved_final(const char intermediate[PATH_MAX], const char final[PATH_M
 bool find_moved_intermediate(const char link[PATH_MAX], const char intermediate[PATH_MAX], char moved[PATH_MAX]);
 int resolve_faked_hard_link(const char link[PATH_MAX], char final[PATH_MAX]);
 int readlink_proc(const Tracee *tracee, char result[PATH_MAX], const char base[PATH_MAX], const char component[NAME_MAX], int comparison);
+ssize_t readlink_proc2_exported(const Tracee *tracee, char result[PATH_MAX], const char referer[PATH_MAX]);
 bool is_intermediate_of(const char *link, const char *final);
 bool in_same_directory(const char *path1, const char *path2);
 bool is_same_entry(const char *path1, const char *path2);
@@ -537,6 +538,24 @@ int main(void)
 			jstr(recorded_base); printf(","); jstr(rp_cases[i].component);
 			printf(",%d],\"ok\":%d,\"out\":", rp_cases[i].comparison, st);
 			jstr(st == 1 || st == 2 ? result : NULL); printf("}\n");
+		}
+	}
+	/* readlink_proc2: the referer split at its last slash. */
+	{
+		Tracee t2; memset(&t2, 0, sizeof(t2)); t2.pid = getpid();
+		/* /proc itself is not a strict subpath: the C asserts and aborts. */
+		char ref[3][PATH_MAX];
+		snprintf(ref[0], PATH_MAX, "/proc/%d/fd/2", (int)getpid());
+		snprintf(ref[1], PATH_MAX, "/proc/self/fd/2");
+		snprintf(ref[2], PATH_MAX, "/proc/%d/fd/", (int)getpid());
+		for (i = 0; i < 3; i++) {
+			char result[PATH_MAX];
+			memset(result, 'Z', sizeof(result));
+			ssize_t st = readlink_proc2_exported(&t2, result, ref[i]);
+			printf("{\"fn\":\"readlink_proc2\",\"pid\":%d,\"args\":[", (int)getpid());
+			jstr(ref[i]);
+			printf("],\"ok\":%zd,\"out\":", st);
+			jstr(st > 0 ? result : NULL); printf("}\n");
 		}
 	}
 	return 0;

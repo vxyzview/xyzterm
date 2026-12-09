@@ -165,3 +165,39 @@ pub fn compare_paths(path1: &[u8], path2: &[u8]) -> Comparison {
         _ => Comparison::PathsAreNotComparable,
     }
 }
+
+/// Port of `readlink_proc2()`: emulate `readlink(referer)` for a canonical
+/// subpath of `/proc`: the base is the referer without its last component.
+///
+/// Returns the length of the emulated target (without the NUL the C counts
+/// out) when `readlink_proc` canonicalized it, 0 when the caller should read
+/// the link itself, or -errno.
+pub fn readlink_proc2(pid: u32, referer: &[u8]) -> Result<Option<Vec<u8>>, i32> {
+    const PATH_MAX: usize = 4096;
+
+    if referer.len() >= PATH_MAX {
+        return Err(36); // -ENAMETOOLONG
+    }
+
+    debug_assert_eq!(compare_paths(b"/proc", referer), Comparison::Path1IsPrefix);
+
+    // The referer was canonicalized: the last slash splits base/component.
+    let Some(slash) = referer.iter().rposition(|&c| c == b'/') else {
+        return Ok(None);
+    };
+    debug_assert!(
+        slash > 0,
+        "a canonical subpath of /proc has a non-empty base"
+    );
+    let base = &referer[..slash];
+    let component = &referer[slash + 1..];
+    if component.is_empty() {
+        return Ok(None);
+    }
+
+    match readlink_proc(pid, base, component, Comparison::Path1IsPrefix) {
+        Ok((Action::Canonicalize, Some(target))) => Ok(Some(target)),
+        Ok(_) => Ok(None),
+        Err(code) => Err(code),
+    }
+}

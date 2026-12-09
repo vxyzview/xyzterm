@@ -11,6 +11,35 @@ fn every_oracle_case_matches() {
     for line in cases.lines().filter(|l| !l.trim().is_empty()) {
         let fields = parse_object(line);
         let get = |name: &str| fields.iter().find(|(k, _)| k == name).unwrap().1.as_str();
+        if get("fn") == "readlink_proc2" {
+            // The wrapper: referer in, the emulated target (NUL included) out.
+            let pid: u32 = get("pid").parse().unwrap();
+            let referer = get("args")
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .trim_matches('"');
+            let expected_code: i64 = get("ok").parse().unwrap();
+            let expected_out = if get("out") == "null" {
+                None
+            } else {
+                Some(get("out"))
+            };
+            match path_proc_rs::readlink_proc2(pid, referer.as_bytes()) {
+                Ok(out) => {
+                    let text = out
+                        .map(|bytes| String::from_utf8(bytes[..bytes.len() - 1].to_vec()).unwrap());
+                    let code = text.as_ref().map_or(0, |t| t.len() as i64);
+                    assert_eq!(code, expected_code, "{line}");
+                    assert_eq!(text.as_deref(), expected_out, "{line}");
+                }
+                Err(code) => {
+                    assert_eq!(i64::from(code), expected_code, "{line}");
+                    assert_eq!(expected_out, None, "{line}");
+                }
+            }
+            checked += 1;
+            continue;
+        }
         assert_eq!(get("fn"), "readlink_proc", "{line}");
 
         let pid: u32 = get("pid").parse().unwrap();
@@ -50,7 +79,7 @@ fn every_oracle_case_matches() {
         assert_eq!(out_text.as_deref(), expected_out, "{line}");
         checked += 1;
     }
-    assert_eq!(checked, 14, "every oracle case was replayed");
+    assert_eq!(checked, 17, "every oracle case was replayed");
 }
 
 /// The oracle writes one flat JSON object per line: strings and numbers.
