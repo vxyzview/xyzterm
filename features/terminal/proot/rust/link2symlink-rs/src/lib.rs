@@ -89,6 +89,71 @@ pub fn read_link(symlink: &[u8]) -> Result<Vec<u8>, i32> {
     Ok(bytes.to_vec())
 }
 
+/// Port of `repair_chain_link()`: point the chain link `path` -- a faked hard
+/// link or an intermediate -- at `target`'s new place when the directory was
+/// renamed since it was written, and return the current target.
+///
+/// Only a link whose target names an l2s entry is looked at, and only when
+/// that target is gone from a differently spelled directory: the moved chain
+/// is looked for next to the link (a final) or up its directory path (an
+/// intermediate). A chain whose intermediate was looked for in vain is
+/// remembered in `lost`, so it is not looked for again at each use.
+///
+/// The C also consults the l2s directory descriptor (`PROOT_L2S_DIR`) to leave
+/// chains kept there alone; that check is not ported, so pass `lost` from the
+/// same table for the whole run, or a moved chain gets re-searched each time.
+pub fn repair_chain_link(path: &[u8], target: &[u8], lost: &mut LostIntermediates) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let Some((_, name)) = split_name(target) else {
+        return target.to_vec();
+    };
+    if !name.starts_with(PREFIX) {
+        return target.to_vec();
+    }
+
+    // Nothing to check for the usual chains -- next to the link, and the
+    // intermediate next to its final file.
+    if have_same_directory_name(path, target) {
+        return target.to_vec();
+    }
+
+    match std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(target)) {
+        Ok(_) => return target.to_vec(),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) => {}
+        Err(_) => return target.to_vec(),
+    }
+
+    let moved = if is_intermediate_of(path, target) {
+        find_moved_final(target, target)
+    } else if lost.contains(target) {
+        None
+    } else {
+        match find_moved_intermediate(path, target) {
+            Some(moved) => Some(moved),
+            None => {
+                lost.remember(target);
+                None
+            }
+        }
+    };
+
+    match moved {
+        Some(moved) => {
+            let _ = replace_symlink(
+                std::path::Path::new(std::ffi::OsStr::from_bytes(path)),
+                &moved,
+            );
+            moved
+        }
+        None => target.to_vec(),
+    }
+}
+
 /// Port of `is_final_file()`: whether `path` is the final file of a chain
 /// this extension made, that is, its intermediate (the name up to the last
 /// dot) points back at it.
