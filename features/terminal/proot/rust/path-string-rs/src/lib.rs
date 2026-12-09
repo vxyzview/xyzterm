@@ -72,3 +72,73 @@ pub fn substitute_path_prefix(
     assert!(out.len() < PATH_MAX);
     Ok(out)
 }
+
+/// The two answers of the C `compare_paths()` this module needs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Comparison {
+    PathsAreEqual,
+    Path1IsPrefix,
+    Other,
+}
+
+/// Port of `compare_paths()` (`path/path.c`): both paths canonical, the
+/// trailing slash ignored, compared up to the shorter one.
+fn compare_paths(path1: &[u8], path2: &[u8]) -> Comparison {
+    fn trim(path: &[u8]) -> &[u8] {
+        match path.split_last() {
+            Some((&b'/', rest)) => rest,
+            _ => path,
+        }
+    }
+    let (path1, path2) = (trim(path1), trim(path2));
+
+    let length_min = path1.len().min(path2.len());
+    let sentinel = if path1.len() < path2.len() {
+        path2.get(length_min).copied().unwrap_or(0)
+    } else {
+        path1.get(length_min).copied().unwrap_or(0)
+    };
+    if sentinel != b'/' && sentinel != 0 {
+        return Comparison::Other;
+    }
+    if path1[..length_min] != path2[..length_min] {
+        return Comparison::Other;
+    }
+
+    if path1.len() == path2.len() {
+        Comparison::PathsAreEqual
+    } else if path1.len() < path2.len() {
+        Comparison::Path1IsPrefix
+    } else {
+        Comparison::Other
+    }
+}
+
+/// The root-stripping tail of `detranslate_path()`: turn the host `path`
+/// into a guest path by removing `root` in front of it.
+///
+/// Returns the C length (including the NUL) on success, 0 when the path is
+/// not under the root and needs no check, or `-EPERM` when it is not under
+/// the root and `sanity_check` asks that it must be.
+pub fn strip_root(path: &mut Vec<u8>, root: &[u8], sanity_check: bool) -> Result<usize, i32> {
+    match compare_paths(root, path) {
+        Comparison::Path1IsPrefix => {
+            // Remove the leading part, that is, the "root".
+            let mut prefix_length = root.len();
+            // Special case when path to the guest rootfs == "/".
+            if prefix_length == 1 {
+                prefix_length = 0;
+            }
+            let new_length = path.len() - prefix_length;
+            path.drain(..prefix_length);
+            Ok(new_length + 1)
+        }
+        Comparison::PathsAreEqual => {
+            // Special case when path == root.
+            *path = b"/".to_vec();
+            Ok(2)
+        }
+        _ if sanity_check => Err(-1), // -EPERM
+        _ => Ok(0),
+    }
+}
