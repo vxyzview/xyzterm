@@ -134,6 +134,7 @@ pub trait Host {
 
 /// `S_IFLNK` and `S_IFDIR` from the C headers, without libc.
 const S_IFMT: u32 = 0o170000;
+const S_IFDIR: u32 = 0o040000;
 const S_IFLNK: u32 = 0o120000;
 
 /// The actions of `readlink_proc()`.
@@ -344,5 +345,52 @@ fn compare_proc(path: &str) -> ProcComparison {
         ProcComparison::Prefix
     } else {
         ProcComparison::Other
+    }
+}
+
+/// A `Host` with no bindings and the real filesystem: every guest path is
+/// its own host path. This is proot running with its rootfs at "/", which is
+/// how the loop is checked against the real C.
+pub struct RealFilesystemHost;
+
+impl Host for RealFilesystemHost {
+    fn substitute_binding(&mut self, _guest_path: &mut String) -> Result<(), i32> {
+        Ok(())
+    }
+
+    fn component(&mut self, guest_path: &str, finality: Finality) -> Result<Option<u32>, i32> {
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::MetadataExt;
+        match std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(guest_path.as_bytes())) {
+            Ok(metadata) => {
+                let mode = metadata.mode();
+                if !finality.is_final() && mode & S_IFMT != S_IFDIR && mode & S_IFMT != S_IFLNK {
+                    return Err(-20); // -ENOTDIR
+                }
+                Ok(Some(mode))
+            }
+            Err(_) => {
+                if !finality.is_final() {
+                    return Err(-2); // -ENOENT
+                }
+                Ok(None)
+            }
+        }
+    }
+
+    fn readlink(&mut self, host_path: &str) -> Option<String> {
+        std::fs::read_link(host_path)
+            .ok()
+            .map(|path| path.to_string_lossy().into_owned())
+    }
+
+    fn readlink_proc(
+        &mut self,
+        _base: &str,
+        _component: &str,
+        _comparison: u8,
+    ) -> (u8, Option<String>) {
+        // No /proc emulation here: the real kernel links are read instead.
+        (DEFAULT, None)
     }
 }
