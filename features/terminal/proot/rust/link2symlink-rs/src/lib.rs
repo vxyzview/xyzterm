@@ -536,8 +536,12 @@ impl L2sDirectory {
                 Ok((metadata.dev(), metadata.ino(), metadata.mode()))
             }
             Some(name) => {
-                let stat = rustix::fs::statat(&self.fd, std::ffi::OsStr::from_bytes(name), rustix::fs::AtFlags::SYMLINK_NOFOLLOW)
-                    .map_err(|error| -(error.raw_os_error().unsigned_abs() as i32))?;
+                let stat = rustix::fs::statat(
+                    &self.fd,
+                    std::ffi::OsStr::from_bytes(name),
+                    rustix::fs::AtFlags::SYMLINK_NOFOLLOW,
+                )
+                .map_err(|error| -(error.raw_os_error().unsigned_abs() as i32))?;
                 Ok((stat.st_dev as u64, stat.st_ino as u64, stat.st_mode as u32))
             }
             None => unreachable!("entry always answers"),
@@ -556,10 +560,12 @@ impl L2sDirectory {
                     Err(error) => -error_code(&error),
                 }
             }
-            Some(name) => match rustix::fs::symlinkat(target, &self.fd, std::ffi::OsStr::from_bytes(name)) {
-                Ok(()) => 0,
-                Err(error) => -(error.raw_os_error().unsigned_abs() as i32),
-            },
+            Some(name) => {
+                match rustix::fs::symlinkat(target, &self.fd, std::ffi::OsStr::from_bytes(name)) {
+                    Ok(()) => 0,
+                    Err(error) => -(error.raw_os_error().unsigned_abs() as i32),
+                }
+            }
             None => unreachable!("entry always answers"),
         }
     }
@@ -575,7 +581,11 @@ impl L2sDirectory {
                     Err(error) => -error_code(&error),
                 }
             }
-            Some(name) => match rustix::fs::unlinkat(&self.fd, std::ffi::OsStr::from_bytes(name), rustix::fs::AtFlags::empty()) {
+            Some(name) => match rustix::fs::unlinkat(
+                &self.fd,
+                std::ffi::OsStr::from_bytes(name),
+                rustix::fs::AtFlags::empty(),
+            ) {
                 Ok(()) => 0,
                 Err(error) => -(error.raw_os_error().unsigned_abs() as i32),
             },
@@ -609,8 +619,8 @@ impl L2sDirectory {
 
         // An absolute path with AT_FDCWD is the side that isn't in the l2s
         // directory -- the file being moved into it, typically.
-        use std::os::fd::AsFd;
         use rustix::fs::CWD;
+        use std::os::fd::AsFd;
         let old_dir = if old_in_l2s { self.fd.as_fd() } else { CWD };
         let new_dir = if new_in_l2s { self.fd.as_fd() } else { CWD };
         match rustix::fs::renameat(

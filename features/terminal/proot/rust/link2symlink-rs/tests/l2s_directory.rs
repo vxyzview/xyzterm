@@ -45,7 +45,10 @@ fn the_c_answers_are_kept() {
     assert_eq!(dir.rename(&in_l2s(".l2s.a0001.7"), &renamed), 0);
     // {"fn":"rename","args":["in l2s -> outside"],"rc":0}
     let moved_out = plain.join(".l2s.a0002.9");
-    assert_eq!(dir.rename(&renamed, moved_out.as_os_str().as_encoded_bytes()), 0);
+    assert_eq!(
+        dir.rename(&renamed, moved_out.as_os_str().as_encoded_bytes()),
+        0
+    );
 
     // {"fn":"unlink","args":["in l2s"],"rc":0}
     assert_eq!(dir.symlink(target, &in_l2s(".l2s.b0001.1")), 0);
