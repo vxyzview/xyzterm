@@ -53,7 +53,7 @@
       "name": "rebuild_host_ldso_paths",
       "file": "execve/ldso.c",
       "line": 451,
-      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed; its helper add_host_ldso_paths is ported"
     }
   ],
   "end_state": "scaffold"
