@@ -20,6 +20,10 @@ pub fn detranslate_sysnum(abi: std::ffi::c_int, sysnum: std::ffi::c_int) -> std:
         return SYSCALL_AVOIDER;
     }
 
+    // The tables are sparse in C: an architecture number they do not list
+    // reads as PR_void (0), so a lookup for PR_void must not find one of
+    // those holes. (sysnums-arm.h has [ 222 ] = PR_void.)
+
     // On AArch64, abi 1 is arm64 and abi 2 is the ARM 32-bit table. get_sysnums()
     // asserts on any other abi; with NDEBUG it leaves the table unset, so treat
     // it as no table and answer SYSCALL_AVOIDER.
@@ -39,6 +43,55 @@ fn find_in(table: &[(u16, u16)], sysnum: std::ffi::c_int) -> Option<u16> {
     table
         .iter()
         .find_map(|&(arch, e)| (std::ffi::c_int::from(e) == sysnum).then_some(arch))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The PR_<name> index of a sysnums.list entry (see SYSNUMS_ARM64).
+    fn pr(name: &str) -> std::ffi::c_int {
+        let list = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/main/cpp/syscall/sysnums.list"
+        ))
+        .unwrap();
+        let names: Vec<&str> = list
+            .lines()
+            .filter_map(|line| line.strip_prefix("SYSNUM("))
+            .map(|rest| rest.trim_end_matches(')'))
+            .collect();
+        assert_eq!(names[0], "ARM_BASE");
+        // PR_void is 0, then each SYSNUM(...) line follows in order.
+        1 + names.iter().position(|&n| n == name).unwrap() as std::ffi::c_int
+    }
+
+    #[test]
+    fn detranslate_finds_the_arm64_number() {
+        assert_eq!(detranslate_sysnum(0, pr("openat")), 56);
+        assert_eq!(detranslate_sysnum(0, pr("read")), 63);
+        assert_eq!(detranslate_sysnum(0, pr("execve")), 221);
+    }
+
+    #[test]
+    fn detranslate_finds_the_arm_number() {
+        assert_eq!(detranslate_sysnum(1, pr("openat")), 322);
+        assert_eq!(detranslate_sysnum(1, pr("read")), 3);
+        assert_eq!(detranslate_sysnum(1, pr("execve")), 11);
+    }
+
+    #[test]
+    fn detranslate_answers_the_avoiders() {
+        assert_eq!(detranslate_sysnum(0, 0), std::ffi::c_ulong::MAX);
+        assert_eq!(detranslate_sysnum(1, 0), std::ffi::c_ulong::MAX);
+        // Not in any table.
+        assert_eq!(detranslate_sysnum(0, pr("getpmsg")), std::ffi::c_ulong::MAX);
+    }
+
+    #[test]
+    fn an_unknown_abi_has_no_table() {
+        assert_eq!(detranslate_sysnum(7, pr("openat")), std::ffi::c_ulong::MAX);
+    }
 }
 
 // The sysnum tables are generated from the C tables: each pair is (arch number,
