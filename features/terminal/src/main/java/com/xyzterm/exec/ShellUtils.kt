@@ -12,6 +12,15 @@ object ShellUtils {
     suspend fun runSandbox(vararg command: String, timeoutSeconds: Long? = null): Result =
         withContext(Dispatchers.IO) { drain(sandboxProcess(command = command.toList()), timeoutSeconds) }
 
+    suspend fun runUbuntu(
+        vararg command: String,
+        timeoutSeconds: Long? = null,
+        extraEnv: Map<String, String> = emptyMap(),
+    ): Result =
+        withContext(Dispatchers.IO) {
+            drain(sandboxProcess(command = command.toList(), extraEnv = extraEnv), timeoutSeconds)
+        }
+
     // ponytail: concurrent stdout/stderr drain; each reader .join() is bounded to the
     // same timeout as waitFor() so a proot grandchild keeping a pipe fd open past
     // destroyForcibly() can't hang the reader thread past the timeout you asked for.
