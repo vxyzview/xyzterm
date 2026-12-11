@@ -9,3 +9,6 @@ description = "Rust port of proot path component helpers (path/canon.c)"
 
 [dependencies.path-rs]
 path = "../path-rs"
+
+[dependencies.extension-rs]
+path = "../extension-rs"

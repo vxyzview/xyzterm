@@ -322,6 +322,12 @@ impl Extensions {
         ((id as i64) << 1) | 1
     }
 
+    /// The public form of [`Extensions::intern`]: a handle the callbacks can
+    /// pass as data1/data2 (the C passes the `const char *` itself).
+    pub fn intern_string(&mut self, string: &str) -> i64 {
+        self.intern(string)
+    }
+
     /// The string behind a handle made by [`Extensions::intern`].
     pub fn string(&self, handle: i64) -> Option<&str> {
         if handle & 1 == 0 || handle < 0 {

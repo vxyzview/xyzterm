@@ -8,16 +8,17 @@
 //!
 //! Ported: `pop_component()`, `next_component()`, `substitute_binding_stat()`
 //! (as [`canonicalize_in`]'s host calls), `canonicalize_in()`,
-//! `canonicalize()` and `canonicalize_in_root()`.
+//! `canonicalize()` and `canonicalize_in_root()`, with the `HOST_PATH` and
+//! `SYMLINK_DEREFERENCED` extension notifications.
 //!
-//! Not ported here: the `HOST_PATH` and `SYMLINK_DEREFERENCED` extension
-//! notifications and the `build_glue()` call at binding initialization, which
-//! need the extension machinery (`extension/extension.c`, `path/glue.c`).
+//! Not ported here: the `build_glue()` call at binding initialization, which
+//! is `glue-rs` (`path/glue.c`).
 
 #![forbid(unsafe_code)]
 
-use path_rs::port::{Comparison, join_paths, PATH_MAX};
+use extension_rs::{ExtensionEvent, Extensions, HostPathAccess};
 use path_rs::port::compare_paths;
+use path_rs::port::{join_paths, Comparison, PATH_MAX};
 
 /// How a component ends the path, as `Finality` in `path/path.h`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -153,6 +154,37 @@ pub trait Host {
     /// `detranslate_path(tracee, path, referrer)`: remove the leading "root"
     /// part from a host path, in place. Errors are `-errno`.
     fn detranslate_path(&mut self, path: &mut String, referrer: &str) -> Result<(), i32>;
+
+    /// The tracee's extensions, for `notify_extensions()`: `None` when the
+    /// caller has none (no notification is sent then).
+    fn extensions(&mut self) -> Option<&mut Extensions> {
+        None
+    }
+
+    /// Whether the extensions are initialized: the C skips the HOST_PATH
+    /// and SYMLINK_DEREFERENCED notifications while `tracee->glue_type`
+    /// is not 0, which is the case during the initialization of a binding.
+    fn extensions_initialized(&self) -> bool {
+        true
+    }
+
+    /// The file system access the HOST_PATH event carries: the lstat(2)
+    /// result, as the device and inode the C's `struct stat` gives.
+    fn lstat_identity(&mut self, _host_path: &str) -> Option<(u64, u64)> {
+        None
+    }
+
+    /// `build_glue(tracee, guest_path, host_path, finality)`: the type of
+    /// the bound path created in the glue, or 0. The default builds nothing,
+    /// for a caller without a glue.
+    fn build_glue(
+        &mut self,
+        _guest_path: &str,
+        _host_path: &mut String,
+        _finality: Finality,
+    ) -> u32 {
+        0
+    }
 }
 
 /// `S_IFLNK`, `S_IFDIR` and `S_IFMT` from the C headers, without libc.
@@ -168,6 +200,7 @@ const MAXSYMLINKS: u32 = 32;
 fn substitute_binding_stat<H: Host>(
     host: &mut H,
     finality: Finality,
+    resolves_final: bool,
     guest_path: &str,
     host_path: &mut String,
 ) -> Result<bool, i32> {
@@ -181,6 +214,45 @@ fn substitute_binding_stat<H: Host>(
         Err(error) => status = error,
     }
 
+    // Don't notify the extensions during the initialization of a binding.
+    // They are notified after lstat(2) so they can reuse its result.
+    if host.extensions_initialized() {
+        let is_final = finality.is_final() && resolves_final;
+        let lstat = if status == 0 {
+            host.lstat_identity(host_path)
+        } else {
+            None
+        };
+        if let Some(extensions) = host.extensions() {
+            let access = HostPathAccess { is_final, lstat };
+            // The C passes pointers to the path and to the access as data1
+            // and data2; extensions read them through the callback's
+            // ExtensionData side channel. Here the callback gets the values
+            // themselves: data1 is the path's address for identity, data2 the
+            // access packed as its C layout would be (is_final, inode).
+            let code = extensions.notify(
+                ExtensionEvent::HostPath,
+                path_ptr(host_path),
+                access_data(access),
+            );
+            if code < 0 {
+                return Err(code as i32);
+            }
+        }
+    }
+
+    // Build the glue between the hostfs and the guestfs during the
+    // initialization of a binding.
+    if status < 0 && !host.extensions_initialized() {
+        let mut glued = host_path.clone();
+        let kind = host.build_glue(guest_path, &mut glued, finality);
+        *host_path = glued;
+        mode = kind;
+        if mode == 0 {
+            status = -1;
+        }
+    }
+
     // Return an error if a non-final component isn't a directory nor a
     // symlink. The error is "No such file or directory" if this component
     // doesn't exist, otherwise the error is "Not a directory".
@@ -191,6 +263,36 @@ fn substitute_binding_stat<H: Host>(
     Ok(mode & S_IFMT == S_IFLNK)
 }
 
+/// The C passes pointers as `intptr_t` to the extension callbacks. This
+/// crate keeps the strings themselves (the callback gets a copy through the
+/// event data), so the pointer arguments are the addresses of the locals
+/// the caller holds: 0 when there is nothing to point to, as the C's NULL.
+fn path_ptr(path: &str) -> i64 {
+    if path.is_empty() {
+        0
+    } else {
+        // A stable identity for the path within the call: the C pointer is
+        // only meaningful during the callback, extensions read the string.
+        path.as_ptr() as i64
+    }
+}
+
+/// The HOST_PATH access packed in the word the C passes as data2: bit 0 is
+/// `is_final`, the rest the inode (the device and inode fit a word on the
+/// targets proot runs on, and the C reads them through the pointer anyway).
+fn access_data(access: HostPathAccess) -> i64 {
+    let flags = i64::from(access.is_final);
+    match access.lstat {
+        Some((device, inode)) => {
+            // Keep the device in the high bits and the inode below, without
+            // overflowing: the extensions only compare identities.
+            let packed = (device << 32) ^ (inode & 0xffff_ffff);
+            flags | ((packed << 1) as i64)
+        }
+        None => flags,
+    }
+}
+
 /// Port of `canonicalize_in()`: canonicalize `user_path` into `guest_path`,
 /// like `man 3 realpath`, scoped to `root` when it is given (openat2's
 /// RESOLVE_IN_ROOT), resolving "." and ".." and following symbolic links
@@ -198,10 +300,6 @@ fn substitute_binding_stat<H: Host>(
 ///
 /// `recursion_level` is 0 at the first level, `resolves_final` says whether
 /// the final component is the final one of the whole translation (see the C).
-// `resolves_final` only feeds the extension notifications in the C, which
-// are not part of this seam yet: it is carried down the recursion so that
-// porting them does not change the signature.
-#[allow(clippy::only_used_in_recursion)]
 pub fn canonicalize_in<H: Host>(
     host: &mut H,
     root: Option<&str>,
@@ -245,10 +343,10 @@ pub fn canonicalize_in<H: Host>(
 
         if component == ".." {
             // As "/..", ".." from the root is the root.
-            let at_root = root.is_some_and(|root| compare_paths(
-                Some(root.as_bytes()),
-                Some(guest_path.as_bytes()),
-            ) == Comparison::PathsAreEqual);
+            let at_root = root.is_some_and(|root| {
+                compare_paths(Some(root.as_bytes()), Some(guest_path.as_bytes()))
+                    == Comparison::PathsAreEqual
+            });
             if !at_root {
                 pop_component(guest_path);
             }
@@ -263,7 +361,13 @@ pub fn canonicalize_in<H: Host>(
         // Resolve bindings and check that a non-final component exists and
         // is a directory or a symlink.
         let mut host_path = String::new();
-        let is_link = substitute_binding_stat(host, finality, &scratch_path, &mut host_path)?;
+        let is_link = substitute_binding_stat(
+            host,
+            finality,
+            resolves_final,
+            &scratch_path,
+            &mut host_path,
+        )?;
 
         // Nothing special to do if it's not a link, or if we explicitly ask
         // to not dereference the final one (lstat(2)).
@@ -295,12 +399,8 @@ pub fn canonicalize_in<H: Host>(
             comparison,
             Comparison::PathsAreEqual | Comparison::Path1IsPrefix
         ) {
-            let (action, path) = host.readlink_proc(
-                &scratch_path,
-                &proc_base,
-                component,
-                comparison,
-            );
+            let (action, path) =
+                host.readlink_proc(&scratch_path, &proc_base, component, comparison);
 
             // The links of a process, like "/proc/<PID>/fd/<FD>", are
             // "magic": the kernel doesn't follow them in a scoped resolution.
@@ -315,7 +415,10 @@ pub fn canonicalize_in<H: Host>(
 
             let referee_path = if root.is_some() && action == CANONICALIZE {
                 path.as_ref().map(|referee| {
-                    referee.rsplit_once('/').map(|(_, last)| last.to_string()).unwrap_or_else(|| referee.clone())
+                    referee
+                        .rsplit_once('/')
+                        .map(|(_, last)| last.to_string())
+                        .unwrap_or_else(|| referee.clone())
                 })
             } else {
                 path.clone()
@@ -340,7 +443,13 @@ pub fn canonicalize_in<H: Host>(
                     // Check that a non-final canonicalized symlink is a
                     // directory.
                     let mut host_path = String::new();
-                    substitute_binding_stat(host, finality, guest_path, &mut host_path)?;
+                    substitute_binding_stat(
+                        host,
+                        finality,
+                        resolves_final,
+                        guest_path,
+                        &mut host_path,
+                    )?;
                     continue;
                 }
                 DONT_CANONICALIZE => {
@@ -364,6 +473,24 @@ pub fn canonicalize_in<H: Host>(
             return Err(-36); // -ENAMETOOLONG
         }
 
+        // Don't notify extensions during the initialization of a binding.
+        if host.extensions_initialized() {
+            // The C passes the host path and the link's content read so far;
+            // the content is still the raw referee here.
+            let referrer = host_path.clone();
+            let content = referee.clone();
+            if let Some(extensions) = host.extensions() {
+                let code = extensions.notify(
+                    ExtensionEvent::SymlinkDereferenced,
+                    path_ptr(&referrer),
+                    path_ptr(&content),
+                );
+                if code < 0 {
+                    return Err(code as i32);
+                }
+            }
+        }
+
         // Remove the leading "root" part if needed, it's useful for
         // "/proc/self/cwd/" for instance.
         let mut referee = referee;
@@ -384,7 +511,7 @@ pub fn canonicalize_in<H: Host>(
         // Check that a non-final canonicalized/dereferenced symlink exists
         // and is a directory.
         let mut host_path = String::new();
-        substitute_binding_stat(host, finality, guest_path, &mut host_path)?;
+        substitute_binding_stat(host, finality, resolves_final, guest_path, &mut host_path)?;
     }
 
     // At the first level, keep the initial semantic of user_path: a
@@ -392,8 +519,12 @@ pub fn canonicalize_in<H: Host>(
     if recursion_level == 0 {
         match finality {
             Finality::FinalNormal => {}
-            Finality::FinalSlash => *guest_path = join_paths(&[Some(guest_path.as_str()), Some("")])?,
-            Finality::FinalDot => *guest_path = join_paths(&[Some(guest_path.as_str()), Some(".")])?,
+            Finality::FinalSlash => {
+                *guest_path = join_paths(&[Some(guest_path.as_str()), Some("")])?
+            }
+            Finality::FinalDot => {
+                *guest_path = join_paths(&[Some(guest_path.as_str()), Some(".")])?
+            }
             _ => unreachable!("the loop ends on a final component"),
         }
     }
@@ -435,7 +566,15 @@ pub fn canonicalize_in_root<H: Host>(
         return Err(-36); // -ENAMETOOLONG
     }
     *guest_path = root.to_string();
-    canonicalize_in(host, Some(root), user_path, deref_final, guest_path, 0, true)
+    canonicalize_in(
+        host,
+        Some(root),
+        user_path,
+        deref_final,
+        guest_path,
+        0,
+        true,
+    )
 }
 
 /// A [`Host`] with no bindings and the real filesystem: every guest path is
@@ -498,6 +637,29 @@ mod tests {
         /// What readlink_proc answers for the given base.
         proc: BTreeMap<String, (i32, Option<String>)>,
         detranslated: RefCell<Vec<String>>,
+        /// The extensions to notify, when set.
+        extensions: Option<Extensions>,
+        /// The glue type when a binding is being initialized.
+        glue: Option<u32>,
+        /// The (guest, host) paths given to build_glue.
+        glued: Vec<(String, String)>,
+    }
+
+    thread_local! {
+        /// What the test extensions were notified of.
+        static LOGGED: RefCell<Vec<(ExtensionEvent, i64, i64)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// A test extension: records what it is notified of.
+    fn logger(
+        _extensions: &mut Extensions,
+        _extension: extension_rs::ExtensionId,
+        event: ExtensionEvent,
+        data1: i64,
+        data2: i64,
+    ) -> extension_rs::Status {
+        LOGGED.with(|logged| logged.borrow_mut().push((event, data1, data2)));
+        0
     }
 
     const DIR: u32 = 0o040755;
@@ -544,14 +706,13 @@ mod tests {
         }
 
         fn lstat(&mut self, host_path: &str) -> Result<u32, i32> {
-            self.tree
-                .get(host_path)
-                .map(|(mode, _)| *mode)
-                .ok_or(-2)
+            self.tree.get(host_path).map(|(mode, _)| *mode).ok_or(-2)
         }
 
         fn readlink(&mut self, host_path: &str) -> Option<String> {
-            self.tree.get(host_path).and_then(|(_, target)| target.clone())
+            self.tree
+                .get(host_path)
+                .and_then(|(_, target)| target.clone())
         }
 
         fn readlink_proc(
@@ -573,6 +734,35 @@ mod tests {
             }
             Ok(())
         }
+
+        fn extensions(&mut self) -> Option<&mut Extensions> {
+            self.extensions.as_mut()
+        }
+
+        fn extensions_initialized(&self) -> bool {
+            self.glue.is_none()
+        }
+
+        fn lstat_identity(&mut self, host_path: &str) -> Option<(u64, u64)> {
+            self.tree
+                .get(host_path)
+                .map(|_| (0, host_path.len() as u64))
+        }
+
+        fn build_glue(
+            &mut self,
+            guest_path: &str,
+            host_path: &mut String,
+            _finality: Finality,
+        ) -> u32 {
+            self.glued.push((guest_path.to_string(), host_path.clone()));
+            let kind = self.glue.unwrap_or(0);
+            // The glue rootfs becomes a binding of the guest path.
+            self.bindings
+                .insert(guest_path.to_string(), host_path.clone());
+            self.tree.insert(host_path.clone(), (kind, None));
+            kind
+        }
     }
 
     fn canon(host: &mut FakeHost, user_path: &str, deref_final: bool) -> Result<String, i32> {
@@ -582,12 +772,86 @@ mod tests {
     }
 
     #[test]
+    fn the_extensions_are_notified_of_the_host_paths() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/etc");
+        host.file("/rootfs/etc/passwd");
+        host.extensions = Some(Extensions::new(1234));
+        host.extensions
+            .as_mut()
+            .unwrap()
+            .initialize(logger, "")
+            .unwrap();
+        assert_eq!(
+            canon(&mut host, "/etc/passwd", true).unwrap(),
+            "/etc/passwd"
+        );
+        let logged = LOGGED.with(|logged| logged.borrow().clone());
+        let host_paths: Vec<_> = logged
+            .iter()
+            .filter(|(event, _, _)| *event == ExtensionEvent::HostPath)
+            .collect();
+        assert_eq!(host_paths.len(), 2); // /etc and /etc/passwd
+                                         // The last component is final only for the final translation.
+        let finals: Vec<bool> = host_paths
+            .iter()
+            .map(|(_, _, data2)| data2 & 1 == 1)
+            .collect();
+        assert_eq!(finals, [false, true]);
+    }
+
+    #[test]
+    fn a_binding_initialization_skips_the_notifications_and_builds_the_glue() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.glue = Some(S_IFDIR);
+        host.extensions = Some(Extensions::new(1234));
+        host.extensions
+            .as_mut()
+            .unwrap()
+            .initialize(logger, "")
+            .unwrap();
+        assert_eq!(canon(&mut host, "/black", true).unwrap(), "/black");
+        let logged = LOGGED.with(|logged| logged.borrow().clone());
+        assert!(logged
+            .iter()
+            .all(|(event, _, _)| *event != ExtensionEvent::HostPath));
+        assert_eq!(
+            host.glued,
+            vec![("/black".to_string(), "/rootfs/black".to_string())]
+        );
+    }
+
+    #[test]
+    fn a_symlink_dereference_is_notified() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/usr");
+        host.link("/rootfs/link", "/usr");
+        host.extensions = Some(Extensions::new(1234));
+        host.extensions
+            .as_mut()
+            .unwrap()
+            .initialize(logger, "")
+            .unwrap();
+        assert_eq!(canon(&mut host, "/link", true).unwrap(), "/usr");
+        let logged = LOGGED.with(|logged| logged.borrow().clone());
+        assert!(logged
+            .iter()
+            .any(|(event, _, _)| *event == ExtensionEvent::SymlinkDereferenced));
+    }
+
+    #[test]
     fn a_plain_path_is_kept() {
         let mut host = FakeHost::with("/rootfs");
         host.dir("/rootfs");
         host.dir("/rootfs/etc");
         host.file("/rootfs/etc/passwd");
-        assert_eq!(canon(&mut host, "/etc/passwd", true).unwrap(), "/etc/passwd");
+        assert_eq!(
+            canon(&mut host, "/etc/passwd", true).unwrap(),
+            "/etc/passwd"
+        );
     }
 
     #[test]
@@ -679,7 +943,10 @@ mod tests {
         host.file("/host-tmp/data");
         host.bind("/tmp", "/host-tmp");
         assert_eq!(canon(&mut host, "/tmp/data", true).unwrap(), "/tmp/data");
-        assert_eq!(canon(&mut host, "/tmp/missing", true).unwrap(), "/tmp/missing");
+        assert_eq!(
+            canon(&mut host, "/tmp/missing", true).unwrap(),
+            "/tmp/missing"
+        );
     }
 
     #[test]
@@ -701,7 +968,10 @@ mod tests {
         host.link("/rootfs/proc/self", "1234");
         host.dir("/rootfs/1234");
         // The content is relative to the directory of the link.
-        host.proc.insert("/proc".to_string(), (CANONICALIZE, Some("1234".to_string())));
+        host.proc.insert(
+            "/proc".to_string(),
+            (CANONICALIZE, Some("1234".to_string())),
+        );
         assert_eq!(canon(&mut host, "/proc/self", true).unwrap(), "/proc/1234");
     }
 
