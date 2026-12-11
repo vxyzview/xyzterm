@@ -1,0 +1,67 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/home/xyzterm/features/terminal/proot/src/main/cpp",
+  "unit": "tracee/reg.c",
+  "language": "c",
+  "kind": "c-abi",
+  "crate_name": "reg-rs",
+  "exports": [],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "peek_reg",
+      "file": "tracee/reg.c",
+      "line": 194,
+      "reason": "passes a pointer (`const Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "poke_reg",
+      "file": "tracee/reg.c",
+      "line": 215,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "print_current_regs",
+      "file": "tracee/reg.c",
+      "line": 228,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "save_current_regs",
+      "file": "tracee/reg.c",
+      "line": 242,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "fetch_regs",
+      "file": "tracee/reg.c",
+      "line": 255,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "push_specific_regs",
+      "file": "tracee/reg.c",
+      "line": 289,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "push_regs",
+      "file": "tracee/reg.c",
+      "line": 365,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "restore_child_regs_after_seccomp",
+      "file": "tracee/reg.c",
+      "line": 377,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "get_systrap_size",
+      "file": "tracee/reg.c",
+      "line": 407,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    }
+  ],
+  "end_state": "scaffold"
+}
