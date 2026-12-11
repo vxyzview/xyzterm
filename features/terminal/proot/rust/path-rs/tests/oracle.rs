@@ -205,7 +205,9 @@ fn the_path_helpers_match_the_c() {
         .lock()
         .unwrap_or_else(|error| error.into_inner());
 
-    let dir = std::env::temp_dir().join("pp-fi-replay");
+    // A fresh tree per run: realpath2() canonicalizes what it returns, so
+    // the replay must not reuse a path whose old form is still cached.
+    let dir = std::env::temp_dir().join(format!("pp-fi-replay-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("dir")).unwrap();
     std::fs::write(dir.join("plain"), b"").unwrap();
