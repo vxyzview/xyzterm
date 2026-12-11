@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.xyzterm.activities.settings.SettingsRoutes
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.pressScale
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -77,12 +78,14 @@ fun NextScreenCard(
 ) {
     PreferenceTemplate(
         modifier =
-            modifier.combinedClickable(
-                enabled = isEnabled,
-                indication = ripple(),
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = onClick,
-            ),
+            modifier
+                .combinedClickable(
+                    enabled = isEnabled,
+                    indication = ripple(),
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = onClick,
+                )
+                .pressScale(),
         contentModifier = Modifier.fillMaxHeight().padding(vertical = 16.dp).padding(start = 16.dp),
         title = { Text(fontWeight = FontWeight.Bold, text = label) },
         description = { description?.let { Text(text = it) } },

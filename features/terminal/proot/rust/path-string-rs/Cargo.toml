@@ -1,0 +1,8 @@
+[package]
+name = "path-string-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Rust port of proot path string helpers (path/path.c)"
+
+[dependencies]

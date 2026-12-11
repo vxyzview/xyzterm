@@ -10,8 +10,7 @@
     <string name="logout">退出</string>
     <string name="oled">纯黑主题</string>
 <string name="attention">注意</string>
-<string name="cant_handle">未找到能处理此文件的应用</string>
-    <string name="terminal">终端</string>
+<string name="terminal">终端</string>
 <string name="open">打开</string>
 <string name="themes">主题</string>
 <string name="app">应用程序</string>
@@ -30,10 +29,9 @@
 <string name="extra_keys">额外符号栏</string>
     <string name="app_desc">应用通用设置</string>
 <string name="terminal_desc">终端通用设置</string>
-<string name="file_open_denied">无法通过其他应用打开此文件</string>
 <string name="error">错误</string>
     <string name="unsupported_cpu">不支持的CPU</string>
-    <string name="unsupported_cpu_desc">此架构没有archm。应用无法在此设备上运行。</string>
+    <string name="unsupported_cpu_desc">此架构没有Alpine。应用无法在此设备上运行。</string>
     <string name="manage_storage_reason">xyzterm 需要存储空间权限以访问和读写文件。请稍后在系统设置中允许访问此权限。</string>
 <string name="text_size">字体大小</string>
     <string name="unknown_error">未知错误</string>
@@ -57,11 +55,9 @@
 <string name="ignore">忽略</string>
     <string name="sessions">会话</string>
     <string name="loading">加载中…</string>
-<string name="network_err">网络错误。请检查您的网络连接是否正常工作。</string>
-    <string name="backup">备份</string>
+<string name="backup">备份</string>
     <string name="add_session">新建会话</string>
     <string name="installing">安装中…</string>
-    <string name="downloading">下载中…</string>
 <string name="name_empty_err">名称不能为空</string>
 <string name="support_desc">支持开发</string>
     <string name="feature_toggles">特色功能</string>
@@ -86,7 +82,7 @@
 <string name="acquire_wakelock">保持屏幕常亮</string>
     <string name="release_wakelock">关闭屏幕常亮</string>
 <string name="install">安装</string>
-<string name="uninstall_terminal_warning">确定要卸载 archm 吗？此操作不可恢复。</string>
+<string name="uninstall_terminal_warning">确定要卸载 Alpine 吗？此操作不可恢复。</string>
     <string name="uninstall">卸载</string>
     <string name="uninstall_terminal">卸载终端</string>
 <string name="seccomp_desc">修复部分设备上方法未实现的错误</string>
@@ -106,8 +102,7 @@
     <string name="verbose_errors_desc">在对话框中显示详细堆栈跟踪信息</string>
 <string name="developer">开发者</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">构建信息</string>
+<string name="build_info">构建信息</string>
     <string name="community">社区</string>
     <string name="failsafe_mode">安全模式</string>
     <string name="failsafe_mode_desc">以维护模式启动终端</string>
@@ -116,8 +111,7 @@
     <string name="api_error">API 错误</string>
     <string name="unknown">未知的</string>
 <string name="size">大小</string>
-    <string name="wrapper_type">包装</string>
-    <string name="support">支持</string>
+<string name="support">支持</string>
     <string name="translate">翻译</string>
     <string name="terminal_feature">终端和运行器</string>
 <string name="properties">属性</string>
@@ -131,10 +125,7 @@
 <string name="permissions">权限</string>
 <string name="theme_flipper">主题翻转器</string>
     <string name="theme_flipper_desc">每 7 秒种切换一次主题模式</string>
-<string name="incompatible_theme_warning">此主题与当前版本的 xyzterm 不兼容。是否仍要继续？</string>
-    <string name="theme_install_failed">主题安装失败</string>
-<string name="disclaimer_heading">使用条款及免责声明</string>
-    <string name="disclaimer_read_carefully">请在使用本应用程序前仔细阅读。</string>
+<string name="disclaimer_read_carefully">请在使用本应用程序前仔细阅读。</string>
     <string name="data_loss_risk">数据丢失风险</string>
     <string name="data_loss_risk_content">此软件的使用前提是，由于不可预见的情况（包括但不限于软件不稳定、系统故障、意外终止或存储设备问题），可能会发生数据丢失。用户须自行负责对所有关键数据进行独立且定期的备份。</string>
     <string name="terminal_risks">终端风险</string>
@@ -154,14 +145,11 @@
     <string name="alt">Alt</string>
     <string name="keybinds_info">xyzterm 支持实体键盘快捷键，能帮助您更快更高效地工作。我们已提供丰富的默认快捷键，您也可以在下方根据个人喜好进行配置。</string>
     <string name="reset_all">全部重置</string>
-    <string name="search_keybinds">搜索命令或快捷键</string>
 <string name="keybindings_conflict_error">您尝试设置的快捷键与其他快捷键冲突。</string>
 <string name="reset_consent">重置同意状态</string>
     <string name="reset_consent_desc">下次启动时显示使用条款免责声明</string>
 <string name="shift">Shift</string>
 <string name="use">使用</string>
-    <string name="no_upi_error">找不到 UPI 应用</string>
-<string name="default_option">默认</string>
 <string name="restore_terminal">还原终端备份</string>
     <string name="terminal_backup">创建终端备份</string>
     <string name="settings_backup_desc">创建包含当前所有设置的备份</string>
@@ -171,10 +159,7 @@
     <string name="import_successful">导入成功</string>
     <string name="import_failed">导入失败</string>
 <string name="drawer">侧滑栏</string>
-<string name="last_modified">最后修改日期</string>
-<string name="manifest_missing">缺少 manifest.json 文件。请添加该文件并重试。</string>
-<string name="content_property">共 %1$s 项，总计 %2$s</string>
-    <string name="general">通用</string>
+<string name="general">通用</string>
     <string name="advanced">高级</string>
 <string name="user_data">用户数据</string>
 <string name="terminate_all_sessions">终止所有会话</string>
@@ -192,8 +177,7 @@
         <item quantity="other">%d天前</item>
     </plurals>
 <string name="stop">停止</string>
-<string name="time_just_now">现在</string>
-    <plurals name="time_seconds_ago">
+<plurals name="time_seconds_ago">
         <item quantity="other">%d秒前</item>
     </plurals>
     <plurals name="time_minutes_ago">
@@ -204,7 +188,6 @@
     <string name="fullscreen_desc">以全屏模式启动应用</string>
     <string name="smart_toolbar">智能标题栏</string>
     <string name="smart_toolbar_desc">编辑时隐藏标题栏以减少遮挡</string>
-<string name="manifest_missing_fields">文件 manifest.json 缺少或包含无效属性：\n%s\n\n请检查该文件并重试。</string>
 <string name="manage_terminal_font">管理终端字体</string>
     <string name="manage_terminal_font_desc">选择、导入或重置终端字体</string>
     <string name="snippet_empty">暂无代码片段。添加一个后，点按即可插入到终端。</string>
@@ -222,7 +205,6 @@
     <string name="see_termux_extra_keys">此终端使用 Termux 的额外按键格式</string>
     <string name="scrollback_buffer">滚动缓冲区大小</string>
     <string name="scrollback_buffer_desc">终端在内存中保留的历史行数</string>
-    <string name="file_type">文件类型</string>
 <string name="confirm_exit_dialog">确认退出对话框</string>
     <string name="confirm_exit_dialog_desc">在关闭 App 前显示确认对话框</string>
 <string name="invalid_terminal_extra_keys">终端的符号栏格式不正确。将加载默认符号。</string>
@@ -235,7 +217,7 @@
     <string name="check_proot">检查 PRoot</string>
     <string name="check_system_shell">检查系统 shell</string>
     <string name="check_storage_permissions">检查存储和权限</string>
-    <string name="check_ubuntu">检查 archm®</string>
+    <string name="check_linux">检查 Alpine®</string>
     <string name="check_network_access">检查网络</string>
     <string name="check_abnormalities">检查异常</string>
 <string name="seccomp_unspecified">未指定</string>
@@ -247,10 +229,7 @@
     <string name="logcat_running_desc">Logcat 正在输出日志到画面上。</string>
 <string name="session_name_exists">会话名已存在</string>
     <string name="rename_session">重命名会话</string>
-<string name="compressed_size">压缩后大小</string>
-    <string name="compression_ratio">压缩比</string>
-    <string name="compression_method">压缩方法</string>
-    <string name="comment">注释</string>
+<string name="comment">注释</string>
 
     <!-- Missing translations (audit) -->
     <string name="auto_backup">自动备份</string>
@@ -270,26 +249,22 @@
     <string name="bind_warning">绑定可写。访客进程以伪 root 运行，可以修改这些文件。</string>
     <string name="collapse">折叠</string>
     <string name="custom_binds">自定义绑定</string>
-    <string name="custom_binds_desc">在 archm 环境中暴露额外的宿主文件夹</string>
-    <string name="custom_binds_empty">暂无自定义绑定。添加的文件夹会出现在 archm 文件系统中。</string>
+    <string name="custom_binds_desc">在 Alpine 环境中暴露额外的宿主文件夹</string>
+    <string name="custom_binds_empty">暂无自定义绑定。添加的文件夹会出现在 Alpine 文件系统中。</string>
     <string name="default_session_name">main</string>
     <string name="default_session_numbered">main #%1$d</string>
     <string name="delete_session_confirm">终止此会话？其进程将被结束。</string>
     <string name="expand">展开</string>
     <string name="font_preview">AaBbCc 0123 ~$ ls -la | grep xyz</string>
-    <string name="install_ubuntu_optional">archm 未安装</string>
-    <string name="install_ubuntu_optional_desc">安装 archm 以获得完整的 Linux 环境。你现在就可以安装，或稍后在终端设置中进行。</string>
-    <string name="keep_screen_on">保持屏幕常亮</string>
+<string name="keep_screen_on">保持屏幕常亮</string>
     <string name="keep_screen_on_desc">终端打开时防止屏幕休眠</string>
     <string name="manage_backups">管理备份</string>
     <string name="manage_backups_desc">浏览、恢复和清理终端备份</string>
     <string name="manage_snippets">命令片段</string>
     <string name="manage_snippets_desc">显示为键盘上方的一键快捷命令</string>
-    <string name="migrating_themes">正在迁移主题…</string>
-    <string name="next">下一步</string>
+<string name="next">下一步</string>
     <string name="no_backups_yet">暂无备份</string>
-    <string name="not_now">暂不</string>
-    <string name="notification_channel_desc">显示正在运行的终端会话</string>
+<string name="notification_channel_desc">显示正在运行的终端会话</string>
     <string name="notification_channel_name">终端会话</string>
     <string name="notification_title">xyz terminal</string>
     <string name="open_url_msg">在浏览器中打开此网址？</string>
@@ -304,8 +279,7 @@
     <string name="snippet_command">命令</string>
     <string name="snippet_label">标签</string>
     <string name="terminal_output">终端输出</string>
-    <string name="theme_migrated">成功迁移 %d 个主题</string>
-    <string name="update_available">有可用更新</string>
+<string name="update_available">有可用更新</string>
     <string name="update_available_msg">新版本（v%s）已发布。立即下载并安装？</string>
     <string name="update_download_failed">更新下载失败</string>
     <string name="update_downloading">正在下载更新…</string>
@@ -324,7 +298,7 @@
     <string name="permission_continue">继续</string>
     <string name="permission_skip">暂不</string>
     <string name="install_heading">正在准备 Linux shell</string>
-    <string name="install_desc">正在复制内置的 Arch Linux 环境，此操作只需一次。</string>
+    <string name="install_desc">正在复制内置的 Alpine Linux 环境，此操作只需一次。</string>
     <string name="permission_granted">已允许</string>
     <string name="permission_not_granted">点击以允许</string>
     <string name="permission_later">之后可在设置中更改。</string>

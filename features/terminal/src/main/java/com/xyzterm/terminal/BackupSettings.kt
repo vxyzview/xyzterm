@@ -4,6 +4,7 @@ package com.xyzterm.terminal
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.xyzterm.settings.DEVICE_BOUND_SETTINGS
 import kotlin.reflect.KClass
 
 /**
@@ -14,9 +15,6 @@ import kotlin.reflect.KClass
  * preference map on snapshot and a `put` callback on restore.
  */
 internal object BackupSettings {
-    // Sealed with the device's AndroidKeyStore key; useless and harmful on another device.
-    private val DEVICE_BOUND_KEYS = setOf("auto_backup_passphrase_cipher", "backup_tree_uri")
-
     private val TAG_BY_CLASS =
         mapOf(
             Boolean::class to "Boolean",
@@ -27,7 +25,7 @@ internal object BackupSettings {
         )
 
     fun withoutDeviceBoundKeys(settings: Map<String, Any?>): Map<String, Any?> = settings.filterKeys {
-        it !in DEVICE_BOUND_KEYS
+        it !in DEVICE_BOUND_SETTINGS
     }
 
     /** The installed app's declared preference types — the authority when importing an archive. */
@@ -78,6 +76,8 @@ internal object BackupSettings {
     ) {
         val root = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull() ?: return
         root.entrySet().forEach { (key, element) ->
+            // Old archives may still carry them; they are only valid on the device that wrote them.
+            if (key in DEVICE_BOUND_SETTINGS) return@forEach
             val type = schema[key] ?: return@forEach
             val value = element.takeIf { it.isJsonObject }?.asJsonObject?.get("value") ?: return@forEach
             runCatching {

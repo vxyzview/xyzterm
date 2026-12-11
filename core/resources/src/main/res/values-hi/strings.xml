@@ -17,10 +17,8 @@
     <string name="logout">लॉग आउट</string>
     <string name="oled">ब्लैक थीम</string>
 <string name="attention">ध्यान दें</string>
-<string name="cant_handle">इस फ़ाइल को खोलने वाला ऐप नहीं मिला</string>
-    <string name="terminal">टर्मिनल</string>
+<string name="terminal">टर्मिनल</string>
 <string name="apply">लागू करें</string>
-<string name="file_open_denied">इस फ़ाइल को अन्य ऐप्स के साथ खोलने की अनुमति नहीं है</string>
 <string name="path">पथ</string>
     <string name="open">खोलें</string>
     <string name="permission_denied">अनुमति अस्वीकृत</string>
@@ -61,8 +59,6 @@
 <string name="name_empty_err">नाम खाली नहीं हो सकता</string>
     <string name="installing">इंस्टॉल हो रहा है…</string>
 <string name="loading">लोड हो रहा है…</string>
-<string name="downloading">डाउनलोड हो रहा है…</string>
-    <string name="network_err">नेटवर्क त्रुटि। कृपया जाँचें कि आपका इंटरनेट कनेक्शन ठीक से काम कर रहा है।</string>
 <string name="file">फ़ाइल</string>
     <string name="folder">फ़ोल्डर</string>
     <string name="support_desc">डेवलपमेंट सपोर्ट करें</string>
@@ -84,5 +80,4 @@
 <string name="timeout">टाइमआउट के कारण डाउनलोड रद्द हुआ। कृपया सुनिश्चित करें कि आपका इंटरनेट कनेक्शन स्थिर है</string>
     <string name="developer">डेवलपर</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
 </resources>

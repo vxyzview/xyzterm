@@ -46,7 +46,7 @@ bind_if_exists /sdcard
 bind_if_exists /storage
 bind_if_exists /dev
 # Respect sandbox mode: raw /data stays invisible to the guest, matching
-# getDefaultBindings() in ubuntuProcess.kt. Failsafe mode keeps the binding.
+# getDefaultBindings() in sandboxProcess.kt. Failsafe mode keeps the binding.
 [ "$SANDBOX" = "true" ] || bind_if_exists /data
 bind_if_exists /dev/urandom:/dev/random
 
@@ -84,7 +84,7 @@ set -A ARGS -- "${ARGS[@]}" -b "$LOCAL/sandbox/tmp:/dev/shm"
 # User-defined binds from the Custom Binds setting (CUSTOM_BINDS env var,
 # newline-separated entries of "outside" or "outside:inside"). Sources that
 # do not exist are skipped, matching bind_if_exists behavior above.
-# Kept last so custom binds match getDefaultBindings() ordering in ubuntuProcess.kt.
+# Kept last so custom binds match getDefaultBindings() ordering in sandboxProcess.kt.
 while IFS= read -r user_bind || [ -n "$user_bind" ]; do
   [ -n "$user_bind" ] && bind_if_exists "$user_bind"
 done <<__CUSTOM_BINDS__

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.xyzterm.utils
 
 import android.util.Log
@@ -7,7 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,7 +62,7 @@ class LoadingPopup(private val activity: AppCompatActivity?, hideAfterMillis: Lo
                             modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(48.dp).padding(8.dp))
+                            LoadingIndicator(modifier = Modifier.size(48.dp).padding(8.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(text = message.value, style = MaterialTheme.typography.bodyMedium)
                         }

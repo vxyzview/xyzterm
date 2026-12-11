@@ -67,11 +67,11 @@ class FileManager(private val activity: ComponentActivity) {
             },
         ) { result ->
             if (result.resultCode == Activity.RESULT_OK) {
-                this.activity.lifecycleScope.launch {
+                this.activity.lifecycleScope.launch(Dispatchers.IO) {
                     val uri = result.data?.data
 
                     val fileObject = uri?.toFileObject(expectedIsFile = true)
-                    callback(fileObject)
+                    withContext(Dispatchers.Main) { callback(fileObject) }
                 }
             } else {
                 callback(null)

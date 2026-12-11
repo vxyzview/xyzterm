@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-label="xyzterm - a real Alpine Linux shell in your pocket">
+  <!-- M3Y OmColor plate: warm near-black, one tan accent, no decoration. -->
+  <rect width="1200" height="320" fill="#0A0908"/>
+
+  <!-- Prompt glyph, same geometry as the launcher icon (centered by its visual bounds). -->
+  <g transform="translate(8,30) scale(2.4)" fill="none" stroke="#D4AB88" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M35,40 L49,54 L35,68"/>
+    <path d="M55,68 H73" stroke-linejoin="miter"/>
+  </g>
+
+  <!-- Wordmark with a terminal block cursor. -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <text x="230" y="178" font-size="92" font-weight="800" fill="#E6E1DA" letter-spacing="-4">xyzterm</text>
+    <rect x="634" y="120" width="40" height="58" rx="4" fill="#D4AB88"/>
+    <text x="234" y="232" font-size="27" font-weight="500" fill="#D3C4B4" letter-spacing="0.5">a real Alpine Linux shell in your pocket</text>
+
+    <!-- Hairline rule, then the one-line promise. -->
+    <line x1="80" y1="262" x2="1120" y2="262" stroke="#4E463A" stroke-width="1"/>
+    <text x="80" y="296" font-size="15" font-weight="600" fill="#968F85" letter-spacing="6">PROOT · NO ROOT · NO TELEMETRY · GPL-3.0</text>
+  </g>
+</svg>

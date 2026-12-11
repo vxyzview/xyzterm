@@ -43,6 +43,15 @@ subprojects {
         }
     }
 
+    // Compose compiler reports flag unstable parameters and non-skippable
+    // composables; the files land in <module>/build/compose_reports.
+    plugins.withId(rootProject.libs.plugins.kotlin.compose.get().pluginId) {
+        configure<org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginExtension> {
+            reportsDestination.set(layout.buildDirectory.dir("compose_reports"))
+            metricsDestination.set(layout.buildDirectory.dir("compose_metrics"))
+        }
+    }
+
     plugins.withId(rootProject.libs.plugins.android.library.get().pluginId) {
         configure<com.android.build.api.dsl.LibraryExtension> {
             defaultConfig {

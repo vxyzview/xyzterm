@@ -16,10 +16,8 @@
     <string name="oled">ব্ল্যাক নাইট থিম</string>
 <string name="report_issue">সমস্যার জানান দিন</string>
 <string name="attention">মনোযোগ দিন</string>
-<string name="cant_handle">এই ফাইলটি পরিচালনা করার জন্য কোনো অ্যাপ খুঁজে পাওয়া যায়নি</string>
-    <string name="terminal">টার্মিনাল</string>
+<string name="terminal">টার্মিনাল</string>
 <string name="apply">প্রয়োগ করুন</string>
-<string name="file_open_denied">এই ফাইলটি অন্য আ্যপে খোলা বারন</string>
 <string name="path">পথ</string>
     <string name="open">খুলুন</string>
     <string name="permission_denied">অনুমতির অধিকার নেই</string>
@@ -28,7 +26,7 @@
     <string name="ok">সব ঠিক</string>
 <string name="error">ত্রুটি</string>
     <string name="unsupported_cpu">Unsupported CPU</string>
-    <string name="unsupported_cpu_desc">No archm is available for this architecture. The app cannot run on this device.</string>
+    <string name="unsupported_cpu_desc">No Alpine is available for this architecture. The app cannot run on this device.</string>
 <string name="oled_desc">সম্পুর্ন কালো থিম অবলম্বন করে</string>
     <string name="themes">থিমগুলি</string>
 <string name="continue_action">চালিয়ে যান</string>
@@ -42,5 +40,4 @@
     <string name="setup_failed">সেটআপ ব্যর্থ হয়েছে: %s</string>
     <string name="developer">ডেভেলপার</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
 </resources>

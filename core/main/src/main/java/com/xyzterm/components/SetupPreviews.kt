@@ -17,10 +17,10 @@ private fun SetupCardPreview() {
     }
 }
 
-@Preview(name = "Step rail", showBackground = true)
+@Preview(name = "Progress line", showBackground = true)
 @Composable
-private fun SetupStepRailPreview() {
-    MaterialTheme { SetupStepRail(step = 2) }
+private fun SetupProgressLinePreview() {
+    MaterialTheme { SetupProgressLine(step = 2) }
 }
 
 @Preview(name = "Terms", showBackground = true)

@@ -3,34 +3,24 @@
 # kotlin and agp must be compatible with each other after update
 agp = "9.5.3"
 kotlin = "2.5.0"
-kotlinReflect = "2.5.0"
 
-annotation = "1.11.0"
 anrwatchdog = "1.4.0"
 appcompat = "1.8.0"
-browser = "1.10.0"
 commonsNet = "3.13.0"
-coreVersion = "0.3.0"
 desugar_jdk_libs = "2.1.5"
 documentfile = "1.1.0"
 material = "1.14.0"
-constraintlayout = "2.2.2"
 materialIconsCore = "1.7.8"
 navigation = "2.10.2"
 coreKtx = "1.19.1"
 activity = "1.13.0"
 okhttp = "5.5.1"
-composeRuntime = "1.13.1"
 junitVersion = "1.3.0"
-espressoCore = "3.7.0"
 lifecycle = "2.11.1"
 composeBom = "2026.12.00"
 coil = "3.6.3"
 ktfmt = "0.29.0"
 
-tsBinding = "4.3.3"
-lsp4j = "1.0.0"
-uiautomator = "2.4.1"
 benchmark = "1.5.0"
 baselineprofile = "1.5.0"
 profileinstaller = "1.4.1"
@@ -38,22 +28,8 @@ runner = "1.7.0"
 androidsvgAar = "1.4"
 kotlinxSerializationJson = "1.13.0"
 
-publish = "0.37.0"
-collection = "1.7.0"
-jcodings = "1.0.67"
-jdtAnnotation = "2.4.100"
-robolectric = "4.18.1"
 kotlinxCoroutines = "1.11.0"
 junit = "4.13.2"
-truth = "1.4.5"
-joni = "2.2.12"
-snakeyaml = "3.2"
-moshi = "1.15.2"
-monarch = "1.0.3"
-monarchPack = "1.0.2"
-monarchJson = "1.0.2"
-regexOnig = "1.0.3"
-regexRe2j = "1.0.2"
 gson = "2.15.0"
 leakcanary = "2.14"
 
@@ -62,7 +38,6 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 android-test = { id = "com.android.test" }
 android-baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }
-android-benchmark = { id = "androidx.benchmark", version.ref = "benchmark" }
 
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref = "kotlin" }
@@ -70,32 +45,21 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 
 ktfmt = { id = "com.ncorti.ktfmt.gradle", version.ref = "ktfmt" }
-publish = { id = "com.vanniktech.maven.publish.base", version.ref = "publish" }
 
 [libraries]
 # AndroidX
-androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "annotation" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
-androidx-browser = { module = "androidx.browser:browser", version.ref = "browser" }
-androidx-collection = { module = "androidx.collection:collection", version.ref = "collection" }
-androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "constraintlayout" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-documentfile = { module = "androidx.documentfile:documentfile", version.ref = "documentfile" }
 
 # Lifecycle
 androidx-lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "lifecycle" }
-androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
-androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
 
 # Activity
 androidx-activity = { module = "androidx.activity:activity", version.ref = "activity" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 
 # Navigation
-androidx-navigation-fragment = { module = "androidx.navigation:navigation-fragment", version.ref = "navigation" }
-androidx-navigation-fragment-ktx = { module = "androidx.navigation:navigation-fragment-ktx", version.ref = "navigation" }
-androidx-navigation-ui = { module = "androidx.navigation:navigation-ui", version.ref = "navigation" }
-androidx-navigation-ui-ktx = { module = "androidx.navigation:navigation-ui-ktx", version.ref = "navigation" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
 
 # Compose (BOM-based)
@@ -103,7 +67,6 @@ androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = 
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
 androidx-compose-ui-graphics = { module = "androidx.compose.ui:ui-graphics" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
-androidx-compose-runtime = { module = "androidx.compose.runtime:runtime", version.ref = "composeRuntime" }
 androidx-compose-material-icons-core = { module = "androidx.compose.material:material-icons-core", version.ref = "materialIconsCore" }
 androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
@@ -117,49 +80,28 @@ coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" 
 coil-svg = { module = "io.coil-kt.coil3:coil-svg", version.ref = "coil" }
 
 # Kotlin
-kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref = "kotlinReflect" }
-kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
 kotlinx-coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 
 # Testing
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-junit = { module = "androidx.test.ext:junit", version.ref = "junitVersion" }
-androidx-test-espresso = { module = "androidx.test.espresso:espresso-core", version.ref = "espressoCore" }
 androidx-runner = { module = "androidx.test:runner", version.ref = "runner" }
-androidx-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
-tests-robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
-tests-google-truth = { module = "com.google.truth:truth", version.ref = "truth" }
 leakcanary = { module = "com.squareup.leakcanary:leakcanary-android", version.ref = "leakcanary" }
 
 # Benchmark / Profile
 androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
-androidx-benchmark-junit4 = { module = "androidx.benchmark:benchmark-junit4", version.ref = "benchmark" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 
 # Misc
 material = { module = "com.google.android.material:material", version.ref = "material" }
-lsp4j = { module = "org.eclipse.lsp4j:org.eclipse.lsp4j", version.ref = "lsp4j" }
-jcodings = { module = "org.jruby.jcodings:jcodings", version.ref = "jcodings" }
-joni = { module = "org.jruby.joni:joni", version.ref = "joni" }
-snakeyaml-engine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyaml" }
-moshi = { module = "com.squareup.moshi:moshi", version.ref = "moshi" }
 androidsvg-aar = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvgAar" }
-jdt-annotation = { module = "org.eclipse.jdt:org.eclipse.jdt.annotation", version.ref = "jdtAnnotation" }
 anrwatchdog = { module = "com.github.anrwatchdog:anrwatchdog", version.ref = "anrwatchdog" }
-pine-core = { module = "top.canyie.pine:core", version.ref = "coreVersion" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 
 # Tree-sitter / editor
-tree-sitter = { module = "com.itsaky.androidide.treesitter:android-tree-sitter", version.ref = "tsBinding" }
-tree-sitter-java = { module = "com.itsaky.androidide.treesitter:tree-sitter-java", version.ref = "tsBinding" }
 
 # Regex / Monarch
-monarch-code = { module = "io.github.dingyi222666.monarch:monarch", version.ref = "monarch" }
-monarch-language-pack = { module = "io.github.dingyi222666.monarch:monarch-language-pack", version.ref = "monarchPack" }
-monarch-json = { module = "io.github.dingyi222666.monarch:monarch-json-loader", version.ref = "monarchJson" }
-regex-onig = { module = "io.github.dingyi222666.regex-lib:regex-lib-oniguruma", version.ref = "regexOnig" }
-regex-re2j = { module = "io.github.dingyi222666.regex-lib:regex-lib-re2j", version.ref = "regexRe2j" }
 
 # Desugaring
 desugar = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar_jdk_libs" }

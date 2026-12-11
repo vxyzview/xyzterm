@@ -53,9 +53,9 @@ val gitCommitDate: Provider<String> =
 
 android {
     namespace = "com.xyzterm"
-    compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
+    compileSdk = 37
+    // Compose 1.13 (BOM 2026.12.00) requires compiling against API 37.1+.
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 26
@@ -110,14 +110,7 @@ tasks.named("preBuild") { dependsOn(runPrecompileScript) }
 dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
-    implementation(libs.androidx.constraintlayout)
-    implementation(libs.androidx.lifecycle.viewmodel)
     implementation(libs.androidx.lifecycle.runtime)
-    implementation(libs.androidx.browser)
-    implementation(libs.androidx.navigation.fragment)
-    implementation(libs.androidx.navigation.ui)
-    implementation(libs.androidx.navigation.fragment.ktx)
-    implementation(libs.androidx.navigation.ui.ktx)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.activity.compose)
@@ -135,7 +128,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.anrwatchdog)
     implementation(libs.androidx.documentfile)
-    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidsvg.aar)
     implementation(libs.kotlinx.serialization.json)
     debugImplementation(libs.leakcanary)

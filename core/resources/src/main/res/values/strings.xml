@@ -18,13 +18,11 @@
     <string name="logout">Log out</string>
     <string name="oled">Black theme</string>
 <string name="attention">Attention</string>
-<string name="cant_handle">No app found to handle the file</string>
-    <string name="terminal">Terminal</string>
+<string name="terminal">Terminal</string>
     <string name="default_session_name">main</string>
     <string name="default_session_numbered">main #%1$d</string>
     <string name="notification_title">xyz terminal</string>
 <string name="apply">Apply</string>
-<string name="file_open_denied">Opening this file with other apps is not permitted</string>
 <string name="path">Path</string>
     <string name="open">Open</string>
     <string name="open_url_msg">Open this URL in the browser?</string>
@@ -34,11 +32,10 @@
     <string name="ok">OK</string>
 <string name="error">Error</string>
     <string name="unsupported_cpu">Unsupported CPU</string>
-    <string name="unsupported_cpu_desc">No archm build is available for this architecture. The app cannot run on this device.</string>
+    <string name="unsupported_cpu_desc">No Alpine Linux build is available for this architecture. The app cannot run on this device.</string>
 <string name="app">Application</string>
     <string name="oled_desc">Applies a pure black theme</string>
     <string name="themes">Themes</string>
-    <string name="theme_migrated">Successfully migrated %d themes</string>
 <string name="extra_keys">Extra keys</string>
     <string name="manage_snippets">Command snippets</string>
     <string name="manage_snippets_desc">Quick commands shown as one-tap chips above the keyboard</string>
@@ -46,9 +43,9 @@
     <string name="snippet_label">Label</string>
     <string name="snippet_command">Command</string>
     <string name="custom_binds">Custom binds</string>
-    <string name="custom_binds_desc">Expose extra host folders inside the archm environment</string>
+    <string name="custom_binds_desc">Expose extra host folders inside the Alpine environment</string>
     <string name="bind_add">Add bind</string>
-    <string name="custom_binds_empty">No custom binds. Added folders appear inside the archm filesystem.</string>
+    <string name="custom_binds_empty">No custom binds. Added folders appear inside the Alpine filesystem.</string>
     <string name="bind_host_path">Host path (e.g. /storage/emulated/0/Download)</string>
     <string name="bind_guest_path">Guest path — optional, defaults to the host path</string>
     <string name="bind_invalid_host">Host path must be absolute and must exist on the device</string>
@@ -108,8 +105,7 @@
     <string name="manage_backups_desc">Browse, restore and prune terminal backups</string>
     <string name="backup_now">Back up now</string>
     <string name="backup_passphrase">Passphrase</string>
-    <string name="backup_passphrase_required">Passphrase cannot be empty</string>
-    <string name="backup_encrypt">Encrypt exported backup</string>
+<string name="backup_encrypt">Encrypt exported backup</string>
     <string name="backup_unlock">Unlock backup</string>
     <string name="no_backups_yet">No backups yet</string>
     <string name="auto_backup_desc">Back up the terminal environment when the service exits, keeping the last 3 backups</string>
@@ -134,7 +130,7 @@
 <string name="acquire_wakelock">Acquire wakelock</string>
     <string name="release_wakelock">Release wakelock</string>
 <string name="install">Install</string>
-<string name="uninstall_terminal_warning">Permanently uninstall archm? This action cannot be undone.</string>
+<string name="uninstall_terminal_warning">Permanently uninstall the Alpine Linux environment? This action cannot be undone.</string>
     <string name="uninstall">Uninstall</string>
     <string name="uninstall_terminal">Uninstall terminal</string>
     <string name="restore_terminal">Restore terminal backup</string>
@@ -143,8 +139,7 @@
     <string name="seccomp_unspecified">Unspecified</string>
     <string name="seccomp_no_seccomp">No seccomp</string>
     <string name="seccomp_seccomp">Seccomp</string>
-<string name="wrapper_type">Wrapper type</string>
-    <string name="type">Type</string>
+<string name="type">Type</string>
     <string name="name">Name</string>
 <string name="debug_options">Debug options</string>
     <string name="debug_options_desc">Debugging options for %s</string>
@@ -164,8 +159,7 @@
     <string name="logcat_running_desc">Logcat is printing logs to the logs screen.</string>
 <string name="developer">Developer</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">Build info</string>
+<string name="build_info">Build info</string>
     <string name="community">Community</string>
     <string name="failsafe_mode">Failsafe mode</string>
     <string name="failsafe_mode_desc">Start terminal in maintenance mode</string>
@@ -190,10 +184,7 @@
 <string name="permissions">Permissions</string>
 <string name="theme_flipper">Theme flipper</string>
     <string name="theme_flipper_desc">Constantly change the theme mode every 7s</string>
-<string name="incompatible_theme_warning">This theme is not compatible with your current version of xyzterm. Would you like to proceed anyway?</string>
-    <string name="theme_install_failed">Theme installation failed</string>
-<string name="disclaimer_heading">Terms of Use &amp; Disclaimer</string>
-    <string name="disclaimer_read_carefully">Please read these terms before using xyzterm.</string>
+<string name="disclaimer_read_carefully">Please read these terms before using xyzterm.</string>
     <string name="data_loss_risk">Data Loss Risk</string>
     <string name="data_loss_risk_content">Data loss can happen through software faults, system failures, crashes, or storage problems. Keep regular, independent backups of anything important.</string>
     <string name="terminal_risks">Terminal Risks</string>
@@ -214,7 +205,6 @@
     <string name="shift">Shift</string>
     <string name="keybinds_info">xyzterm supports hardware keyboard shortcuts to help you work faster and more efficiently. A wide set of default keybindings is already available and you can configure them below to your liking.</string>
     <string name="reset_all">Reset all</string>
-    <string name="search_keybinds">Search commands or keybindings</string>
 <string name="keybindings_conflict_error">The keybinding you are trying to set conflicts with another keybinding.</string>
 <string name="reset_consent">Reset consent status</string>
     <string name="reset_consent_desc">Show the terms of use disclaimer on next startup</string>
@@ -224,8 +214,6 @@
     <string name="logs_too_long">Logs too long</string>
     <string name="logs_too_long_desc">The log file you wanted to report is too long. Please paste the copied log file manually into the report.</string>
 <string name="use">Use</string>
-    <string name="no_upi_error">No UPI app found</string>
-<string name="default_option">Default</string>
 <string name="settings_backup_desc">Create a backup of all your current settings</string>
     <string name="settings_restore_desc">Restore settings from a backup</string>
     <string name="export_successful">Export successful</string>
@@ -240,10 +228,6 @@
 <string name="no_results">No settings match that search.</string>
 <string name="clear_search">Clear search</string>
 <string name="install_failed">Setup could not finish. Check free storage and try again.</string>
-<string name="last_modified">Last modified</string>
-    <string name="content_property">%1$s items, totaling %2$s</string>
-    <string name="manifest_missing_fields">The manifest.json file has missing or invalid properties:\n%s\n\nPlease check the file and try again.</string>
-    <string name="manifest_missing">The manifest.json file is missing. Please add it and try again.</string>
 <string name="general">General</string>
     <string name="advanced">Advanced</string>
 <string name="user_data">User data</string>
@@ -251,8 +235,7 @@
     <string name="terminate_all_sessions_desc">Kill all terminal sessions when app is closed</string>
 <string name="warn_dont_leave_setup">Do not leave this screen while setup is in progress</string>
 <string name="stop">Stop</string>
-<string name="time_just_now">Just now</string>
-    <plurals name="time_seconds_ago">
+<plurals name="time_seconds_ago">
         <item quantity="one">%d second ago</item>
         <item quantity="other">%d seconds ago</item>
     </plurals>
@@ -290,7 +273,6 @@
     <string name="see_termux_extra_keys">The terminal uses the Termux extra keys format</string>
     <string name="scrollback_buffer">Scrollback buffer size</string>
     <string name="scrollback_buffer_desc">Number of lines the terminal keeps in memory as history</string>
-    <string name="file_type">File type</string>
 <string name="confirm_exit_dialog">Confirm exit dialog</string>
     <string name="confirm_exit_dialog_desc">Show a confirmation dialog before closing the app</string>
 <string name="invalid_terminal_extra_keys">Invalid format for terminal extra keys. Default keys will be loaded.</string>
@@ -305,18 +287,13 @@
     <string name="check_proot">Check PRoot</string>
     <string name="check_system_shell">Check system shell</string>
     <string name="check_storage_permissions">Check storage and permissions</string>
-    <string name="check_ubuntu">Check archm</string>
+    <string name="check_linux">Check Alpine Linux</string>
     <string name="check_network_access">Check network access</string>
     <string name="check_abnormalities">Check abnormalities</string>
 <string name="session_name_exists">Session name already exists</string>
     <string name="rename_session">Rename session</string>
-<string name="compressed_size">Compressed size</string>
-    <string name="compression_ratio">Compression ratio</string>
-    <string name="compression_method">Compression method</string>
-    <string name="crc_32" translatable="false">CRC-32</string>
-    <string name="comment">Comment</string>
-    <string name="migrating_themes">Migrating themes…</string>
-    <string name="session_ended">Session ended</string>
+<string name="comment">Comment</string>
+<string name="session_ended">Session ended</string>
     <string name="session_ended_code">Session ended (exit code %1$d)</string>
     <string name="session_ended_signal">Session ended (signal %1$d)</string>
     <string name="command_finished">Command finished</string>
@@ -334,6 +311,7 @@
     <string name="keep_screen_on">Keep screen on</string>
     <string name="keep_screen_on_desc">Prevent the screen from sleeping while a terminal is open</string>
     <string name="service_connection_error">Lost connection to the terminal service</string>
+    <string name="service_connection_title">Terminal service unavailable</string>
     <string name="retry">Retry</string>
     <string name="notification_channel_name">Terminal sessions</string>
     <string name="notification_channel_desc">Shows running terminal sessions</string>
@@ -358,10 +336,13 @@
     <string name="permission_continue">Continue</string>
     <string name="permission_skip">Not now</string>
     <string name="install_heading">Preparing your Linux shell</string>
-    <string name="install_desc">Copying the bundled Arch Linux environment into place. This happens only once.</string>
+    <string name="install_desc">Copying the bundled Alpine Linux environment into place. This happens only once.</string>
     <string name="gamepad_input">Gamepad input</string>
     <string name="gamepad_input_desc">Map controller buttons to Enter, Escape, Tab and page keys in the shell.</string>
     <string name="restore_sessions_active">Close all sessions before restoring a backup.</string>
+    <string name="backup_sessions_active">Close all sessions before creating a backup.</string>
+    <string name="uninstall_sessions_active">Close all sessions before uninstalling the terminal.</string>
+    <string name="session_limit_reached">Too many sessions are open. Close one and try again.</string>
     <string name="permission_granted">Granted</string>
     <string name="permission_not_granted">Tap to allow</string>
     <string name="permission_later">You can change these later in Settings.</string>
@@ -370,13 +351,10 @@
     <string name="terms_ready">You\'ve reached the end</string>
     <string name="setup_tagline">terminal-only · no root · no telemetry</string>
     <string name="permission_allowed_count">%1$d of %2$d allowed</string>
+    <string name="permission_all_set">All set</string>
+    <string name="permission_allow">Allow</string>
     <!-- Defaults for translations that predate the terminal-only build; aapt drops locale-only strings. -->
-    <string name="downloading">Downloading…</string>
-    <string name="network_err">Network error. Check your internet connection.</string>
-    <string name="install_ubuntu_optional">archm not installed</string>
-    <string name="install_ubuntu_optional_desc">Install archm for a full Linux environment, now or later in terminal settings.</string>
-    <string name="not_now">Not now</string>
-    <string name="setup_complete_title">Setup Complete!</string>
+<string name="setup_complete_title">Setup Complete!</string>
     <string name="setup_complete_desc">Your xyzterm is now ready to use on your device.</string>
     <string name="setup_complete_info">Start using xyzterm now and explore the power of terminal on your device.</string>
     <string name="setup_complete_open">Open xyzterm</string>
@@ -387,4 +365,45 @@
     <string name="install_failed_other">The Linux environment could not be installed. Try again.</string>
     <string name="deep_link_command_title">Command from another app</string>
     <string name="deep_link_command_msg">Another app wants to type this into your terminal:\n\n%s\n\nOnly accept if you trust the source. Nothing runs until you press Enter.</string>
+
+    <!-- Terminal overlays -->
+    <string name="actions">Actions</string>
+    <string name="paste">Paste</string>
+    <string name="reset_font_size">Reset font size</string>
+    <string name="search_scrollback">Search scrollback</string>
+    <string name="paste_multiline_warning">The clipboard contains multiple lines. Paste it into the terminal?</string>
+    <string name="bell_vibration">Bell vibration</string>
+    <string name="bell_vibration_desc">Haptic tick when the terminal bell rings</string>
+
+    <!-- SSH profiles -->
+    <string name="ssh_profiles">SSH profiles</string>
+    <string name="ssh_profiles_desc">Saved hosts that open a session with ssh</string>
+    <string name="ssh_add_profile">Add profile</string>
+    <string name="ssh_host">Host</string>
+    <string name="ssh_username">User</string>
+    <string name="ssh_port">Port</string>
+    <string name="ssh_connect">Connect</string>
+    <string name="ssh_saved">Profile saved</string>
+    <string name="ssh_no_profiles">No SSH profiles yet</string>
+
+    <!-- Package manager -->
+    <string name="package_manager">Package manager</string>
+    <string name="package_manager_desc">Update, upgrade and inspect Alpine packages</string>
+    <string name="package_update_indexes">Update indexes</string>
+    <string name="package_upgrade_all">Upgrade all packages</string>
+    <string name="package_list_installed">List installed packages</string>
+    <string name="package_running">Running…</string>
+    <string name="package_terminal_missing">Install the terminal environment first</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_open_terminal">Open terminal</string>
+    <string name="widget_description">Terminal controls and quick commands</string>
+    <string name="widget_no_session">No session running</string>
+    <string name="widget_key_enter">Enter</string>
+    <string name="widget_key_tab">Tab</string>
+    <string name="widget_key_up">Up</string>
+    <string name="widget_key_ctrl_c">^C</string>
+    <string name="widget_key_esc">Esc</string>
+    <string name="type_command">Type command</string>
+    <string name="terminal_input_hint">Command for the active session</string>
 </resources>

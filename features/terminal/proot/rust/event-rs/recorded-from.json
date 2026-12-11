@@ -1,0 +1,15 @@
+{
+  "unit": "tracee/event.c",
+  "files": 1,
+  "fingerprint": "0a11d76117290c90",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 3,
+  "cases_hash": "7377c8916af8eb43",
+  "generated": 3,
+  "dropped": 0,
+  "inapplicable": 0
+}

@@ -16,10 +16,8 @@
     <string name="logout">Изход</string>
     <string name="oled">Черна тема</string>
 <string name="attention">Внимание</string>
-<string name="cant_handle">Не е намерено приложение за обработка на файла</string>
-    <string name="terminal">Терминал</string>
+<string name="terminal">Терминал</string>
 <string name="apply">Приложи</string>
-<string name="file_open_denied">Отварянето на този файл с други приложения не е разрешено</string>
 <string name="path">Път</string>
     <string name="open">Отваряне</string>
     <string name="permission_denied">Разрешението е отказано</string>
@@ -28,7 +26,7 @@
     <string name="ok">Добре</string>
 <string name="error">Грешка</string>
     <string name="unsupported_cpu">Неподдържан процесор</string>
-    <string name="unsupported_cpu_desc">Няма archm за тази архитектура. Приложението не може да работи на това устройство.</string>
+    <string name="unsupported_cpu_desc">Няма Alpine за тази архитектура. Приложението не може да работи на това устройство.</string>
 <string name="app">Приложение</string>
     <string name="oled_desc">Прилага чисто черна тема</string>
     <string name="themes">Теми</string>
@@ -60,8 +58,6 @@
 <string name="name_empty_err">Името не може да бъде празно</string>
     <string name="installing">Инсталиране…</string>
 <string name="loading">Зареждане…</string>
-<string name="downloading">Изтегляне…</string>
-    <string name="network_err">Грешка в мрежата. Моля, проверете дали интернет връзката ви работи правилно.</string>
 <string name="file">Файл</string>
     <string name="folder">Папка</string>
     <string name="feature_toggles">Функция за превключване</string>
@@ -86,12 +82,11 @@
 <string name="acquire_wakelock">Придобиване на заключване след събуждане</string>
     <string name="release_wakelock">Освободете заключването след събуждане</string>
 <string name="install">Инсталиране</string>
-<string name="uninstall_terminal_warning">Да деинсталирате archm за постоянно? Това действие не може да бъде отменено.</string>
+<string name="uninstall_terminal_warning">Да деинсталирате Alpine за постоянно? Това действие не може да бъде отменено.</string>
     <string name="uninstall">Деинсталиране</string>
     <string name="uninstall_terminal">Деинсталиране на терминал</string>
 <string name="seccomp_desc">Поправка на грешката \"функция не е внедрена\" на някои устройства</string>
-<string name="wrapper_type">Тип обвивка</string>
-    <string name="type">Тип</string>
+<string name="type">Тип</string>
     <string name="name">Име</string>
 <string name="debug_options">Опции за отстраняване на грешки</string>
     <string name="debug_options_desc">Опции за отстраняване на грешки за %s</string>
@@ -109,8 +104,7 @@
     <string name="terminal_backup">Резервно копие на терминала</string>
 <string name="developer">Разработчик</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">Информация за изграждането</string>
+<string name="build_info">Информация за изграждането</string>
     <string name="community">Общност</string>
     <string name="failsafe_mode">Режим на безопасност</string>
     <string name="failsafe_mode_desc">Стартирайте терминала в режим на поддръжка</string>
@@ -149,10 +143,7 @@
 <string name="permissions">Разрешения</string>
 <string name="theme_flipper">Превключване на теми</string>
     <string name="theme_flipper_desc">Постоянно променяйте режима на темата на всеки 7 секунди</string>
-<string name="incompatible_theme_warning">Тази тема не е съвместима с текущата ви версия на xyzterm. Искате ли да продължите въпреки това?</string>
-    <string name="theme_install_failed">Инсталирането на темата не бе успешно</string>
-<string name="disclaimer_heading">Условия за ползване и отказ от отговорност</string>
-    <string name="disclaimer_read_carefully">Моля, прочетете внимателно, преди да използвате това приложение.</string>
+<string name="disclaimer_read_carefully">Моля, прочетете внимателно, преди да използвате това приложение.</string>
     <string name="data_loss_risk">Риск от загуба на данни</string>
     <string name="data_loss_risk_content">Това приложение се предоставя за употреба с разбирането, че загуба на данни може да възникне поради непредвидени обстоятелства, включително, но не само: нестабилност на софтуера, системни повреди, неочаквано прекратяване или проблеми с хардуера за съхранение. Потребителите са единствено отговорни за поддържането на независими, редовни резервни копия на всички критични данни.</string>
     <string name="terminal_risks">Терминални рискове</string>
@@ -173,7 +164,6 @@
     <string name="shift">Shift</string>
     <string name="keybinds_info">xyzterm поддържа хардуерни клавишни комбинации, за да ви помогне да работите по-бързо и по-ефективно. Вече е наличен широк набор от клавишни комбинации по подразбиране и можете да ги конфигурирате по-долу по ваш вкус.</string>
     <string name="reset_all">Нулиране на всички</string>
-    <string name="search_keybinds">Команди за търсене или клавишни комбинации</string>
 <string name="keybindings_conflict_error">Клавишната комбинация, която се опитвате да зададете, е в конфликт с друга клавишна комбинация.</string>
 <string name="reset_consent">Нулиране на състоянието на съгласие</string>
     <string name="reset_consent_desc">Показване на отказ от отговорност за условията за ползване при следващото стартиране</string>

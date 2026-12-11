@@ -17,10 +17,8 @@
     <string name="oled">ডার্ক থিম</string>
 <string name="change_extra_keys">অতিরিক্ত কী সম্পাদনা করুন</string>
 <string name="attention">দৃষ্টিআকর্ষণ</string>
-<string name="cant_handle">এই ফাইল হ্যান্ডেল এর জন্য কোনো অ্যাপ পাওয়া যায় নি</string>
-    <string name="terminal">টার্মিনাল</string>
+<string name="terminal">টার্মিনাল</string>
 <string name="apply">প্রয়োগ করুন</string>
-<string name="file_open_denied">এই ফাইলটি অন্য অ্যাপ দিয়ে খুলার অনুমতি নেই</string>
 <string name="path">পথ</string>
     <string name="open">খুলুন</string>
     <string name="permission_denied">অনুমতি অগ্রাহ্য করা হলো</string>
@@ -30,7 +28,6 @@
     <string name="setup_failed">সেটআপ ব্যর্থ হয়েছে: %s</string>
     <string name="developer">ডেভেলপার</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="unsupported_cpu">অসমর্থিত CPU</string>
+<string name="unsupported_cpu">অসমর্থিত CPU</string>
     <string name="unsupported_cpu_desc">এই আর্কিটেকচারের জন্য কোনো উবুন্টু নেই। অ্যাপটি এই ডিভাইসে চলবে না।</string>
 </resources>

@@ -1,0 +1,60 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/home/xyzterm/features/terminal/proot/src/main/cpp",
+  "unit": "syscall/sysnum.c",
+  "language": "c",
+  "kind": "c-abi",
+  "crate_name": "sysnum-rs",
+  "exports": [
+    {
+      "name": "detranslate_sysnum",
+      "file": "syscall/sysnum.c",
+      "line": 104,
+      "params": [
+        {
+          "name": "abi",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "sysnum",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "unsigned long",
+      "prototype": "word_t detranslate_sysnum(Abi abi, Sysnum sysnum)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "get_sysnum",
+      "file": "syscall/sysnum.c",
+      "line": 128,
+      "reason": "passes a pointer (`const Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "set_sysnum",
+      "file": "syscall/sysnum.c",
+      "line": 138,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "stringify_sysnum",
+      "file": "syscall/sysnum.c",
+      "line": 146,
+      "reason": "returns a pointer (`const char*`): who frees it must be designed"
+    }
+  ],
+  "end_state": "scaffold"
+}

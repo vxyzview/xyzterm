@@ -15,10 +15,8 @@
     <string name="logout">Sair</string>
     <string name="oled">Tema preto</string>
 <string name="attention">Atenção</string>
-<string name="cant_handle">Nenhum app encontrado para abrir o arquivo</string>
-    <string name="terminal">Terminal</string>
+<string name="terminal">Terminal</string>
 <string name="apply">Aplicar</string>
-<string name="file_open_denied">Abrir este arquivo em outros aplicativos não é permitido</string>
 <string name="path">Caminho</string>
     <string name="open">Abrir</string>
     <string name="permission_denied">Permissão negada</string>
@@ -27,7 +25,7 @@
     <string name="ok">OK</string>
 <string name="error">Erro</string>
     <string name="unsupported_cpu">Unsupported CPU</string>
-    <string name="unsupported_cpu_desc">No archm is available for this architecture. The app cannot run on this device.</string>
+    <string name="unsupported_cpu_desc">No Alpine is available for this architecture. The app cannot run on this device.</string>
 <string name="app">Aplicativo</string>
     <string name="oled_desc">Aplica um tema preto puro</string>
     <string name="themes">Temas</string>
@@ -59,8 +57,6 @@
     <string name="add_session">Adicionar Sessão</string>
 <string name="installing">Instalando…</string>
 <string name="loading">Carregando…</string>
-    <string name="downloading">Baixando…</string>
-    <string name="network_err">Erro de Rede. Por favor cheque se a sua conexão com a internet está funcionando corretamente.</string>
 <string name="name_empty_err">O nome não pode ficar vazio</string>
 <string name="support_desc">Apoie o desenvolvimento</string>
     <string name="feature_toggles">Alternadores de recursos</string>
@@ -86,7 +82,7 @@
 <string name="acquire_wakelock">Obter wakelock</string>
     <string name="release_wakelock">Liberar wakelock</string>
 <string name="install">Instalar</string>
-<string name="uninstall_terminal_warning">Deletar archm permanentemente? Essa ação não pode ser revertida.</string>
+<string name="uninstall_terminal_warning">Deletar Alpine permanentemente? Essa ação não pode ser revertida.</string>
     <string name="uninstall">Desinstalar</string>
     <string name="uninstall_terminal">Desinstalar Terminal</string>
 <string name="seccomp_desc">Resolver erro \"Função não Implementada\" em alguns dispositivos</string>
@@ -101,8 +97,7 @@
     <string name="strict_mode">Modo estrito</string>
     <string name="strict_mode_desc">Detectar acesso ao disco ou à rede na linha principal</string>
 <string name="size">Tamanho</string>
-    <string name="wrapper_type">Tipo de contêiner</string>
-    <string name="anr_watchdog">Vigia ANR</string>
+<string name="anr_watchdog">Vigia ANR</string>
     <string name="anr_watchdog_desc">Encerrar o xyzterm se ele ficar sem resposta por mais de 5 segundos</string>
     <string name="verbose_errors">Erros detalhados</string>
     <string name="verbose_errors_desc">Incluir rastreamento de pilha nas caixas de diálogo de erro</string>
@@ -113,8 +108,7 @@
     <string name="seccomp_seccomp">Seccomp</string>
 <string name="developer">Desenvolvedor</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">Informações de build</string>
+<string name="build_info">Informações de build</string>
     <string name="community">Comunidade</string>
     <string name="failsafe_mode">Modo seguro</string>
     <string name="failsafe_mode_desc">Iniciar terminado em modo de manutenção</string>
@@ -140,10 +134,7 @@
     <string name="enable_logcat_desc">Executar logcat e imprimir logs na tela de logs</string>
 <string name="theme_flipper">Inversor de temas</string>
     <string name="theme_flipper_desc">Alterar constantemente o modo de tema a cada 7 segundos</string>
-<string name="incompatible_theme_warning">Este tema não é compatível com a sua versão atual do xyzterm. Deseja prosseguir mesmo assim?</string>
-    <string name="theme_install_failed">A instalação do tema falhou</string>
-<string name="disclaimer_heading">Termos de Uso &amp; Isenção de Responsabilidade</string>
-    <string name="data_loss_risk_content">Este aplicativo é fornecido para uso sob o entendimento de que a perda de dados pode ocorrer devido a circunstâncias imprevistas, incluindo: Instabilidade de software, falhas de sistema, encerramento inesperado ou problemas de hardware de armazenamento, entre outras. Os usuários são os únicos responsáveis por manter backups independentes e regulares de todos os dados sensíveis.</string>
+<string name="data_loss_risk_content">Este aplicativo é fornecido para uso sob o entendimento de que a perda de dados pode ocorrer devido a circunstâncias imprevistas, incluindo: Instabilidade de software, falhas de sistema, encerramento inesperado ou problemas de hardware de armazenamento, entre outras. Os usuários são os únicos responsáveis por manter backups independentes e regulares de todos os dados sensíveis.</string>
     <string name="terminal_risks">Riscos do Terminal</string>
     <string name="terminal_risks_content">Este aplicativo inclui funcionalidades de terminal que fornecem acesso direto ao seu sistema de arquivos. O uso incorreto de comandos de terminal pode resultar em:\n• Exclusão permanente de arquivos ou diretórios\n• Vulnerabilidades de segurança\n• Perda de dados sensíveis\n\nVocê é responsável por compreender os comandos que executa e suas potenciais consequências.</string>
 <string name="no_warranty">Sem Garantia</string>
@@ -162,7 +153,6 @@
     <string name="shift">Shift</string>
     <string name="keybinds_info">O xyzterm oferece suporte a atalhos de teclado físicos para ajudar você a trabalhar com mais rapidez e eficiência. Uma ampla gama de atalhos de teclado padrão já está disponível e você pode configurá-los abaixo de acordo com sua preferência.</string>
     <string name="reset_all">Redefinir tudo</string>
-    <string name="search_keybinds">Pesquisar comandos ou atalhos de teclado</string>
 <string name="keybindings_conflict_error">A combinação de teclas que você está tentando configurar entra em conflito com outra combinação de teclas.</string>
 <string name="reset_consent">Redefinir status de consentimento</string>
     <string name="reset_consent_desc">Exibir os Termos de Uso &amp; Isenção de Responsabilidade na próxima inicialização</string>

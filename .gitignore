@@ -62,3 +62,7 @@ app/src/arm64/assets/terminal/rootfs-arm64.zip.part
 
 # Rust build artifacts
 features/terminal/rust/target/
+
+# Agent-generated port notes (kept on disk, never committed)
+features/terminal/proot/rust/*.md
+features/terminal/proot/plan.md

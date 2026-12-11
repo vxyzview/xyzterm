@@ -12,9 +12,7 @@
 <string name="exit">Quitter</string>
     <string name="logout">Se déconnecter</string>
 <string name="oled">Apparence noir profond</string>
-<string name="cant_handle">Aucune app trouvée pour gérer le fichier</string>
 <string name="apply">Appliquer</string>
-<string name="file_open_denied">Ouvrir ce fichier avec d’autres apps n’est pas autorisé</string>
 <string name="path">Chemin</string>
     <string name="open">Ouvrir</string>
     <string name="permission_denied">Permission refusée</string>
@@ -23,7 +21,7 @@
     <string name="ok">OK</string>
 <string name="error">Erreur</string>
     <string name="unsupported_cpu">Processeur non pris en charge</string>
-    <string name="unsupported_cpu_desc">Aucun archm pour cette architecture. L\'application ne peut pas fonctionner sur cet appareil.</string>
+    <string name="unsupported_cpu_desc">Aucun Alpine pour cette architecture. L\'application ne peut pas fonctionner sur cet appareil.</string>
 <string name="app">Application</string>
     <string name="oled_desc">Applique l\'apparence Noir profond</string>
     <string name="themes">Apparences</string>
@@ -57,10 +55,8 @@
 <string name="sessions">Sessions</string>
     <string name="add_session">Ajouter session</string>
 <string name="loading">Chargement…</string>
-    <string name="network_err">Erreur réseau. Vérifiez que votre connexion internet fonctionne correctement.</string>
 <string name="installing">Installation…</string>
     <string name="name_empty_err">Le nom ne peut être vide</string>
-<string name="downloading">Téléchargement…</string>
 <string name="ignore">Ignorer</string>
 <string name="success">Succès</string>
     <string name="failed">Échec</string>
@@ -86,7 +82,7 @@
 <string name="acquire_wakelock">Activer le wakelock</string>
     <string name="release_wakelock">Désactiver le wakelock</string>
 <string name="install">Installer</string>
-<string name="uninstall_terminal_warning">Désinstaller archm de manière permanente ? Vous ne pourrez plus revenir en arrière.</string>
+<string name="uninstall_terminal_warning">Désinstaller Alpine de manière permanente ? Vous ne pourrez plus revenir en arrière.</string>
     <string name="uninstall">Désinstaller</string>
     <string name="uninstall_terminal">Désinstaller le terminal</string>
 <string name="seccomp_desc">Corriger l’erreur \"function not implemented\" sur certains appareils</string>
@@ -106,8 +102,7 @@
     <string name="verbose_errors_desc">Inclure la trace de pile dans les boîtes de dialogue d\'erreur</string>
 <string name="developer">Développeur</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">Information de build</string>
+<string name="build_info">Information de build</string>
     <string name="community">Communauté</string>
     <string name="failsafe_mode">Mode sans échec</string>
     <string name="failsafe_mode_desc">Démarrer le terminal en mode maintenance</string>
@@ -116,8 +111,7 @@
     <string name="api_error">Erreur de l\'API</string>
     <string name="unknown">Inconnu</string>
 <string name="size">Taille</string>
-    <string name="wrapper_type">Type de wrapper</string>
-    <string name="support">Assistance</string>
+<string name="support">Assistance</string>
     <string name="translate">Traduire</string>
     <string name="terminal_feature">Terminal et lanceurs</string>
 <string name="properties">Propriétés</string>
@@ -131,10 +125,7 @@
 <string name="permissions">Permissions</string>
 <string name="theme_flipper">Basculement d\'apparence</string>
     <string name="theme_flipper_desc">Change constamment le type d\'apparence toutes les 7 s</string>
-<string name="incompatible_theme_warning">Cette apparence n\'est pas compatible avec votre version actuelle de xyzterm. Voulez-vous tout de même continuer ?</string>
-    <string name="theme_install_failed">Échec d\'installation de l\'apparence</string>
-<string name="disclaimer_heading">Conditions d\'utilisation &amp; avertissements</string>
-    <string name="disclaimer_read_carefully">À lire attentivement avant d\'utiliser le logiciel, s\'il vous plaît.</string>
+<string name="disclaimer_read_carefully">À lire attentivement avant d\'utiliser le logiciel, s\'il vous plaît.</string>
     <string name="data_loss_risk">Risque de perte de données</string>
     <string name="data_loss_risk_content">Ce logiciel est fourni pour être utilisée en comprenant bien que des pertes de données peuvent survenir à causes de circonstances imprévisibles, incluant --- mais non limitée à : instabilité du logiciel, échecs du système, fermeture inattendue, ou problèmes de stockage. Les utilisateurs sont les seuls à être responsables d\'effectuer régulièrement des sauvegardes indépendantes de toutes les données critiques.</string>
     <string name="terminal_risks">Risques du terminal</string>
@@ -155,13 +146,10 @@
     <string name="shift">Majuscule</string>
     <string name="keybinds_info">xyzterm gère des raccourcis clavier matériel pour vous aider à travailler plus vite et plus efficacement. Une large gamme de raccourcis clavier sont déjà disponibles par défaut et vous pouvez les configurer ci-dessous à votre convenance.</string>
     <string name="reset_all">Tout réinitialiser</string>
-    <string name="search_keybinds">Commandes de recherche ou raccourcis clavier</string>
 <string name="keybindings_conflict_error">Le raccourci clavier que vous tentez de configurer est en conflit avec un autre raccourci clavier.</string>
 <string name="reset_consent">Réinitialiser le statut du consentement</string>
     <string name="reset_consent_desc">Afficher les conditions d\'utilisation au prochain démarrage</string>
 <string name="use">Utiliser</string>
-    <string name="no_upi_error">Aucune app UPI trouvée</string>
-<string name="default_option">Défaut</string>
 <string name="restore_terminal">Restaurer la sauvegarde du terminal</string>
     <string name="terminal_backup">Sauvegarde du terminal</string>
     <string name="settings_backup_desc">Créé une sauvegarde de tous les paramètres actuels</string>
@@ -171,9 +159,6 @@
     <string name="import_successful">Importations réussie</string>
     <string name="import_failed">Échec de l\'importation</string>
 <string name="drawer">Tiroir</string>
-<string name="last_modified">Dernière modification</string>
-    <string name="content_property">%1$s éléments, %2$s au total</string>
-<string name="manifest_missing">Le fichier manifest.json est manquant. Ajoutez-le et réessayez.</string>
 <string name="general">Général</string>
     <string name="advanced">Avancé</string>
 <string name="user_data">Données de l\'utilisateur</string>
@@ -186,8 +171,7 @@
     <string name="logs_too_long">Journaux trop longs</string>
     <string name="logs_too_long_desc">Le fichier de journal que vous souhaitez attacher au rapport est trop long. Collez svp le fichier copié manuellement dans le rapport.</string>
 <string name="stop">Arrêter</string>
-<string name="time_just_now">À l\'instant</string>
-    <plurals name="time_seconds_ago">
+<plurals name="time_seconds_ago">
         <item quantity="one">Il y a %d seconde</item>
         <item quantity="many">Il y a %d secondes</item>
         <item quantity="other">Il y a %d secondes</item>
@@ -214,7 +198,6 @@
     <string name="smart_toolbar_desc">Cache la barre d\'outils pour faciliter l\'édition de texte</string>
 <string name="manage_terminal_font">Gérer les polices du terminal</string>
     <string name="terminal_font_warning">Le fichier de police \"etc/font.ttf\" prend le pas sur la police choisie ci-dessous. Supprimez le fichier dans la sandbox du terminal pour appliquer les polices personnalisées.</string>
-    <string name="manifest_missing_fields">Le fichier manifest.json contient des propriétés manquantes ou invalides :\n%s\n\nVérifiez le fichier, s\'il vous plait, et réessayez.</string>
 <string name="view_github">Afficher sur GitHub</string>
     <string name="view_gitlab">Afficher sur GitLab</string>
     <string name="view_bitbucket">Afficher sur BitBucket</string>
@@ -228,7 +211,6 @@
 <string name="see_termux_extra_keys">Le terminal utilise le format de touche supplémentaire Termux</string>
     <string name="scrollback_buffer">Taille du tampon de retour arrière</string>
     <string name="scrollback_buffer_desc">Nombre de lignes que le terminal garde dans l\'historique en mémoire</string>
-    <string name="file_type">Type de fichier</string>
 <string name="confirm_exit_dialog">Confirmer la fenêtre de fermeture</string>
     <string name="confirm_exit_dialog_desc">Affiche un message de confirmation avant de fermer le logiciel</string>
 <string name="invalid_terminal_extra_keys">Format invalide pour les touches additionnelles du terminal. Les touches par défaut seront chargées.</string>
@@ -240,7 +222,7 @@
     <string name="pending">En attente</string>
     <string name="check_proot">Vérifier PRoot</string>
     <string name="check_storage_permissions">Vérifier le stockage et les permissions</string>
-    <string name="check_ubuntu">Vérifier archm</string>
+    <string name="check_linux">Vérifier Alpine</string>
     <string name="check_network_access">Vérifier les accès réseau</string>
     <string name="check_abnormalities">Vérifier les anomalies</string>
 <string name="check_system_shell">Vérifier le shell du système</string>
@@ -253,10 +235,7 @@
     <string name="logcat_running_desc">Logcat alimente le journal dans l\'écran dédié.</string>
 <string name="session_name_exists">Ce nom de session existe déja</string>
     <string name="rename_session">Renommer la session</string>
-<string name="compressed_size">Taille compressée</string>
-    <string name="compression_ratio">Taux de compression</string>
-    <string name="compression_method">Méthode de compression</string>
-    <string name="comment">Commentaire</string>
+<string name="comment">Commentaire</string>
     <string name="setup_step">Étape %1$d sur 3</string>
     <string name="setup_terms">Conditions</string>
     <string name="setup_permissions">Autorisations</string>
@@ -270,7 +249,7 @@
     <string name="permission_continue">Continuer</string>
     <string name="permission_skip">Plus tard</string>
     <string name="install_heading">Préparation de votre shell Linux</string>
-    <string name="install_desc">Copie de l\'environnement Arch Linux fourni. Cela ne se produit qu\'une fois.</string>
+    <string name="install_desc">Copie de l\'environnement Alpine Linux fourni. Cela ne se produit qu\'une fois.</string>
     <string name="permission_granted">Accordée</string>
     <string name="permission_not_granted">Appuyez pour autoriser</string>
     <string name="permission_later">Vous pourrez modifier ces options dans les paramètres.</string>

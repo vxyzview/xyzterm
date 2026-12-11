@@ -1,5 +1,6 @@
 package com.xyzterm.terminal
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.xyzterm.settings.Settings
 
@@ -22,6 +24,7 @@ import com.xyzterm.settings.Settings
  */
 @Composable
 fun SnippetsRow() {
+    val context = LocalContext.current
     val snippets = remember(Settings.terminal_snippets) { SnippetStore.decode(Settings.terminal_snippets) }
     if (snippets.isEmpty()) return
 
@@ -35,10 +38,19 @@ fun SnippetsRow() {
         snippets.forEach { snippet ->
             SuggestionChip(
                 onClick = {
-                    val session = terminalView.get()?.mTermSession ?: return@SuggestionChip
-                    session.write(snippet.command + "\n")
+                    val view = terminalView.get() ?: return@SuggestionChip
+                    val session = view.mTermSession ?: return@SuggestionChip
+                    val cwd = TerminalLiveState.cwds[session]
+                    val clipboard =
+                        context
+                            .getSystemService(ClipboardManager::class.java)
+                            ?.primaryClip
+                            ?.getItemAt(0)
+                            ?.text
+                            ?.toString()
+                    session.write(SnippetStore.expand(snippet.command, cwd, clipboard) + "\n")
                     // Jump back to the live line so the effect is visible.
-                    terminalView.get()?.setTopRow(0)
+                    view.setTopRow(0)
                 },
                 label = { Text(snippet.label, maxLines = 1) },
                 colors =

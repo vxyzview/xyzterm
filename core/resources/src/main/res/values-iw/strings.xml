@@ -13,8 +13,7 @@
     <string name="logout">התנתק</string>
     <string name="oled">עיצוב שחור</string>
 <string name="attention">שים לב</string>
-<string name="file_open_denied">פתיחת קובץ זה עם אפליקציות אחרות אסורה</string>
-    <string name="terminal">מסוף</string>
+<string name="terminal">מסוף</string>
 <string name="path">נתיב</string>
     <string name="open">פתח</string>
     <string name="permission_denied">ההרשאה נדחתה</string>
@@ -41,7 +40,6 @@
     <string name="check_for_updates">בדוק אם יש עדכונים</string>
     <string name="theme_mode">עיצוב</string>
     <string name="manage_storage">ניהול אחסון</string>
-    <string name="cant_handle">לא נמצאה אפליקציה לטיפול בקובץ</string>
 <string name="app_desc">הגדרות כלליות של האפליקציה</string>
     <string name="error">שגיאה</string>
     <string name="unsupported_cpu">מעבד לא נתמך</string>
@@ -59,8 +57,6 @@
     <string name="add_session">הוסף הפעלה</string>
     <string name="installing">מתקין…</string>
 <string name="loading">טוען…</string>
-<string name="downloading">מוריד…</string>
-    <string name="network_err">שגיאת רשת</string>
 <string name="file">קובץ</string>
     <string name="folder">תיקיה</string>
     <string name="support_desc">תמיכה במפתח</string>
@@ -84,5 +80,4 @@
 <string name="confirm_exit">האם ברצונך לצאת?</string>
     <string name="developer">מפתח</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
 </resources>

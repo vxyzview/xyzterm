@@ -5,9 +5,9 @@ plugins {
 
 android {
     namespace = "com.xyzterm.resources"
-    compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
+    compileSdk = 37
+    // Compose 1.13 (BOM 2026.12.00) requires compiling against API 37.1+.
+    compileSdkMinor = 2
 
     lint.disable += "MissingTranslation"
 
@@ -34,6 +34,6 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    // The drawable icons reference ?attr/colorControlNormal, defined by appcompat.
     implementation(libs.androidx.appcompat)
-    implementation(libs.material)
 }

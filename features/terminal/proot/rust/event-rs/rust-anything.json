@@ -1,0 +1,71 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/home/xyzterm/features/terminal/proot/src/main/cpp",
+  "unit": "tracee/event.c",
+  "language": "c",
+  "kind": "c-abi",
+  "crate_name": "event-rs",
+  "exports": [
+    {
+      "name": "event_loop",
+      "file": "tracee/event.c",
+      "line": 305,
+      "params": [],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "int event_loop()"
+    },
+    {
+      "name": "seccomp_event_happens_after_enter_sigtrap",
+      "file": "tracee/event.c",
+      "line": 914,
+      "params": [],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "bool seccomp_event_happens_after_enter_sigtrap()"
+    },
+    {
+      "name": "seccomp_ptrace_event_is_supported",
+      "file": "tracee/event.c",
+      "line": 927,
+      "params": [],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "bool seccomp_ptrace_event_is_supported()"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "launch_process",
+      "file": "tracee/event.c",
+      "line": 87,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "handle_tracee_event",
+      "file": "tracee/event.c",
+      "line": 463,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "restart_tracee",
+      "file": "tracee/event.c",
+      "line": 937,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    }
+  ],
+  "end_state": "scaffold"
+}

@@ -16,10 +16,8 @@
     <string name="logout">登出</string>
     <string name="oled">純黑主題</string>
 <string name="attention">注意</string>
-<string name="cant_handle">找不到可處理此檔案的應用程式</string>
-    <string name="terminal">終端機</string>
+<string name="terminal">終端機</string>
 <string name="apply">套用</string>
-<string name="file_open_denied">無法使用其他應用程式開啟此檔案</string>
 <string name="path">路徑</string>
     <string name="open">開啟</string>
     <string name="permission_denied">權限被拒</string>
@@ -28,7 +26,7 @@
     <string name="ok">確認</string>
 <string name="error">錯誤</string>
     <string name="unsupported_cpu">不支援的CPU</string>
-    <string name="unsupported_cpu_desc">此架構沒有archm。應用程式無法在此裝置上執行。</string>
+    <string name="unsupported_cpu_desc">此架構沒有Alpine。應用程式無法在此裝置上執行。</string>
 <string name="app">應用程式</string>
     <string name="oled_desc">套用純黑主題</string>
     <string name="themes">主題</string>
@@ -60,8 +58,6 @@
 <string name="name_empty_err">名稱不能為空</string>
     <string name="installing">安裝中…</string>
 <string name="loading">載入中…</string>
-<string name="downloading">下載中…</string>
-    <string name="network_err">網路錯誤。請檢查你的網際網路連線是否正常。</string>
 <string name="file">檔案</string>
     <string name="folder">資料夾</string>
     <string name="support_desc">支持開發</string>
@@ -86,7 +82,7 @@
 <string name="acquire_wakelock">保持螢幕常亮</string>
     <string name="release_wakelock">停用螢幕常亮</string>
 <string name="install">安裝</string>
-<string name="uninstall_terminal_warning">要永久解除安裝 archm 嗎？此操作將無法復原。</string>
+<string name="uninstall_terminal_warning">要永久解除安裝 Alpine 嗎？此操作將無法復原。</string>
     <string name="uninstall">解除安裝</string>
     <string name="uninstall_terminal">解除安裝終端機</string>
 <string name="seccomp_desc">修正部分裝置上功能未實作的錯誤</string>
@@ -106,8 +102,7 @@
     <string name="verbose_errors_desc">在錯誤對話框中包含詳細堆疊回溯</string>
 <string name="developer">開發者</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">建置資訊</string>
+<string name="build_info">建置資訊</string>
     <string name="community">社群</string>
     <string name="failsafe_mode">安全模式</string>
     <string name="failsafe_mode_desc">在維護模式中啟動終端機</string>
@@ -116,8 +111,7 @@
     <string name="api_error">API 錯誤</string>
     <string name="unknown">未知</string>
 <string name="size">大小</string>
-    <string name="wrapper_type">封裝類型</string>
-    <string name="support">支援</string>
+<string name="support">支援</string>
     <string name="translate">翻譯</string>
     <string name="terminal_feature">終端與執行器</string>
 <string name="properties">屬性</string>
@@ -131,10 +125,7 @@
 <string name="permissions">權限</string>
 <string name="theme_flipper">主題切換器</string>
     <string name="theme_flipper_desc">每 7 秒自動切換主題模式</string>
-<string name="incompatible_theme_warning">此主題與你目前使用的 xyzterm 版本不相容。仍然要繼續嗎？</string>
-    <string name="theme_install_failed">主題安裝失敗</string>
-<string name="disclaimer_heading">使用條款與免責聲明</string>
-    <string name="disclaimer_read_carefully">在使用本應用程式之前，請仔細閱讀。</string>
+<string name="disclaimer_read_carefully">在使用本應用程式之前，請仔細閱讀。</string>
     <string name="data_loss_risk">資料遺失風險</string>
     <string name="data_loss_risk_content">本應用程式是在你已了解可能發生資料遺失風險的前提下提供使用。資料遺失可能因不可預期的情況而發生，包括但不限於：軟體不穩定、系統故障、非預期終止或儲存裝置問題。使用者須自行負責為所有重要資料建立獨立且定期的備份。</string>
     <string name="terminal_risks">終端機風險</string>
@@ -155,13 +146,10 @@
     <string name="shift">Shift</string>
     <string name="keybinds_info">xyzterm 支援硬體鍵盤快捷鍵，協助你更快、更有效率地工作。目前已提供多組預設按鍵綁定，你也可以在下方依喜好進行設定。</string>
     <string name="reset_all">全部重設</string>
-    <string name="search_keybinds">搜尋指令或按鍵綁定</string>
 <string name="keybindings_conflict_error">你嘗試設定的按鍵綁定與另一個按鍵綁定衝突。</string>
 <string name="reset_consent">重設同意狀態</string>
     <string name="reset_consent_desc">下次啟動時顯示使用條款與免責聲明</string>
 <string name="use">使用</string>
-    <string name="no_upi_error">找不到 UPI 應用程式</string>
-<string name="default_option">預設</string>
 <string name="restore_terminal">還原終端機備份</string>
     <string name="terminal_backup">終端機備份</string>
     <string name="settings_backup_desc">建立目前所有設定的備份</string>
@@ -171,9 +159,6 @@
     <string name="import_successful">匯入成功</string>
     <string name="import_failed">匯入失敗</string>
 <string name="drawer">側滑欄</string>
-<string name="last_modified">最後修改時間</string>
-    <string name="content_property">%1$s 個項目，總計 %2$s</string>
-<string name="manifest_missing">缺少 manifest.json 檔案。請加入後再試一次。</string>
 <string name="general">一般</string>
     <string name="advanced">進階</string>
 <string name="user_data">使用者數據</string>
@@ -186,7 +171,6 @@
     <string name="logs_too_long">日誌太長</string>
     <string name="logs_too_long_desc">你要上報的日誌檔案過長.請手動將複製的日誌檔案貼到上報內容中.</string>
 <string name="stop">停止</string>
-<string name="time_just_now">剛剛</string>
 <string name="debug">除錯</string>
 <string name="fullscreen">全螢幕</string>
     <string name="fullscreen_desc">以全螢幕模式啟動應用程式</string>
@@ -206,7 +190,6 @@
     </plurals>
 <string name="manage_terminal_font">管理終端機字型</string>
     <string name="terminal_font_warning">位於「etc/font.ttf」的終端機字型檔會覆蓋下方自訂字型設定。請在終端機沙箱中刪除此檔案以套用自訂字型。</string>
-    <string name="manifest_missing_fields">manifest.json 檔案缺少或包含無效的屬性：\n%s\n\n請檢查檔案後再試一次。</string>
 <string name="view_github">在 GitHub 上查看</string>
     <string name="view_gitlab">在 GitLab 上查看</string>
     <string name="view_bitbucket">在 Bitbucket 上查看</string>
@@ -220,7 +203,6 @@
     <string name="see_termux_extra_keys">終端機使用 Termux 額外按鍵格式</string>
     <string name="scrollback_buffer">回溯緩衝區大小</string>
     <string name="scrollback_buffer_desc">終端機保留於記憶體中的歷史行數</string>
-    <string name="file_type">檔案類型</string>
 <string name="confirm_exit_dialog">結束確認對話框</string>
     <string name="confirm_exit_dialog_desc">關閉應用程式前顯示確認對話框</string>
 <string name="invalid_terminal_extra_keys">終端機額外按鍵格式無效。將載入預設按鍵。</string>

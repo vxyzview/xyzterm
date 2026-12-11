@@ -8,17 +8,20 @@ import com.xyzterm.commands.CommandProvider
 import com.xyzterm.commands.ToolbarConfiguration
 import com.xyzterm.commands.global.TerminalCommand
 import com.xyzterm.exec.pendingCommand
-import com.xyzterm.exec.ubuntuProcess
+import com.xyzterm.exec.sandboxProcess
 import com.xyzterm.extension.api.DynamicRoute
 import com.xyzterm.feature.Feature
 import com.xyzterm.feature.FeatureToggle
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.strings
+import com.xyzterm.settings.Settings
 import com.xyzterm.settings.SettingsCategory
 import com.xyzterm.settings.SettingsRegistry
 import com.xyzterm.settings.editor.TerminalFontScreen
+import com.xyzterm.settings.terminal.PackageManagerScreen
 import com.xyzterm.settings.terminal.SettingsTerminalScreen
 import com.xyzterm.settings.terminal.SnippetsScreen
+import com.xyzterm.settings.terminal.SshProfilesScreen
 import com.xyzterm.settings.terminal.TerminalAdvancedSettings
 import com.xyzterm.settings.terminal.TerminalAppearanceSettings
 import com.xyzterm.settings.terminal.TerminalBackupsScreen
@@ -27,6 +30,7 @@ import com.xyzterm.settings.terminal.TerminalDataSettings
 import com.xyzterm.settings.terminal.TerminalExtraKeys
 import com.xyzterm.settings.terminal.TerminalInputSettings
 import com.xyzterm.settings.terminal.UserBindingsScreen
+import com.xyzterm.terminal.AutoBackupJobService
 import com.xyzterm.utils.toast
 
 /**
@@ -88,6 +92,12 @@ class TerminalFeature : Feature {
         routes.add(DynamicRoute(SettingsRoutes.TerminalFontScreen.route) { _, _ -> TerminalFontScreen() })
         routes.add(DynamicRoute(SettingsRoutes.TerminalBackups.route) { _, _ -> TerminalBackupsScreen() })
         routes.add(DynamicRoute(SettingsRoutes.TerminalBinds.route) { _, _ -> UserBindingsScreen() })
+        routes.add(
+            DynamicRoute(SettingsRoutes.TerminalSshProfiles.route) { navController, _ ->
+                SshProfilesScreen(navController)
+            },
+        )
+        routes.add(DynamicRoute(SettingsRoutes.TerminalPackages.route) { _, _ -> PackageManagerScreen() })
 
         routes.forEach { SettingsRegistry.registerRoute(it) }
 
@@ -107,13 +117,14 @@ class TerminalFeature : Feature {
                 val intent = Intent(activity, Terminal::class.java)
                 activity.startActivity(intent)
             } catch (_: Exception) {
+                pendingCommand = null
                 toast("Terminal feature is not available in this build")
             }
         }
 
         // Register SandboxedProcessRegistry provider
         SandboxedProcessRegistry.provider = { command, workingDir, excludeMounts ->
-            ubuntuProcess(excludeMounts, workingDir = workingDir, command = command)
+            sandboxProcess(excludeMounts, workingDir = workingDir, command = command)
         }
 
         // Register global command
@@ -121,6 +132,10 @@ class TerminalFeature : Feature {
 
         // Assuming there's at least one item already there
         ToolbarConfiguration.addGlobalToolbarCommand(TerminalCommand, index = 1)
+
+        // A settings restore can turn auto backup on without passing through the
+        // toggle, and the job may have been cancelled externally; re-arm it here.
+        if (Settings.auto_backup) AutoBackupJobService.schedule(application)
     }
 
     override fun dispose(application: Application) {

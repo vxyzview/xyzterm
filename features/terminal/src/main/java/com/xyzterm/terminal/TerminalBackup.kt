@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.exec.ShellUtils
+import com.xyzterm.feature.FeatureRegistry
 import com.xyzterm.file.child
 import com.xyzterm.file.createFileIfNot
 import com.xyzterm.file.localDir
@@ -127,13 +128,13 @@ object TerminalBackup {
                 // manifest file being inside the staged meta directory.
                 val sources =
                     if (Settings.backup_mode == "light") {
-                        val packages = ShellUtils.runUbuntu("pacman", "-Qqe", timeoutSeconds = 30)
+                        val packages = ShellUtils.runSandbox("apk", "info", timeoutSeconds = 30)
                         File(metaDir, "installed-packages.txt")
                             .writeText(
                                 if (packages.exitCode == 0 && !packages.timedOut) {
                                     packages.output
                                 } else {
-                                    "# pacman -Qqe failed (exit ${packages.exitCode})\n"
+                                    "# apk info failed (exit ${packages.exitCode})\n"
                                 },
                             )
                         arrayOf("home", metaDir.name)
@@ -399,10 +400,15 @@ object TerminalBackup {
                         ?.let { file ->
                             BackupSettings.restore(
                                 file.readText(),
-                                BackupSettings.schemaFromClasses(Preference.preferenceTypes),
+                                BackupSettings.schemaFromClasses(
+                                    Preference.preferenceTypes + FeatureRegistry.toggleTypes(),
+                                ),
                             ) { key, value ->
                                 Preference.put(key, value)
                             }
+                            // Toggles are plain preferences, not CachedPreferences, so
+                            // put() does not update their in-memory state.
+                            FeatureRegistry.syncToggles()
                         }
                     File(meta, "keybindings.json")
                         .takeIf { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }

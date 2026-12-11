@@ -9,14 +9,8 @@ import kotlinx.coroutines.withContext
 object ShellUtils {
     data class Result(val exitCode: Int, val output: String, val error: String, val timedOut: Boolean)
 
-    suspend fun runUbuntu(
-        vararg command: String,
-        timeoutSeconds: Long? = null,
-        extraEnv: Map<String, String> = emptyMap(),
-    ): Result =
-        withContext(Dispatchers.IO) {
-            drain(ubuntuProcess(command = command.toList(), extraEnv = extraEnv), timeoutSeconds)
-        }
+    suspend fun runSandbox(vararg command: String, timeoutSeconds: Long? = null): Result =
+        withContext(Dispatchers.IO) { drain(sandboxProcess(command = command.toList()), timeoutSeconds) }
 
     // ponytail: concurrent stdout/stderr drain; each reader .join() is bounded to the
     // same timeout as waitFor() so a proot grandchild keeping a pipe fd open past

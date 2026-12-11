@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-<string name="cant_handle">Nem található a fájl kezelésére alkalmas app</string>
 <string name="attention">Figyelem</string>
 <string name="restart_required">Újraindítás szükséges</string>
 <string name="rename">Átnevezés</string>
@@ -32,7 +31,6 @@
     <string name="setup_failed">A beállítás sikertelen: %s</string>
     <string name="developer">Fejlesztő</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="unsupported_cpu">Nem támogatott CPU</string>
-    <string name="unsupported_cpu_desc">Nincs archm ehhez az architektúrához. Az alkalmazás nem futhat ezen az eszközön.</string>
+<string name="unsupported_cpu">Nem támogatott CPU</string>
+    <string name="unsupported_cpu_desc">Nincs Alpine ehhez az architektúrához. Az alkalmazás nem futhat ezen az eszközön.</string>
 </resources>

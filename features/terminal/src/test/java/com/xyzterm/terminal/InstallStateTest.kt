@@ -10,13 +10,7 @@ class InstallStateTest {
     fun already_installed_is_ready() {
         assertEquals(
             InstallStage.Ready,
-            nextInstallStage(
-                installed = true,
-                supported = true,
-                copyDone = false,
-                extractionDone = false,
-                failed = false,
-            ),
+            nextInstallStage(installed = true, supported = true, failed = false),
         )
     }
 
@@ -24,7 +18,7 @@ class InstallStateTest {
     fun unsupported_cpu_wins_over_copying() {
         assertEquals(
             InstallStage.UnsupportedCpu,
-            nextInstallStage(false, false, false, false, false),
+            nextInstallStage(installed = false, supported = false, failed = false),
         )
     }
 
@@ -32,23 +26,7 @@ class InstallStateTest {
     fun failure_is_terminal_until_retry_resets_it() {
         assertEquals(
             InstallStage.Failed,
-            nextInstallStage(false, true, true, false, true),
-        )
-    }
-
-    @Test
-    fun staged_tarball_needs_extraction() {
-        assertEquals(
-            InstallStage.Extracting,
-            nextInstallStage(false, true, true, false, false),
-        )
-    }
-
-    @Test
-    fun consumed_extraction_is_ready() {
-        assertEquals(
-            InstallStage.Ready,
-            nextInstallStage(false, true, true, true, false),
+            nextInstallStage(installed = false, supported = true, failed = true),
         )
     }
 
@@ -56,7 +34,7 @@ class InstallStateTest {
     fun retry_returns_to_copying() {
         assertEquals(
             InstallStage.Copying,
-            nextInstallStage(false, true, false, false, false),
+            nextInstallStage(installed = false, supported = true, failed = false),
         )
     }
 
@@ -65,7 +43,7 @@ class InstallStateTest {
         // Every flag still false because the disk probe has not answered yet.
         assertEquals(
             InstallStage.Checking,
-            nextInstallStage(false, true, false, false, false, checking = true),
+            nextInstallStage(installed = false, supported = true, failed = false, checking = true),
         )
     }
 
@@ -73,17 +51,17 @@ class InstallStateTest {
     fun probe_answer_leaves_checking() {
         assertEquals(
             InstallStage.Ready,
-            nextInstallStage(false, true, false, true, false, checking = false),
+            nextInstallStage(installed = true, supported = true, failed = false, checking = false),
         )
         assertEquals(
             InstallStage.Copying,
-            nextInstallStage(false, true, false, false, false, checking = false),
+            nextInstallStage(installed = false, supported = true, failed = false, checking = false),
         )
     }
 
     @Test
     fun failure_and_unsupported_cpu_win_over_checking() {
-        assertEquals(InstallStage.Failed, nextInstallStage(false, true, false, false, true, checking = true))
-        assertEquals(InstallStage.UnsupportedCpu, nextInstallStage(false, false, false, false, false, checking = true))
+        assertEquals(InstallStage.Failed, nextInstallStage(false, true, true, checking = true))
+        assertEquals(InstallStage.UnsupportedCpu, nextInstallStage(false, false, false, checking = true))
     }
 }

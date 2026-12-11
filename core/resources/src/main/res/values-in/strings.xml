@@ -16,10 +16,8 @@
     <string name="logout">Keluar</string>
     <string name="oled">Tema hitam</string>
 <string name="attention">Perhatian</string>
-<string name="cant_handle">Tidak ada aplikasi yang dapat membuka file ini</string>
-    <string name="terminal">Terminal</string>
+<string name="terminal">Terminal</string>
 <string name="apply">Terapkan</string>
-<string name="file_open_denied">Membuka file ini dengan aplikasi lain tidak diizinkan</string>
 <string name="path">Jalur</string>
     <string name="open">Buka</string>
     <string name="permission_denied">Izin ditolak</string>
@@ -27,7 +25,7 @@
     <string name="ok">OK</string>
 <string name="error">Terjadi kesalahan</string>
     <string name="unsupported_cpu">CPU tidak didukung</string>
-    <string name="unsupported_cpu_desc">Tidak ada archm untuk arsitektur ini. Aplikasi tidak dapat berjalan di perangkat ini.</string>
+    <string name="unsupported_cpu_desc">Tidak ada Alpine untuk arsitektur ini. Aplikasi tidak dapat berjalan di perangkat ini.</string>
 <string name="app">Aplikasi</string>
     <string name="oled_desc">Terapkan tema hitam pekat</string>
     <string name="themes">Tema</string>
@@ -60,8 +58,6 @@
 <string name="name_empty_err">Nama tidak boleh kosong</string>
     <string name="installing">Menginstal…</string>
 <string name="loading">Memuat…</string>
-    <string name="downloading">Mengunduh…</string>
-    <string name="network_err">Kesalahan jaringan. Harap periksa apakah koneksi internet Anda berfungsi dengan baik.</string>
 <string name="folder">Folder</string>
     <string name="support_desc">Dukung pengembang</string>
     <string name="feature_toggles">Tombol fitur</string>
@@ -86,7 +82,7 @@
 <string name="acquire_wakelock">Dapatkan wakelock</string>
     <string name="release_wakelock">Lepaskan wakelock</string>
 <string name="install">Instal</string>
-<string name="uninstall_terminal_warning">Hapus archm secara permanen? Tindakan ini tidak dapat dibatalkan.</string>
+<string name="uninstall_terminal_warning">Hapus Alpine secara permanen? Tindakan ini tidak dapat dibatalkan.</string>
     <string name="uninstall">Hapus instalasi</string>
     <string name="uninstall_terminal">Hapus instalasi terminal</string>
 <string name="seccomp_desc">Perbaiki kesalahan \"fungsi tidak diimplementasikan\" pada beberapa perangkat</string>
@@ -106,15 +102,13 @@
     <string name="verbose_errors_desc">Sertakan stacktrace dalam dialog kesalahan</string>
 <string name="developer">Pengembang</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">Info build</string>
+<string name="build_info">Info build</string>
     <string name="community">Komunitas</string>
     <string name="failsafe_mode">Mode failsafe</string>
     <string name="failsafe_mode_desc">Mulai terminal dalam mode pemeliharaan</string>
 <string name="docs">Dokumentasi</string>
     <string name="size">Ukuran</string>
-    <string name="wrapper_type">Tipe pembungkus</string>
-    <string name="github_stars">Bintang GitHub</string>
+<string name="github_stars">Bintang GitHub</string>
     <string name="api_error">API bermasalah</string>
     <string name="unknown">Tidak diketahui</string>
 <string name="support">Dukungan</string>
@@ -131,10 +125,7 @@
 <string name="permissions">Perizinan</string>
 <string name="theme_flipper">Pengubah tema</string>
     <string name="theme_flipper_desc">Ubah mode tema secara otomatis setiap 7 detik</string>
-<string name="incompatible_theme_warning">Tema ini tidak kompatibel dengan versi xyzterm yang Anda gunakan saat ini. Apakah Anda tetap ingin melanjutkan?</string>
-    <string name="theme_install_failed">Gagal memasang tema</string>
-<string name="disclaimer_heading">Syarat Penggunaan &amp; Penafian</string>
-    <string name="disclaimer_read_carefully">Harap baca dengan cermat sebelum menggunakan aplikasi ini.</string>
+<string name="disclaimer_read_carefully">Harap baca dengan cermat sebelum menggunakan aplikasi ini.</string>
     <string name="data_loss_risk">Risiko Kehilangan Data</string>
     <string name="data_loss_risk_content">Aplikasi ini disediakan untuk digunakan dengan pemahaman bahwa kehilangan data mungkin terjadi akibat keadaan yang tidak terduga, termasuk namun tidak terbatas pada: ketidakstabilan perangkat lunak, kegagalan sistem, penghentian tak terduga, atau masalah perangkat keras penyimpanan. Pengguna sepenuhnya bertanggung jawab untuk menjaga cadangan independen dan rutin dari semua data penting.</string>
     <string name="terminal_risks">Risiko Terminal</string>
@@ -155,13 +146,10 @@
     <string name="shift">Shift</string>
     <string name="keybinds_info">xyzterm mendukung shortcut keyboard hardware untuk membantu Anda bekerja lebih cepat dan efisien. Sekumpulan tombol pintas default sudah tersedia dan Anda dapat mengaturnya di bawah ini sesuai keinginan.</string>
     <string name="reset_all">Atur ulang semua</string>
-    <string name="search_keybinds">Cari perintah atau tombol pintas</string>
 <string name="keybindings_conflict_error">Tombol pintas yang Anda tetapkan bertabrakan dengan tombol pintas lain.</string>
 <string name="reset_consent">Atur ulang status persetujuan</string>
     <string name="reset_consent_desc">Tampilkan pernyataan penafian syarat dan ketentuan pada saat memulai aplikasi berikutnya</string>
 <string name="use">Gunakan</string>
-    <string name="no_upi_error">Tidak ditemukan aplikasi UPI</string>
-<string name="default_option">Bawaan</string>
 <string name="restore_terminal">Pulihkan cadangan terminal</string>
     <string name="terminal_backup">Cadangkan terminal</string>
     <string name="settings_backup_desc">Buat cadangan dari semua pengaturan Anda saat ini</string>
@@ -171,9 +159,6 @@
     <string name="import_successful">Impor berhasil</string>
     <string name="import_failed">Impor gagal</string>
 <string name="drawer">Laci</string>
-<string name="last_modified">Terakhir diubah</string>
-    <string name="content_property">%1$s item, total %2$s</string>
-<string name="manifest_missing">File manifest.json tidak ada. Silakan tambahkan lalu coba lagi.</string>
 <string name="general">Umum</string>
     <string name="advanced">Lanjutan</string>
 <string name="user_data">Data pengguna</string>
@@ -186,8 +171,7 @@
     <string name="logs_too_long">Catatan terlalu panjang</string>
     <string name="logs_too_long_desc">File log yang ingin Anda laporkan terlalu panjang. Silakan tempel file log yang sudah disalin secara manual ke laporan.</string>
 <string name="stop">Hentikan</string>
-<string name="time_just_now">Baru saja</string>
-    <plurals name="time_seconds_ago">
+<plurals name="time_seconds_ago">
         <item quantity="other">%d detik yang lalu</item>
     </plurals>
     <plurals name="time_minutes_ago">
@@ -206,7 +190,6 @@
     <string name="smart_toolbar_desc">Sembunyikan bilah alat saat mengedit untuk mengosongkan ruang layar</string>
 <string name="manage_terminal_font">Kelola font terminal</string>
     <string name="terminal_font_warning">File font terminal di \'etc/font.ttf\' menggantikan set font khusus yang ditentukan di bawah ini. Hapus file tersebut di lingkungan sandbox terminal untuk menerapkan font khusus tersebut.</string>
-    <string name="manifest_missing_fields">File manifest.json memiliki properti yang hilang atau tidak valid:\n%s\n\nSilakan periksa file tersebut dan coba lagi.</string>
 <string name="view_github">Lihat di GitHub</string>
     <string name="view_gitlab">Lihat di GitLab</string>
     <string name="view_bitbucket">Lihat di BitBucket</string>
@@ -220,7 +203,6 @@
     <string name="see_termux_extra_keys">Terminal ini menggunakan format tombol tambahan Termux</string>
     <string name="scrollback_buffer">Ukuran buffer gulir</string>
     <string name="scrollback_buffer_desc">Jumlah baris yang disimpan terminal dalam memori sebagai riwayat</string>
-    <string name="file_type">Tipe file</string>
 <string name="confirm_exit_dialog">Dialog konfirmasi keluar</string>
     <string name="confirm_exit_dialog_desc">Tampilkan dialog konfirmasi sebelum menutup aplikasi</string>
 <string name="invalid_terminal_extra_keys">Format tombol tambahan terminal tidak valid. Tombol default akan dimuat.</string>
@@ -233,7 +215,7 @@
     <string name="check_proot">Periksa PRoot</string>
     <string name="check_system_shell">Periksa shell sistem</string>
     <string name="check_storage_permissions">Periksa penyimpanan dan izin</string>
-    <string name="check_ubuntu">Periksa archm</string>
+    <string name="check_linux">Periksa Alpine</string>
     <string name="check_network_access">Periksa akses jaringan</string>
     <string name="check_abnormalities">Periksa kelainan</string>
 <string name="seccomp_unspecified">Tidak ditentukan</string>
@@ -245,8 +227,5 @@
     <string name="logcat_running_desc">Logcat sedang menampilkan log di layar log.</string>
     <string name="session_name_exists">Nama sesi sudah ada</string>
     <string name="rename_session">Ubah nama sesi</string>
-<string name="compressed_size">Ukuran terkompresi</string>
-    <string name="compression_ratio">Rasio kompresi</string>
-    <string name="compression_method">Metode kompresi</string>
-    <string name="comment">Komentar</string>
+<string name="comment">Komentar</string>
 </resources>

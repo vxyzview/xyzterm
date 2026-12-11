@@ -1,0 +1,8 @@
+[package]
+name = "proot-util-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Small pure helpers from proot extensions"
+
+[dependencies]

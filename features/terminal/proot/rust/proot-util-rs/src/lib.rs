@@ -1,0 +1,112 @@
+//! Small pure helpers from proot's extensions, each checked against the real
+//! C (see rust/HANDOFF.md for the oracle harness).
+
+/// Port of `parse_kernel_release()` (`extension/kompat/kompat.c`): the numeric
+/// value of a kernel release like "5.10.0-android", as `KERNEL_VERSION` packs
+/// it -- `(major << 16) + (minor << 8) + patch`.
+///
+/// It parses like the C: `strtoul` (leading white space, an optional sign,
+/// saturation at ULONG_MAX), three dot-separated fields, each optional after
+/// the first, then the packing truncates to int, wrapping like C.
+pub fn parse_kernel_release(release: &str) -> i32 {
+    let mut cursor = release.as_bytes();
+    let mut fields = [0u64; 3];
+    for field in fields.iter_mut() {
+        *field = strtoul(&mut cursor);
+        if cursor.first() != Some(&b'.') {
+            break;
+        }
+        cursor = &cursor[1..];
+    }
+    let [major, minor, revision] = fields;
+
+    // KERNEL_VERSION(a, b, c) = ((a) << 16) + ((b) << 8) + (c), as ints: the
+    // unsigned parts wrap, the additions are signed C additions.
+    let major = (major as u32) << 16;
+    let minor = (minor as u32) << 8;
+    let revision = revision as u32;
+    let packed = major.wrapping_add(minor).wrapping_add(revision);
+    packed as i32
+}
+
+/// C's `strtoul` base 10: skip white space, an optional sign, digits; no
+/// digits reads 0 and consumes nothing. Out of range saturates at ULONG_MAX
+/// (and the sign still applies), and the cursor stops after the digits.
+fn strtoul(cursor: &mut &[u8]) -> u64 {
+    let mut text = *cursor;
+    let start = text;
+    while matches!(
+        text.first(),
+        Some(b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+    ) {
+        text = &text[1..];
+    }
+    let negative = match text.first() {
+        Some(b'-') => {
+            text = &text[1..];
+            true
+        }
+        Some(b'+') => {
+            text = &text[1..];
+            false
+        }
+        _ => false,
+    };
+    let digits = text.iter().take_while(|c| c.is_ascii_digit()).count();
+    if digits == 0 {
+        // Nothing read: the cursor stays where it was.
+        *cursor = start;
+        return 0;
+    }
+    let mut value: u64 = 0;
+    for &digit in &text[..digits] {
+        value = value
+            .saturating_mul(10)
+            .saturating_add(u64::from(digit - b'0'));
+    }
+    if negative {
+        value = value.wrapping_neg();
+    }
+    *cursor = &text[digits..];
+    value
+}
+
+/// Port of `hasprefix()` (`extension/hidden_files/hidden_files.c`): whether
+/// `string` starts with `prefix`. Both are read up to their NUL, so an empty
+/// prefix matches anything, while a longer prefix than the string does not.
+pub fn hasprefix(prefix: &str, string: &str) -> bool {
+    let prefix = prefix.as_bytes();
+    let string = string.as_bytes();
+    let mut at = 0;
+    while at < prefix.len() && at < string.len() && prefix[at] == string[at] {
+        at += 1;
+    }
+    at == prefix.len()
+}
+
+/// Port of `needs_kompat()` (`extension/kompat/kompat.c`): whether the
+/// expected kernel release is newer than the actual one and not newer than
+/// the virtual one the tracee is told about.
+pub fn needs_kompat(actual_release: i32, virtual_release: i32, expected_release: i32) -> bool {
+    expected_release > actual_release && expected_release <= virtual_release
+}
+
+/// `MSG_EXCEPT` from `<sys/msg.h>`.
+pub const MSG_EXCEPT: i32 = 0o20000;
+
+/// Port of `sysvipc_msg_match()` (`extension/sysvipc/sysvipc_msg.c`): whether a
+/// message of `sender_type` is taken by a receiver filtering on
+/// `receiver_filter` -- 0 takes any, a positive one takes its own type, a
+/// negative one every type up to its absolute value -- and `MSG_EXCEPT`
+/// inverts the answer.
+pub fn sysvipc_msg_match(sender_type: i32, receiver_filter: i32, receiver_flag: i32) -> bool {
+    let mut matched = receiver_filter == 0
+        || sender_type == receiver_filter
+        || (receiver_filter < 0 && sender_type <= receiver_filter.wrapping_neg());
+
+    if receiver_flag & MSG_EXCEPT != 0 {
+        matched = !matched;
+    }
+
+    matched
+}

@@ -14,6 +14,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -26,6 +28,7 @@ import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalViewClient
+import com.xyzterm.DefaultScope
 import com.xyzterm.activities.terminal.Terminal
 import com.xyzterm.file.child
 import com.xyzterm.file.localDir
@@ -38,14 +41,18 @@ import com.xyzterm.settings.Settings
 import com.xyzterm.settings.terminal.TerminalCursorStyle
 import com.xyzterm.terminal.virtualkeys.SpecialButton
 import com.xyzterm.utils.dialog
+import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.dpToPx
 import com.xyzterm.utils.openUrl
 import com.xyzterm.utils.toast
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -57,6 +64,7 @@ private const val BELL_NOTIFY_THROTTLE_MS = 5_000L
 private const val FINISHED_CHANNEL_ID = "terminal_finished"
 private const val FINISHED_NOTIFICATION_ID = 3
 private const val CLIPBOARD_TEXT_LIMIT = 200_000
+private const val PERSIST_DELAY_MS = 350L
 
 /** Live OSC 0/2 title and shell working directory, keyed by session so early title changes are not lost. */
 object TerminalLiveState {
@@ -133,6 +141,8 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
 
     override fun onTextChanged(changedSession: TerminalSession) {
         terminalView.get()?.onScreenUpdated()
+        // Mirror the active shell on the home-screen widget while the app is in the background.
+        TerminalWidgetProvider.onSessionOutput()
         // A plain `cd` does not change the title, so refresh on output too.
         if (Terminal.visibleSession === changedSession) refreshCwd(changedSession)
     }
@@ -197,7 +207,15 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
 
     override fun onBell(session: TerminalSession) {
         bellPulse = true
+        vibrateBell()
         notifyBellInBackground(session)
+    }
+
+    private fun vibrateBell() {
+        if (!Settings.bell_vibration) return
+        val context = terminalView.get()?.context ?: return
+        val vibrator = context.getSystemService(Vibrator::class.java) ?: return
+        runCatching { vibrator.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE)) }
     }
 
     // Throttle: a job that rings repeatedly (e.g. `while true; echo -e '\a'`)
@@ -346,15 +364,39 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
         // Returning 1f resets the view's cumulative factor, making `scale` a
         // per-gesture increment applied to the float accumulator below (int
         // round-trips through Settings would stall small pinches).
-        if (fontSizeDp < 0f) fontSizeDp = Settings.terminal_font_size.toFloat()
+        val stored = Settings.terminal_font_size
+        // Resync when the size changed elsewhere (the settings slider) since our
+        // last write; a pending debounced write is not an external change.
+        if (fontSizeDp < 0f || (persistJob?.isActive != true && stored != lastPersistedSize)) {
+            fontSizeDp = stored.toFloat()
+            lastPersistedSize = stored
+        }
         val newSize = (fontSizeDp * scale).coerceIn(10f, 20f)
+        if (newSize == fontSizeDp) return 1f
         fontSizeDp = newSize
-        Settings.terminal_font_size = newSize.toInt()
-        view.setTextSize(dpToPx(newSize, view.context))
+        // setTextSize re-lays out the whole terminal; only pay that when the
+        // rounded pixel size actually changed.
+        val px = dpToPx(newSize, view.context)
+        if (px != lastAppliedPx) {
+            lastAppliedPx = px
+            view.setTextSize(px)
+        }
+        // Writing SharedPreferences on every pinch frame made the gesture
+        // stutter, so persist once the pinch settles instead.
+        persistJob?.cancel()
+        persistJob = DefaultScope.launch {
+            delay(PERSIST_DELAY_MS)
+            val finalSize = fontSizeDp.roundToInt()
+            Settings.terminal_font_size = finalSize
+            lastPersistedSize = finalSize
+        }
         return 1f
     }
 
     private var fontSizeDp = -1f
+    private var lastAppliedPx = -1
+    private var lastPersistedSize = -1
+    private var persistJob: Job? = null
 
     override fun onSingleTapUp(e: MotionEvent) {
         val view = terminalView.get()
@@ -429,7 +471,20 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                             ?.toString()
                             .orEmpty()
                     if (clip.isNotEmpty()) {
-                        view?.mEmulator?.paste(clip)
+                        // A multi-line paste can run commands the user never read; confirm it first.
+                        val activity = Terminal.instance
+                        if (activity != null && clip.trimEnd().contains('\n')) {
+                            dialogRes(
+                                activity = activity,
+                                title = strings.paste.getString(),
+                                msg = strings.paste_multiline_warning.getString(),
+                                okRes = strings.paste,
+                                onOk = { view?.mEmulator?.paste(clip) },
+                                onCancel = {},
+                            )
+                        } else {
+                            view?.mEmulator?.paste(clip)
+                        }
                     }
                     return true
                 }

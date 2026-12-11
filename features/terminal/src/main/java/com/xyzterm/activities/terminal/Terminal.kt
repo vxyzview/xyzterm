@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.xyzterm.activities.terminal
 
 import android.Manifest
@@ -21,28 +23,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,16 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -70,30 +49,29 @@ import androidx.lifecycle.lifecycleScope
 import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
 import com.xyzterm.UpdateManager
+import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.commands.ActionContext
 import com.xyzterm.commands.KeyCombination
 import com.xyzterm.commands.KeybindingsManager
-import com.xyzterm.components.BrandHeader
-import com.xyzterm.components.SetupCard
-import com.xyzterm.components.SetupHeading
+import com.xyzterm.components.SetupPrimaryAction
 import com.xyzterm.components.SetupShell
+import com.xyzterm.components.SetupStateHero
 import com.xyzterm.exec.isTerminalInstalled
 import com.xyzterm.file.FilePermission
 import com.xyzterm.file.sandboxDir
-import com.xyzterm.resources.drawables
 import com.xyzterm.resources.getFilledString
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
+import com.xyzterm.terminal.InstallCopyingScreen
 import com.xyzterm.terminal.InstallFailure
-import com.xyzterm.terminal.NEXT_STAGE
 import com.xyzterm.terminal.RootfsInstaller
 import com.xyzterm.terminal.SessionService
 import com.xyzterm.terminal.SetupCompleteScreen
 import com.xyzterm.terminal.SetupFlow
 import com.xyzterm.terminal.TerminalBackEnd
 import com.xyzterm.terminal.TerminalScreen
-import com.xyzterm.terminal.archmAssetForAbi
+import com.xyzterm.terminal.TerminalWidgetProvider
 import com.xyzterm.terminal.changeSession
 import com.xyzterm.terminal.fullScrollbackBounds
 import com.xyzterm.terminal.gamepadBytes
@@ -101,6 +79,7 @@ import com.xyzterm.terminal.installFailureFor
 import com.xyzterm.terminal.isValidDeepLinkCommand
 import com.xyzterm.terminal.isValidSessionName
 import com.xyzterm.terminal.pickRootfsAsset
+import com.xyzterm.terminal.rootfsAssetForAbi
 import com.xyzterm.terminal.terminalTextUri
 import com.xyzterm.terminal.terminalView
 import com.xyzterm.theme.XyzTheme
@@ -108,7 +87,7 @@ import com.xyzterm.theme.onWarningSurface
 import com.xyzterm.theme.warningSurface
 import com.xyzterm.utils.AppDialogHost
 import com.xyzterm.utils.dialogRes
-import com.xyzterm.utils.formatFileSize
+import com.xyzterm.utils.toast
 import java.io.File
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -120,14 +99,13 @@ enum class InstallStage {
     /** First frames only: we don't know yet whether a rootfs is already installed, so show nothing. */
     Checking,
     Copying,
-    Extracting,
     Ready,
     UnsupportedCpu,
     Failed,
 }
 
 /**
- * Pure transition used by the first-run host; Retry clears failed/copyDone.
+ * Pure transition used by the first-run host; Retry clears failed.
  *
  * [checking] is true until the on-disk "already installed?" probe has answered. Without it the very first composition
  * had every flag false and fell through to [InstallStage.Copying], so every cold start (and every activity recreate)
@@ -136,8 +114,6 @@ enum class InstallStage {
 internal fun nextInstallStage(
     installed: Boolean,
     supported: Boolean,
-    copyDone: Boolean,
-    extractionDone: Boolean,
     failed: Boolean,
     checking: Boolean = false,
 ): InstallStage =
@@ -145,8 +121,7 @@ internal fun nextInstallStage(
         failed -> InstallStage.Failed
         !supported -> InstallStage.UnsupportedCpu
         checking -> InstallStage.Checking
-        installed || extractionDone -> InstallStage.Ready
-        copyDone -> InstallStage.Extracting
+        installed -> InstallStage.Ready
         else -> InstallStage.Copying
     }
 
@@ -248,6 +223,8 @@ class Terminal : AppCompatActivity() {
         super.onResume()
         instance = this
         isForeground = true
+        // The widget shows the active session, which may have changed while we were away.
+        TerminalWidgetProvider.refresh(this)
     }
 
     fun handleIntent(intent: Intent) {
@@ -279,22 +256,65 @@ class Terminal : AppCompatActivity() {
 
         val sessionId = File(pwd).name.takeIf { it.isNotBlank() } ?: return
 
-        lifecycleScope.launch(Dispatchers.Main) {
-            val client = TerminalBackEnd()
-            val info = binder.getSessionInfoByPwd(pwd) ?: binder.createSession(sessionId, client, this@Terminal)
+        // Already open for this directory: just switch to it.
+        val existing = binder.getSessionInfoByPwd(pwd)
+        if (existing != null) {
+            lifecycleScope.launch(Dispatchers.Main) { this@Terminal.changeSession(existing.id) }
+            return
+        }
+        // No shell attached yet: attachOrCreateSession creates one at this cwd
+        // (getPwd reads the intent), so creating a second one here would leave a
+        // stray session behind and attach the wrong one.
+        if (terminalView.get()?.mTermSession == null) {
+            binder.getService().currentSession.value = sessionId
+            return
+        }
+        if (!hasSessionRoom()) {
+            toast(strings.session_limit_reached)
+            return
+        }
 
+        lifecycleScope.launch(Dispatchers.Main) {
+            val info = binder.createSession(sessionId, TerminalBackEnd(), this@Terminal)
             this@Terminal.changeSession(info.id)
             setIntent(intent)
         }
     }
 
+    /** Externally triggered session creation is capped so another app cannot spawn shells without bound. */
+    private fun hasSessionRoom(): Boolean {
+        val service = sessionBinder?.get()?.getService() ?: return false
+        return service.sessionList.size < SessionService.MAX_SESSIONS
+    }
+
     /**
      * Handles xyzterm:// URIs: xyzterm://session/<name> switches to (or creates) a named session.
+     * xyzterm://action/<name> runs a launcher-shortcut action (new-session, settings).
      * xyzterm://session/<name>?cmd=<text> prefills input; the user presses Enter to run it.
      */
     private fun handleDeepLink(uri: Uri) {
         val binder = sessionBinder?.get() ?: return
         when (uri.host) {
+            "action" -> {
+                // One-shot: a service rebind re-runs handleIntent with the same
+                // Intent, and creating another session each time would be wrong.
+                val action = uri.lastPathSegment
+                intent.data = null
+                when (action) {
+                    "new-session" ->
+                        lifecycleScope.launch(Dispatchers.Main) {
+                            if (!hasSessionRoom()) {
+                                toast(strings.session_limit_reached)
+                                return@launch
+                            }
+                            val info = binder.createNumberedSession(TerminalBackEnd(), this@Terminal)
+                            this@Terminal.changeSession(info.id)
+                        }
+
+                    "settings" -> startActivity(Intent(this, SettingsActivity::class.java))
+                }
+            }
+
             "session" -> {
                 val name = uri.lastPathSegment?.trim().orEmpty()
                 // ponytail: deep-link session name is attacker-controlled; reject traversal
@@ -320,6 +340,10 @@ class Terminal : AppCompatActivity() {
                 }
                 lifecycleScope.launch(Dispatchers.Main) {
                     if (name !in binder.getService().sessionList) {
+                        if (!hasSessionRoom()) {
+                            toast(strings.session_limit_reached)
+                            return@launch
+                        }
                         binder.createSession(name, TerminalBackEnd(), this@Terminal)
                     }
                     this@Terminal.changeSession(name)
@@ -402,19 +426,14 @@ class Terminal : AppCompatActivity() {
 
                 Surface {
                     if (sessionBinder == null) {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
-                        ) {
-                            BrandHeader()
-                            CircularProgressIndicator()
-                            Text(
-                                text = stringResource(strings.service_connection_error),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center,
-                            )
-                            Button(onClick = { recreate() }) { Text(text = stringResource(strings.retry)) }
+                        SetupShell(step = 1) {
+                            SetupStateHero(
+                                icon = Icons.Outlined.Info,
+                                title = stringResource(strings.service_connection_title),
+                                message = stringResource(strings.service_connection_error),
+                            ) {
+                                SetupPrimaryAction(text = stringResource(strings.retry), onClick = { recreate() })
+                            }
                         }
                     } else {
                         SetupFlow(this@Terminal) { TerminalScreenHost(this@Terminal) }
@@ -477,22 +496,12 @@ class Terminal : AppCompatActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onDestroy() {
-        if (!isFinishing) {
-            super.onDestroy()
-            return
-        }
-
-        super.onDestroy()
-    }
-
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         FilePermission.onRequestPermissionsResult(requestCode, grantResults, lifecycleScope, this)
     }
 
     var progressText by mutableStateOf(strings.installing.getString())
-    var installNextStage by mutableStateOf<NEXT_STAGE?>(null)
 
     @OptIn(DelicateCoroutinesApi::class)
     @Composable
@@ -500,8 +509,7 @@ class Terminal : AppCompatActivity() {
         var downloadedBytes by remember { mutableLongStateOf(0L) }
         var totalBytes by remember { mutableLongStateOf(0L) }
         var supported by remember { mutableStateOf(true) }
-        var copyDone by remember { mutableStateOf(false) }
-        var extractionDone by remember { mutableStateOf(false) }
+        var installed by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf("") }
         var retryKey by remember { mutableStateOf(0) }
@@ -510,21 +518,17 @@ class Terminal : AppCompatActivity() {
 
         LaunchedEffect(retryKey) {
             failed = false
-            copyDone = false
             errorMessage = ""
             downloadedBytes = 0L
             totalBytes = 0L
-            extractionDone = false
-            installNextStage = null
+            installed = false
             progressText = strings.installing.getString()
             val alreadyInstalled = withContext(Dispatchers.IO) { isTerminalInstalled() }
-            // extractionDone first: both writes happen in this same frame, so there is no
-            // in-between composition that could show the install screen.
-            if (alreadyInstalled) extractionDone = true
+            if (alreadyInstalled) installed = true
             checking = false
             if (alreadyInstalled) return@LaunchedEffect
 
-            val preferred = archmAssetForAbi(Build.SUPPORTED_ABIS)
+            val preferred = rootfsAssetForAbi(Build.SUPPORTED_ABIS)
             if (preferred == null) {
                 supported = false
                 return@LaunchedEffect
@@ -557,11 +561,8 @@ class Terminal : AppCompatActivity() {
                         }
                     }
                 }
-                // The extracted tree and marker are already in place; no
-                // extraction session, no setup.sh tar step on first launch.
-                installNextStage = NEXT_STAGE.NONE
-                extractionDone = true
-                copyDone = true
+                // The extracted tree and marker are already in place.
+                installed = true
             } catch (e: Exception) {
                 e.printStackTrace()
                 failed = true
@@ -574,16 +575,10 @@ class Terminal : AppCompatActivity() {
             }
         }
 
-        // SessionService clears the one-shot stage after setup.sh consumes the
-        // tarball; follow it so the UI leaves the extraction screen.
-        LaunchedEffect(installNextStage) { if (copyDone && installNextStage == NEXT_STAGE.NONE) extractionDone = true }
-
         val stage =
             nextInstallStage(
-                installed = extractionDone,
+                installed = installed,
                 supported = supported,
-                copyDone = copyDone,
-                extractionDone = extractionDone,
                 failed = failed,
                 checking = checking,
             )
@@ -623,45 +618,14 @@ class Terminal : AppCompatActivity() {
 
                 InstallStage.UnsupportedCpu -> {
                     SetupShell(step = 3) {
-                        SetupCard {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(
-                                        modifier = Modifier.size(44.dp),
-                                        shape = MaterialTheme.shapes.medium,
-                                        color = MaterialTheme.colorScheme.warningSurface,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Warning,
-                                            contentDescription = null,
-                                            modifier = Modifier.padding(10.dp),
-                                            tint = MaterialTheme.colorScheme.onWarningSurface,
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(14.dp))
-                                    Text(
-                                        text = stringResource(strings.unsupported_cpu),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(strings.unsupported_cpu_desc),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Button(
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                                    shape = CircleShape,
-                                    onClick = { finishAffinity() },
-                                ) {
-                                    Text(text = stringResource(strings.ok))
-                                }
-                            }
+                        SetupStateHero(
+                            icon = Icons.Outlined.Warning,
+                            title = stringResource(strings.unsupported_cpu),
+                            message = stringResource(strings.unsupported_cpu_desc),
+                            tone = MaterialTheme.colorScheme.warningSurface,
+                            onTone = MaterialTheme.colorScheme.onWarningSurface,
+                        ) {
+                            SetupPrimaryAction(text = stringResource(strings.ok), onClick = { finishAffinity() })
                         }
                     }
                 }
@@ -681,138 +645,30 @@ class Terminal : AppCompatActivity() {
 
                 InstallStage.Failed -> {
                     SetupShell(step = 3) {
-                        SetupCard(color = MaterialTheme.colorScheme.errorContainer) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Warning,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(28.dp),
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Text(
-                                        text = stringResource(strings.install_failed),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                Text(
-                                    text = errorMessage.ifBlank { stringResource(strings.install_failed) },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                                Button(
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                                    shape = CircleShape,
-                                    onClick = { retryKey++ },
-                                ) {
-                                    Text(text = stringResource(strings.retry))
-                                }
-                            }
+                        SetupStateHero(
+                            icon = Icons.Outlined.Warning,
+                            title = stringResource(strings.install_failed),
+                            message = errorMessage.ifBlank { stringResource(strings.install_failed) },
+                            tone = MaterialTheme.colorScheme.errorContainer,
+                            onTone = MaterialTheme.colorScheme.onErrorContainer,
+                        ) {
+                            SetupPrimaryAction(text = stringResource(strings.retry), onClick = { retryKey++ })
                         }
                     }
                 }
 
-                InstallStage.Copying,
-                InstallStage.Extracting -> {
+                InstallStage.Copying -> {
                     val progress =
                         if (totalBytes > 0) {
                             (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
                         } else {
                             null
                         }
-                    val percent = ((progress ?: 0f) * 100).toInt()
-                    val installStatus = "${stringResource(strings.installing)} $percent%"
-                    SetupShell(step = 3) {
-                        SetupHeading(
-                            title = stringResource(strings.install_heading),
-                            description = stringResource(strings.install_desc),
-                        )
-                        SetupCard {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(
-                                        modifier = Modifier.size(56.dp),
-                                        shape = MaterialTheme.shapes.medium,
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(drawables.arch_linux),
-                                            contentDescription = null,
-                                            modifier = Modifier.padding(10.dp),
-                                            tint = Color.Unspecified,
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "$percent%",
-                                            style =
-                                                MaterialTheme.typography.displaySmall.copy(
-                                                    fontFeatureSettings = "tnum",
-                                                ),
-                                            fontWeight = FontWeight.ExtraBold,
-                                        )
-                                        Text(
-                                            text = stringResource(strings.installing),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                LinearProgressIndicator(
-                                    progress = { progress ?: 0f },
-                                    modifier =
-                                        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).semantics(
-                                            mergeDescendants = true,
-                                        ) {
-                                            contentDescription = installStatus
-                                        },
-                                )
-                                Text(
-                                    text = stringResource(strings.install_patience),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (totalBytes > 0) {
-                                    Text(
-                                        text = "${formatFileSize(downloadedBytes)} / ${formatFileSize(totalBytes)}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                        SetupCard(color = MaterialTheme.colorScheme.warningSurface) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Warning,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onWarningSurface,
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = stringResource(strings.warn_dont_leave_setup),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onWarningSurface,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
+                    InstallCopyingScreen(
+                        progress = progress,
+                        downloadedBytes = downloadedBytes,
+                        totalBytes = totalBytes,
+                    )
                 }
             }
         }

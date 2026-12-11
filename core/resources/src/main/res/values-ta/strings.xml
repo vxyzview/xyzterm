@@ -24,9 +24,7 @@
     <string name="logout">வெளியேறு</string>
     <string name="oled">கருப்பு கருப்பொருள்</string>
 <string name="attention">கவனம்</string>
-<string name="cant_handle">கோப்பைக் கையாள எந்த பயன்பாடும் கிடைக்கவில்லை</string>
-    <string name="terminal">முனையத்தில்</string>
-<string name="file_open_denied">இந்த கோப்பை மற்ற பயன்பாடுகளுடன் திறக்க அனுமதிக்கப்படாது</string>
+<string name="terminal">முனையத்தில்</string>
 <string name="path">பாதை</string>
     <string name="open">திற</string>
     <string name="permission_denied">இசைவு மறுக்கப்பட்டது</string>
@@ -65,8 +63,6 @@
 <string name="name_empty_err">பெயர் காலியாக இருக்க முடியாது</string>
     <string name="installing">நிறுவுதல்…</string>
 <string name="loading">ஏற்றுகிறது…</string>
-<string name="downloading">பதிவிறக்கம்…</string>
-    <string name="network_err">பிணைய பிழை. உங்கள் இணைய இணைப்பு சரியாக செயல்படுகிறதா என்பதை சரிபார்க்கவும்.</string>
 <string name="file">கோப்பு</string>
     <string name="folder">கோப்புறை</string>
     <string name="support_desc">உதவி மேம்பாடு</string>
@@ -91,8 +87,7 @@
     <string name="uninstall">நிறுவல் நீக்கவும்</string>
     <string name="uninstall_terminal">முனையத்தை நிறுவல் நீக்கவும்</string>
 <string name="seccomp_desc">சில சாதனங்களில் \"செயல்பாடு செயல்படுத்தப்படவில்லை\" பிழையை சரிசெய்யவும்</string>
-<string name="wrapper_type">ரேப்பர் வகை</string>
-    <string name="type">வகை</string>
+<string name="type">வகை</string>
     <string name="name">பெயர்</string>
 <string name="debug_options">பிழைத்திருத்த விருப்பங்கள்</string>
     <string name="debug_options_desc">%sக்கான பிழைத்திருத்த விருப்பங்கள்</string>
@@ -108,8 +103,7 @@
     <string name="verbose_errors_desc">பிழை உரையாடல்களில் ச்டேக்ட்ரேசைச் சேர்க்கவும்</string>
 <string name="developer">உருவாக்குநர்</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">செய்தி உருவாக்கவும்</string>
+<string name="build_info">செய்தி உருவாக்கவும்</string>
     <string name="community">சமூகம்</string>
     <string name="failsafe_mode">தோல்வியடையும் பயன்முறை</string>
     <string name="failsafe_mode_desc">பராமரிப்பு முறையில் முனையத்தைத் தொடங்கவும்</string>
@@ -131,10 +125,7 @@
 <string name="permissions">அனுமதிகள்</string>
 <string name="theme_flipper">கருப்பொருள் ஃபிளிப்பர்</string>
     <string name="theme_flipper_desc">ஒவ்வொரு 7 வினாடிகளுக்கும் கருப்பொருள் பயன்முறையை தொடர்ந்து மாற்றவும்</string>
-<string name="incompatible_theme_warning">இந்தத் கருப்பொருள் உங்கள் தற்போதைய xyzterm பதிப்போடு இணங்கவில்லை. எப்படியும் தொடர விரும்புகிறீர்களா?</string>
-    <string name="theme_install_failed">கருப்பொருள் நிறுவல் தோல்வியடைந்தது</string>
-<string name="disclaimer_heading">பயன்பாட்டு விதிமுறைகள் &amp; மறுப்பு</string>
-    <string name="disclaimer_read_carefully">இந்த பயன்பாட்டைப் பயன்படுத்துவதற்கு முன்பு கவனமாகப் படிக்கவும்.</string>
+<string name="disclaimer_read_carefully">இந்த பயன்பாட்டைப் பயன்படுத்துவதற்கு முன்பு கவனமாகப் படிக்கவும்.</string>
     <string name="data_loss_risk">தரவு இழப்பு இடர்</string>
     <string name="data_loss_risk_content">மென்பொருள் உறுதியற்ற தன்மை, கணினி தோல்விகள், எதிர்பாராத நிறுத்தம் அல்லது சேமிப்பக வன்பொருள் சிக்கல்கள் உட்பட, ஆனால் இவை மட்டும் அல்லாமல், எதிர்பாராத சூழ்நிலைகளால் தரவு இழப்பு ஏற்படக்கூடும் என்பதைப் புரிந்துகொள்வதற்காக இந்தப் பயன்பாடு வழங்கப்படுகிறது. அனைத்து முக்கியமான தரவுகளின் சுயாதீனமான, வழக்கமான காப்புப்பிரதிகளை பராமரிப்பதற்கு பயனர்கள் மட்டுமே பொறுப்பு.</string>
     <string name="terminal_risks">முனைய அபாயங்கள்</string>
@@ -155,11 +146,8 @@
     <string name="shift">உயர்த்து</string>
     <string name="keybinds_info">xyzterm வன்பொருள் விசைப்பலகை குறுக்குவழிகளை ஆதரிக்கிறது, இது உங்களுக்கு வேகமாகவும் திறமையாகவும் வேலை செய்ய உதவுகிறது. பலவிதமான இயல்புநிலை விசைப் பிணைப்புகள் ஏற்கனவே உள்ளன, அவற்றை உங்கள் விருப்பப்படி கீழே உள்ளமைக்கலாம்.</string>
     <string name="reset_all">அனைத்தையும் மீட்டமைக்கவும்</string>
-    <string name="search_keybinds">தேடல் கட்டளைகள் அல்லது விசை பிணைப்புகள்</string>
 <string name="keybindings_conflict_error">நீங்கள் அமைக்க முயற்சிக்கும் விசைப் பிணைப்பு மற்றொரு விசைப் பிணைப்புடன் முரண்படுகிறது.</string>
 <string name="reset_consent">ஒப்புதல் நிலையை மீட்டமைக்கவும்</string>
     <string name="reset_consent_desc">அடுத்த தொடக்கத்தில் பயன்பாட்டு நிபந்தனைகளைக் காட்டு</string>
 <string name="use">பயன்படுத்தவும்</string>
-    <string name="no_upi_error">UPI ஆப்ச் எதுவும் இல்லை</string>
-<string name="default_option">இயல்புநிலை</string>
 </resources>

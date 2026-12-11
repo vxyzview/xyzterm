@@ -142,28 +142,19 @@ jobs:
           esac
           NOTES_FILE="$RUNNER_TEMP/xyzterm-release-notes.md"
           cat > "$NOTES_FILE" <<'RELEASE_NOTES'
-          ## xyzterm __VERSION__ — backups, terminal UX and lean-up
-
-          ### Fixed
-          - Restore accepts the real Arch image: guest-relative `..` links and guest-absolute links such as the `/dev/null` pacman hook masks are no longer rejected. The installer now creates those masks too.
-          - Crafted archives can no longer escape the staging tree through symlinks in backup metadata; host-side reads and config writes never follow links.
-          - The Quick Settings tile now appears — `BIND_QUICK_SETTINGS_TILE` is enforced on the tile service instead of declared as a permission.
-          - Copy all / Share no longer fail on large scrollback; oversized text is shared through a FileProvider cache file, with normal copy/paste kept as plain text.
-          - Session restore shows the active shell first while still waiting for every shell before declaring the restore complete.
-          - CI compiles again on `minSdk 26`; a Kotlin nullability warning was cleared.
-
-          ### Added
-          - Auto-backups can be mirrored to a user-picked SAF folder so they survive uninstall; light mode saves the home plus `pacman -Qqe` instead of the whole rootfs.
-          - Auto-backup checks free space and schedules with battery/storage constraints.
-          - Live title and working directory in the toolbar, opt-in command-finished notifications, exit codes on session end, wrapped-URL taps and a default-shell setting.
+          ## xyzterm __VERSION__ — new look
 
           ### Changed
-          - PBKDF2 raised to 600k iterations with a versioned header that still reads older archives.
-          - The bundled rootfs drops about 100 MB of unused hwdata/udev/xtables/gir/man data; dead dependencies and blanket R8 keeps removed.
+          - New launcher icon: one centered terminal prompt, precisely aligned, in the M3Y OmColor palette.
+          - README hero banner and badges restyled to match the theme, and the store icon regenerated from the same geometry.
+
+          ### Fixed
+          - App and store metadata now say Alpine Linux (they still said Arch).
 
           ### Requirements and install
           - Android 8.0+ (`minSdk 26`), `arm64-v8a` or `armeabi-v7a`. x86_64 is not supported.
           - Install `xyzterm-__VERSION__-arm64.apk` (arm64) or `xyzterm-__VERSION__-arm.apk` (armv7). The rootfs is bundled and staged locally on first launch; there is no download.
+          - Coming from an older version? The 1.2.4 notes list the full feature and fix set.
 
           Licensed under GPL-3.0-or-later. Built from source on GitHub Actions.
           RELEASE_NOTES

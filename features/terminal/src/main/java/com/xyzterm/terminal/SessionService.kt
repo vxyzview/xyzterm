@@ -17,6 +17,7 @@ import android.os.PowerManager
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.xyzterm.activities.terminal.Terminal
@@ -27,6 +28,7 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
 import java.lang.ref.WeakReference
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -45,8 +47,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 class SessionService : Service() {
-    private val sessions = hashMapOf<SessionId, TerminalSession>()
-    private val sessionWorkDirs = mutableMapOf<SessionId, SessionPwd>()
+    // Read from terminal reader/widget threads (sessionIdFor, getLiveSession) and
+    // written on Main; a plain HashMap is not safe under that.
+    private val sessions = ConcurrentHashMap<SessionId, TerminalSession>()
+    private val sessionWorkDirs = ConcurrentHashMap<SessionId, SessionPwd>()
     // Serializes the check-then-create window so two deep links cannot spawn one id twice.
     private val sessionCreationMutex = Mutex()
     val sessionList = mutableStateListOf<String>()
@@ -101,12 +105,8 @@ class SessionService : Service() {
             // creating a directory or shell for it.
             if (id.isBlank()) throw IllegalArgumentException("Session id must not be blank")
 
-            // Capture the one-shot extraction flag: setup.sh consumes (and deletes)
-            // the rootfs tarball, so reusing it for later sessions would make them
-            // exit immediately with "Session ended".
-            val extraction = activity.installNextStage == NEXT_STAGE.EXTRACTION
             val info =
-                MkSession.createSession(activity, client, id, extraction, cwd).let {
+                MkSession.createSession(activity, client, id, cwd).let {
                     val (session, pwd) = it
                     sessions[id] = session
                     sessionWorkDirs[id] = pwd
@@ -115,7 +115,6 @@ class SessionService : Service() {
                     updateNotification()
                     SessionInfo(id, pwd, session)
                 }
-            if (extraction) activity.installNextStage = NEXT_STAGE.NONE
             return info
         }
 
@@ -155,7 +154,6 @@ class SessionService : Service() {
                                 activity,
                                 TerminalBackEnd(),
                                 id,
-                                false,
                                 pwd,
                                 consumePendingCommand = false,
                             )
@@ -167,7 +165,7 @@ class SessionService : Service() {
                     fun publish(built: Pair<String, Pair<TerminalSession, String>>) {
                         val (id, pair) = built
                         val (session, pwd) = pair
-                        if (!daemonRunning || id in sessions) {
+                        if (!daemonRunning || sessions.containsKey(id)) {
                             // Already created elsewhere or service stopped — drop the duplicate.
                             session.finishIfRunning()
                         } else {
@@ -287,6 +285,9 @@ class SessionService : Service() {
      */
     val restoreInFlight: Boolean
         get() = restorePending && !activePublished
+
+    /** Live session by id; the widget writes its quick commands into the active shell through this. */
+    fun getLiveSession(id: SessionId): TerminalSession? = sessions[id]
 
     /** Runs [callback] once the in-flight session restore has published, or immediately. */
     fun onRestored(callback: () -> Unit) {
@@ -431,6 +432,19 @@ class SessionService : Service() {
                 wakeLockIntent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+        // Inline reply: type a command here instead of opening the app. RemoteInput
+        // fills in the result, so this PendingIntent has to stay mutable.
+        val replyPendingIntent =
+            PendingIntent.getBroadcast(
+                this,
+                3,
+                Intent(this, TerminalInputReceiver::class.java).apply { action = TerminalInputReceiver.ACTION_REPLY },
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        val remoteInput =
+            RemoteInput.Builder(TerminalInputReceiver.KEY_TEXT)
+                .setLabel(strings.terminal_input_hint.getString())
+                .build()
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(strings.notification_title.getString())
@@ -438,6 +452,11 @@ class SessionService : Service() {
             .setSmallIcon(drawables.terminal)
             .setContentIntent(pendingIntent)
             .addAction(NotificationCompat.Action.Builder(null, strings.exit.getString(), exitPendingIntent).build())
+            .addAction(
+                NotificationCompat.Action.Builder(null, strings.type_command.getString(), replyPendingIntent)
+                    .addRemoteInput(remoteInput)
+                    .build(),
+            )
             .addAction(
                 NotificationCompat.Action.Builder(
                         null,
@@ -468,7 +487,12 @@ class SessionService : Service() {
     }
 
     private val notificationHandler = Handler(Looper.getMainLooper())
-    private val notificationRunnable = Runnable { postNotificationNow() }
+    // The widget costs an IPC per update, so it shares the notification's
+    // coalescing window instead of refreshing on every session change.
+    private val notificationRunnable = Runnable {
+        postNotificationNow()
+        TerminalWidgetProvider.refresh(applicationContext)
+    }
 
     private fun updateNotification() {
         // Coalesce bursts (a script spawning many shells) into a single post.
@@ -496,6 +520,9 @@ class SessionService : Service() {
 
     companion object {
         const val SAVED_SESSIONS_KEY = "saved_sessions"
+
+        /** Cap for externally triggered session creation (deep links, cwd intents). */
+        const val MAX_SESSIONS = 32
         private var instanceRef = WeakReference<SessionService>(null)
         val instance: SessionService?
             get() = instanceRef.get()

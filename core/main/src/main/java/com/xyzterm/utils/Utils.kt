@@ -47,11 +47,14 @@ fun toast(message: String?) {
     }
 
     runOnUiThread {
-        val context = ActivityProvider.currentActivity as? Context
+        // An activity is preferred (it carries the app's theme), but the app
+        // context still shows a toast: background callers and toasts fired right
+        // as an activity finishes must not be dropped.
+        val context = ActivityProvider.currentActivity as? Context ?: application
         if (context != null) {
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         } else {
-            Log.w("Utils", "no valid ui context available for making toast: $message")
+            Log.w("Utils", "no context available for making toast: $message")
         }
     }
 }
@@ -74,10 +77,6 @@ fun isSystemInDarkTheme(ctx: Context): Boolean {
 fun dpToPx(dp: Float, ctx: Context): Int {
     val density = ctx.resources.displayMetrics.density
     return (dp * density).roundToInt()
-}
-
-fun isMainThread(): Boolean {
-    return Looper.myLooper() == Looper.getMainLooper()
 }
 
 fun Context.openUrl(url: String) {
@@ -132,25 +131,6 @@ fun getTempDir(): File {
     return tmp
 }
 
-fun hasBinaryChars(text: String): Boolean {
-    val threshold = 0.3
-    val checkedCharacters = 1024
-
-    val checkText = text.take(checkedCharacters)
-    if (checkText.isEmpty()) return false
-
-    // Null character
-    if (checkText.any { it.code == 0 }) return true
-
-    // Amount of unusual control characters
-    val unusualCharCount = checkText.count { c ->
-        c.isISOControl() && c.code != 9 && c.code != 10 && c.code != 12 && c.code != 13
-    }
-
-    // If the amount of unusual control chars in the file content is over 30%
-    return unusualCharCount.toDouble() / checkText.length > threshold
-}
-
 fun formatFileSize(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
     val kb = bytes / 1024.0
@@ -159,26 +139,6 @@ fun formatFileSize(bytes: Long): String {
     if (mb < 1024) return String.format(Locale.getDefault(), "%.1f MB", mb)
     val gb = mb / 1024.0
     return String.format(Locale.getDefault(), "%.1f GB", gb)
-}
-
-fun formatNumberCompact(number: Int): String {
-    if (number < 1000) return number.toString()
-
-    val suffix = arrayOf("k", "m", "b")
-    var value = number.toDouble()
-    var index = -1
-
-    while (value >= 1000 && index < suffix.lastIndex) {
-        value /= 1000
-        index++
-    }
-
-    return String.format("%.1f%s", value, suffix[index]).replace(".0", "")
-}
-
-/** Parses a string of comma or space-separated file extensions into a uniform list of extensions (without the dot). */
-fun parseExtensions(input: String): List<String> {
-    return input.split(",", " ").map { it.trim().trimStart('.') }.filter { it.isNotEmpty() }
 }
 
 fun loadSvg(inputStream: InputStream): Drawable? {

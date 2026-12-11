@@ -76,14 +76,14 @@ internal fun isSafeLinkTarget(linkPath: String, target: String): Boolean {
  * files, directories and symlinks.
  */
 object RootfsInstaller {
-    fun isAvailable(context: Context, asset: ArchmAsset): Boolean {
+    fun isAvailable(context: Context, asset: RootfsAsset): Boolean {
         val files = context.assets.list("terminal")?.toSet().orEmpty()
         return "rootfs-${asset.abi}.zip" in files && "rootfs-${asset.abi}.tsv" in files
     }
 
     suspend fun install(
         context: Context,
-        asset: ArchmAsset,
+        asset: RootfsAsset,
         root: File,
         onProgress: suspend (copied: Long, total: Long) -> Unit,
     ) =
@@ -99,7 +99,7 @@ object RootfsInstaller {
 
     private suspend fun installInternal(
         context: Context,
-        asset: ArchmAsset,
+        asset: RootfsAsset,
         root: File,
         onProgress: suspend (copied: Long, total: Long) -> Unit,
     ) {
@@ -120,7 +120,7 @@ object RootfsInstaller {
         root.mkdirs()
 
         val modes = manifest.entries.filter { isSafeEntryPath(it.path) }.associate { it.path to it.mode }
-        // Android creates dirs with 0700; pacman compares them to the
+        // Android creates dirs with 0700; apk compares them to the
         // package's 0755, so apply the archived modes to every directory.
         manifest.entries
             .filter { it.type == "d" && isSafeEntryPath(it.path) }
@@ -134,6 +134,8 @@ object RootfsInstaller {
         // Files first: a malicious symlink must never redirect a later write outside the rootfs.
         var copied = 0L
         var lastEmit = 0L
+        // One buffer for all entries: copyTo allocated 64 KB per file, ~7k times.
+        val copyBuffer = ByteArray(64 * 1024)
         context.assets.open(zipName).use { raw ->
             ZipInputStream(raw.buffered()).use { zip ->
                 var entry = zip.nextEntry
@@ -146,7 +148,13 @@ object RootfsInstaller {
                     }
                     val target = File(root, name)
                     target.parentFile?.mkdirs()
-                    FileOutputStream(target).use { out -> zip.copyTo(out, 64 * 1024) }
+                    FileOutputStream(target).use { out ->
+                        var read = zip.read(copyBuffer)
+                        while (read != -1) {
+                            out.write(copyBuffer, 0, read)
+                            read = zip.read(copyBuffer)
+                        }
+                    }
                     modes[name]?.let { mode -> if (mode != 0) runCatching { Os.chmod(target.absolutePath, mode) } }
                     copied += target.length()
                     val now = SystemClock.elapsedRealtime()

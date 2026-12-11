@@ -6,10 +6,10 @@ val rustJniLibsDir = layout.buildDirectory.dir("rustJniLibs").get().asFile
 
 android {
     namespace = "com.xyzterm.proot"
-    ndkVersion = "31.0.16996043"
-    compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
+    ndkVersion = "30.0.16248370"
+    compileSdk = 37
+    // Compose 1.13 (BOM 2026.12.00) requires compiling against API 37.1+.
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 26

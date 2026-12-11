@@ -11,6 +11,7 @@ import com.xyzterm.animations.NavigationAnimationTransitions
 import com.xyzterm.settings.SettingsRegistry
 import com.xyzterm.settings.SettingsScreen
 import com.xyzterm.settings.about.AboutScreen
+import com.xyzterm.settings.app.AppBackupScreen
 import com.xyzterm.settings.app.SettingsAppScreen
 import com.xyzterm.settings.debugOptions.AppLogs
 import com.xyzterm.settings.debugOptions.DeveloperOptions
@@ -38,6 +39,7 @@ fun SettingsNavHost(navController: NavHostController, activity: SettingsActivity
     ) {
         composable(SettingsRoutes.Settings.route) { SettingsScreen(navController) }
         composable(SettingsRoutes.AppSettings.route) { SettingsAppScreen(activity, navController) }
+        composable(SettingsRoutes.AppBackup.route) { AppBackupScreen(activity) }
         composable(SettingsRoutes.Keybindings.route) { KeybindingsScreen() }
 
         composable(SettingsRoutes.About.route) { AboutScreen() }

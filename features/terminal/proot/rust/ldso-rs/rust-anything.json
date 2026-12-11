@@ -1,0 +1,60 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/home/xyzterm/features/terminal/proot/src/main/cpp",
+  "unit": "execve/ldso.c",
+  "language": "c",
+  "kind": "c-abi",
+  "crate_name": "ldso-rs",
+  "exports": [
+    {
+      "name": "is_env_name",
+      "file": "execve/ldso.c",
+      "line": 40,
+      "params": [
+        {
+          "name": "variable",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "const char*"
+        },
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "const char*"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "bool is_env_name(const char *variable, const char *name)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "compare_xpointee_env",
+      "file": "execve/ldso.c",
+      "line": 56,
+      "reason": "passes a pointer (`ArrayOfXPointers*`): ownership must be designed"
+    },
+    {
+      "name": "ldso_env_passthru",
+      "file": "execve/ldso.c",
+      "line": 100,
+      "reason": "passes a pointer (`const Tracee*`): ownership must be designed"
+    },
+    {
+      "name": "rebuild_host_ldso_paths",
+      "file": "execve/ldso.c",
+      "line": 451,
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+    }
+  ],
+  "end_state": "scaffold"
+}

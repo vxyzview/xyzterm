@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.xyzterm.terminal
 
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
@@ -33,17 +36,19 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -56,7 +61,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -87,9 +91,9 @@ import com.xyzterm.components.BrandHeader
 import com.xyzterm.components.EmptyState
 import com.xyzterm.components.ResponsiveDrawer
 import com.xyzterm.components.SingleInputDialog
-import com.xyzterm.components.XyzDropdownMenuItem
 import com.xyzterm.components.compose.preferences.base.ProvideIsExpandedScreen
 import com.xyzterm.components.compose.utils.cardBorder
+import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.exec.pendingCommand
 import com.xyzterm.file.child
 import com.xyzterm.file.sandboxDir
@@ -104,6 +108,7 @@ import com.xyzterm.theme.ThemeHolder
 import com.xyzterm.theme.yellowStatus
 import com.xyzterm.utils.DEFAULT_TERMINAL_FONT_PATH
 import com.xyzterm.utils.FontCache
+import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.dpToPx
 import com.xyzterm.utils.isDarkTheme
 import java.lang.ref.WeakReference
@@ -135,6 +140,10 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
     val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
     val currentTheme = LocalThemeHolder.current
+    val context = LocalContext.current
+
+    var showPalette by rememberSaveable { mutableStateOf(false) }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
 
     DisposableEffect(Unit) { onDispose { keyboardController?.hide() } }
 
@@ -147,8 +156,16 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
             drawerState = drawerState,
             fullscreen = Settings.fullscreen,
             mainContent = {
-                Scaffold(topBar = { TerminalTopBar(terminalActivity, scope, drawerState) }) { paddingValues ->
+                Scaffold(
+                    topBar = {
+                        TerminalTopBar(terminalActivity, scope, drawerState, onOpenPalette = { showPalette = true })
+                    },
+                ) { paddingValues ->
                     Column(modifier = Modifier.padding(paddingValues)) {
+                        if (showSearch) ScrollbackSearchBar(onDismiss = { showSearch = false })
+
+                        SessionTabStrip(terminalActivity, scope, onNewSession = { newSession(terminalActivity, scope) })
+
                         TerminalView(isDarkMode, currentTheme, surfaceColor, onSurfaceColor, terminalActivity)
 
                         // Snippets + extra keys share one tonal panel so input reads as a separate zone from output.
@@ -164,6 +181,55 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
         ) {
             TerminalDrawer(terminalActivity)
         }
+
+        if (showPalette) {
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            val pasteLabel = stringResource(strings.paste)
+            val pasteWarning = stringResource(strings.paste_multiline_warning)
+            CommandPaletteSheet(
+                onDismiss = { showPalette = false },
+                actions =
+                    listOf(
+                        PaletteAction(Icons.Default.Add, stringResource(strings.add_session)) {
+                            showPalette = false
+                            newSession(terminalActivity, scope)
+                        },
+                        PaletteAction(Icons.Default.Search, stringResource(strings.search_scrollback)) {
+                            showPalette = false
+                            showSearch = true
+                        },
+                        PaletteAction(Icons.Default.Send, pasteLabel) {
+                            showPalette = false
+                            val text = clipboard?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                            if (text.isEmpty()) {
+                                return@PaletteAction
+                            }
+                            // A multi-line paste can run commands the user never read; confirm it first.
+                            if (text.trimEnd().contains('\n')) {
+                                dialogRes(
+                                    activity = terminalActivity,
+                                    title = pasteLabel,
+                                    msg = pasteWarning,
+                                    okRes = strings.paste,
+                                    onOk = { terminalView.get()?.mEmulator?.paste(text) },
+                                    onCancel = {},
+                                )
+                            } else {
+                                terminalView.get()?.mEmulator?.paste(text)
+                            }
+                        },
+                        PaletteAction(Icons.Default.Refresh, stringResource(strings.reset_font_size)) {
+                            showPalette = false
+                            Settings.terminal_font_size = 13
+                            terminalView.get()?.setTextSize(dpToPx(13f, context))
+                        },
+                        PaletteAction(Icons.Outlined.Settings, stringResource(strings.settings)) {
+                            showPalette = false
+                            context.startActivity(Intent(context, SettingsActivity::class.java))
+                        },
+                    ),
+            )
+        }
     }
 }
 
@@ -175,7 +241,8 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
 private fun InputPanel(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
+        // Expressive top corners: the panel reads as a tray docked to the bottom edge.
+        shape = MaterialTheme.shapes.large.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = cardBorder(),
     ) {
@@ -199,7 +266,8 @@ private fun DrawerActionRow(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).semantics { role = Role.Button },
+        modifier =
+            modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).semantics { role = Role.Button }.pressScale(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = cardBorder(),
@@ -239,14 +307,17 @@ private fun DrawerActionRow(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun TerminalTopBar(terminalActivity: Terminal, scope: CoroutineScope, drawerState: DrawerState) {
+private fun TerminalTopBar(
+    terminalActivity: Terminal,
+    scope: CoroutineScope,
+    drawerState: DrawerState,
+    onOpenPalette: () -> Unit,
+) {
     // Reads that change often (IME visibility every frame of the keyboard
     // animation; bellPulse on every background-job ring) live HERE, not in
     // TerminalScreenInternal, so a toggle only recomposes the header — not the
     // whole screen (which would re-run the terminal AndroidView update + drawer).
     if (Settings.smart_toolbar && WindowInsets.isImeVisible) return
-    val context = LocalContext.current
-    var showMenu by remember { mutableStateOf(false) }
     TopAppBar(
         // Live session chip: the one thing in the first viewport that says
         // which shell is attached, in a tonal pill that never grows a border.
@@ -270,18 +341,22 @@ private fun TerminalTopBar(terminalActivity: Terminal, scope: CoroutineScope, dr
                     }
                     val sessionStateLabel =
                         stringResource(if (bellPulse) strings.session_attention else strings.session_running)
+                    // The dot cross-fades instead of snapping when the bell rings.
+                    val dotColor by
+                        animateColorAsState(
+                            targetValue =
+                                if (bellPulse) {
+                                    MaterialTheme.colorScheme.yellowStatus
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                            label = "sessionDot",
+                        )
                     Box(
                         modifier =
-                            Modifier.size(8.dp)
-                                .background(
-                                    if (bellPulse) {
-                                        MaterialTheme.colorScheme.yellowStatus
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
-                                    CircleShape,
-                                )
-                                .semantics { contentDescription = sessionStateLabel },
+                            Modifier.size(8.dp).background(dotColor, CircleShape).semantics {
+                                contentDescription = sessionStateLabel
+                            },
                     )
                     SessionTitle(terminalActivity)
                 }
@@ -293,26 +368,8 @@ private fun TerminalTopBar(terminalActivity: Terminal, scope: CoroutineScope, dr
             }
         },
         actions = {
-            IconButton(onClick = { showMenu = true }) {
+            IconButton(onClick = onOpenPalette) {
                 Icon(Icons.Default.MoreVert, stringResource(strings.more_options))
-            }
-            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                XyzDropdownMenuItem(
-                    text = { Text(stringResource(strings.add_session)) },
-                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    onClick = {
-                        showMenu = false
-                        newSession(terminalActivity, scope)
-                    },
-                )
-                XyzDropdownMenuItem(
-                    text = { Text(stringResource(strings.settings)) },
-                    leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
-                    onClick = {
-                        showMenu = false
-                        context.startActivity(Intent(context, SettingsActivity::class.java))
-                    },
-                )
             }
         },
     )
@@ -621,7 +678,7 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
 
         if (service == null) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                LoadingIndicator()
             }
         } else {
             val sessions = service.sessionList.orEmpty()
@@ -679,21 +736,12 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                             shape = MaterialTheme.shapes.large,
                             color = rowColor,
                             border = if (isSelected) null else cardBorder(),
-                            modifier = Modifier.fillMaxWidth().animateItem(),
+                            modifier = Modifier.fillMaxWidth().animateItem().pressScale(),
                         ) {
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(modifier = Modifier.width(16.dp))
                                 Box(
-                                    modifier =
-                                        Modifier.size(8.dp)
-                                            .background(
-                                                if (isSelected) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.outlineVariant
-                                                },
-                                                CircleShape,
-                                            ),
+                                    modifier = Modifier.size(8.dp).background(sessionAccent(sessionId), CircleShape),
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f).padding(vertical = 10.dp)) {

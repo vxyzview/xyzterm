@@ -7,7 +7,7 @@ import com.google.gson.JsonArray
 import com.xyzterm.color.toHex
 import java.util.Properties
 
-val lime =
+val lime: ThemeHolder by lazy {
     ThemeHolder(
         id = "lime",
         name = "Lime",
@@ -161,6 +161,7 @@ val lime =
                 it["color15"] = "#e0def4"
             },
     )
+}
 
 // Canonical 16-color ANSI ramps (plus bg/fg/cursor) reused for the terminal surface.
 // Dark themes feed darkTerminalColors, light themes feed lightTerminalColors.
@@ -202,7 +203,7 @@ private fun Properties.applyBase16(
     colors.forEachIndexed { i, v -> this[slots[i]] = v }
 }
 
-val tokyonight =
+val tokyonight: ThemeHolder by lazy {
     ThemeHolder(
         id = "tokyonight",
         name = "Tokyo Night",
@@ -352,8 +353,9 @@ val tokyonight =
                 )
             },
     )
+}
 
-val gruvbox =
+val gruvbox: ThemeHolder by lazy {
     ThemeHolder(
         id = "gruvbox",
         name = "Gruvbox",
@@ -503,8 +505,9 @@ val gruvbox =
                 )
             },
     )
+}
 
-val ayu =
+val ayu: ThemeHolder by lazy {
     ThemeHolder(
         id = "ayu",
         name = "Ayu",
@@ -654,10 +657,11 @@ val ayu =
                 )
             },
     )
+}
 
 // Palette ported from the Xed-Editor plugin "M3Y OmColor" by BONAxze (MIT):
 // https://github.com/BONAxze/M3Y_Color-Xed-Editor
-val omColor =
+val omColor: ThemeHolder by lazy {
     ThemeHolder(
         id = "omcolor",
         name = "M3Y OmColor",
@@ -799,5 +803,6 @@ val omColor =
                 it["color21"] = "#FFFFFF"
             },
     )
+}
 
-val builtInThemes = listOf(lime, tokyonight, gruvbox, ayu, omColor)
+val builtInThemes: List<ThemeHolder> by lazy { listOf(lime, tokyonight, gruvbox, ayu, omColor) }

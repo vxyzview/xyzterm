@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 <string name="save">Guardar</string>
-    <string name="cant_handle">No se encontró una aplicación capaz de manipular el archivo</string>
-    <string name="apply">Aplicar</string>
+<string name="apply">Aplicar</string>
     <string name="app_desc">Ajustes generales de la aplicación</string>
 <string name="restart_required">Se requiere un reinicio</string>
 <string name="wait">Por favor espera…</string>
@@ -20,7 +19,6 @@
     <string name="oled">Tema oscuro</string>
 <string name="terminal">Terminal</string>
 <string name="attention">Atención</string>
-<string name="file_open_denied">Abrir este archivo con otras aplicaciones no está permitido</string>
 <string name="path">Ruta</string>
     <string name="open">Abrir</string>
     <string name="permission_denied">Permiso denegado</string>
@@ -51,7 +49,7 @@
 <string name="manage_storage_reason">xyzterm necesita permisos para poder editar archivos en tu almacenamiento. Por favor, otorga acceso a la aplicación en el diálogo siguiente.</string>
 <string name="error">Error</string>
     <string name="unsupported_cpu">CPU no compatible</string>
-    <string name="unsupported_cpu_desc">No hay archm para esta arquitectura. La app no puede ejecutarse en este dispositivo.</string>
+    <string name="unsupported_cpu_desc">No hay Alpine para esta arquitectura. La app no puede ejecutarse en este dispositivo.</string>
 <string name="terminal_desc">Ajustes generales del terminal</string>
     <string name="github">GitHub</string>
 <string name="theme_mode_desc">Cambiar tema de color de app</string>
@@ -68,9 +66,7 @@
     <string name="setup_failed">Configuración fallida: %s</string>
     <string name="file">Archivo</string>
     <string name="folder">Carpeta</string>
-<string name="downloading">Descargando…</string>
-    <string name="network_err">Error de red. Compruebe que su conexión de Internet funciona apropiadamente.</string>
-    <string name="installing">Instalando…</string>
+<string name="installing">Instalando…</string>
 <string name="unknown_err">Algo salió mal</string>
     <string name="expose_saf">Exponer el directorio home</string>
     <string name="info">Información</string>
@@ -82,7 +78,7 @@
 <string name="theme_settings">Ajustes de temas</string>
 <string name="confirm_exit">¿Estás seguro de querer salir?</string>
 <string name="install">Instalar</string>
-    <string name="uninstall_terminal_warning">¿Desinstalar permanentemente archm? Esta acción no se puede deshacer.</string>
+    <string name="uninstall_terminal_warning">¿Desinstalar permanentemente Alpine? Esta acción no se puede deshacer.</string>
     <string name="uninstall">Desinstalar</string>
     <string name="uninstall_terminal">Desinstalar terminal</string>
 <string name="type">Tipo</string>
@@ -92,8 +88,7 @@
     <string name="strict_mode">Modo estricto</string>
 <string name="developer">Desarrollador</string>
     <string name="developer_name">vxyzview</string>
-    <string name="upstream_source">Upstream source</string>
-    <string name="build_info">Información de construcción</string>
+<string name="build_info">Información de construcción</string>
     <string name="community">Comunidad</string>
     <string name="failsafe_mode_desc">Iniciar una terminal en modo mantenimiento</string>
     <string name="docs">Documentación</string>
@@ -106,8 +101,7 @@
     <string name="release_wakelock">Soltar bloqueo</string>
 <string name="saf_expose_warning">Exponer el directorio personal puede revelar información confidencial a aplicaciones maliciosas, incluyendo tokens de Git, contraseñas, nombres de usuario y otros archivos almacenados en el directorio personal de tu terminal. ¿Deseas continuar?</string>
 <string name="seccomp_desc">Solucionar el error «función no implementada» en algunos dispositivos</string>
-<string name="wrapper_type">Tipo de envoltorio</string>
-    <string name="debug_options_desc">Opciones de depuración para %s</string>
+<string name="debug_options_desc">Opciones de depuración para %s</string>
     <string name="force_crash">Choque forzado</string>
     <string name="force_crash_desc">Lanzar una excepción en tiempo de ejecución</string>
     <string name="force_crash_confirm">¿Desea forzar el cierre inesperado de la aplicación? Es posible que la aplicación se bloquee.</string>
@@ -131,10 +125,7 @@
 <string name="permissions">Permisos</string>
 <string name="theme_flipper">Tema aleta</string>
     <string name="theme_flipper_desc">Cambiar constantemente el modo de tema cada 7s</string>
-<string name="incompatible_theme_warning">Este tema no es compatible con tu versión actual de xyzterm. ¿Te gustaría proceder a pesar de todo?</string>
-    <string name="theme_install_failed">Instalación incorrecta del tema</string>
-<string name="disclaimer_heading">Términos de Uso &amp; Exención de Responsabilidad</string>
-    <string name="disclaimer_read_carefully">Por favor, lee cuidadosamente antes de usar esta aplicación.</string>
+<string name="disclaimer_read_carefully">Por favor, lee cuidadosamente antes de usar esta aplicación.</string>
 <string name="no_warranty">Sin Garantía</string>
     <string name="no_warranty_content">Este software se distribuye bajo la Licencia Pública General GNU v3.0 y se proporciona TAL CUAL, SIN GARANTÍA DE NINGÚN TIPO, ya sea expresa o implícita, incluidas, entre otras, las garantías de comerciabilidad, idoneidad para un propósito particular y no infracción.</string>
     <string name="consent_statement">Al hacer clic en Acepto, usted reconoce que ha leído, comprendido y acepta estos términos.</string>
@@ -144,10 +135,8 @@
     <string name="keybindings_desc">Configurar combinaciones de teclas</string>
     <string name="press_key">Presionar una combinación de tecla (debe contener Ctrl o Alt)</string>
     <string name="reset_all">Restablecer todo</string>
-    <string name="search_keybinds">Buscar comandos o combinaciones de teclas</string>
 <string name="keybindings_conflict_error">La combinación de teclas que intentas establecer entra en conflicto con otra combinación de teclas.</string>
 <string name="use">Usar</string>
-<string name="default_option">Predeterminado</string>
 <string name="data_loss_risk_content">Esta aplicación se proporciona para su uso bajo el entendimiento de que la pérdida de datos puede ocurrir debido a circunstancias imprevistas, incluyendo, entre otras: inestabilidad del software, fallos del sistema, cierre inesperado o problemas con el hardware de almacenamiento. Los usuarios son los únicos responsables de mantener copias de seguridad independientes y periódicas de todos los datos críticos.</string>
     <string name="data_loss_risk">Riesgo de Pérdida de Datos</string>
     <string name="terminal_risks_content">Esta aplicación incluye la funcionalidad de terminal que proporciona acceso directo a su sistema de archivos. El uso inadecuado de los comandos de terminal puede provocar:\n• Eliminación permanente de archivos o directorios\n• Vulnerabilidades de seguridad\n• Pérdida de datos críticos\n\nUsted es responsable de comprender los comandos que ejecuta y sus posibles consecuencias.</string>
@@ -163,16 +152,12 @@
     <string name="reset_consent">Restablece estado de consentimiento</string>
     <string name="reset_consent_desc">Mostrar la exención de responsabilidad de los términos de uso en el próximo inicio</string>
 <string name="terminal_risks">Riesgos del Terminal</string>
-<string name="no_upi_error">Ninguna app UPI encontrada</string>
 <string name="settings_backup_desc">Crea un respaldo de todos sus ajustes actuales</string>
     <string name="settings_restore_desc">Restaura ajustes desde un respaldo</string>
     <string name="export_successful">Exportación correcta</string>
     <string name="export_failed">Exportación incorrecta</string>
     <string name="import_successful">Importación correcta</string>
     <string name="import_failed">Importación incorrecta</string>
-<string name="last_modified">Último modificado</string>
-    <string name="content_property">%1$s elementos, total de %2$s</string>
-<string name="manifest_missing">El archivo manifest.json está ausente. Añádalo e inténtelo de nuevo.</string>
 <string name="general">Común</string>
     <string name="advanced">Avanzado</string>
 <string name="user_data">Datos de usuario</string>
@@ -185,9 +170,7 @@
     <string name="view_app_logs">Vista de bitácoras de aplicación</string>
     <string name="logs_too_long">Bitácora demasiado larga</string>
     <string name="logs_too_long_desc">El archivo de la bitácora que deseaba informar es demasiado larga. Por favor pegue la bitácora copiada en el informe.</string>
-<string name="manifest_missing_fields">El archivo de manifest.json tiene propiedades ausentes o no válidas:\n%s\n\nCompruebe el archivo e inténtelo de nuevo.</string>
 <string name="stop">Detener</string>
-<string name="time_just_now">Justo ahora</string>
 <string name="debug">Depuración</string>
 <string name="fullscreen">Pantalla completa</string>
     <string name="fullscreen_desc">Iniciar aplicación en modo pantalla completa</string>
@@ -208,7 +191,6 @@
     <string name="see_termux_extra_keys">El terminal utiliza el formato de teclas adicionales de Termux</string>
     <string name="scrollback_buffer">Tamaño del tampón de retroceso</string>
     <string name="scrollback_buffer_desc">Número de lineas que el terminal conserva en memoria como historial</string>
-    <string name="file_type">Tipo de archivo</string>
 <string name="confirm_exit_dialog">Confirmar diálogo de salida</string>
     <string name="confirm_exit_dialog_desc">Muestra un diálogo de confirmación antes de cerrar la aplicación</string>
 <string name="invalid_terminal_extra_keys">Formato no válido para teclas de terminal extras. Se cargaran las teclas por defecto.</string>
@@ -244,7 +226,7 @@
     <string name="check_storage_permissions">Comprobar almacén y permisos</string>
     <string name="check_abnormalities">Comprobar anomalías</string>
 <string name="check_network_access">Comprobar acceso de red</string>
-<string name="check_ubuntu">Comprobar archm</string>
+<string name="check_linux">Comprobar Alpine</string>
     <string name="check_proot">Comprobar PRoot</string>
     <string name="check_system_shell">Comprobar consola del sistema</string>
 <string name="enable_logcat">Habilitar logcar</string>
@@ -264,7 +246,7 @@
     <string name="permission_continue">Continuar</string>
     <string name="permission_skip">Ahora no</string>
     <string name="install_heading">Preparando tu shell Linux</string>
-    <string name="install_desc">Copiando el entorno Arch Linux incluido. Esto solo ocurre una vez.</string>
+    <string name="install_desc">Copiando el entorno Alpine Linux incluido. Esto solo ocurre una vez.</string>
     <string name="permission_granted">Concedido</string>
     <string name="permission_not_granted">Toca para permitir</string>
     <string name="permission_later">Puedes cambiar esto después en Ajustes.</string>

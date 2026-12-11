@@ -5,6 +5,8 @@ sealed class SettingsRoutes(val route: String) {
 
     data object AppSettings : SettingsRoutes("app_settings")
 
+    data object AppBackup : SettingsRoutes("app_backup")
+
     data object Keybindings : SettingsRoutes("keybindings")
 
     data object TerminalSettings : SettingsRoutes("terminal_settings")
@@ -26,6 +28,10 @@ sealed class SettingsRoutes(val route: String) {
     data object TerminalBackups : SettingsRoutes("terminal_backups")
 
     data object TerminalBinds : SettingsRoutes("terminal_binds")
+
+    data object TerminalSshProfiles : SettingsRoutes("terminal_ssh_profiles")
+
+    data object TerminalPackages : SettingsRoutes("terminal_packages")
 
     data object About : SettingsRoutes("about")
 

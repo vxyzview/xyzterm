@@ -26,7 +26,7 @@ suspend fun setupTerminalFiles() {
         if (terminalFilesInstalled) return
         if (sandboxDir().exists().not() || localBinDir().exists().not()) return
 
-        val internalFiles = listOf("init", "sandbox", "setup", "utils")
+        val internalFiles = listOf("init", "sandbox", "utils", "starship.toml")
         internalFiles.forEach { setupAssetFile(it) }
 
         terminalFilesInstalled = true
@@ -39,14 +39,17 @@ suspend fun setupTerminalFiles() {
  * rewrites and would leave updated scripts non-executable.
  */
 fun setupAssetFile(fileName: String) {
-    val assetContent = application!!.assets.open("terminal/$fileName.sh").bufferedReader().use { it.readText() }
+    val assetName = if (fileName.substringAfterLast('/').contains('.')) fileName else "$fileName.sh"
+    val assetContent = application!!.assets.open("terminal/$assetName").bufferedReader().use { it.readText() }
 
     with(localBinDir().child(fileName)) {
         parentFile?.mkdir()
         if (!exists() || readText() != assetContent) {
             createFileIfNot()
             writeText(assetContent)
-            runCatching { setExecutable(true) }.onFailure { it.printStackTrace() }
+            if (assetName.endsWith(".sh")) {
+                runCatching { setExecutable(true) }.onFailure { it.printStackTrace() }
+            }
         }
     }
 }

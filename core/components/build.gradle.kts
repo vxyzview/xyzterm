@@ -6,9 +6,9 @@ plugins {
 
 android {
     namespace = "com.xyzterm.components"
-    compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
+    compileSdk = 37
+    // Compose 1.13 (BOM 2026.12.00) requires compiling against API 37.1+.
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 26
@@ -30,7 +30,6 @@ android {
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
-    implementation(libs.material)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)

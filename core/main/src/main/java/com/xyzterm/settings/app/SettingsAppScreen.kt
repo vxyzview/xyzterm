@@ -3,7 +3,6 @@ package com.xyzterm.settings.app
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -13,7 +12,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -21,31 +19,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.navigation.NavController
-import com.google.gson.GsonBuilder
-import com.google.gson.reflect.TypeToken
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.activities.settings.SettingsRoutes
 import com.xyzterm.components.BasicToggle
+import com.xyzterm.components.NextScreenCard
 import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.feature.FeatureRegistry
-import com.xyzterm.file.toFileObject
 import com.xyzterm.resources.strings
-import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.application
-import com.xyzterm.utils.toast
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) {
     PreferenceLayout(label = stringResource(id = strings.app), backArrowVisible = true) {
-        val scope = rememberCoroutineScope()
-        val gson = remember { GsonBuilder().setPrettyPrinting().create() }
-
         PreferenceGroup {
             SettingsItem(
                 label = stringResource(strings.lang),
@@ -154,99 +142,11 @@ fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) 
         }
 
         PreferenceGroup(heading = stringResource(strings.backup)) {
-            SettingsItem(
-                label = stringResource(id = strings.backup),
-                description = stringResource(id = strings.settings_backup_desc),
-                showSwitch = false,
-                default = false,
-                sideEffect = {
-                    activity.fileManager.createNewFile(
-                        "application/json",
-                        "xyzterm-settings.json",
-                    ) { fileObject ->
-                        if (fileObject == null) return@createNewFile
-                        scope.launch(Dispatchers.IO) {
-                            try {
-                                val json = gson.toJson(Preference.getAll())
-                                fileObject.getOutputStream(false).use { outputStream ->
-                                    outputStream.write(json.toByteArray())
-                                }
-                                toast(strings.export_successful)
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                                toast(strings.export_failed)
-                            }
-                        }
-                    }
-                },
-            )
-            SettingsItem(
-                label = stringResource(id = strings.restore),
-                description = stringResource(id = strings.settings_restore_desc),
-                showSwitch = false,
-                default = false,
-                sideEffect = {
-                    activity.fileManager.requestOpenFile("application/json") { uri ->
-                        if (uri == null) return@requestOpenFile
-                        scope.launch(Dispatchers.IO) {
-                            // Snapshot current settings before any wipe so a failed
-                            // restore can roll back instead of leaving them half-cleared.
-                            val snapshot = Preference.getAll()
-                            try {
-                                val type = object : TypeToken<Map<String, Any>>() {}.type
-                                val content = uri.toFileObject(true).readText()
-                                val json: Map<String, Any> = gson.fromJson(content, type)
-
-                                // Coerce and validate BEFORE wiping current settings:
-                                // an unknown key or mismatched type must be skipped,
-                                // never crash after clearData() (partial restore +
-                                // lost settings).
-                                val coerced = mutableMapOf<String, Any>()
-                                json.forEach { (key, value) ->
-                                    if (value !is Number && value !is Boolean && value !is String) {
-                                        return@forEach
-                                    }
-
-                                    val fixedValue =
-                                        when (Preference.preferenceTypes[key]) {
-                                            Float::class -> (value as Number).toFloat()
-                                            Int::class -> (value as Number).toInt()
-                                            Long::class -> (value as Number).toLong()
-                                            Boolean::class -> value as? Boolean ?: return@forEach
-                                            String::class -> value as? String ?: return@forEach
-                                            else -> return@forEach
-                                        }
-
-                                    coerced[key] = fixedValue
-                                }
-
-                                // Snapshot before wiping so a failed write can roll back
-                                // instead of leaving settings half-cleared.
-                                val snapshot = Preference.getAll()
-
-                                Preference.clearData()
-                                coerced.forEach { (key, value) -> Preference.put(key, value) }
-
-                                // Update theme in the UI if the setting changed
-                                withContext(Dispatchers.Main) {
-                                    AppCompatDelegate.setDefaultNightMode(Settings.theme_mode)
-                                }
-
-                                toast(strings.import_successful)
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                                // ponytail: roll back to the pre-restore snapshot so a
-                                // failed import doesn't leave settings half-wiped.
-                                Preference.clearData()
-                                snapshot.forEach { entry ->
-                                    val v = entry.value
-                                    if (v != null) Preference.put(entry.key, v)
-                                }
-                                toast(strings.import_failed)
-                            }
-                        }
-                    }
-                },
+            NextScreenCard(
+                label = stringResource(strings.backup),
+                description = stringResource(strings.settings_backup_desc),
+                navController = navController,
+                route = SettingsRoutes.AppBackup,
             )
         }
     }

@@ -7,9 +7,13 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import androidx.compose.runtime.mutableStateListOf
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.getString
@@ -30,6 +34,7 @@ class LogcatService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "logcat_service_channel"
+        private const val NOTIFICATION_ID = 99
 
         val logcatLogs = mutableStateListOf<String>()
 
@@ -38,7 +43,9 @@ class LogcatService : Service() {
 
         fun start(context: Context) {
             val intent = Intent(context, LogcatService::class.java)
-            context.startService(intent)
+            // A foreground service must be started with startForegroundService.
+            // From a background process the OS may refuse; never crash the caller.
+            runCatching { ContextCompat.startForegroundService(context, intent) }
         }
 
         fun stop(context: Context) {
@@ -72,6 +79,9 @@ class LogcatService : Service() {
                 "WindowManager",
                 "ImeFocusController",
                 "Insets",
+                "ImeBackDispatcher",
+                "RemoteInputConnectionImpl",
+                "AssistStructure",
             )
         return line.isNotEmpty() && !noisyKeywords.any { line.contains(it, ignoreCase = true) }
     }
@@ -79,9 +89,19 @@ class LogcatService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        val notification = createNotification()
-        val notificationManager = getSystemService(NotificationManager::class.java)
-        notificationManager.notify(99, notification)
+        // Without startForeground the system kills the continuous logcat reader
+        // shortly after the app is backgrounded. The service type is mandatory
+        // from Android 14.
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            createNotification(),
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            } else {
+                0
+            },
+        )
 
         // Start collecting logcat
         serviceScope.launch {
@@ -155,8 +175,7 @@ class LogcatService : Service() {
     override fun onDestroy() {
         serviceScope.cancel()
         logcatProcess?.destroy()
-        val notificationManager = getSystemService(NotificationManager::class.java)
-        notificationManager.cancel(99)
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 

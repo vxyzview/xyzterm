@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Launcher glyph: a terminal prompt (chevron + underscore), one flat color.
+  108x108 adaptive-icon canvas. The group is centered by its visual bounds,
+  including the round caps (half the 10dp stroke): x 30..78, y 35..73, so its
+  center is exactly 54,54. Everything stays inside the 66dp safe circle.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M35,40 L49,54 L35,68"
+        android:strokeColor="#FFD4AB88"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="10" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M55,68 H73"
+        android:strokeColor="#FFD4AB88"
+        android:strokeLineCap="round"
+        android:strokeWidth="10" />
+</vector>

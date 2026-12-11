@@ -1,9 +1,11 @@
 package com.xyzterm.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,24 +15,32 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContentPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.strings
@@ -39,32 +49,35 @@ import com.xyzterm.resources.strings
 @Composable
 fun SetupBrand(
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Surface(
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(if (compact) 34.dp else 42.dp),
             shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.primaryContainer,
         ) {
             Icon(
                 painter = painterResource(drawables.terminal),
                 contentDescription = null,
-                modifier = Modifier.padding(10.dp),
+                modifier = Modifier.padding(if (compact) 8.dp else 10.dp),
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         }
         Column(modifier = Modifier.padding(start = 12.dp)) {
             Text(
                 text = stringResource(strings.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
             )
-            Text(
-                text = stringResource(strings.setup_tagline),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!compact) {
+                Text(
+                    text = stringResource(strings.setup_tagline),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Spacer(modifier = Modifier.weight(1f))
         trailing()
@@ -81,12 +94,12 @@ fun SetupHeading(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.ExtraBold,
         )
         Text(
             text = description,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -97,20 +110,130 @@ fun SetupHeading(
 fun SetupCard(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    shape: Shape = MaterialTheme.shapes.large,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = shape,
         color = color,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
     ) {
         Column(content = content)
     }
 }
 
+/** The one primary action per setup screen, anchored at the bottom of the content column. */
+@Composable
+fun SetupPrimaryAction(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = CircleShape,
+    ) {
+        Text(text = text, maxLines = 1)
+    }
+}
+
+/** Quiet secondary action: never competes with [SetupPrimaryAction]. */
+@Composable
+fun SetupSecondaryAction(
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        Text(text = text, maxLines = 1)
+    }
+}
+
 /**
- * Frame shared by setup steps. Phone: the brand and step rail stay fixed while the step content scrolls. Wide window: a
+ * One shared layout for every non-step state: loading, unsupported CPU, install failure, service error and success.
+ * Icon in a tonal squircle, a short title and message, then the caller's actions.
+ */
+@Composable
+fun SetupStateHero(
+    icon: ImageVector,
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    tone: Color = MaterialTheme.colorScheme.primaryContainer,
+    onTone: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    actions: @Composable ColumnScope.() -> Unit = {},
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Surface(
+            modifier = Modifier.size(96.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = tone,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp),
+                    tint = onTone,
+                )
+            }
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            actions()
+        }
+    }
+}
+
+/**
+ * Ambient backdrop: one oversized tonal shape clipped by the window. Static (no animation) so it costs one draw per
+ * frame at most.
+ */
+@Composable
+private fun SetupAmbientBackdrop() {
+    val scheme = MaterialTheme.colorScheme
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val min = size.minDimension
+        drawCircle(
+            color = scheme.primaryContainer.copy(alpha = 0.5f),
+            radius = min * 0.7f,
+            center = Offset(size.width * 1.12f, -size.height * 0.08f),
+        )
+    }
+}
+
+/**
+ * Frame shared by setup steps. Phone: the brand and progress stay fixed while the step content scrolls. Wide window: a
  * progress sidebar beside the step content, so a tablet shows structure instead of a stretched phone layout.
  */
 @Composable
@@ -121,35 +244,39 @@ fun SetupShell(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        SetupAmbientBackdrop()
         val expanded = maxWidth >= Breakpoints.ExpandedWidth
         val compactHeight = maxHeight < 480.dp
         if (expanded) {
-            Row(
-                modifier =
-                    Modifier.fillMaxSize()
-                        .safeContentPadding()
-                        .padding(horizontal = 24.dp, vertical = if (compactHeight) 8.dp else 24.dp),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Column(
-                    modifier = Modifier.width(228.dp).padding(end = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    SetupBrand(trailing = brandTrailing)
-                    SetupStepRail(step = step, vertical = true)
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = stringResource(strings.permission_later),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Column(
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Row(
                     modifier =
-                        Modifier.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight().verticalScroll(scrollState),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                        Modifier.fillMaxSize()
+                            .safeContentPadding()
+                            .widthIn(max = 1100.dp)
+                            .padding(horizontal = 32.dp, vertical = if (compactHeight) 12.dp else 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(40.dp),
                 ) {
-                    content()
+                    Column(
+                        modifier = Modifier.width(260.dp).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(24.dp),
+                    ) {
+                        SetupBrand(trailing = brandTrailing)
+                        SetupProgressLine(step = step)
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = stringResource(strings.permission_later),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Column(
+                        modifier =
+                            Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight().verticalScroll(scrollState),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        content()
+                    }
                 }
             }
         } else {
@@ -157,16 +284,16 @@ fun SetupShell(
                 modifier =
                     Modifier.fillMaxSize()
                         .safeContentPadding()
-                        .padding(horizontal = 16.dp, vertical = if (compactHeight) 8.dp else 16.dp),
+                        .padding(horizontal = 20.dp, vertical = if (compactHeight) 8.dp else 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                SetupBrand(trailing = brandTrailing)
-                Spacer(modifier = Modifier.height(if (compactHeight) 8.dp else 14.dp))
-                SetupStepRail(step = step)
-                Spacer(modifier = Modifier.height(if (compactHeight) 8.dp else 18.dp))
+                SetupBrand(compact = compactHeight, trailing = brandTrailing)
+                Spacer(modifier = Modifier.height(if (compactHeight) 10.dp else 16.dp))
+                SetupProgressLine(step = step)
+                Spacer(modifier = Modifier.height(if (compactHeight) 12.dp else 24.dp))
                 Column(
-                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().weight(1f).verticalScroll(scrollState),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f).verticalScroll(scrollState),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     content()
                 }

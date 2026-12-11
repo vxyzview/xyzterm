@@ -20,6 +20,22 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name="com.xyzterm.terminal.TerminalInputReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.xyzterm.terminal.TerminalWidgetProvider"
+            android:exported="false"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_terminal_info" />
+        </receiver>
+
         <service
             android:name="com.xyzterm.terminal.TerminalTileService"
             android:exported="true"
@@ -50,6 +66,10 @@
 
                 <data android:scheme="xyzterm" />
             </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
     </application>
 </manifest>

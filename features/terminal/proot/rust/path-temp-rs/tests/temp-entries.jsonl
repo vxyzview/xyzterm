@@ -1,0 +1,4 @@
+{"fn":"create_temp_name","ok":true,"shape":"@TMP@/name-@PID@-@RND@"}
+{"fn":"create_temp_directory","ok":true,"shape":"@TMP@/dir-@PID@-@RND@","dir":1,"mode":448,"exists_before":1,"exists_after":0}
+{"fn":"create_temp_file","ok":true,"shape":"@TMP@/file-@PID@-@RND@","file":1,"mode":384,"exists_before":1,"exists_after":0}
+{"fn":"open_temp_file","ok":true,"count":1,"shape":"@TMP@/open-@PID@-@RND@","content":"stream-data"}

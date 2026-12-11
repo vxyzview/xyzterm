@@ -1,0 +1,142 @@
+package com.xyzterm.settings.app
+
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.res.stringResource
+import com.google.gson.GsonBuilder
+import com.google.gson.reflect.TypeToken
+import com.xyzterm.activities.settings.SettingsActivity
+import com.xyzterm.components.SettingsItem
+import com.xyzterm.components.compose.preferences.base.PreferenceGroup
+import com.xyzterm.components.compose.preferences.base.PreferenceLayout
+import com.xyzterm.feature.FeatureRegistry
+import com.xyzterm.file.toFileObject
+import com.xyzterm.resources.strings
+import com.xyzterm.settings.DEVICE_BOUND_SETTINGS
+import com.xyzterm.settings.Preference
+import com.xyzterm.settings.Settings
+import com.xyzterm.utils.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Export and import of the app's settings as JSON. */
+@Composable
+fun AppBackupScreen(activity: SettingsActivity) {
+    PreferenceLayout(label = stringResource(strings.backup), backArrowVisible = true) {
+        val scope = rememberCoroutineScope()
+        val gson = remember { GsonBuilder().setPrettyPrinting().create() }
+
+        PreferenceGroup(heading = stringResource(strings.backup)) {
+            SettingsItem(
+                label = stringResource(id = strings.backup),
+                description = stringResource(id = strings.settings_backup_desc),
+                showSwitch = false,
+                default = false,
+                sideEffect = {
+                    activity.fileManager.createNewFile(
+                        "application/json",
+                        "xyzterm-settings.json",
+                    ) { fileObject ->
+                        if (fileObject == null) return@createNewFile
+                        scope.launch(Dispatchers.IO) {
+                            try {
+                                // Device-bound values (SAF grant, sealed passphrase, wake-lock state)
+                                // are meaningless on another device, so they never leave this one.
+                                val json =
+                                    gson.toJson(
+                                        Preference.getAll().filterKeys { it !in DEVICE_BOUND_SETTINGS },
+                                    )
+                                fileObject.getOutputStream(false).use { outputStream ->
+                                    outputStream.write(json.toByteArray())
+                                }
+                                toast(strings.export_successful)
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                                toast(strings.export_failed)
+                            }
+                        }
+                    }
+                },
+            )
+            SettingsItem(
+                label = stringResource(id = strings.restore),
+                description = stringResource(id = strings.settings_restore_desc),
+                showSwitch = false,
+                default = false,
+                sideEffect = {
+                    activity.fileManager.requestOpenFile("application/json") { uri ->
+                        if (uri == null) return@requestOpenFile
+                        scope.launch(Dispatchers.IO) {
+                            // Snapshot current settings before any wipe so a failed
+                            // restore can roll back instead of leaving them half-cleared.
+                            val snapshot = Preference.getAll()
+                            try {
+                                val type = object : TypeToken<Map<String, Any>>() {}.type
+                                val content = uri.toFileObject(true).readText()
+                                val json: Map<String, Any> = gson.fromJson(content, type)
+
+                                // Coerce and validate BEFORE wiping current settings:
+                                // an unknown key or mismatched type must be skipped,
+                                // never crash after clearData() (partial restore +
+                                // lost settings).
+                                val types = Preference.preferenceTypes + FeatureRegistry.toggleTypes()
+                                val coerced = mutableMapOf<String, Any>()
+                                json.forEach { (key, value) ->
+                                    if (key in DEVICE_BOUND_SETTINGS) return@forEach
+                                    if (value !is Number && value !is Boolean && value !is String) {
+                                        return@forEach
+                                    }
+
+                                    val fixedValue =
+                                        when (types[key]) {
+                                            Float::class -> (value as Number).toFloat()
+                                            Int::class -> (value as Number).toInt()
+                                            Long::class -> (value as Number).toLong()
+                                            Boolean::class -> value as? Boolean ?: return@forEach
+                                            String::class -> value as? String ?: return@forEach
+                                            else -> return@forEach
+                                        }
+
+                                    coerced[key] = fixedValue
+                                }
+
+                                Preference.clearData()
+                                coerced.forEach { (key, value) -> Preference.put(key, value) }
+                                // Device-bound values were never in the archive; keep this
+                                // device's own ones instead of letting clearData() wipe them.
+                                snapshot
+                                    .filterKeys { it in DEVICE_BOUND_SETTINGS }
+                                    .forEach { (key, value) -> if (value != null) Preference.put(key, value) }
+                                // Feature toggles are not CachedPreferences, so clearData()
+                                // does not update them; without this they stay stale until
+                                // the process restarts.
+                                FeatureRegistry.syncToggles()
+
+                                // Update theme in the UI if the setting changed
+                                withContext(Dispatchers.Main) {
+                                    AppCompatDelegate.setDefaultNightMode(Settings.theme_mode)
+                                }
+
+                                toast(strings.import_successful)
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                                // ponytail: roll back to the pre-restore snapshot so a
+                                // failed import doesn't leave settings half-wiped.
+                                Preference.clearData()
+                                snapshot.forEach { entry ->
+                                    val v = entry.value
+                                    if (v != null) Preference.put(entry.key, v)
+                                }
+                                FeatureRegistry.syncToggles()
+                                toast(strings.import_failed)
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+}

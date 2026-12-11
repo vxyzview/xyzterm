@@ -1,0 +1,9 @@
+[package]
+name = "path-proc-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Rust port of proot's /proc path emulation (the part that needs no tracee)"
+
+[dependencies]
+path-rs = { path = "../path-rs" }

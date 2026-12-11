@@ -5,7 +5,9 @@ import android.util.LruCache
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -21,7 +23,17 @@ import com.google.android.material.color.MaterialColors
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.isDarkTheme
 
-val currentTheme = derivedStateOf { builtInThemes.find { it.id == Settings.theme } ?: omColor }
+// Resolved by id so startup only builds the selected theme; the full list is
+// built lazily when the theme picker reads it.
+val currentTheme = derivedStateOf {
+    when (Settings.theme) {
+        "lime" -> lime
+        "tokyonight" -> tokyonight
+        "gruvbox" -> gruvbox
+        "ayu" -> ayu
+        else -> omColor
+    }
+}
 
 /** Sentinel theme id for the device's wallpaper-derived dynamic (Material You) colors. Always on. */
 const val DYNAMIC_THEME_ID = "dynamic"
@@ -82,8 +94,11 @@ fun XyzTheme(
         }
 
     CompositionLocalProvider(LocalThemeHolder provides themeHolder) {
-        MaterialTheme(
+        // Material 3 Expressive: expressive motion (springy spatial specs) and
+        // shape scale drive every Material component in the app.
+        MaterialExpressiveTheme(
             colorScheme = colorScheme,
+            motionScheme = remember { MotionScheme.expressive() },
             typography = rememberAppTypography(LocalContext.current),
             shapes = shapes,
         ) {

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/terminal"
+        android:shortcutId="new_session"
+        android:shortcutShortLabel="@string/add_session">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="xyzterm://action/new-session" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/settings"
+        android:shortcutId="settings"
+        android:shortcutShortLabel="@string/settings">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="xyzterm://action/settings" />
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,17 @@
+{"fn":"readlink_proc","pid":3233,"args":["/proc","self",0],"ok":1,"out":"/proc/3233"}
+{"fn":"readlink_proc","pid":3233,"args":["/proc","other",0],"ok":0,"out":null}
+{"fn":"readlink_proc","pid":3233,"args":["/proc","self",1],"ok":0,"out":null}
+{"fn":"readlink_proc","pid":3233,"args":["/proc/self","fd",1],"ok":0,"out":null}
+{"fn":"readlink_proc","pid":3233,"args":["/usr","self",3],"ok":0,"out":null}
+{"fn":"readlink_proc","pid":3233,"args":["/proc/12345","cmdline",1],"ok":0,"out":null}
+{"fn":"readlink_proc","pid":3233,"args":["/proc/@PID@/fd","0",1],"ok":2,"out":"/proc/3233/fd/0"}
+{"fn":"readlink_proc","pid":3233,"args":["/proc/@PID@/fd","12abc",1],"ok":2,"out":"/proc/3233/fd/12abc"}
+{"fn":"readlink_proc","pid":3233,"args":["/proc/@PID@/fd","-3",1],"ok":2,"out":"/proc/3233/fd/-3"}
+{"fn":"readlink_proc","pid":3233,"args":["/proc/@PID@/fd","abc",1],"ok":-1,"out":null}
+{"fn":"readlink_proc","pid":3233,"args":["/proc/@PID@/fd","",1],"ok":-1,"out":null}
+{"fn":"readlink_proc","pid":3233,"args":["/proc/@PID@/fd","99999999999999999999",1],"ok":-1,"out":null}
+{"fn":"readlink_proc","pid":3233,"args":["/proc/@PID@/fd","7",3],"ok":0,"out":null}
+{"fn":"readlink_proc","pid":3233,"args":["/proc/self/fd","2",1],"ok":2,"out":"/proc/3233/fd/2"}
+{"fn":"readlink_proc2","pid":3233,"args":["/proc/3233/fd/2"],"ok":0,"out":null}
+{"fn":"readlink_proc2","pid":3233,"args":["/proc/self/fd/2"],"ok":0,"out":null}
+{"fn":"readlink_proc2","pid":3233,"args":["/proc/3233/fd/"],"ok":0,"out":null}

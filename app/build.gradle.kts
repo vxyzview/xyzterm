@@ -8,10 +8,10 @@ plugins {
 
 android {
     namespace = "com.xyzterm.app"
-    compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
-    ndkVersion = "31.0.16996043"
+    compileSdk = 37
+    // Compose 1.13 (BOM 2026.12.00) requires compiling against API 37.1+.
+    compileSdkMinor = 2
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "com.xyzterm.app"
@@ -20,8 +20,9 @@ android {
         targetSdk = 37
 
         // versioning
-        versionCode = 25
-        versionName = "1.1.6"
+        // 1.1.5 shipped 23/24 on another line; never reuse a versionCode.
+        versionCode = 27
+        versionName = "1.2.5"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -32,23 +33,30 @@ android {
         resValues = true
     }
 
-    // One APK per ABI: each ships only its own rootfs instead of both (~430 MB total).
+    // One APK per ABI: each ships only its own rootfs instead of both.
     flavorDimensions += "abi"
     productFlavors {
         create("arm") {
             dimension = "abi"
-            versionCode = 25
+            versionCode = 27
             ndk { abiFilters += "armeabi-v7a" }
         }
         create("arm64") {
             dimension = "abi"
-            versionCode = 26
+            versionCode = 28
             ndk { abiFilters += "arm64-v8a" }
         }
     }
     sourceSets {
         getByName("arm") { assets.directories.add("src/arm/assets") }
         getByName("arm64") { assets.directories.add("src/arm64/assets") }
+    }
+
+    androidResources {
+        // The rootfs is already a compressed zip and the manifest is tiny text.
+        // Letting the APK deflate the zip again doubles first-launch
+        // decompression work for no size win.
+        noCompress.addAll(listOf("zip", "tsv"))
     }
 
     dependenciesInfo {
