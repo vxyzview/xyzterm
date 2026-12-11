@@ -12,13 +12,14 @@
 //! `translate_sendmmsg_enter()` and `translate_sendmmsg_exit()`.
 //!
 //! The C reads and writes the tracee memory (tracee/mem.c) and takes talloc
-//! contexts; here that is the [`Memory`] trait, and the aliases, the renamed
-//! sockets and the pending bind belong to the [`SocketTranslator`] (the C
-//! statics and `tracee->pending_bind`) so that a caller owns them explicitly.
+//! contexts; here that is the [`Memory`] trait (the real one belongs to the
+//! ptrace side, `mem-rs`), and the aliases, the renamed sockets and the
+//! pending bind belong to the [`SocketTranslator`] (the C statics and
+//! `tracee->pending_bind`) so that a caller owns them explicitly.
 
 use std::collections::VecDeque;
 
-use path_rs::port::{join_paths, PATH_MAX};
+use path_rs::port::PATH_MAX;
 
 /// The offset of `sun_path` in a struct `sockaddr_un`, the same on all the
 /// architectures: `offsetof(struct sockaddr_un, sun_path)`.
@@ -33,7 +34,8 @@ pub const AF_UNIX: u16 = 1;
 pub const UIO_MAXIOV: usize = 1024;
 
 /// The memory of the tracee, and the few host calls the C does directly.
-/// Implementors own the process; [`HostProcess`] does it for a local one.
+/// The tracee-side implementation lives with the ptrace code (`mem-rs`);
+/// the tests below use an in-memory one.
 pub trait Memory {
     fn read(&mut self, address: u64, buffer: &mut [u8]) -> Result<(), i32>;
     fn write(&mut self, address: u64, buffer: &[u8]) -> Result<(), i32>;
@@ -775,58 +777,6 @@ pub fn rename_noreplace(old: &str, new: &str) -> Result<(), i32> {
     }
     std::fs::rename(old, new)
         .map_err(|error| -error.raw_os_error().unwrap_or(5))
-}
-
-/// A [`Memory`] for a local process: the tracee is this process, so the
-/// memory is the process's own and the paths are the real filesystem's.
-pub struct HostProcess;
-
-impl Memory for HostProcess {
-    fn read(&mut self, address: u64, buffer: &mut [u8]) -> Result<(), i32> {
-        // SAFETY: the caller passes an address of this process' memory, as
-        // the C reads the tracee memory; it is their responsibility, as with
-        // process_vm_readv in the C.
-        unsafe {
-            std::ptr::copy_nonoverlapping(address as *const u8, buffer.as_mut_ptr(), buffer.len());
-        }
-        Ok(())
-    }
-
-    fn write(&mut self, address: u64, buffer: &[u8]) -> Result<(), i32> {
-        // SAFETY: see `read`.
-        unsafe {
-            std::ptr::copy_nonoverlapping(buffer.as_ptr(), address as *mut u8, buffer.len());
-        }
-        Ok(())
-    }
-
-    fn alloc(&mut self, size: usize) -> u64 {
-        let layout = std::alloc::Layout::from_size_align(size, 8).expect("a valid layout");
-        // SAFETY: the layout has a non-zero size in every call.
-        let pointer = unsafe { std::alloc::alloc(layout) };
-        pointer as u64
-    }
-
-    fn translate_path(&mut self, user_path: &str, _deref_final: bool) -> Result<String, i32> {
-        // No rootfs: the guest path is the host path. It still has to be
-        // canonicalized the way the C expects it (absolute).
-        if user_path.starts_with('/') {
-            Ok(user_path.to_string())
-        } else {
-            let cwd = std::env::current_dir().map_err(|error| -error.raw_os_error().unwrap_or(5))?;
-            join_paths(&[Some(cwd.to_str().unwrap_or("/")), Some(user_path)]).map_err(|_| -36)
-        }
-    }
-
-    fn detranslate_path(&mut self, path: &str) -> Result<Option<String>, i32> {
-        // No rootfs: nothing to remove.
-        Ok(Some(path.to_string()))
-    }
-
-    fn insort_binding3(&mut self, _host_path: &str, _guest_path: &str) -> bool {
-        // No binding list in this process-level host: the C would add one.
-        false
-    }
 }
 
 #[cfg(test)]

@@ -8,6 +8,8 @@
 //! `get_root()`) or the tracee registry; here that is the [`ProcTracees`]
 //! trait, so the emulation stays independent of how tracees are stored.
 
+#![forbid(unsafe_code)]
+
 use path_rs::port::{Comparison, PATH_MAX, compare_paths};
 
 /// One `Action` from `path/proc.h`.

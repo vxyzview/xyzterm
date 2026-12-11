@@ -14,6 +14,8 @@
 //! notifications and the `build_glue()` call at binding initialization, which
 //! need the extension machinery (`extension/extension.c`, `path/glue.c`).
 
+#![forbid(unsafe_code)]
+
 use path_rs::port::{Comparison, join_paths, PATH_MAX};
 use path_rs::port::compare_paths;
 
