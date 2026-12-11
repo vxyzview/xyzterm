@@ -1,0 +1,10 @@
+[package]
+name = "cli-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Port of proot's CLI framework (cli/cli.c, cli.h, note.c)"
+
+[dependencies]
+extension-rs = { path = "../extension-rs" }
+replace-rs = { path = "../replace-rs" }
