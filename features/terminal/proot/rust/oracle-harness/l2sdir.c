@@ -34,6 +34,7 @@ int main(void)
 	char l2s[PATH_MAX], plain[PATH_MAX];
 	snprintf(l2s, sizeof(l2s), "%s/l2s", root); mkdir(l2s, 0700);
 	snprintf(plain, sizeof(plain), "%s/plain", root); mkdir(plain, 0700);
+	snprintf(tmpl, sizeof(tmpl), "%s/sub", l2s); mkdir(tmpl, 0700);
 	setenv("PROOT_L2S_DIR", l2s, 1);
 
 	char in_l2s[PATH_MAX], outside[PATH_MAX], target[PATH_MAX];
@@ -64,6 +65,15 @@ int main(void)
 	l2s_symlink(target, in_l2s);
 	printf("{\"fn\":\"unlink\",\"args\":[\"in l2s\"],\"rc\":%d}\n", l2s_unlink(in_l2s));
 	printf("{\"fn\":\"unlink\",\"args\":[\"missing\"],\"rc\":%d}\n", l2s_unlink(in_l2s));
+
+	/* A path that does not lie directly in the l2s directory -- a
+	 * subdirectory of it -- is used as it is: the descriptor is not
+	 * involved. */
+	snprintf(in_l2s, sizeof(in_l2s), "%s/sub/.l2s.c0001.3", l2s);
+	printf("{\"fn\":\"symlink\",\"args\":[\"in l2s subdir\"],\"rc\":%d}\n", l2s_symlink(target, in_l2s));
+	printf("{\"fn\":\"lstat\",\"args\":[\"in l2s subdir\"],\"rc\":%d,\"is_link\":%d}\n",
+		l2s_lstat(in_l2s, &st), S_ISLNK(st.st_mode) ? 1 : 0);
+	printf("{\"fn\":\"unlink\",\"args\":[\"in l2s subdir\"],\"rc\":%d}\n", l2s_unlink(in_l2s));
 
 	/* what the l2s directory holds now */
 	printf("{\"fn\":\"listing\",\"l2s\":[");

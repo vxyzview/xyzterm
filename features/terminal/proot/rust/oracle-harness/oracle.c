@@ -30,6 +30,8 @@ void remember_lost_intermediate(const char *intermediate);
 bool find_moved_final(const char intermediate[PATH_MAX], const char final[PATH_MAX], char moved[PATH_MAX]);
 bool find_moved_intermediate(const char link[PATH_MAX], const char intermediate[PATH_MAX], char moved[PATH_MAX]);
 int resolve_faked_hard_link(const char link[PATH_MAX], char final[PATH_MAX]);
+int read_intermediate(const char intermediate[PATH_MAX], char final[PATH_MAX]);
+int find_intermediate(const char final[PATH_MAX], char intermediate[PATH_MAX]);
 int readlink_proc(const Tracee *tracee, char result[PATH_MAX], const char base[PATH_MAX], const char component[NAME_MAX], int comparison);
 ssize_t readlink_proc2_exported(const Tracee *tracee, char result[PATH_MAX], const char referer[PATH_MAX]);
 bool is_intermediate_of(const char *link, const char *final);
@@ -499,6 +501,63 @@ int main(void)
 					rc == 0 ? in_same_directory(path, tgt) : -1,
 					rc == 0 ? (lstat(tgt, &(struct stat){0}) == 0 ? 0 : -1) : -1, base);
 			}
+		}
+	}
+	/* find_intermediate: the intermediate of a final is the name up to its
+	 * last dot; it has to point to the same file. */
+	{
+		char tmpl[PATH_MAX]; snprintf(tmpl, sizeof(tmpl), "%s/l2s-fi-XXXXXX", base_dir());
+		char *dir = mkdtemp(tmpl);
+		if (dir == NULL) { perror("mkdtemp"); return 1; }
+		char p[PATH_MAX], t[PATH_MAX];
+		/* a good chain: .l2s.good1234 -> .l2s.good1234.0001, the absolute
+		 * host path the extension writes */
+		snprintf(p, sizeof(p), "%s/.l2s.good1234.0001", dir);
+		FILE *f = fopen(p, "w"); if (f) fclose(f);
+		snprintf(t, sizeof(t), "%s", p);
+		snprintf(p, sizeof(p), "%s/.l2s.good1234", dir); symlink(t, p);
+		/* a broken chain: the intermediate points elsewhere */
+		snprintf(p, sizeof(p), "%s/.l2s.bad1234.0002", dir);
+		f = fopen(p, "w"); if (f) fclose(f);
+		snprintf(p, sizeof(p), "%s/.l2s.other1234.0002", dir);
+		f = fopen(p, "w"); if (f) fclose(f);
+		snprintf(t, sizeof(t), "%s", p);
+		snprintf(p, sizeof(p), "%s/.l2s.bad1234", dir); symlink(t, p);
+		/* the intermediate is missing */
+		snprintf(p, sizeof(p), "%s/.l2s.gone1234.0003", dir);
+		f = fopen(p, "w"); if (f) fclose(f);
+
+		/* No case without a dot: strrchr() returns NULL there and the C
+		 * crashes (see name_link_count's port). */
+		static const char *fi_cases[] = {".l2s.good1234.0001", ".l2s.bad1234.0002",
+						 ".l2s.gone1234.0003", ".l2s.missing1234.0004"};
+		for (i = 0; i < sizeof(fi_cases)/sizeof(fi_cases[0]); i++) {
+			char final[PATH_MAX], intermediate[PATH_MAX];
+			snprintf(final, sizeof(final), "%s/%s", dir, fi_cases[i]);
+			memset(intermediate, 0, sizeof(intermediate));
+			int st = find_intermediate(final, intermediate);
+			printf("{\"fn\":\"find_intermediate\",\"base\":"); jstr(dir);
+			printf(",\"args\":["); jstr(final);
+			printf("],\"ok\":%d,\"out\":", st); jstr(st == 0 ? intermediate : NULL); printf("}\n");
+		}
+		/* read_intermediate on its own: a chain, a plain link, a missing one */
+		{
+			char target[PATH_MAX];
+			snprintf(p, sizeof(p), "%s/.l2s.good1234", dir);
+			int st = read_intermediate(p, target);
+			printf("{\"fn\":\"read_intermediate\",\"base\":"); jstr(dir);
+			printf(",\"args\":["); jstr(p);
+			printf("],\"ok\":%d,\"out\":", st); jstr(st == 0 ? target : NULL); printf("}\n");
+			snprintf(p, sizeof(p), "%s/.l2s.bad1234", dir);
+			st = read_intermediate(p, target);
+			printf("{\"fn\":\"read_intermediate\",\"base\":"); jstr(dir);
+			printf(",\"args\":["); jstr(p);
+			printf("],\"ok\":%d,\"out\":", st); jstr(st == 0 ? target : NULL); printf("}\n");
+			snprintf(p, sizeof(p), "%s/.l2s.missing1234", dir);
+			st = read_intermediate(p, target);
+			printf("{\"fn\":\"read_intermediate\",\"base\":"); jstr(dir);
+			printf(",\"args\":["); jstr(p);
+			printf("],\"ok\":%d,\"out\":", st); jstr(st == 0 ? target : NULL); printf("}\n");
 		}
 	}
 	/* readlink_proc on "/proc/self": only needs tracee->pid. */

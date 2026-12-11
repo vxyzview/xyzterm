@@ -825,7 +825,7 @@ int resolve_faked_hard_link(const char link[PATH_MAX], char final[PATH_MAX])
  * read, -ENOENT if it doesn't point to a file named with a link count,
  * that is, if the chain is broken, otherwise 0.
  */
-static int read_intermediate(const char intermediate[PATH_MAX], char final[PATH_MAX])
+int read_intermediate(const char intermediate[PATH_MAX], char final[PATH_MAX])
 {
 	int status;
 
@@ -1002,7 +1002,7 @@ bool is_name_of_chain(const char link[PATH_MAX], const char intermediate[PATH_MA
  * get_link_count().  This function returns -errno if there's none,
  * otherwise 0.
  */
-static int find_intermediate(const char final[PATH_MAX], char intermediate[PATH_MAX])
+int find_intermediate(const char final[PATH_MAX], char intermediate[PATH_MAX])
 {
 	char pointee[PATH_MAX];
 	struct stat statf;

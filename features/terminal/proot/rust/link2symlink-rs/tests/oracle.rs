@@ -166,6 +166,22 @@ fn every_oracle_case_matches() {
     std::os::unix::fs::symlink(base.join("old/.l2s.y1234"), base.join("new/.l2s.link5678"))
         .unwrap();
     std::fs::write(base.join("new/.l2s.zzz9999"), b"").unwrap();
+    // For find_intermediate / read_intermediate: a good chain, a broken one,
+    // and an intermediate that is missing.
+    std::fs::write(base.join(".l2s.good1234.0001"), b"").unwrap();
+    std::os::unix::fs::symlink(
+        base.join(".l2s.good1234.0001"),
+        base.join(".l2s.good1234"),
+    )
+    .unwrap();
+    std::fs::write(base.join(".l2s.bad1234.0002"), b"").unwrap();
+    std::fs::write(base.join(".l2s.other1234.0002"), b"").unwrap();
+    std::os::unix::fs::symlink(
+        base.join(".l2s.other1234.0002"),
+        base.join(".l2s.bad1234"),
+    )
+    .unwrap();
+    std::fs::write(base.join(".l2s.gone1234.0003"), b"").unwrap();
 
     // The C lost_intermediates table persists across its cases.
     let mut table = link2symlink_rs::LostIntermediates::default();
@@ -184,7 +200,7 @@ fn every_oracle_case_matches() {
         checked += 1;
     }
     std::fs::remove_dir_all(&base).unwrap();
-    assert_eq!(checked, 108, "every oracle case was replayed");
+    assert_eq!(checked, 115, "every oracle case was replayed");
 }
 
 fn compare_case(
@@ -324,6 +340,34 @@ fn compare_case(
                 field(fields, "out"),
             ) {
                 (Ok(out), Value::Str(want)) => assert_eq!(out, want.as_bytes(), "{fields:?}"),
+                (Err(code), Value::Null) => {
+                    assert_eq!(Value::Int(code.into()), *expected, "{fields:?}")
+                }
+                (got, out) => panic!("unexpected result {got:?} for {out:?} in {fields:?}"),
+            }
+        }
+        "read_intermediate" => {
+            let got = read_intermediate(&remap(&args[0]), table);
+            match (got, field(fields, "out")) {
+                (Ok(out), Value::Str(want)) => assert_eq!(
+                    out,
+                    remap(&Value::Str(want.clone())),
+                    "{fields:?}"
+                ),
+                (Err(code), Value::Null) => {
+                    assert_eq!(Value::Int(code.into()), *expected, "{fields:?}")
+                }
+                (got, out) => panic!("unexpected result {got:?} for {out:?} in {fields:?}"),
+            }
+        }
+        "find_intermediate" => {
+            let got = find_intermediate(&remap(&args[0]), table);
+            match (got, field(fields, "out")) {
+                (Ok(out), Value::Str(want)) => assert_eq!(
+                    out,
+                    remap(&Value::Str(want.clone())),
+                    "{fields:?}"
+                ),
                 (Err(code), Value::Null) => {
                     assert_eq!(Value::Int(code.into()), *expected, "{fields:?}")
                 }

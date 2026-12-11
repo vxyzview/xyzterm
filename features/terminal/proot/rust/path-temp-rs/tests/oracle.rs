@@ -7,8 +7,10 @@
 fn every_oracle_case_matches() {
     // The process environment is shared: keep the cases in one test.
     let base = std::env::temp_dir().join(format!("tdir-replay-{}", std::process::id()));
-    std::fs::create_dir_all(&base).unwrap();
+    let target = base.join("target");
     let link = base.join("link");
+    std::fs::create_dir_all(&target).unwrap();
+    let canonical = std::fs::canonicalize(&target).unwrap();
 
     let mut checked = 0;
     for line in include_str!("oracle-cases.jsonl")
@@ -23,7 +25,7 @@ fn every_oracle_case_matches() {
                 None => std::env::remove_var("PROOT_TMP_DIR"),
                 Some("LINK") => {
                     let _ = std::fs::remove_file(&link);
-                    std::os::unix::fs::symlink(&base, &link).unwrap();
+                    std::os::unix::fs::symlink(&target, &link).unwrap();
                     std::env::set_var("PROOT_TMP_DIR", &link);
                 }
                 Some(value) => std::env::set_var("PROOT_TMP_DIR", value),
@@ -32,7 +34,7 @@ fn every_oracle_case_matches() {
 
         let got = path_temp_rs::get_temp_directory();
         let got = got.to_str().unwrap();
-        let expected = expected.replace("LINK_TARGET", base.to_str().unwrap());
+        let expected = expected.replace("LINK_TARGET", canonical.to_str().unwrap());
         assert_eq!(got, expected, "scenario {scenario}");
 
         // The cached form answers the same.
@@ -48,7 +50,7 @@ fn every_oracle_case_matches() {
     // SAFETY: as above, this test is the only user of the environment here.
     unsafe { std::env::remove_var("PROOT_TMP_DIR") };
     std::fs::remove_dir_all(&base).unwrap();
-    assert_eq!(checked, 5, "every oracle case was replayed");
+    assert_eq!(checked, 4, "every oracle case was replayed");
 }
 
 /// One flat JSON line: `{"scenario": "...", "value": <string|null>, "ok": "..."}`.

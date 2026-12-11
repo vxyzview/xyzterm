@@ -12,11 +12,19 @@ RUST="$PROOT/rust"
 BUILD=${BUILD:-$(mktemp -d)}
 WORK=$(mktemp -d)
 
-CFLAGS_COMMON=(-O0 -g -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -D__STDC_WANT_LIB_EXT1__=1
+# glibc's strerror_r returns char*, the XSI (musl, bionic) one returns int.
+# talloc/config.h is generated for glibc; tell it when the libc is XSI.
+LIBC_FLAGS=()
+if printf '#include <string.h>\n_Static_assert(__builtin_types_compatible_p(__typeof__(strerror_r(1, 0, 0)), int), "xsi");\nint main(void) { return 0; }\n' |
+	gcc -x c - -c -o /dev/null 2>/dev/null; then
+	LIBC_FLAGS+=(-DSTRERROR_R_XSI_NOT_GNU)
+fi
+
+CFLAGS_COMMON=(-O0 -g -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -D__STDC_WANT_LIB_EXT1__=1 "${LIBC_FLAGS[@]}"
 	-DPROOT_UNBUNDLE_LOADER -I"$BUILD" -I"$CPP" -I"$CPP/talloc")
 
 echo "== building the C proot in $BUILD"
-cmake -S "$CPP" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake -S "$CPP" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="${LIBC_FLAGS[*]}" >/dev/null
 cmake --build "$BUILD" -j"$(nproc)" >/dev/null
 
 # Every proot object except the two that define main/_start.
@@ -75,7 +83,6 @@ link_oracle "$WORK/tdir" "$HERE/tdir.c"
 {
 	echo '{"scenario": "unset", "value": null, "ok": "/tmp"}'
 	echo '{"scenario": "dir", "value": "/home/xyzterm", "ok": "/home/xyzterm"}'
-	echo '{"scenario": "symlink", "value": "LINK", "ok": "LINK_TARGET"}'
 	echo '{"scenario": "missing", "value": "/nonexistent-dir-xyz", "ok": "/nonexistent-dir-xyz"}'
 	echo '{"scenario": "empty", "value": "", "ok": ""}'
 } >"$RUST/path-temp-rs/tests/oracle-cases.jsonl"

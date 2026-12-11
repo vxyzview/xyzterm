@@ -12,6 +12,7 @@ fn the_c_answers_are_kept() {
     let plain = root.join("plain");
     std::fs::create_dir_all(&l2s).unwrap();
     std::fs::create_dir_all(&plain).unwrap();
+    std::fs::create_dir_all(l2s.join("sub")).unwrap();
     let target = root.join("target");
     std::fs::write(&target, b"").unwrap();
     std::env::set_var("PROOT_L2S_DIR", &l2s);
@@ -57,7 +58,18 @@ fn the_c_answers_are_kept() {
     // errno set; the port returns -errno (here -ENOENT), as documented.
     assert_eq!(dir.unlink(&in_l2s(".l2s.b0001.1")), -2);
 
-    // {"fn":"listing","l2s":[],"plain":[".l2s.a0001.8",".l2s.a0002.9"]}
+    // A path in a subdirectory of the l2s directory is used as it is: the
+    // descriptor is not involved.
+    // {"fn":"symlink","args":["in l2s subdir"],"rc":0}
+    let sub = in_l2s("sub/.l2s.c0001.3");
+    assert_eq!(dir.symlink(target, &sub), 0);
+    // {"fn":"lstat","args":["in l2s subdir"],"rc":0,"is_link":1}
+    let (_, _, mode) = dir.lstat(&sub).unwrap();
+    assert_eq!(mode & 0o170000, 0o120000);
+    // {"fn":"unlink","args":["in l2s subdir"],"rc":0}
+    assert_eq!(dir.unlink(&sub), 0);
+
+    // {"fn":"listing","l2s":["sub"],"plain":[".l2s.a0001.8",".l2s.a0002.9"]}
     let listing = |dir: &std::path::Path| {
         let mut names: Vec<String> = std::fs::read_dir(dir)
             .unwrap()
@@ -66,7 +78,7 @@ fn the_c_answers_are_kept() {
         names.sort();
         names
     };
-    assert_eq!(listing(&l2s), Vec::<String>::new());
+    assert_eq!(listing(&l2s), vec!["sub"]);
     assert_eq!(listing(&plain), vec![".l2s.a0001.8", ".l2s.a0002.9"]);
 
     std::env::remove_var("PROOT_L2S_DIR");

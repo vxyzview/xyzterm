@@ -7,4 +7,7 @@
 {"fn":"rename","args":["in l2s -> outside"],"rc":0}
 {"fn":"unlink","args":["in l2s"],"rc":0}
 {"fn":"unlink","args":["missing"],"rc":-1}
-{"fn":"listing","l2s":[],"plain":[".l2s.a0001.8",".l2s.a0002.9"]}
+{"fn":"symlink","args":["in l2s subdir"],"rc":0}
+{"fn":"lstat","args":["in l2s subdir"],"rc":0,"is_link":1}
+{"fn":"unlink","args":["in l2s subdir"],"rc":0}
+{"fn":"listing","l2s":["sub"],"plain":[".l2s.a0001.8",".l2s.a0002.9"]}

@@ -54,7 +54,7 @@ pub fn get_link_count(host_path: &[u8]) -> std::ffi::c_int {
 
     let digits = &name[dot + 1..];
     let length = digits.len();
-    if !(4..=10).contains(&length) || (length > 4 && digits[0] == b'0') {
+    if !(4..=9).contains(&length) || (length > 4 && digits[0] == b'0') {
         return -1;
     }
 
@@ -81,10 +81,10 @@ pub fn read_link(symlink: &[u8]) -> Result<Vec<u8>, i32> {
     const PATH_MAX: usize = 4096;
     use std::os::unix::ffi::OsStrExt;
     let target = std::fs::read_link(std::ffi::OsStr::from_bytes(symlink))
-        .map_err(|error| error.raw_os_error().unwrap_or(5))?;
+        .map_err(|error| -error.raw_os_error().unwrap_or(5))?;
     let bytes = target.as_os_str().as_bytes();
     if bytes.len() >= PATH_MAX {
-        return Err(36); // -ENAMETOOLONG
+        return Err(-36); // -ENAMETOOLONG
     }
     Ok(bytes.to_vec())
 }
@@ -154,10 +154,88 @@ pub fn repair_chain_link(path: &[u8], target: &[u8], lost: &mut LostIntermediate
     }
 }
 
+/// Port of `read_chain_link()`: the content of the symbolic link `path` once
+/// it is repaired if needed, see `repair_chain_link()`, or -errno.
+pub fn read_chain_link(path: &[u8], lost: &mut LostIntermediates) -> Result<Vec<u8>, i32> {
+    let target = read_link(path)?;
+    Ok(repair_chain_link(path, &target, lost))
+}
+
+/// Port of `read_faked_hard_link()`: the intermediate the faked hard link
+/// `link` points to, or -EINVAL when `link` is not a faked hard link.
+pub fn read_faked_hard_link(
+    link: &[u8],
+    lost: &mut LostIntermediates,
+) -> Result<Vec<u8>, i32> {
+    let intermediate = read_chain_link(link, lost)?;
+    let Some((_, name)) = split_name(&intermediate) else {
+        return Err(-22); // -EINVAL, no slash
+    };
+    if !name.starts_with(PREFIX) {
+        return Err(-22); // -EINVAL
+    }
+    Ok(intermediate.to_vec())
+}
+
+/// Port of `resolve_faked_hard_link()`: the file the faked hard link `link`
+/// refers to, an intermediate resolving to itself, or -errno.
+pub fn resolve_faked_hard_link(
+    link: &[u8],
+    lost: &mut LostIntermediates,
+) -> Result<Vec<u8>, i32> {
+    let intermediate = read_faked_hard_link(link, lost)?;
+    match read_chain_link(&intermediate, lost) {
+        Ok(final_path) => Ok(final_path),
+        Err(-22) if is_intermediate_of(link, &intermediate) => Ok(intermediate),
+        Err(status) => Err(status),
+    }
+}
+
+/// Port of `read_intermediate()`: the file the intermediate points to, or
+/// -ENOENT when it is not a chain this extension made.
+pub fn read_intermediate(
+    intermediate: &[u8],
+    lost: &mut LostIntermediates,
+) -> Result<Vec<u8>, i32> {
+    let final_path = read_chain_link(intermediate, lost)?;
+    if !is_l2s_file(&final_path) {
+        return Err(-2); // -ENOENT
+    }
+    Ok(final_path)
+}
+
+/// Port of `find_intermediate()`: the intermediate of `final_path`, the name
+/// up to its last dot, when it points to the same file, or -errno.
+pub fn find_intermediate(
+    final_path: &[u8],
+    lost: &mut LostIntermediates,
+) -> Result<Vec<u8>, i32> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+
+    let Some(dot) = final_path.iter().rposition(|&c| c == b'.') else {
+        return Err(-22); // -EINVAL, no dot
+    };
+    let intermediate = &final_path[..dot];
+    let pointee = read_intermediate(intermediate, lost)?;
+
+    let statf = std::fs::metadata(std::ffi::OsStr::from_bytes(final_path))
+        .map_err(|error| -error_code(&error))?;
+    let statp = std::fs::metadata(std::ffi::OsStr::from_bytes(&pointee))
+        .map_err(|error| -error_code(&error))?;
+    if statf.dev() != statp.dev() || statf.ino() != statp.ino() {
+        return Err(-2); // -ENOENT
+    }
+    Ok(intermediate.to_vec())
+}
+
 /// Port of `is_final_file()`: whether `path` is the final file of a chain
 /// this extension made, that is, its intermediate (the name up to the last
 /// dot) points back at it.
-pub fn is_final_file(path: &[u8]) -> bool {
+///
+/// `lost` is the table `read_chain_link()` repairs with, see
+/// `repair_chain_link()`.
+pub fn is_final_file(path: &[u8], lost: &mut LostIntermediates) -> bool {
     if !is_l2s_file(path) {
         return false;
     }
@@ -165,7 +243,7 @@ pub fn is_final_file(path: &[u8]) -> bool {
         return false;
     };
     let intermediate = &path[..dot];
-    let Ok(target) = read_link(intermediate) else {
+    let Ok(target) = read_chain_link(intermediate, lost) else {
         return false;
     };
     is_same_entry(&target, path)
@@ -175,11 +253,10 @@ pub fn is_final_file(path: &[u8]) -> bool {
 /// final file of a chain this extension made (so it is no name of any file to
 /// the tracee), `dtype` being its `d_type` or `DT_UNKNOWN`.
 ///
-/// Each half of a chain has to point to the other, next to it. The C code
-/// repairs a chain whose directory was renamed while reading it
-/// (`repair_chain_link`); that repair is not ported, so a moved chain reads as
-/// broken here.
-pub fn is_internal_file(path: &[u8], dtype: u8) -> bool {
+/// Each half of a chain has to point to the other, next to it: a chain whose
+/// directory was renamed is repaired on the way (`read_chain_link()`), with
+/// `lost` the table of intermediates already looked for in vain.
+pub fn is_internal_file(path: &[u8], dtype: u8, lost: &mut LostIntermediates) -> bool {
     const DT_UNKNOWN: u8 = 0;
     const DT_LNK: u8 = 10;
     use std::os::unix::ffi::OsStrExt;
@@ -203,12 +280,12 @@ pub fn is_internal_file(path: &[u8], dtype: u8) -> bool {
     }
 
     if dtype != DT_LNK {
-        return is_final_file(path);
+        return is_final_file(path, lost);
     }
 
     // An intermediate points to its own name followed by the link count of
     // its file.
-    let Ok(target) = read_link(path) else {
+    let Ok(target) = read_chain_link(path, lost) else {
         return false;
     };
     if !is_intermediate_of(path, &target) || !in_same_directory(path, &target) {
@@ -493,9 +570,13 @@ pub fn is_same_entry(path1: &[u8], path2: &[u8]) -> bool {
 /// unset, which is the app's default).
 pub fn replace_symlink(path: &std::path::Path, target: &[u8]) -> std::ffi::c_int {
     const PATH_MAX: usize = 4096;
+    use std::os::unix::ffi::OsStrExt;
     let Some(parent) = path.parent() else {
         return -22; // -EINVAL, no slash in the path
     };
+    if parent.as_os_str().is_empty() {
+        return -22; // the C takes the last '/' of the whole path
+    }
     let pid = std::process::id();
 
     for i in 0..100 {
@@ -503,14 +584,11 @@ pub fn replace_symlink(path: &std::path::Path, target: &[u8]) -> std::ffi::c_int
             "{PREFIX_STR}repair.{pid}.{i}",
             PREFIX_STR = std::str::from_utf8(PREFIX).expect("PREFIX is ASCII")
         ));
-        let temporary = match std::ffi::OsStr::new(&temporary).to_str() {
+        let temporary = match temporary.to_str() {
             Some(text) if text.len() < PATH_MAX => temporary,
             _ => return -36, // -ENAMETOOLONG
         };
-        match std::os::unix::fs::symlink(
-            std::ffi::OsStr::new(std::str::from_utf8(target).unwrap_or("")),
-            &temporary,
-        ) {
+        match std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(target), &temporary) {
             Ok(()) => {
                 return match std::fs::rename(&temporary, path) {
                     Ok(()) => 0,
