@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -308,6 +309,7 @@ private fun PermissionProgress(
                                 },
                             )
                             .graphicsLayer {
+                                transformOrigin = TransformOrigin(0f, 0.5f)
                                 scaleX = 0.35f + 0.65f * fraction
                                 alpha = 0.45f + 0.55f * fraction
                             },

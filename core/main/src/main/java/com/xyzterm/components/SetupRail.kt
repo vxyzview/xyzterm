@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -65,6 +66,7 @@ fun SetupProgressLine(
                                 },
                             )
                             .graphicsLayer {
+                                transformOrigin = TransformOrigin(0f, 0.5f)
                                 scaleX = 0.35f + 0.65f * fraction
                                 alpha = 0.45f + 0.55f * fraction
                             },
