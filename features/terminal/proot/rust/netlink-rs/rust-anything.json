@@ -1,0 +1,12 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/home/xyzterm/features/terminal/proot/src/main/cpp",
+  "unit": "syscall/netlink_fds.c",
+  "language": "c",
+  "kind": "c-abi",
+  "crate_name": "netlink-rs",
+  "exports": [],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}
