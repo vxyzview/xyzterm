@@ -7,7 +7,8 @@ pub mod port;
 use port::ElfAuxVector;
 use std::ffi::c_int;
 
-/// proot's `word_t` (`arch.h`): `unsigned long`.
+/// proot's `word_t` (`arch.h`): `unsigned long`. The host runs proot as a
+/// 64-bit program (`sizeof(word_t) == sizeof(u64)`), so the C ABI uses `u64`.
 pub type Word = u64;
 
 /// The opaque `Tracee` of proot (`tracee/tracee.h`).
