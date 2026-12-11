@@ -115,3 +115,114 @@ pub fn join_paths(paths: &[Option<&str>]) -> Result<String, i32> {
     }
     Ok(result)
 }
+
+/// Port of `getcwd2()` in the nominal case (no tracee): the current working
+/// directory, or `-errno`.
+pub fn getcwd2() -> Result<Vec<u8>, i32> {
+    use std::os::unix::ffi::OsStringExt;
+
+    let cwd = std::env::current_dir().map_err(|error| -error.raw_os_error().unwrap_or(5))?;
+    let cwd = cwd.into_os_string().into_vec();
+    if cwd.len() >= PATH_MAX {
+        return Err(-36); // -ENAMETOOLONG
+    }
+    Ok(cwd)
+}
+
+/// Port of `realpath2()` in the nominal case (no tracee): the canonicalized
+/// `path`, keeping the final component when `deref_final` is false, or
+/// `-errno`.
+pub fn realpath2(path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32> {
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+
+    let path = std::ffi::OsStr::from_bytes(path);
+    let name = path
+        .as_bytes()
+        .iter()
+        .rposition(|&c| c == b'/')
+        .map_or(path.as_bytes(), |slash| &path.as_bytes()[slash + 1..]);
+
+    // realpath(3) dereferences the final component in any case: a symbolic
+    // link to a multi-call program would be run under that program's name.
+    if deref_final || name.is_empty() || name == b"." || name == b".." {
+        let resolved =
+            std::fs::canonicalize(path).map_err(|error| -error.raw_os_error().unwrap_or(5))?;
+        return Ok(resolved.into_os_string().into_vec());
+    }
+
+    let parent = &path.as_bytes()[..path.as_bytes().len() - name.len()];
+    let parent = if parent.is_empty() {
+        b".".as_slice()
+    } else {
+        parent
+    };
+    let parent = std::fs::canonicalize(std::ffi::OsStr::from_bytes(parent))
+        .map_err(|error| -error.raw_os_error().unwrap_or(5))?;
+    let parent = String::from_utf8_lossy(&parent.into_os_string().into_vec()).into_owned();
+    let name = String::from_utf8_lossy(name).into_owned();
+    Ok(join_paths(&[Some(parent.as_str()), Some(name.as_str())])?.into_bytes())
+}
+
+/// Port of `which()` in the nominal case (no tracee): the guest path of the
+/// shell `command`, searched in the `:`-separated `paths` (or `$PATH` when
+/// `paths` is `None`), or the `-errno` the C returns (it only prints why).
+pub fn which(paths: Option<&str>, command: &str) -> Result<String, i32> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let is_explicit = command.contains('/');
+
+    let mut found = false;
+    if let Ok(host_path) = realpath2(command.as_bytes(), true) {
+        let host_path = String::from_utf8_lossy(&host_path).into_owned();
+        if let Ok(statr) = std::fs::metadata(&host_path) {
+            if is_explicit && !statr.is_file() {
+                return Err(-13); // -EACCES
+            }
+            if is_explicit && (statr.permissions().mode() & 0o100) == 0 {
+                return Err(-13); // -EACCES
+            }
+            found = realpath2(command.as_bytes(), false).is_ok();
+        }
+    }
+
+    if is_explicit {
+        return if found { Ok(command.to_string()) } else { Err(-1) };
+    }
+
+    let from_env;
+    let paths = match paths {
+        Some(paths) => paths,
+        None => {
+            from_env = std::env::var("PATH").unwrap_or_default();
+            from_env.as_str()
+        }
+    };
+    if paths.is_empty() {
+        return Err(-1);
+    }
+
+    for dir in paths.split(':') {
+        let dir = if dir.is_empty() { "." } else { dir };
+        if dir.len() + command.len() + 2 >= PATH_MAX {
+            continue;
+        }
+        let Ok(path) = join_paths(&[Some(dir), Some(command)]) else {
+            continue;
+        };
+        let Ok(host_path) = realpath2(path.as_bytes(), true) else {
+            continue;
+        };
+        let host_path = String::from_utf8_lossy(&host_path).into_owned();
+        let Ok(statr) = std::fs::metadata(&host_path) else {
+            continue;
+        };
+        if statr.is_file()
+            && (statr.permissions().mode() & 0o100) != 0
+            && let Ok(guest_path) = realpath2(path.as_bytes(), false)
+        {
+            return Ok(String::from_utf8_lossy(&guest_path).into_owned());
+        }
+    }
+
+    Err(-1)
+}

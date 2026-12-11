@@ -74,6 +74,10 @@ echo "== path/canon helpers (canon.c + canon_test.c)"
 link_oracle "$WORK/canon" path/canon.c.o "$HERE/canon.c" "$HERE/canon_test.c"
 (cd "$WORK" && ./canon) >"$RUST/path-canon-rs/tests/oracle-cases.jsonl"
 
+echo "== which, realpath2, getcwd2 (pathpath.c)"
+link_oracle "$WORK/pathpath" "$HERE/pathpath.c"
+(cd "$WORK" && ./pathpath) >"$RUST/path-rs/tests/pathpath-cases.jsonl"
+
 echo "== path/path string helpers (pathstr.c)"
 link_oracle "$WORK/pathstr" "$HERE/pathstr.c"
 (cd "$WORK" && ./pathstr) >"$RUST/path-string-rs/tests/oracle-cases.jsonl"

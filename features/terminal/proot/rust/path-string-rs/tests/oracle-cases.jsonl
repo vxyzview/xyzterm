@@ -58,4 +58,5 @@
 {"fn":"strip_root","args":["/rootfs","/rootfs2/x",false],"ok":0,"out":"/rootfs2/x"}
 {"fn":"strip_root","args":["/rootfs","/rootfs/etc",false],"ok":5,"out":"/etc"}
 {"fn":"strip_root","args":["/rootfs","/proc/self/fd/3",false],"ok":0,"out":"/proc/self/fd/3"}
+{"fn":"strip_root","args":["","/",true],"ok":-1,"out":"/"}
 {"fn":"strip_root","args":["/a/b/c","/a/b",true],"ok":-1,"out":"/a/b"}

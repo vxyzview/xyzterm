@@ -38,24 +38,6 @@
   "classes": [],
   "js_only": [
     {
-      "name": "which",
-      "file": "path/path.c",
-      "line": 153,
-      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
-    },
-    {
-      "name": "realpath2",
-      "file": "path/path.c",
-      "line": 258,
-      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
-    },
-    {
-      "name": "getcwd2",
-      "file": "path/path.c",
-      "line": 298,
-      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
-    },
-    {
       "name": "chop_finality",
       "file": "path/path.c",
       "line": 319,
