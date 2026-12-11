@@ -142,6 +142,27 @@ impl Loader {
         self.run_statements(&script.statements, stack, syscalls)
     }
 
+    /// [`Loader::run`] over the raw load script `script` of `word_size`
+    /// bytes per word, as the C reads it: the byte stream itself.
+    pub fn run_bytes(
+        &mut self,
+        script: &[u8],
+        word_size: usize,
+        stack: &mut dyn Stack,
+        syscalls: &mut dyn LoaderSyscalls,
+    ) -> LoaderOutcome {
+        let mut statements = Vec::new();
+        let mut cursor = 0;
+        while cursor < script.len() {
+            let Ok((statement, size)) = LoadStatement::decode(&script[cursor..], word_size) else {
+                break;
+            };
+            statements.push(statement);
+            cursor += size;
+        }
+        self.run_statements(&statements, stack, syscalls)
+    }
+
     /// [`Loader::run`] over decoded statements.
     pub fn run_statements(
         &mut self,
@@ -656,6 +677,36 @@ mod tests {
             .unwrap();
         assert_eq!(*syscall, Syscall::Execve);
         assert_eq!(args, &vec![1, 0x1000, 0x4000, 2, 3, 4]);
+    }
+
+    #[test]
+    fn the_script_is_decoded_from_bytes() {
+        let statements = vec![
+            LoadStatement::Open(Open {
+                string_address: 0x3000,
+            }),
+            LoadStatement::Start(start()),
+        ];
+        let mut script = Vec::new();
+        for statement in &statements {
+            script.extend(statement.encode(8));
+        }
+        let mut memory = Memory::default();
+        memory.put_bytes(0x1000, &0u64.to_ne_bytes());
+        memory.put_bytes(0x1008, &0x2000u64.to_ne_bytes());
+        memory.put_bytes(0x2000, b"/bin/sh\0");
+        let mut syscalls = FakeSyscalls::default();
+        syscalls.answered(&[3]);
+        let mut loader = Loader::new();
+        let outcome = loader.run_bytes(&script, 8, &mut memory, &mut syscalls);
+        assert_eq!(
+            outcome,
+            LoaderOutcome::Branch {
+                stack_pointer: 0x1000,
+                entry_point: 0x4000
+            }
+        );
+        assert_eq!(syscalls.calls[0].0, Syscall::OpenAt);
     }
 
     #[test]
