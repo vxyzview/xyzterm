@@ -45,7 +45,6 @@ fn find_in(table: &[(u16, u16)], sysnum: std::ffi::c_int) -> Option<u16> {
         .find_map(|&(arch, e)| (std::ffi::c_int::from(e) == sysnum).then_some(arch))
 }
 
-
 // The sysnum tables are generated from the C tables: each pair is (arch number,
 // PR_<name> index in syscall/sysnums.list). Several arch numbers can share one
 // index; the C loop returns the first, so the pairs stay in arch order.
