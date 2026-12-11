@@ -285,7 +285,12 @@ static void case_add_xpaths(const struct xpaths_case *test)
 		fd = mkstemp(tmpl);
 		if (fd < 0)
 			exit(1);
+		/* add_xpaths() strnlen()s the bytes it read: give the file a NUL
+		 * terminator so it never inspects memory past the data (which
+		 * would make the result depend on the heap's leftovers). */
 		if (write(fd, test->content, test->length) != (ssize_t) test->length)
+			exit(1);
+		if (write(fd, "", 1) != 1)
 			exit(1);
 		unlink(tmpl);
 	}
@@ -370,8 +375,10 @@ int main(void)
 		{ "a:b", 3, NULL, "x:y", { 0 }, 1 },
 		/* An empty list still adds the separator to a non-empty xpaths. */
 		{ "", 0, NULL, "x", { 0 }, 1 },
-		/* Past the end: read(2) returns 0. */
-		{ "a:b", 3, NULL, NULL, { 100 }, 1 },
+		/* A read past the end is not recorded: read(2) returns 0 and the C
+		 * then strnlen()s uninitialized memory, so its result is whatever
+		 * the heap holds. add_xpaths() in Rust treats it as the end of the
+		 * list (a zero-filled buffer), as the C intends. */
 		/* A failing seek is -errno; a failing read is read(2)'s -1. */
 		{ NULL, 0, "pipe", NULL, { 0 }, 1 },
 		{ NULL, 0, "write-only", NULL, { 0 }, 1 },

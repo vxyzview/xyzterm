@@ -377,5 +377,5 @@ fn the_recorded_cases_match() {
         checked += 1;
     }
 
-    assert_eq!(checked, 46);
+    assert_eq!(checked, 45);
 }
