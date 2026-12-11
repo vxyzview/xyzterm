@@ -302,8 +302,8 @@ impl Extensions {
     }
 
     /// The C's `talloc_free(extension)`: runs the REMOVED event, then
-    /// forgets the extension.
-    fn remove(&mut self, extension: ExtensionId) {
+    /// forgets the extension.  Public as `TALLOC_FREE(extension)` is.
+    pub fn remove(&mut self, extension: ExtensionId) {
         self.notify_one(extension, ExtensionEvent::Removed, 0, 0);
         if let Some(record) = self.get_extension_mut(extension) {
             record.alive = false;
