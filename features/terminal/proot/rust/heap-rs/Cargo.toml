@@ -1,0 +1,26 @@
+[package]
+name = "heap-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+publish = false
+description = "Rust port of `syscall/heap.c`, the emulated heap of the tracee over a memory mapping"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+# Export only the `rust_anything_` names, to link beside the original C code.
+shadow = []
+
+[dependencies]
+
+[profile.release]
+lto = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rust]
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"

@@ -110,3 +110,72 @@ pub fn sysvipc_msg_match(sender_type: i32, receiver_filter: i32, receiver_flag: 
 
     matched
 }
+
+/// `RLIMIT_STACK` from `<sys/resource.h>` on Linux.
+pub const RLIMIT_STACK: u64 = 3;
+
+/// `RLIM_INFINITY` from `<sys/resource.h>`: no limit, all bits set.
+pub const RLIM_INFINITY: u64 = u64::MAX;
+
+/// The C `struct rlimit64`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rlimit64 {
+    /// The soft limit, `rlim_cur`.
+    pub rlim_cur: u64,
+    /// The hard limit, `rlim_max`.
+    pub rlim_max: u64,
+}
+
+/// The tracee side of `translate_setrlimit_exit()` (`syscall/rlimit.c`): the
+/// stack limit the tracee asked for, or `None` when this call does not
+/// concern the stack limit.
+///
+/// `resource` and `address` are the ORIGINAL registers `SYSARG_2` and
+/// `SYSARG_3` for prlimit64(2), `SYSARG_1` and `SYSARG_2` for setrlimit(2);
+/// `given` is the value read at `address` (a word for setrlimit, a 64-bit
+/// value for prlimit). A 32-bit `RLIM_INFINITY` read by a 32-on-64 tracee is
+/// widened to the 64-bit one, as the C does.
+pub fn tracee_stack_limit(
+    is_prlimit: bool,
+    resource: u64,
+    address: u64,
+    given: u64,
+    is_32on64: bool,
+) -> Option<u64> {
+    // Not the resource we're looking for?
+    if resource != RLIMIT_STACK {
+        return None;
+    }
+
+    if is_prlimit {
+        // Not the prlimit usage we're looking for?
+        if address == 0 {
+            return None;
+        }
+        Some(given)
+    } else if is_32on64 && given == u64::from(u32::MAX) {
+        // Convert this special value from 32-bit to 64-bit, if needed.
+        Some(RLIM_INFINITY)
+    } else {
+        Some(given)
+    }
+}
+
+/// The PRoot side of `translate_setrlimit_exit()` (`syscall/rlimit.c`):
+/// PRoot's stack limit once it follows the tracee's, or `None` when it needs
+/// no change -- the tracee's limit is not above PRoot's current soft limit.
+/// The hard limit is kept as is.
+///
+/// A caller that could not read PRoot's current limit (`prlimit64` failed)
+/// has nothing to compare and keeps it unchanged too.
+pub fn stack_limit_increase(tracee_stack_limit: u64, proot_stack: Rlimit64) -> Option<Rlimit64> {
+    // No need to increase current PRoot's stack limit?
+    if proot_stack.rlim_cur >= tracee_stack_limit {
+        return None;
+    }
+
+    Some(Rlimit64 {
+        rlim_cur: tracee_stack_limit,
+        rlim_max: proot_stack.rlim_max,
+    })
+}

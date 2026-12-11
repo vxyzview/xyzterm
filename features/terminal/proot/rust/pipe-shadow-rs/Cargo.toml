@@ -1,0 +1,19 @@
+[package]
+name = "pipe-shadow-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Rust port of PRoot's syscall/pipe_shadow.c"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+shadow = []
+
+[lints.clippy]
+all = "warn"
+
+[lints.rust]
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
