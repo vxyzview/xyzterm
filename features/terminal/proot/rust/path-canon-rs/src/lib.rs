@@ -1,9 +1,21 @@
-//! Helpers of proot's path canonicalization (`path/canon.c`): moving over a
-//! path one component at a time, backwards and forwards.
+//! Port of proot's path canonicalization (`path/canon.c`): resolving a guest
+//! path component by component, in the guest namespace, following the
+//! symbolic links through a [`Host`] that owns the tracee's bindings.
 //!
 //! The C works on mutable NUL-terminated buffers; here the path is a Rust
 //! string that stays absolute, and the C string operations (trailing slash
 //! skipping, the "don't pop over /" rule) are reproduced as they are.
+//!
+//! Ported: `pop_component()`, `next_component()`, `substitute_binding_stat()`
+//! (as [`canonicalize_in`]'s host calls), `canonicalize_in()`,
+//! `canonicalize()` and `canonicalize_in_root()`.
+//!
+//! Not ported here: the `HOST_PATH` and `SYMLINK_DEREFERENCED` extension
+//! notifications and the `build_glue()` call at binding initialization, which
+//! need the extension machinery (`extension/extension.c`, `path/glue.c`).
+
+use path_rs::port::{Comparison, join_paths, PATH_MAX};
+use path_rs::port::compare_paths;
 
 /// How a component ends the path, as `Finality` in `path/path.h`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -95,67 +107,99 @@ pub fn next_component<'a>(cursor: &mut &'a str) -> Result<(&'a str, Finality), i
     } else {
         Finality::NotFinal
     };
-    // The C turns a final "." into FINAL_DOT in canonicalize_in(); doing it
-    // here keeps that rule with the component reader.
-    let finality = if finality.is_final() && component == "." {
-        Finality::FinalDot
-    } else {
-        finality
-    };
     Ok((component, finality))
 }
 
-/// What `canonicalize_in()` asks of the tracee: resolve bindings and say what
-/// a path component is on the host side. The C functions are
-/// `substitute_binding()` and `substitute_binding_stat()`; a caller that owns
-/// the tracee implements them, or resolves nothing for a plain path.
+/// The actions of `readlink_proc()`.
+pub const DEFAULT: i32 = 0;
+/// The link was emulated: its content is already the guest path to
+/// canonicalize.
+pub const CANONICALIZE: i32 = 1;
+/// The link was emulated and must not be dereferenced (nor canonicalized)
+/// when it is the very final component.
+pub const DONT_CANONICALIZE: i32 = 2;
+
+/// What `substitute_binding_stat()` asks of the tracee: resolve bindings and
+/// say what a path component is on the host side. A caller that owns the
+/// tracee implements them, or resolves nothing for a plain path.
 pub trait Host {
-    /// Map a guest path to its host path (bindings applied), in place.
+    /// `substitute_binding(tracee, GUEST, path)`: map a guest path to its
+    /// host path (bindings applied), in place.
     fn substitute_binding(&mut self, guest_path: &mut String) -> Result<(), i32>;
 
-    /// What the host path is once bindings are applied: `Ok(None)` when it
-    /// does not exist, `Ok(Some(mode))` with its lstat mode otherwise, or
-    /// `Err(status)` when a non-final component is neither a directory nor a
-    /// symlink (`-ENOENT`/`-ENOTDIR`) or the lookup failed.
-    fn component(&mut self, guest_path: &str, finality: Finality) -> Result<Option<u32>, i32>;
+    /// The `lstat(2)` part of `substitute_binding_stat()`: the mode of the
+    /// host path, or `Err(-errno)` when it can not be read (`-ENOENT` when it
+    /// does not exist or must be skipped, the f2fs bug). The `/linkerconfig`
+    /// special case and the extension notifications belong to the caller.
+    fn lstat(&mut self, host_path: &str) -> Result<u32, i32>;
 
-    /// The content of the symbolic link at this host path, `None` when it can
-    /// not be read as one.
+    /// `readlink(host_path)`: the content of the symbolic link, `None` when
+    /// it can not be read as one or is too long.
     fn readlink(&mut self, host_path: &str) -> Option<String>;
 
-    /// Emulate `/proc` links: `(action, path)` as `readlink_proc()` answers.
+    /// `readlink_proc(tracee, scratch_path, proc_base, component, comparison)`:
+    /// `(status, path)` where status is [`DEFAULT`], [`CANONICALIZE`],
+    /// [`DONT_CANONICALIZE`] or `-errno`, as the C returns it.
     fn readlink_proc(
         &mut self,
-        base: &str,
+        scratch_path: &str,
+        proc_base: &str,
         component: &str,
-        comparison: u8,
-    ) -> (u8, Option<String>);
+        comparison: Comparison,
+    ) -> (i32, Option<String>);
+
+    /// `detranslate_path(tracee, path, referrer)`: remove the leading "root"
+    /// part from a host path, in place. Errors are `-errno`.
+    fn detranslate_path(&mut self, path: &mut String, referrer: &str) -> Result<(), i32>;
 }
 
-/// `S_IFLNK` and `S_IFDIR` from the C headers, without libc.
+/// `S_IFLNK`, `S_IFDIR` and `S_IFMT` from the C headers, without libc.
 const S_IFMT: u32 = 0o170000;
 const S_IFDIR: u32 = 0o040000;
 const S_IFLNK: u32 = 0o120000;
 
-/// The actions of `readlink_proc()`.
-pub const DEFAULT: u8 = 0;
-pub const CANONICALIZE: u8 = 1;
-pub const DONT_CANONICALIZE: u8 = 2;
-
 /// The C `MAXSYMLINKS`.
 const MAXSYMLINKS: u32 = 32;
 
-/// The C `join_paths(2, result, path, component)`: one separator between
-/// the two, none doubled.  The shared port (`path-rs`) is checked against the
-/// C by its oracle.
-fn join_paths(path: &str, component: &str) -> Result<String, i32> {
-    path_rs::port::join_paths(&[Some(path), Some(component)])
+/// Port of `substitute_binding_stat()` as the loop uses it: returns
+/// `Ok(true)` for a symlink, `Ok(false)` for anything else.
+fn substitute_binding_stat<H: Host>(
+    host: &mut H,
+    finality: Finality,
+    guest_path: &str,
+    host_path: &mut String,
+) -> Result<bool, i32> {
+    *host_path = guest_path.to_string();
+    host.substitute_binding(host_path)?;
+
+    let mut mode = 0;
+    let mut status = 0;
+    match host.lstat(host_path) {
+        Ok(mode_of_file) => mode = mode_of_file,
+        Err(error) => status = error,
+    }
+
+    // Return an error if a non-final component isn't a directory nor a
+    // symlink. The error is "No such file or directory" if this component
+    // doesn't exist, otherwise the error is "Not a directory".
+    if !finality.is_final() && mode & S_IFMT != S_IFDIR && mode & S_IFMT != S_IFLNK {
+        return Err(if status < 0 { -2 } else { -20 }); // -ENOENT / -ENOTDIR
+    }
+
+    Ok(mode & S_IFMT == S_IFLNK)
 }
 
 /// Port of `canonicalize_in()`: canonicalize `user_path` into `guest_path`,
 /// like `man 3 realpath`, scoped to `root` when it is given (openat2's
 /// RESOLVE_IN_ROOT), resolving "." and ".." and following symbolic links
-/// through `host`. `deref_final` is false for syscalls like lstat.
+/// through `host`. `deref_final` is false for syscalls like lstat(2).
+///
+/// `recursion_level` is 0 at the first level, `resolves_final` says whether
+/// the final component is the final one of the whole translation (see the C).
+// `resolves_final` only feeds the extension notifications in the C, which
+// are not part of this seam yet: it is carried down the recursion so that
+// porting them does not change the signature.
+#[allow(clippy::only_used_in_recursion)]
 pub fn canonicalize_in<H: Host>(
     host: &mut H,
     root: Option<&str>,
@@ -163,12 +207,8 @@ pub fn canonicalize_in<H: Host>(
     deref_final: bool,
     guest_path: &mut String,
     recursion_level: u32,
-    // Only meaningful once the extension notifications are part of the seam:
-    // it says whether the final component is the final one of the translation.
-    _resolves_final: bool,
+    resolves_final: bool,
 ) -> Result<(), i32> {
-    const PATH_MAX: usize = 4096;
-
     // Avoid infinite loop on circular links.
     if recursion_level > MAXSYMLINKS {
         return Err(-40); // -ELOOP
@@ -194,12 +234,19 @@ pub fn canonicalize_in<H: Host>(
         finality = step_finality;
 
         if component == "." {
+            // The C keeps a final ".": see the end of canonicalize_in().
+            if finality.is_final() {
+                finality = Finality::FinalDot;
+            }
             continue;
         }
 
         if component == ".." {
             // As "/..", ".." from the root is the root.
-            let at_root = root.is_some_and(|root| root == guest_path.as_str());
+            let at_root = root.is_some_and(|root| compare_paths(
+                Some(root.as_bytes()),
+                Some(guest_path.as_bytes()),
+            ) == Comparison::PathsAreEqual);
             if !at_root {
                 pop_component(guest_path);
             }
@@ -209,13 +256,12 @@ pub fn canonicalize_in<H: Host>(
             continue;
         }
 
-        let scratch_path = join_paths(guest_path, component)?;
+        let scratch_path = join_paths(&[Some(guest_path.as_str()), Some(component)])?;
 
         // Resolve bindings and check that a non-final component exists and
         // is a directory or a symlink.
-        let mode = host.component(&scratch_path, finality)?;
-        let mode = mode.unwrap_or(0);
-        let is_link = mode & S_IFMT == S_IFLNK;
+        let mut host_path = String::new();
+        let is_link = substitute_binding_stat(host, finality, &scratch_path, &mut host_path)?;
 
         // Nothing special to do if it's not a link, or if we explicitly ask
         // to not dereference the final one (lstat(2)).
@@ -224,31 +270,60 @@ pub fn canonicalize_in<H: Host>(
             continue;
         }
 
-        // It's a link: dereference and canonicalize so we don't go outside
-        // the root.
-        let mut host_path = scratch_path.clone();
-        host.substitute_binding(&mut host_path)?;
-
+        // It's a link, so we have to dereference *and* canonicalize to
+        // ensure we are not going outside the new root.
         // Some links in /proc are generated by the kernel: emulate them.
-        let proc_comparison = compare_proc(guest_path);
+        let mut comparison = compare_paths(Some(b"/proc"), Some(guest_path.as_bytes()));
+        let mut proc_base = guest_path.clone();
+
+        // If guest_path is not under /proc directly, check whether it aliases
+        // /proc via a binding (e.g. /oldroot/proc when /oldroot is bound to
+        // /). Otherwise links like /oldroot/proc/self would be resolved by
+        // the real kernel readlink and return PRoot's own pid.
+        if comparison != Comparison::PathsAreEqual && comparison != Comparison::Path1IsPrefix {
+            let mut alias_base = guest_path.clone();
+            let _ = host.substitute_binding(&mut alias_base);
+            if alias_base != *guest_path {
+                comparison = compare_paths(Some(b"/proc"), Some(alias_base.as_bytes()));
+                proc_base = alias_base;
+            }
+        }
+
         if matches!(
-            proc_comparison,
-            ProcComparison::Equal | ProcComparison::Prefix
+            comparison,
+            Comparison::PathsAreEqual | Comparison::Path1IsPrefix
         ) {
-            let (action, path) = host.readlink_proc(guest_path, component, proc_comparison as u8);
+            let (action, path) = host.readlink_proc(
+                &scratch_path,
+                &proc_base,
+                component,
+                comparison,
+            );
+
+            // The links of a process, like "/proc/<PID>/fd/<FD>", are
+            // "magic": the kernel doesn't follow them in a scoped resolution.
+            // "/proc/self" isn't, its content is "<PID>", relative to the
+            // directory it lies in, not to root.
             if root.is_some()
-                && proc_comparison == ProcComparison::Prefix
+                && comparison == Comparison::Path1IsPrefix
                 && (action == CANONICALIZE || action == DONT_CANONICALIZE)
             {
                 return Err(-18); // -EXDEV
             }
+
+            let referee_path = if root.is_some() && action == CANONICALIZE {
+                path.as_ref().map(|referee| {
+                    referee.rsplit_once('/').map(|(_, last)| last.to_string()).unwrap_or_else(|| referee.clone())
+                })
+            } else {
+                path.clone()
+            };
+
             match action {
                 CANONICALIZE => {
-                    let referee = path.ok_or(-5)?;
-                    let referee = if root.is_some() {
-                        referee.rsplit('/').next().unwrap_or(&referee).to_string()
-                    } else {
-                        referee
+                    // The symlink is already dereferenced, now canonicalize it.
+                    let Some(referee) = referee_path else {
+                        return Err(-5); // -EIO
                     };
                     symlinks_followed += 1;
                     canonicalize_in(
@@ -258,24 +333,25 @@ pub fn canonicalize_in<H: Host>(
                         true,
                         guest_path,
                         recursion_level + symlinks_followed,
-                        _resolves_final && finality.is_final(),
+                        resolves_final && finality.is_final(),
                     )?;
-                    // A non-final canonicalized symlink must be a directory.
-                    host.component(guest_path, finality)?;
+                    // Check that a non-final canonicalized symlink is a
+                    // directory.
+                    let mut host_path = String::new();
+                    substitute_binding_stat(host, finality, guest_path, &mut host_path)?;
                     continue;
                 }
                 DONT_CANONICALIZE => {
+                    // If and only very final, this symlink shouldn't be
+                    // dereferenced nor canonicalized.
                     if finality == Finality::FinalNormal {
                         *guest_path = path.ok_or(-5)?;
                         return Ok(());
                     }
                 }
                 // -errno: the C returns the status as it is.
-                _ => {
-                    if action > DONT_CANONICALIZE {
-                        return Err(-i32::from(action));
-                    }
-                }
+                _ if action < 0 => return Err(action),
+                _ => {}
             }
         }
 
@@ -286,6 +362,11 @@ pub fn canonicalize_in<H: Host>(
             return Err(-36); // -ENAMETOOLONG
         }
 
+        // Remove the leading "root" part if needed, it's useful for
+        // "/proc/self/cwd/" for instance.
+        let mut referee = referee;
+        host.detranslate_path(&mut referee, &host_path)?;
+
         // The referee may be relative: it is then relative to guest_path.
         symlinks_followed += 1;
         canonicalize_in(
@@ -295,9 +376,13 @@ pub fn canonicalize_in<H: Host>(
             true,
             guest_path,
             recursion_level + symlinks_followed,
-            _resolves_final && finality.is_final(),
+            resolves_final && finality.is_final(),
         )?;
-        host.component(guest_path, finality)?;
+
+        // Check that a non-final canonicalized/dereferenced symlink exists
+        // and is a directory.
+        let mut host_path = String::new();
+        substitute_binding_stat(host, finality, guest_path, &mut host_path)?;
     }
 
     // At the first level, keep the initial semantic of user_path: a
@@ -305,8 +390,8 @@ pub fn canonicalize_in<H: Host>(
     if recursion_level == 0 {
         match finality {
             Finality::FinalNormal => {}
-            Finality::FinalSlash => *guest_path = join_paths(guest_path, "")?,
-            Finality::FinalDot => *guest_path = join_paths(guest_path, ".")?,
+            Finality::FinalSlash => *guest_path = join_paths(&[Some(guest_path.as_str()), Some("")])?,
+            Finality::FinalDot => *guest_path = join_paths(&[Some(guest_path.as_str()), Some(".")])?,
             _ => unreachable!("the loop ends on a final component"),
         }
     }
@@ -314,29 +399,46 @@ pub fn canonicalize_in<H: Host>(
     Ok(())
 }
 
-/// `compare_paths("/proc", path)`, as the three-way answer the loop needs.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ProcComparison {
-    Equal = 0,
-    Prefix = 1,
-    Other = 3,
+/// Port of `canonicalize()`: canonicalize `user_path` relative to
+/// `guest_path`, regarding to the tracee's root (through `host`).
+pub fn canonicalize<H: Host>(
+    host: &mut H,
+    user_path: &str,
+    deref_final: bool,
+    guest_path: &mut String,
+    recursion_level: u32,
+) -> Result<(), i32> {
+    canonicalize_in(
+        host,
+        None,
+        user_path,
+        deref_final,
+        guest_path,
+        recursion_level,
+        recursion_level == 0,
+    )
 }
 
-fn compare_proc(path: &str) -> ProcComparison {
-    let path = path.as_bytes();
-    let proc = b"/proc";
-    if path == proc {
-        ProcComparison::Equal
-    } else if path.starts_with(proc) && path.get(proc.len()) == Some(&b'/') {
-        ProcComparison::Prefix
-    } else {
-        ProcComparison::Other
+/// Port of `canonicalize_in_root()`: canonicalize `user_path` as if `root`,
+/// a canonicalized guest path, were the root directory, like openat(2) with
+/// RESOLVE_IN_ROOT.
+pub fn canonicalize_in_root<H: Host>(
+    host: &mut H,
+    root: &str,
+    user_path: &str,
+    deref_final: bool,
+    guest_path: &mut String,
+) -> Result<(), i32> {
+    if root.len() >= PATH_MAX {
+        return Err(-36); // -ENAMETOOLONG
     }
+    *guest_path = root.to_string();
+    canonicalize_in(host, Some(root), user_path, deref_final, guest_path, 0, true)
 }
 
-/// A `Host` with no bindings and the real filesystem: every guest path is
+/// A [`Host`] with no bindings and the real filesystem: every guest path is
 /// its own host path. This is proot running with its rootfs at "/", which is
-/// how the loop is checked against the real C.
+/// how the loop is checked against the real behaviour.
 pub struct RealFilesystemHost;
 
 impl Host for RealFilesystemHost {
@@ -344,24 +446,12 @@ impl Host for RealFilesystemHost {
         Ok(())
     }
 
-    fn component(&mut self, guest_path: &str, finality: Finality) -> Result<Option<u32>, i32> {
+    fn lstat(&mut self, host_path: &str) -> Result<u32, i32> {
         use std::os::unix::ffi::OsStrExt;
         use std::os::unix::fs::MetadataExt;
-        match std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(guest_path.as_bytes())) {
-            Ok(metadata) => {
-                let mode = metadata.mode();
-                if !finality.is_final() && mode & S_IFMT != S_IFDIR && mode & S_IFMT != S_IFLNK {
-                    return Err(-20); // -ENOTDIR
-                }
-                Ok(Some(mode))
-            }
-            Err(_) => {
-                if !finality.is_final() {
-                    return Err(-2); // -ENOENT
-                }
-                Ok(None)
-            }
-        }
+        std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(host_path.as_bytes()))
+            .map(|metadata| metadata.mode())
+            .map_err(|error| -error.raw_os_error().unwrap_or(5))
     }
 
     fn readlink(&mut self, host_path: &str) -> Option<String> {
@@ -372,11 +462,273 @@ impl Host for RealFilesystemHost {
 
     fn readlink_proc(
         &mut self,
-        _base: &str,
+        _scratch_path: &str,
+        _proc_base: &str,
         _component: &str,
-        _comparison: u8,
-    ) -> (u8, Option<String>) {
+        _comparison: Comparison,
+    ) -> (i32, Option<String>) {
         // No /proc emulation here: the real kernel links are read instead.
         (DEFAULT, None)
+    }
+
+    fn detranslate_path(&mut self, _path: &mut String, _referrer: &str) -> Result<(), i32> {
+        // No bindings, no root: nothing to remove.
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+
+    /// A host with a small in-memory tree: paths are the real ones of the
+    /// test's temporary directory, relative to a fake root.
+    #[derive(Default)]
+    struct FakeHost {
+        /// path -> (mode, link content)
+        tree: BTreeMap<String, (u32, Option<String>)>,
+        /// Guest path -> host path bindings.
+        bindings: BTreeMap<String, String>,
+        /// The guest root, removed by detranslate_path.
+        root: String,
+        /// What readlink_proc answers for the given base.
+        proc: BTreeMap<String, (i32, Option<String>)>,
+        detranslated: RefCell<Vec<String>>,
+    }
+
+    const DIR: u32 = 0o040755;
+    const FILE: u32 = 0o100644;
+    const LINK: u32 = 0o120777;
+
+    impl FakeHost {
+        fn with(root: &str) -> FakeHost {
+            FakeHost {
+                root: root.to_string(),
+                ..FakeHost::default()
+            }
+        }
+
+        fn dir(&mut self, path: &str) {
+            self.tree.insert(path.to_string(), (DIR, None));
+        }
+
+        fn file(&mut self, path: &str) {
+            self.tree.insert(path.to_string(), (FILE, None));
+        }
+
+        fn link(&mut self, path: &str, target: &str) {
+            self.tree
+                .insert(path.to_string(), (LINK, Some(target.to_string())));
+        }
+
+        fn bind(&mut self, guest: &str, host: &str) {
+            self.bindings.insert(guest.to_string(), host.to_string());
+        }
+    }
+
+    impl Host for FakeHost {
+        fn substitute_binding(&mut self, guest_path: &mut String) -> Result<(), i32> {
+            for (guest, host) in &self.bindings {
+                if guest_path == guest || guest_path.starts_with(&format!("{guest}/")) {
+                    *guest_path = format!("{host}{}", &guest_path[guest.len()..]);
+                    return Ok(());
+                }
+            }
+            // The guest rootfs itself is a binding of "/" to the root.
+            *guest_path = format!("{}{}", self.root, guest_path);
+            Ok(())
+        }
+
+        fn lstat(&mut self, host_path: &str) -> Result<u32, i32> {
+            self.tree
+                .get(host_path)
+                .map(|(mode, _)| *mode)
+                .ok_or(-2)
+        }
+
+        fn readlink(&mut self, host_path: &str) -> Option<String> {
+            self.tree.get(host_path).and_then(|(_, target)| target.clone())
+        }
+
+        fn readlink_proc(
+            &mut self,
+            _scratch_path: &str,
+            proc_base: &str,
+            _component: &str,
+            _comparison: Comparison,
+        ) -> (i32, Option<String>) {
+            self.proc.get(proc_base).cloned().unwrap_or((DEFAULT, None))
+        }
+
+        fn detranslate_path(&mut self, path: &mut String, _referrer: &str) -> Result<(), i32> {
+            self.detranslated.borrow_mut().push(path.clone());
+            if path == &self.root {
+                *path = "/".to_string();
+            } else if let Some(rest) = path.strip_prefix(&format!("{}/", self.root)) {
+                *path = format!("/{rest}");
+            }
+            Ok(())
+        }
+    }
+
+    fn canon(host: &mut FakeHost, user_path: &str, deref_final: bool) -> Result<String, i32> {
+        let mut guest_path = String::new();
+        canonicalize(host, user_path, deref_final, &mut guest_path, 0)?;
+        Ok(guest_path)
+    }
+
+    #[test]
+    fn a_plain_path_is_kept() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/etc");
+        host.file("/rootfs/etc/passwd");
+        assert_eq!(canon(&mut host, "/etc/passwd", true).unwrap(), "/etc/passwd");
+    }
+
+    #[test]
+    fn dot_and_dotdot_are_resolved() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/a");
+        host.dir("/rootfs/a/b");
+        // A final ".." keeps a terminating "/", as the C does (FINAL_SLASH).
+        assert_eq!(canon(&mut host, "/a/b/..", true).unwrap(), "/a/");
+        assert_eq!(canon(&mut host, "/a/./b/../b", true).unwrap(), "/a/b");
+        // ".." from the root is the root.
+        assert_eq!(canon(&mut host, "/../..", true).unwrap(), "/");
+    }
+
+    #[test]
+    fn a_terminating_slash_or_dot_is_kept() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/a");
+        assert_eq!(canon(&mut host, "/a/", true).unwrap(), "/a/");
+        assert_eq!(canon(&mut host, "/a/.", true).unwrap(), "/a/.");
+        assert_eq!(canon(&mut host, "/a", true).unwrap(), "/a");
+    }
+
+    #[test]
+    fn an_absolute_link_is_followed() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/usr");
+        host.dir("/rootfs/usr/lib");
+        host.link("/rootfs/lib", "/usr/lib");
+        assert_eq!(canon(&mut host, "/lib", true).unwrap(), "/usr/lib");
+        // The link is detranslated before being canonicalized again.
+        assert_eq!(host.detranslated.borrow().as_slice(), ["/usr/lib"]);
+    }
+
+    #[test]
+    fn a_relative_link_is_relative_to_its_directory() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/a");
+        host.dir("/rootfs/a/b");
+        host.link("/rootfs/a/link", "b");
+        assert_eq!(canon(&mut host, "/a/link", true).unwrap(), "/a/b");
+    }
+
+    #[test]
+    fn a_final_link_is_kept_for_lstat() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/usr");
+        host.link("/rootfs/lib", "/usr");
+        assert_eq!(canon(&mut host, "/lib", false).unwrap(), "/lib");
+        assert_eq!(canon(&mut host, "/lib", true).unwrap(), "/usr");
+    }
+
+    #[test]
+    fn a_loop_is_eloop() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.link("/rootfs/a", "/b");
+        host.link("/rootfs/b", "/a");
+        assert_eq!(canon(&mut host, "/a", true), Err(-40));
+    }
+
+    #[test]
+    fn a_missing_intermediate_is_enoent() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        assert_eq!(canon(&mut host, "/missing/x", true), Err(-2));
+        // The final component may be missing.
+        assert_eq!(canon(&mut host, "/missing", true).unwrap(), "/missing");
+    }
+
+    #[test]
+    fn a_file_in_the_middle_is_enotdir() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.file("/rootfs/file");
+        assert_eq!(canon(&mut host, "/file/x", true), Err(-20));
+    }
+
+    #[test]
+    fn a_binding_changes_what_is_checked() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/host-tmp");
+        host.file("/host-tmp/data");
+        host.bind("/tmp", "/host-tmp");
+        assert_eq!(canon(&mut host, "/tmp/data", true).unwrap(), "/tmp/data");
+        assert_eq!(canon(&mut host, "/tmp/missing", true).unwrap(), "/tmp/missing");
+    }
+
+    #[test]
+    fn a_relative_path_is_relative_to_guest_path() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/a");
+        host.dir("/rootfs/a/b");
+        let mut guest_path = "/a".to_string();
+        canonicalize(&mut host, "b", true, &mut guest_path, 0).unwrap();
+        assert_eq!(guest_path, "/a/b");
+    }
+
+    #[test]
+    fn a_proc_link_is_canonicalized_by_the_emulation() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/proc");
+        host.link("/rootfs/proc/self", "1234");
+        host.dir("/rootfs/1234");
+        // The content is relative to the directory of the link.
+        host.proc.insert("/proc".to_string(), (CANONICALIZE, Some("1234".to_string())));
+        assert_eq!(canon(&mut host, "/proc/self", true).unwrap(), "/proc/1234");
+    }
+
+    #[test]
+    fn a_final_proc_link_may_be_kept_as_is() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/proc");
+        host.link("/rootfs/proc/self", "1234");
+        host.proc.insert(
+            "/proc".to_string(),
+            (DONT_CANONICALIZE, Some("/proc/1234".to_string())),
+        );
+        assert_eq!(canon(&mut host, "/proc/self", true).unwrap(), "/proc/1234");
+    }
+
+    #[test]
+    fn in_root_scopes_absolute_links() {
+        let mut host = FakeHost::with("/rootfs");
+        host.dir("/rootfs");
+        host.dir("/rootfs/root");
+        host.dir("/rootfs/root/etc");
+        host.link("/rootfs/root/link", "/etc");
+        let mut guest_path = String::new();
+        canonicalize_in_root(&mut host, "/root", "/link", true, &mut guest_path).unwrap();
+        assert_eq!(guest_path, "/root/etc");
+        // ".." from the root is the root ("/" kept as the C's FINAL_SLASH).
+        let mut guest_path = String::new();
+        canonicalize_in_root(&mut host, "/root", "/..", true, &mut guest_path).unwrap();
+        assert_eq!(guest_path, "/root/");
     }
 }
