@@ -1,10 +1,14 @@
-//! Port of `get_temp_directory()` from proot's `path/temp.c`: the directory
-//! proot keeps its temporary files in, `PROOT_TMP_DIR` or `/tmp`, resolved
-//! with `realpath()`.
+//! Port of `path/temp.c`: the directory proot keeps its temporary files in
+//! (`PROOT_TMP_DIR` or `/tmp`, resolved with `realpath()`), the creation of
+//! uniquely named temporary files and directories, and their recursive
+//! removal (`clean_temp_cwd()`, `remove_temp_directory2()`).
 //!
-//! The C function caches its answer in a static; here the caller decides:
+//! The C function caches the directory in a static; here the caller decides:
 //! [`get_temp_directory`] takes no state and resolves every time, and
-//! [`TempDirectory`] is the cached form for a long-running app.
+//! [`TempDirectory`] is the cached form for a long-running app.  The removal
+//! functions of the C take the current directory as their state: here the
+//! directory to clean is walked explicitly instead of with `chdir()`, and the
+//! C's `chdir()` failure modes are reported through [`CleanReport`].
 
 use std::path::{Path, PathBuf};
 
@@ -102,7 +106,8 @@ pub fn open_temp_file(prefix: &str) -> std::io::Result<(TempEntry, std::fs::File
 }
 
 /// A created temporary entry that removes itself on drop, like the C name
-/// with its talloc destructor: a directory is removed recursively.
+/// with its talloc destructor: a directory is removed with
+/// [`remove_temp_directory`], a file is unlinked.
 #[derive(Debug)]
 pub struct TempEntry {
     path: PathBuf,
@@ -118,9 +123,14 @@ impl TempEntry {
 impl Drop for TempEntry {
     fn drop(&mut self) {
         if self.directory {
-            let _ = std::fs::remove_dir_all(&self.path);
+            let _ = remove_temp_directory(&self.path);
         } else {
-            let _ = std::fs::remove_file(&self.path);
+            // remove_temp_file(): the guest may have removed it already.
+            match std::fs::remove_file(&self.path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => {}
+            }
         }
     }
 }
@@ -186,4 +196,289 @@ fn random_suffix(attempt: u32) -> u32 {
         .unwrap_or(0);
     let count = COUNTER.fetch_add(1, Ordering::Relaxed);
     (nanos ^ std::process::id() ^ count.wrapping_mul(0x9e37) ^ attempt) & 0xff_ffff
+}
+
+/// What the C's `clean_temp_cwd()` did, which it sums in `nb_errors` (and
+/// which it reports with `note()`): the files and directories it removed,
+/// and the errors it counted.
+#[derive(Debug, Default, PartialEq, Eq, Clone)]
+pub struct CleanReport {
+    /// The entries removed, in directory order.
+    pub removed: Vec<PathBuf>,
+    /// The number of errors, the C's `nb_errors` (`-1` for a fatal one,
+    /// when the C does `nb_errors = -1; goto end`).
+    pub errors: i32,
+    /// The messages, as the C's `note()` calls.
+    pub messages: Vec<String>,
+}
+
+impl CleanReport {
+    fn warning(&mut self, message: String) {
+        self.errors += 1;
+        self.messages.push(format!("warning: {message}"));
+    }
+
+    fn error(&mut self, message: String) {
+        self.messages.push(format!("error: {message}"));
+    }
+}
+
+/// Port of `clean_temp_cwd()`: remove everything below `cwd` recursively,
+/// after checking that `cwd` lies in `temp_directory` (the C checks
+/// `/proc/self/cwd` against `get_temp_directory()`, here the resolved `cwd`).
+///
+/// Every entry is chmod'ed 0700 (unless it is a symlink, see the C comment)
+/// then removed: directories are walked into, files unlinked.
+pub fn clean_temp_cwd(cwd: &Path, temp_directory: &Path) -> CleanReport {
+    let mut report = CleanReport::default();
+
+    // Sanity check: ensure the current directory lies in "/tmp".
+    let resolved = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    if !resolved.starts_with(temp_directory) {
+        report.error(format!(
+            "trying to remove a directory outside of '{}', please report this error.",
+            temp_directory.display()
+        ));
+        report.errors += 1;
+        return report;
+    }
+
+    clean_directory(cwd, &mut report);
+    report
+}
+
+fn clean_directory(directory: &Path, report: &mut CleanReport) {
+    let entries = match std::fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) => {
+            report.warning(format!("can't open '{}': {error}", directory.display()));
+            return;
+        }
+    };
+
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                report.warning(format!("can't readdir '{}': {error}", directory.display()));
+                continue;
+            }
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name == "." || name == ".." {
+            continue;
+        }
+        let path = entry.path();
+        let file_type = match entry.file_type() {
+            Ok(file_type) => file_type,
+            Err(error) => {
+                report.warning(format!("can't stat '{}': {error}", name));
+                continue;
+            }
+        };
+
+        // Skip chmod on symlinks: chmod follows them and would report
+        // spurious errors when the target no longer exists.
+        if !file_type.is_symlink() {
+            use std::os::unix::fs::PermissionsExt;
+            if let Err(error) =
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))
+            {
+                report.warning(format!("cant chmod '{name}': {error}"));
+                continue;
+            }
+        }
+
+        let status = if file_type.is_dir() {
+            clean_directory(&path, report);
+            std::fs::remove_dir(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+        match status {
+            Ok(()) => report.removed.push(path),
+            Err(error) => report.warning(format!("can't remove '{}': {error}", name)),
+        }
+    }
+}
+
+/// Port of `remove_temp_directory2(path)`: remove recursively `path`, which
+/// has to be a directory lying in the temp directory.  Returns the C's
+/// result: 0 on success, -1 on error (the messages are in the report).
+///
+/// Unlike the C this does not `chdir()` around, so the process's current
+/// directory is never left changed on error.
+pub fn remove_temp_directory2(path: &Path) -> Result<CleanReport, i32> {
+    let mut report = CleanReport::default();
+    let temp_directory = get_temp_directory();
+
+    use std::os::unix::fs::PermissionsExt;
+    if let Err(error) = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)) {
+        report.error(format!("can't chmod '{}': {error}", path.display()));
+        return Err(-1);
+    }
+    if let Err(error) = std::fs::metadata(path).and_then(|meta| {
+        if meta.is_dir() {
+            Ok(())
+        } else {
+            Err(std::io::Error::from(std::io::ErrorKind::NotADirectory))
+        }
+    }) {
+        report.error(format!("can't chdir to '{}': {error}", path.display()));
+        return Err(-1);
+    }
+
+    let clean = clean_temp_cwd(path, &temp_directory);
+    let result = if clean.errors == 0 { 0 } else { -1 };
+    report.removed = clean.removed;
+    report.messages.extend(clean.messages);
+    report.errors = clean.errors;
+
+    // Try to remove path even if something went wrong.
+    if let Err(error) = std::fs::remove_dir(path) {
+        report.error(format!("cant remove '{}': {error}", path.display()));
+        return Err(-1);
+    }
+
+    if result == 0 {
+        Ok(report)
+    } else {
+        Err(-1)
+    }
+}
+
+/// Port of `remove_temp_directory(path)` (a talloc destructor): always
+/// succeeds, returns 0.
+pub fn remove_temp_directory(path: &Path) -> i32 {
+    let _ = remove_temp_directory2(path);
+    0
+}
+
+/// Port of `remove_temp_file(path)` (a talloc destructor): unlink, ignoring
+/// ENOENT, and always returns 0.
+pub fn remove_temp_file(path: &Path) -> i32 {
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => {}
+    }
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// A fresh directory under the system temp dir, removed on drop.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new() -> Self {
+            // create_temp_directory() makes a 0700 directory; keep the
+            // guard alive by leaking it: the Drop below removes the tree.
+            let entry = create_temp_directory("path-temp-test").unwrap();
+            let path = entry.path().to_path_buf();
+            std::mem::forget(entry);
+            Scratch(path)
+        }
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn clean_removes_a_tree() {
+        let scratch = Scratch::new();
+        let root = scratch.path();
+        std::fs::create_dir(root.join("a")).unwrap();
+        std::fs::create_dir(root.join("a/b")).unwrap();
+        std::fs::write(root.join("a/b/file"), b"x").unwrap();
+        std::fs::write(root.join("top"), b"y").unwrap();
+        std::fs::set_permissions(root.join("a"), std::fs::Permissions::from_mode(0o500)).unwrap();
+
+        // The temp directory is the parent: root is inside it.
+        let report = clean_temp_cwd(root, root.parent().unwrap());
+        assert_eq!(report.errors, 0, "{:?}", report.messages);
+        assert_eq!(report.removed.len(), 4);
+        assert_eq!(std::fs::read_dir(root).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn clean_skips_chmod_of_symlinks() {
+        let scratch = Scratch::new();
+        let root = scratch.path();
+        // A dangling symlink: chmod() would fail on it, unlink succeeds.
+        std::os::unix::fs::symlink(root.join("missing"), root.join("dangling")).unwrap();
+        let report = clean_temp_cwd(root, root.parent().unwrap());
+        assert_eq!(report.errors, 0, "{:?}", report.messages);
+        assert!(!root.join("dangling").exists());
+    }
+
+    #[test]
+    fn clean_refuses_a_directory_outside_the_temp_dir() {
+        let scratch = Scratch::new();
+        let root = scratch.path();
+        std::fs::write(root.join("keep"), b"x").unwrap();
+        // "/" is not inside root/tmp.
+        let report = clean_temp_cwd(root, Path::new("/nonexistent-tmp-dir"));
+        assert_eq!(report.errors, 1);
+        assert_eq!(report.removed.len(), 0);
+        assert!(root.join("keep").exists());
+        assert!(report.messages[0].contains("outside of"));
+    }
+
+    #[test]
+    fn remove_temp_directory_removes_recursively() {
+        let scratch = Scratch::new();
+        let root = scratch.path();
+        std::fs::create_dir(root.join("sub")).unwrap();
+        std::fs::write(root.join("sub/f"), b"x").unwrap();
+        std::fs::write(root.join("g"), b"y").unwrap();
+
+        assert_eq!(remove_temp_directory(root), 0);
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn remove_temp_directory2_reports_a_missing_path() {
+        let scratch = Scratch::new();
+        let missing = scratch.path().join("missing");
+        assert_eq!(remove_temp_directory2(&missing), Err(-1));
+        // remove_temp_directory() hides the error.
+        assert_eq!(remove_temp_directory(&missing), 0);
+    }
+
+    #[test]
+    fn remove_temp_file_ignores_missing_files() {
+        let scratch = Scratch::new();
+        let file = scratch.path().join("f");
+        std::fs::write(&file, b"x").unwrap();
+        assert_eq!(remove_temp_file(&file), 0);
+        assert!(!file.exists());
+        assert_eq!(remove_temp_file(&file), 0);
+    }
+
+    #[test]
+    fn temp_entries_remove_themselves() {
+        let directory = create_temp_directory("drop-dir").unwrap();
+        let path = directory.path().to_path_buf();
+        assert!(path.is_dir());
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+        drop(directory);
+        assert!(!path.exists());
+
+        let file = create_temp_file("drop-file").unwrap();
+        let path = file.path().to_path_buf();
+        assert!(path.is_file());
+        drop(file);
+        assert!(!path.exists());
+    }
 }
