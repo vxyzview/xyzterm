@@ -165,28 +165,37 @@ pub fn realpath2(path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32> {
 
 /// Port of `which()` in the nominal case (no tracee): the guest path of the
 /// shell `command`, searched in the `:`-separated `paths` (or `$PATH` when
-/// `paths` is `None`), or the `-errno` the C returns (it only prints why).
-pub fn which(paths: Option<&str>, command: &str) -> Result<String, i32> {
+/// `paths` is `None`), or the C error code when it is not found.
+///
+/// The C fills `guest_path` before checking anything (it is not cleared on
+/// failure), so the error also carries the path it left there.
+pub fn which(paths: Option<&str>, command: &str) -> Result<String, (i32, String)> {
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::PermissionsExt;
 
     let is_explicit = command.contains('/');
+    let mut guest_path = String::new();
 
     let mut found = false;
-    if let Ok(host_path) = realpath2(command.as_bytes(), true) {
-        let host_path = String::from_utf8_lossy(&host_path).into_owned();
-        if let Ok(statr) = std::fs::metadata(&host_path) {
-            if is_explicit && !statr.is_file() {
-                return Err(-13); // -EACCES
-            }
-            if is_explicit && (statr.permissions().mode() & 0o100) == 0 {
-                return Err(-13); // -EACCES
-            }
-            found = realpath2(command.as_bytes(), false).is_ok();
+    if let Ok(host_path) = realpath2(command.as_bytes(), true)
+        && let Ok(statr) = std::fs::metadata(std::ffi::OsStr::from_bytes(&host_path))
+    {
+        if is_explicit && !statr.is_file() {
+            return Err((-13, guest_path)); // -EACCES
+        }
+        if is_explicit && (statr.permissions().mode() & 0o100) == 0 {
+            return Err((-13, guest_path)); // -EACCES
+        }
+        // Don't dereference the final component to preserve argv0 in case
+        // it is a symlink to script.
+        if let Ok(path) = realpath2(command.as_bytes(), false) {
+            guest_path = String::from_utf8_lossy(&path).into_owned();
+            found = true;
         }
     }
 
     if is_explicit {
-        return if found { Ok(command.to_string()) } else { Err(-1) };
+        return if found { Ok(guest_path) } else { Err((-1, guest_path)) };
     }
 
     let from_env;
@@ -198,31 +207,26 @@ pub fn which(paths: Option<&str>, command: &str) -> Result<String, i32> {
         }
     };
     if paths.is_empty() {
-        return Err(-1);
+        return Err((-1, guest_path));
     }
 
     for dir in paths.split(':') {
         let dir = if dir.is_empty() { "." } else { dir };
-        if dir.len() + command.len() + 2 >= PATH_MAX {
+        if dir.len() >= PATH_MAX || dir.len() + command.len() + 2 >= PATH_MAX {
             continue;
         }
         let Ok(path) = join_paths(&[Some(dir), Some(command)]) else {
             continue;
         };
-        let Ok(host_path) = realpath2(path.as_bytes(), true) else {
-            continue;
-        };
-        let host_path = String::from_utf8_lossy(&host_path).into_owned();
-        let Ok(statr) = std::fs::metadata(&host_path) else {
-            continue;
-        };
-        if statr.is_file()
+        if let Ok(host_path) = realpath2(path.as_bytes(), true)
+            && let Ok(statr) = std::fs::metadata(std::ffi::OsStr::from_bytes(&host_path))
+            && statr.is_file()
             && (statr.permissions().mode() & 0o100) != 0
-            && let Ok(guest_path) = realpath2(path.as_bytes(), false)
+            && let Ok(guest) = realpath2(path.as_bytes(), false)
         {
-            return Ok(String::from_utf8_lossy(&guest_path).into_owned());
+            return Ok(String::from_utf8_lossy(&guest).into_owned());
         }
     }
 
-    Err(-1)
+    Err((-1, guest_path))
 }

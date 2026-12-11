@@ -273,7 +273,10 @@ fn the_path_helpers_match_the_c() {
                     Json::Null => None,
                     other => Some(remap(&text(other), &base)),
                 };
-                path_rs::port::which(paths.as_deref(), &command)
+                match path_rs::port::which(paths.as_deref(), &command) {
+                    Ok(guest) => Ok(guest),
+                    Err((code, _guest)) => Err(code),
+                }
             }
             Json::Str(function) if function == "realpath2" => {
                 let deref = matches!(&args[1], Json::Bool(true));
