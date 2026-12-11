@@ -277,6 +277,33 @@ impl Default for ArrayOfXPointers {
     }
 }
 
+/// `write_xpointee_as_string(array, index, string)`: makes entry `index` a
+/// copy of the C string `string`, or -errno.
+pub fn write_xpointee_as_string(
+    array: &mut ArrayOfXPointers,
+    index: usize,
+    string: &[u8],
+) -> Result<(), i32> {
+    assert!(index < array.length());
+    let mut local = Some(string.to_vec());
+    array.pointees_kind(index).write(&mut local, string)?;
+    array.xpointers[index].local = local;
+    Ok(())
+}
+
+/// `write_xpointees(array, index, nb_xpointees, ...)`: writes each object at
+/// `index`, `index + 1`, ..., or -errno.
+pub fn write_xpointees(
+    array: &mut ArrayOfXPointers,
+    index: usize,
+    objects: &[&[u8]],
+) -> Result<(), i32> {
+    for (offset, object) in objects.iter().enumerate() {
+        write_xpointee_as_string(array, index + offset, object)?;
+    }
+    Ok(())
+}
+
 /// `fetch_array_of_xpointers(tracee, &array, reg, nb_entries)`: reads the
 /// pointer array at `address` (the C's `peek_reg(tracee, CURRENT, reg)`):
 /// the first `nb_entries`, or with 0 all the entries up to (and including)
@@ -555,6 +582,28 @@ mod tests {
         assert_eq!(array.xpointers[1].remote, 0);
         assert_eq!(array.xpointers[2].remote, 0);
         let _ = image;
+    }
+
+    #[test]
+    fn strings_are_written() {
+        let mut array = ArrayOfXPointers::new();
+        for _ in 0..2 {
+            array.xpointers.push(XPointer {
+                remote: 0,
+                local: None,
+            });
+        }
+        array.set_pointee(Rc::new(StringPointee));
+        write_xpointee_as_string(&mut array, 0, b"first").unwrap();
+        write_xpointees(&mut array, 1, &[b"second"]).unwrap();
+        assert_eq!(
+            array.xpointers[0].local.as_deref(),
+            Some(b"first\0".as_slice())
+        );
+        assert_eq!(
+            array.xpointers[1].local.as_deref(),
+            Some(b"second\0".as_slice())
+        );
     }
 
     #[test]
