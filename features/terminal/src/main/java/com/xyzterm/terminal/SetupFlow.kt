@@ -114,10 +114,9 @@ fun SetupFlow(
         targetState = step,
         transitionSpec = {
             val forward = targetState.ordinal > initialState.ordinal
-            (slideInVertically(tween(280)) { if (forward) it / 12 else -it / 12 } + fadeIn(tween(260)))
-                .togetherWith(
-                    slideOutVertically(tween(200)) { if (forward) -it / 16 else it / 16 } + fadeOut(tween(160)),
-                )
+            (slideInVertically(tween(280)) { if (forward) it / 12 else -it / 12 } + fadeIn(tween(260))).togetherWith(
+                slideOutVertically(tween(200)) { if (forward) -it / 16 else it / 16 } + fadeOut(tween(160)),
+            )
         },
         label = "setupStep",
     ) { current ->
@@ -494,4 +493,3 @@ fun InstallCopyingScreen(
         )
     }
 }
-

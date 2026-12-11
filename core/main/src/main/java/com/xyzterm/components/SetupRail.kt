@@ -37,8 +37,7 @@ fun SetupProgressLine(
 ) {
     val label = stringResource(strings.setup_step, step)
     Column(
-        modifier =
-            modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = label },
+        modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = label },
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(

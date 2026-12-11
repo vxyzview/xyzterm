@@ -59,8 +59,8 @@ import com.xyzterm.components.SetupStateHero
 import com.xyzterm.exec.isTerminalInstalled
 import com.xyzterm.file.FilePermission
 import com.xyzterm.file.sandboxDir
-import com.xyzterm.resources.getString
 import com.xyzterm.resources.getFilledString
+import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.InstallCopyingScreen
