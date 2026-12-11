@@ -1,160 +1,110 @@
-//! Port of `cli/note.c`: proot's notices on the standard error stream,
-//! prefixed by the tool name and filtered by the verbose level.
+//! Port of `cli/note.c`: PRoot's diagnostics.
+//!
+//! ```text
+//! <tool name> warning: <message>
+//! <tool name> error: <message>: <strerror(errno)>
+//! <tool name> info: <message>
+//! ```
+//!
+//! `note()` writes to stderr and never fails; here the line is built by
+//! [`Note::render`] and written by the caller (the C's `fprintf`/`perror`),
+//! so the formatting is testable.
 
-use std::fmt::Write as _;
+#![forbid(unsafe_code)]
 
-/// `Origin` (`cli/note.h`): where a notice comes from.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Origin {
-    System,
-    Internal,
-    User,
-    Talloc,
-}
-
-/// `Severity` (`cli/note.h`).
+/// `Severity`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Severity {
-    Error,
+    /// `WARNING`.
     Warning,
+    /// `ERROR`.
+    Error,
+    /// `INFO`.
     Info,
 }
 
-/// What `note()` reads from the tracee (or the globals when it is NULL).
-#[derive(Clone, Copy, Debug, Default)]
-pub struct NoteContext<'a> {
-    /// `tracee->verbose`, or `global_verbose_level`.
+/// `Origin`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Origin {
+    /// `USER`: the message ends with a newline.
+    User,
+    /// `SYSTEM`: the message is followed by `": "` and `strerror(errno)`.
+    System,
+    /// `INTERNAL`: like USER.
+    Internal,
+    /// `TALLOC`: the message is prefixed with `talloc: ` and ends without a
+    /// newline (the talloc library prints the rest).
+    Talloc,
+}
+
+/// One `note()` call: the arguments, plus the global state the C reads when
+/// there is no tracee.
+#[derive(Clone, Debug)]
+pub struct Note<'a> {
+    /// `severity`.
+    pub severity: Severity,
+    /// `origin`.
+    pub origin: Origin,
+    /// The formatted `message` (`vfprintf`).
+    pub message: String,
+    /// `tracee->verbose` or `global_verbose_level`.
     pub verbose_level: i32,
-    /// `tracee->tool_name`, or `global_tool_name ?: ""`.
+    /// `tracee->tool_name` or `global_tool_name`.
     pub tool_name: &'a str,
+    /// `errno` for `Origin::System`.
+    pub errno: i32,
 }
 
-/// The globals of `note.c`: `global_verbose_level` and `global_tool_name`.
-#[derive(Debug, Default)]
-pub struct GlobalNote {
-    pub verbose_level: i32,
-    pub tool_name: Option<String>,
-}
-
-impl GlobalNote {
-    /// The context a NULL tracee gives.
-    pub fn context(&self) -> NoteContext<'_> {
-        NoteContext {
-            verbose_level: self.verbose_level,
-            tool_name: self.tool_name.as_deref().unwrap_or(""),
-        }
-    }
-}
-
-/// Port of `note()`: format the notice as the C prints it, without the
-/// `stderr` write itself.
-///
-/// Returns `None` when the C returns early: a negative verbose level
-/// silences everything but errors.
-///
-/// `errno_text` is used for a [`Origin::System`] notice: the C calls
-/// `perror(NULL)` there, which appends ": " and `strerror(errno)`.
-pub fn note(
-    context: NoteContext<'_>,
-    severity: Severity,
-    origin: Origin,
-    message: &str,
-    errno_text: Option<&str>,
-) -> Option<String> {
-    let NoteContext {
-        verbose_level,
-        tool_name,
-    } = context;
-
-    if verbose_level < 0 && severity != Severity::Error {
-        return None;
-    }
-
-    let mut out = String::new();
-    match severity {
-        Severity::Warning => {
-            let _ = write!(out, "{tool_name} warning: ");
-        }
-        Severity::Error => {
-            let _ = write!(out, "{tool_name} error: ");
-        }
-        Severity::Info => {
-            let _ = write!(out, "{tool_name} info: ");
+impl<'a> Note<'a> {
+    /// A note about a tracee-less message with `global_tool_name = ""`.
+    pub fn new(severity: Severity, origin: Origin, message: impl Into<String>) -> Self {
+        Note {
+            severity,
+            origin,
+            message: message.into(),
+            verbose_level: 0,
+            tool_name: "",
+            errno: 0,
         }
     }
 
-    if origin == Origin::Talloc {
-        out.push_str("talloc: ");
+    /// Whether `note()` would print anything: `verbose_level < 0` silences
+    /// everything but errors.
+    pub fn is_printed(&self) -> bool {
+        !(self.verbose_level < 0 && self.severity != Severity::Error)
     }
 
-    out.push_str(message);
+    /// The text `note()` writes, or None when it returns early.
+    ///
+    /// For `Origin::System` the `strerror(self.errno)` part is left to the
+    /// caller (it owns errno's description), rendered as `: ` plus `error`.
+    pub fn render(&self, error: Option<&str>) -> Option<String> {
+        if !self.is_printed() {
+            return None;
+        }
 
-    match origin {
-        Origin::System => {
-            out.push_str(": ");
-            if let Some(text) = errno_text {
-                out.push_str(text);
+        let mut line = String::new();
+        line.push_str(self.tool_name);
+        line.push_str(match self.severity {
+            Severity::Warning => " warning: ",
+            Severity::Error => " error: ",
+            Severity::Info => " info: ",
+        });
+        if self.origin == Origin::Talloc {
+            line.push_str("talloc: ");
+        }
+        line.push_str(&self.message);
+
+        match self.origin {
+            Origin::System => {
+                line.push_str(": ");
+                line.push_str(error.unwrap_or(""));
+                line.push('\n');
             }
+            Origin::Talloc => {}
+            Origin::Internal | Origin::User => line.push('\n'),
         }
-        Origin::Talloc => {}
-        Origin::Internal | Origin::User => out.push('\n'),
-    }
-
-    Some(out)
-}
-
-/// The C `VERBOSE()` macro: an info notice when the level is reached.
-pub fn verbose(context: NoteContext<'_>, level: i32, message: &str) -> Option<String> {
-    if context.verbose_level >= level {
-        note(context, Severity::Info, Origin::Internal, message, None)
-    } else {
-        None
-    }
-}
-
-/// `strerror()` for the errno values proot notes, so a [`Origin::System`]
-/// notice can be formatted without libc. Unknown values give "Unknown error".
-pub fn strerror(errno: i32) -> &'static str {
-    match errno {
-        1 => "Operation not permitted",
-        2 => "No such file or directory",
-        3 => "No such process",
-        4 => "Interrupted system call",
-        5 => "Input/output error",
-        6 => "No such device or address",
-        7 => "Argument list too long",
-        8 => "Exec format error",
-        9 => "Bad file descriptor",
-        11 => "Resource temporarily unavailable",
-        12 => "Cannot allocate memory",
-        13 => "Permission denied",
-        14 => "Bad address",
-        16 => "Device or resource busy",
-        17 => "File exists",
-        18 => "Invalid cross-device link",
-        19 => "No such device",
-        20 => "Not a directory",
-        21 => "Is a directory",
-        22 => "Invalid argument",
-        23 => "Too many open files in system",
-        24 => "Too many open files",
-        25 => "Inappropriate ioctl for device",
-        26 => "Text file busy",
-        27 => "File too large",
-        28 => "No space left on device",
-        29 => "Illegal seek",
-        30 => "Read-only file system",
-        31 => "Too many links",
-        32 => "Broken pipe",
-        34 => "Numerical result out of range",
-        36 => "File name too long",
-        38 => "Function not implemented",
-        39 => "Directory not empty",
-        40 => "Too many levels of symbolic links",
-        95 => "Operation not supported",
-        110 => "Connection timed out",
-        111 => "Connection refused",
-        _ => "Unknown error",
+        Some(line)
     }
 }
 
@@ -162,101 +112,39 @@ pub fn strerror(errno: i32) -> &'static str {
 mod tests {
     use super::*;
 
-    fn context(verbose_level: i32) -> NoteContext<'static> {
-        NoteContext {
-            verbose_level,
-            tool_name: "proot",
-        }
-    }
-
     #[test]
-    fn warning_is_prefixed() {
+    fn formats_like_the_c() {
+        let warning = Note::new(Severity::Warning, Origin::User, "careful");
+        assert_eq!(warning.render(None).unwrap(), " warning: careful\n");
+
+        let mut error = Note::new(Severity::Error, Origin::System, "open(\"/x\")");
+        error.tool_name = "proot";
+        error.errno = 2;
         assert_eq!(
-            note(
-                context(0),
-                Severity::Warning,
-                Origin::Internal,
-                "oops",
-                None
-            )
-            .as_deref(),
-            Some("proot warning: oops\n")
+            error.render(Some("No such file or directory")).unwrap(),
+            "proot error: open(\"/x\"): No such file or directory\n"
         );
+
+        let info = Note::new(Severity::Info, Origin::Internal, "hmm");
+        assert_eq!(info.render(None).unwrap(), " info: hmm\n");
+
+        let mut talloc = Note::new(Severity::Error, Origin::Talloc, "out of memory");
+        talloc.tool_name = "proot";
+        assert_eq!(talloc.render(None).unwrap(), "proot error: talloc: out of memory");
     }
 
     #[test]
-    fn error_always_shows() {
-        assert_eq!(
-            note(context(-1), Severity::Error, Origin::Internal, "boom", None).as_deref(),
-            Some("proot error: boom\n")
-        );
-    }
+    fn negative_verbosity_only_keeps_errors() {
+        let mut note = Note::new(Severity::Info, Origin::User, "x");
+        note.verbose_level = -1;
+        assert_eq!(note.render(None), None);
 
-    #[test]
-    fn negative_level_silences_info_and_warnings() {
-        assert_eq!(
-            note(
-                context(-1),
-                Severity::Warning,
-                Origin::Internal,
-                "oops",
-                None
-            ),
-            None
-        );
-        assert_eq!(
-            note(context(-1), Severity::Info, Origin::User, "fyi", None),
-            None
-        );
-    }
+        let mut note = Note::new(Severity::Warning, Origin::User, "x");
+        note.verbose_level = -1;
+        assert_eq!(note.render(None), None);
 
-    #[test]
-    fn system_origin_appends_perror() {
-        assert_eq!(
-            note(
-                context(0),
-                Severity::Warning,
-                Origin::System,
-                "ptrace(POKEDATA)",
-                Some(strerror(14)),
-            )
-            .as_deref(),
-            Some("proot warning: ptrace(POKEDATA): Bad address")
-        );
-    }
-
-    #[test]
-    fn talloc_origin_has_no_trailing_newline() {
-        assert_eq!(
-            note(context(0), Severity::Error, Origin::Talloc, "leak", None).as_deref(),
-            Some("proot error: talloc: leak")
-        );
-    }
-
-    #[test]
-    fn empty_tool_name_when_global_is_unset() {
-        assert_eq!(GlobalNote::default().context().tool_name, "");
-        let global = GlobalNote {
-            verbose_level: 2,
-            tool_name: Some("proot".to_string()),
-        };
-        assert_eq!(global.context().tool_name, "proot");
-        assert_eq!(global.context().verbose_level, 2);
-    }
-
-    #[test]
-    fn verbose_shows_at_or_above_the_level() {
-        assert_eq!(verbose(context(1), 2, "trace"), None);
-        assert_eq!(
-            verbose(context(2), 2, "trace").as_deref(),
-            Some("proot info: trace\n")
-        );
-    }
-
-    #[test]
-    fn common_errnos_are_known() {
-        assert_eq!(strerror(2), "No such file or directory");
-        assert_eq!(strerror(13), "Permission denied");
-        assert_eq!(strerror(9999), "Unknown error");
+        let mut note = Note::new(Severity::Error, Origin::User, "x");
+        note.verbose_level = -1;
+        assert_eq!(note.render(None).unwrap(), " error: x\n");
     }
 }
