@@ -158,20 +158,29 @@ fn every_oracle_case_matches() {
     std::fs::create_dir_all(base.join("old")).unwrap();
     std::fs::create_dir_all(base.join("new")).unwrap();
     std::fs::write(base.join("old/.l2s.y1234.0005"), b"").unwrap();
-    std::os::unix::fs::symlink(base.join("old/.l2s.y1234.0005"), base.join("new/.l2s.y1234"))
-        .unwrap();
+    std::os::unix::fs::symlink(
+        base.join("old/.l2s.y1234.0005"),
+        base.join("new/.l2s.y1234"),
+    )
+    .unwrap();
     std::os::unix::fs::symlink(base.join("old/.l2s.y1234"), base.join("new/.l2s.link5678"))
         .unwrap();
     std::fs::write(base.join("new/.l2s.zzz9999"), b"").unwrap();
     // For find_intermediate / read_intermediate: a good chain, a broken one,
     // and an intermediate that is missing.
     std::fs::write(base.join(".l2s.good1234.0001"), b"").unwrap();
-    std::os::unix::fs::symlink(base.join(".l2s.good1234.0001"), base.join(".l2s.good1234"))
-        .unwrap();
+    std::os::unix::fs::symlink(
+        base.join(".l2s.good1234.0001"),
+        base.join(".l2s.good1234"),
+    )
+    .unwrap();
     std::fs::write(base.join(".l2s.bad1234.0002"), b"").unwrap();
     std::fs::write(base.join(".l2s.other1234.0002"), b"").unwrap();
-    std::os::unix::fs::symlink(base.join(".l2s.other1234.0002"), base.join(".l2s.bad1234"))
-        .unwrap();
+    std::os::unix::fs::symlink(
+        base.join(".l2s.other1234.0002"),
+        base.join(".l2s.bad1234"),
+    )
+    .unwrap();
     std::fs::write(base.join(".l2s.gone1234.0003"), b"").unwrap();
 
     // The C lost_intermediates table persists across its cases.
