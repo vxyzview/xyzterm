@@ -1,10 +1,12 @@
-//! Part of proot's `/proc` path emulation (`path/proc.c`): the branches that
-//! need nothing from the `Tracee` beyond its pid.
+//! Port of proot's `/proc` path emulation (`path/proc.c`): the target of
+//! `readlink()` on a `/proc` subpath is emulated from the tracee's state.
 //!
-//! Ported: the `/proc/self` -> `/proc/<pid>` substitution and the
-//! `/proc/<pid>/fd/<n>` pass-through. Not ported: the `/proc/<pid>/{exe,cwd,root}`
-//! substitutions, which look the pid up in proot's global tracee list and read
-//! each tracee's state; they stay in C until that state is owned here.
+//! The C looks the pid up in proot's global tracee list (`get_tracee()`);
+//! here the caller passes what that lookup would answer as a
+//! [`KnownTracee`], and the rest is the same branch by branch:
+//! `/proc/self` -> `/proc/<pid>`, `/proc/self/...` normalized to
+//! `/proc/<pid>/...`, `/proc/<pid>/{exe,cwd,root}` substituted, and
+//! `/proc/<pid>/fd/<n>` passed through without dereferencing.
 
 /// One `Comparison` from `path/path.h`, in its C order: the shared port of
 /// `path-rs`.
@@ -22,6 +24,15 @@ pub enum Action {
 
 const PATH_MAX: usize = 4096;
 
+/// What the C reads from a tracee found in the global list for
+/// `/proc/<pid>/`: its exe, its working directory and its root.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct KnownTracee {
+    pub exe: Vec<u8>,
+    pub cwd: Vec<u8>,
+    pub root: Vec<u8>,
+}
+
 /// Port of the pid-only part of `readlink_proc()`: emulate the target of
 /// `readlink("<base>/<component>")` for the process `pid`.
 ///
@@ -34,6 +45,7 @@ pub fn readlink_proc(
     base: &[u8],
     component: &[u8],
     comparison: Comparison,
+    known_tracee: Option<&KnownTracee>,
 ) -> Result<(Action, Option<Vec<u8>>), i32> {
     const PROC: &[u8] = b"/proc";
     let pid = pid as i32;
@@ -89,10 +101,29 @@ pub fn readlink_proc(
         return Ok((Action::Default, None));
     }
 
-    // "/proc/<PID>/": exe, cwd and root need the tracee's state: not here.
+    // "/proc/<PID>/": substitute exe, cwd and root with the tracee's.
     let proc_path = format!("/proc/{parsed_pid}");
     match compare_paths(proc_path.as_bytes(), base.as_bytes()) {
-        Comparison::PathsAreEqual => return Ok((Action::Default, None)),
+        Comparison::PathsAreEqual => {
+            let Some(known_tracee) = known_tracee else {
+                return Ok((Action::Default, None));
+            };
+            let substituted = match component_text {
+                "exe" => Some(&known_tracee.exe),
+                "cwd" => Some(&known_tracee.cwd),
+                "root" => Some(&known_tracee.root),
+                _ => None,
+            };
+            let Some(substituted) = substituted else {
+                return Ok((Action::Default, None));
+            };
+            if substituted.len() >= PATH_MAX {
+                return Err(-1); // -EPERM
+            }
+            let mut result = substituted.clone();
+            result.push(0);
+            return Ok((Action::Canonicalize, Some(result)));
+        }
         Comparison::Path1IsPrefix => {}
         _ => return Ok((Action::Default, None)),
     }
@@ -159,14 +190,16 @@ pub fn compare_paths(path1: &[u8], path2: &[u8]) -> Comparison {
 /// Port of `readlink_proc2()`: emulate `readlink(referer)` for a canonical
 /// subpath of `/proc`: the base is the referer without its last component.
 ///
-/// Returns the length of the emulated target (without the NUL the C counts
-/// out) when `readlink_proc` canonicalized it, 0 when the caller should read
-/// the link itself, or -errno.
-pub fn readlink_proc2(pid: u32, referer: &[u8]) -> Result<Option<Vec<u8>>, i32> {
-    const PATH_MAX: usize = 4096;
-
+/// Returns the emulated target when `readlink_proc` canonicalized it (the NUL
+/// included, as the C's `result` holds it), None when the caller should read
+/// the link itself, or -errno (a negative errno, as the C returns it).
+pub fn readlink_proc2(
+    pid: u32,
+    referer: &[u8],
+    known_tracee: Option<&KnownTracee>,
+) -> Result<Option<Vec<u8>>, i32> {
     if referer.len() >= PATH_MAX {
-        return Err(36); // -ENAMETOOLONG
+        return Err(-36); // ENAMETOOLONG
     }
 
     debug_assert_eq!(compare_paths(b"/proc", referer), Comparison::Path1IsPrefix);
@@ -185,9 +218,119 @@ pub fn readlink_proc2(pid: u32, referer: &[u8]) -> Result<Option<Vec<u8>>, i32> 
         return Ok(None);
     }
 
-    match readlink_proc(pid, base, component, Comparison::Path1IsPrefix) {
+    match readlink_proc(
+        pid,
+        base,
+        component,
+        Comparison::Path1IsPrefix,
+        known_tracee,
+    ) {
         Ok((Action::Canonicalize, Some(target))) => Ok(Some(target)),
         Ok(_) => Ok(None),
         Err(code) => Err(code),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn known() -> KnownTracee {
+        KnownTracee {
+            exe: b"/usr/bin/sh".to_vec(),
+            cwd: b"/home/user".to_vec(),
+            root: b"/".to_vec(),
+        }
+    }
+
+    #[test]
+    fn proc_self_is_the_tracee_pid() {
+        let (action, target) =
+            readlink_proc(42, b"/proc", b"self", Comparison::PathsAreEqual, None).unwrap();
+        assert_eq!(action, Action::Canonicalize);
+        assert_eq!(target.unwrap(), b"/proc/42\0");
+    }
+
+    #[test]
+    fn proc_pid_exe_cwd_root_are_substituted() {
+        let known = known();
+        for (component, expected) in [
+            (&b"exe"[..], &b"/usr/bin/sh\0"[..]),
+            (&b"cwd"[..], &b"/home/user\0"[..]),
+            (&b"root"[..], &b"/\0"[..]),
+        ] {
+            let (action, target) = readlink_proc(
+                42,
+                b"/proc/42",
+                component,
+                Comparison::Path1IsPrefix,
+                Some(&known),
+            )
+            .unwrap();
+            assert_eq!(action, Action::Canonicalize, "{component:?}");
+            assert_eq!(target.unwrap(), expected, "{component:?}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_tracee_is_not_substituted() {
+        let (action, target) =
+            readlink_proc(42, b"/proc/42", b"exe", Comparison::Path1IsPrefix, None).unwrap();
+        assert_eq!(action, Action::Default);
+        assert_eq!(target, None);
+    }
+
+    #[test]
+    fn another_component_of_the_pid_is_not_substituted() {
+        let known = known();
+        let (action, target) = readlink_proc(
+            42,
+            b"/proc/42",
+            b"status",
+            Comparison::Path1IsPrefix,
+            Some(&known),
+        )
+        .unwrap();
+        assert_eq!(action, Action::Default);
+        assert_eq!(target, None);
+    }
+
+    #[test]
+    fn proc_self_fd_is_normalized_then_passed_through() {
+        // -b /proc/self/fd:/dev/fd makes canonicalize call this with
+        // base="/proc/self/fd".
+        let (action, target) =
+            readlink_proc(42, b"/proc/self/fd", b"3", Comparison::Path1IsPrefix, None).unwrap();
+        assert_eq!(action, Action::DontCanonicalize);
+        assert_eq!(target.unwrap(), b"/proc/42/fd/3\0");
+    }
+
+    #[test]
+    fn a_non_numeric_fd_is_an_error() {
+        assert_eq!(
+            readlink_proc(42, b"/proc/42/fd", b"abc", Comparison::Path1IsPrefix, None),
+            Err(-1)
+        );
+        // strtol() reads the prefix: "12abc" is fine.
+        assert!(readlink_proc(
+            42,
+            b"/proc/42/fd",
+            b"12abc",
+            Comparison::Path1IsPrefix,
+            None
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn readlink_proc2_splits_the_referer() {
+        let target = readlink_proc2(42, b"/proc/42/exe", Some(&known())).unwrap();
+        assert_eq!(target.unwrap(), b"/usr/bin/sh\0");
+        assert_eq!(readlink_proc2(42, b"/proc/42/fd/3", None).unwrap(), None);
+        // A trailing slash: no component.
+        assert_eq!(readlink_proc2(42, b"/proc/42/", None).unwrap(), None);
+        // Too long.
+        let long = vec![b'a'; 4096];
+        assert_eq!(readlink_proc2(42, &long, None), Err(-36));
     }
 }

@@ -27,7 +27,7 @@ fn every_oracle_case_matches() {
             } else {
                 Some(get("out").replace("@PID@", &pid.to_string()))
             };
-            match path_proc_rs::readlink_proc2(pid, referer.as_bytes()) {
+            match path_proc_rs::readlink_proc2(pid, referer.as_bytes(), None) {
                 Ok(out) => {
                     let text = out
                         .map(|bytes| String::from_utf8(bytes[..bytes.len() - 1].to_vec()).unwrap());
@@ -63,7 +63,7 @@ fn every_oracle_case_matches() {
             Some(get("out").replace("@PID@", &pid.to_string()))
         };
 
-        let (code, out_text) = match readlink_proc(pid, base, component, comparison) {
+        let (code, out_text) = match readlink_proc(pid, base, component, comparison, None) {
             Ok((action, out)) => {
                 let action_code = match action {
                     Action::Default => 0,
