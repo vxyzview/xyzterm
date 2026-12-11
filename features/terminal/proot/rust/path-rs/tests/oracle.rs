@@ -224,6 +224,9 @@ fn the_path_helpers_match_the_c() {
     let base = base.to_string_lossy().into_owned();
     let tmp = std::fs::canonicalize(std::env::temp_dir()).unwrap();
     let tmp = tmp.to_string_lossy().into_owned();
+    // Where the oracle ran: its temporary directory differs from this one's
+    // (the cases are recorded on any machine), so the cases say where.
+    let tree = recorded_tree();
 
     /// Put the environment back when the test ends.
     struct Restore {
@@ -267,32 +270,38 @@ fn the_path_helpers_match_the_c() {
             Json::Null => String::new(),
             other => panic!("unexpected arg {other:?} in {line}"),
         };
+        // which() reports both a status and the guest path it left behind.
+        let recorded = text(&get("out"));
+        let remapped = remap(&recorded, &tree, &tmp, &base);
         let want = match get("ok") {
-            Json::Num(ok) if ok == "0" => Ok(remap(&text(&get("out")), &tmp, &base)),
-            Json::Num(ok) => Err(ok.parse::<i32>().unwrap()),
+            Json::Num(ok) if ok == "0" => Ok(remapped),
+            Json::Num(ok) => Err((ok.parse::<i32>().unwrap(), remapped)),
             other => panic!("unexpected ok {other:?} in {line}"),
         };
         let got = match get("fn") {
             Json::Str(function) if function == "which" => {
                 // The command may name the oracle's tree: replay it in ours.
-                let command = remap(&text(&args[0]), &tmp, &base);
+                let command = remap(&text(&args[0]), &tree, &tmp, &base);
                 let paths = match &args[1] {
                     Json::Null => None,
-                    other => Some(remap(&text(other), &tmp, &base)),
+                    other => Some(remap(&text(other), &tree, &tmp, &base)),
                 };
                 match path_rs::port::which(paths.as_deref(), &command) {
-                    Ok(guest) => Ok(remap(&guest, &tmp, &base)),
-                    Err((code, _guest)) => Err(code),
+                    Ok(guest) => Ok(remap(&guest, &tree, &tmp, &base)),
+                    Err((code, guest)) => Err((code, remap(&guest, &tree, &tmp, &base))),
                 }
             }
             Json::Str(function) if function == "realpath2" => {
                 let deref = matches!(&args[1], Json::Bool(true));
-                path_rs::port::realpath2(text(&args[0]).as_bytes(), deref)
-                    .map(|out| String::from_utf8_lossy(&out).into_owned())
+                match path_rs::port::realpath2(text(&args[0]).as_bytes(), deref) {
+                    Ok(out) => Ok(remap(&String::from_utf8_lossy(&out), &tree, &tmp, &base)),
+                    Err(code) => Err((code, String::new())),
+                }
             }
-            Json::Str(function) if function == "getcwd2" => {
-                path_rs::port::getcwd2().map(|out| String::from_utf8_lossy(&out).into_owned())
-            }
+            Json::Str(function) if function == "getcwd2" => match path_rs::port::getcwd2() {
+                Ok(out) => Ok(remap(&String::from_utf8_lossy(&out), &tree, &tmp, &base)),
+                Err(code) => Err((code, String::new())),
+            },
             other => panic!("unknown function {other:?}"),
         };
         assert_eq!(got, want, "{line}");
@@ -302,21 +311,42 @@ fn the_path_helpers_match_the_c() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The temporary directory the oracle ran in, recorded verbatim in the cases.
-const ORACLE_TMP: &str = "/data/user/0/com.xyzterm.app/tmp";
-
-/// A recorded path with the oracle's temporary directory replaced by `tmp`
-/// and its random `pp-fi-XXXXXX` tree by `base`, this replay's.
-fn remap(path: &str, tmp: &str, base: &str) -> String {
-    let Some(rest) = path.strip_prefix(ORACLE_TMP) else {
-        return path.to_string();
-    };
-    if rest.is_empty() {
-        return tmp.to_string();
+/// The tree the oracle ran in, as the cases recorded it: the first
+/// `.../pp-fi-XXXXXX` directory they mention.
+fn recorded_tree() -> String {
+    for line in include_str!("pathpath-cases.jsonl").lines() {
+        // Every path is a JSON string: look for the tree inside one.
+        let mut searched = 0;
+        while let Some(hit) = line[searched..].find("/pp-fi-") {
+            let at = searched + hit;
+            let path_start = line[..at].rfind('"').unwrap() + 1;
+            let rest = &line[at..];
+            // The tree is the path up to the next slash (or the end).
+            let end = at + rest[1..].find('/').map_or(rest.len(), |i| i + 1);
+            let tree = &line[path_start..end];
+            // This replay's own tree is not the recorded one.
+            if !std::path::Path::new(tree).is_dir() {
+                return tree.to_string();
+            }
+            searched = end;
+        }
     }
-    let Some(rest) = rest.strip_prefix('/') else {
-        return path.to_string();
-    };
-    let below = rest.split_once('/').map(|(_, below)| format!("/{below}"));
-    format!("{base}{}", below.unwrap_or_default())
+    panic!("no pp-fi tree in the recorded cases");
+}
+
+/// A recorded path, moved from the oracle's tree (and its temporary
+/// directory above it) to this replay's `base` (and `tmp`).
+fn remap(path: &str, tree: &str, tmp: &str, base: &str) -> String {
+    if let Some(rest) = path.strip_prefix(tree)
+        && (rest.is_empty() || rest.starts_with('/'))
+    {
+        return format!("{base}{rest}");
+    }
+    let oracle_tmp = std::path::Path::new(tree).parent().unwrap().to_string_lossy();
+    if let Some(rest) = path.strip_prefix(oracle_tmp.as_ref())
+        && (rest.is_empty() || rest.starts_with('/'))
+    {
+        return format!("{tmp}{rest}");
+    }
+    path.to_string()
 }
