@@ -73,6 +73,13 @@ grep -vE '"fn": ?"(is_internal_file|resolve_faked_hard_link|readlink_proc|readli
 	| sed -E 's#l2s-(mi|se|sd|mv|rf|rs|fs|fi|dir)-[A-Za-z0-9]{6}#l2s-\1-NNNN#g' \
 	>"$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
 
+echo "== execve/elf (elfo.c)"
+link_oracle "$WORK/elfo" "$HERE/elfo.c"
+# The temporary ELF file's random suffix is masked (the crate's test makes its own).
+(cd "$WORK" && ./elfo) \
+	| sed -E 's#elf-fi-[A-Za-z0-9]{6}#elf-fi-NNNN#g' \
+	>"$RUST/elf-rs/tests/oracle-cases.jsonl"
+
 echo "== path/canon helpers (canon.c + canon_test.c)"
 link_oracle "$WORK/canon" path/canon.c.o "$HERE/canon.c" "$HERE/canon_test.c"
 (cd "$WORK" && ./canon) >"$RUST/path-canon-rs/tests/oracle-cases.jsonl"
