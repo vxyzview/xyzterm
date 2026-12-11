@@ -270,7 +270,12 @@ fn the_path_helpers_match_the_c() {
             Json::Null => String::new(),
             other => panic!("unexpected arg {other:?} in {line}"),
         };
-        // which() reports both a status and the guest path it left behind.
+        // The C returns a status and may leave a path in its output buffer:
+        // which() does, realpath2() does not.
+        let function = match get("fn") {
+            Json::Str(function) => function,
+            other => panic!("unexpected fn {other:?} in {line}"),
+        };
         let recorded = text(&get("out"));
         let remapped = remap(&recorded, &tree, &tmp, &base);
         let want = match get("ok") {
@@ -278,8 +283,13 @@ fn the_path_helpers_match_the_c() {
             Json::Num(ok) => Err((ok.parse::<i32>().unwrap(), remapped)),
             other => panic!("unexpected ok {other:?} in {line}"),
         };
-        let got = match get("fn") {
-            Json::Str(function) if function == "which" => {
+        // realpath2() and getcwd2() only report their status.
+        let want = match want {
+            Err((code, _)) if function != "which" => Err((code, String::new())),
+            want => want,
+        };
+        let got = match function.as_str() {
+            "which" => {
                 // The command may name the oracle's tree: replay it in ours.
                 let command = remap(&text(&args[0]), &tree, &tmp, &base);
                 let paths = match &args[1] {
@@ -291,14 +301,14 @@ fn the_path_helpers_match_the_c() {
                     Err((code, guest)) => Err((code, remap(&guest, &tree, &tmp, &base))),
                 }
             }
-            Json::Str(function) if function == "realpath2" => {
+            "realpath2" => {
                 let deref = matches!(&args[1], Json::Bool(true));
                 match path_rs::port::realpath2(text(&args[0]).as_bytes(), deref) {
                     Ok(out) => Ok(remap(&String::from_utf8_lossy(&out), &tree, &tmp, &base)),
                     Err(code) => Err((code, String::new())),
                 }
             }
-            Json::Str(function) if function == "getcwd2" => match path_rs::port::getcwd2() {
+            "getcwd2" => match path_rs::port::getcwd2() {
                 Ok(out) => Ok(remap(&String::from_utf8_lossy(&out), &tree, &tmp, &base)),
                 Err(code) => Err((code, String::new())),
             },
