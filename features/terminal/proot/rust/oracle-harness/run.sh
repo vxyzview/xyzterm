@@ -121,4 +121,8 @@ link_oracle "$WORK/l2sdir" extension/link2symlink/link2symlink.c.o "$HERE/l2sdir
 # the reference next to the oracle.
 cp "$WORK/l2sdir.jsonl" "$HERE/cases/l2sdir-cases.jsonl"
 
+echo "== execve/ldso (ldso_harness.c, includes ldso.c for its static helpers)"
+link_oracle "$WORK/ldso" execve/ldso.c.o "$HERE/ldso_harness.c"
+(cd "$WORK" && ./ldso) >"$RUST/ldso-rs/tests/oracle-cases.jsonl"
+
 echo "== done: cases written under $RUST"
