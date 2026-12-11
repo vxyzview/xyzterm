@@ -169,11 +169,7 @@ fn every_oracle_case_matches() {
     // For find_intermediate / read_intermediate: a good chain, a broken one,
     // and an intermediate that is missing.
     std::fs::write(base.join(".l2s.good1234.0001"), b"").unwrap();
-    std::os::unix::fs::symlink(
-        base.join(".l2s.good1234.0001"),
-        base.join(".l2s.good1234"),
-    )
-    .unwrap();
+    std::os::unix::fs::symlink(base.join(".l2s.good1234.0001"), base.join(".l2s.good1234")).unwrap();
     std::fs::write(base.join(".l2s.bad1234.0002"), b"").unwrap();
     std::fs::write(base.join(".l2s.other1234.0002"), b"").unwrap();
     std::os::unix::fs::symlink(

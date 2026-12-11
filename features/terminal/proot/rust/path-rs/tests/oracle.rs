@@ -214,9 +214,9 @@ fn the_path_helpers_match_the_c() {
     std::fs::write(dir.join("exec"), b"").unwrap();
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir.join("plain"), std::fs::Permissions::from_mode(0o644)).unwrap();
-        std::fs::set_permissions(dir.join("exec"), std::fs::Permissions::from_mode(0o755))
+        std::fs::set_permissions(dir.join("plain"), std::fs::Permissions::from_mode(0o644))
             .unwrap();
+        std::fs::set_permissions(dir.join("exec"), std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     std::os::unix::fs::symlink("exec", dir.join("link")).unwrap();
     std::os::unix::fs::symlink("missing", dir.join("broken")).unwrap();
@@ -352,7 +352,10 @@ fn remap(path: &str, tree: &str, tmp: &str, base: &str) -> String {
     {
         return format!("{base}{rest}");
     }
-    let oracle_tmp = std::path::Path::new(tree).parent().unwrap().to_string_lossy();
+    let oracle_tmp = std::path::Path::new(tree)
+        .parent()
+        .unwrap()
+        .to_string_lossy();
     if let Some(rest) = path.strip_prefix(oracle_tmp.as_ref())
         && (rest.is_empty() || rest.starts_with('/'))
     {
