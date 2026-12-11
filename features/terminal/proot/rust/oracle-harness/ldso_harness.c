@@ -13,6 +13,13 @@
 #include <linux/limits.h>
 #include <linux/binfmts.h>
 #include <stdbool.h>
+
+/* glibc only defines ARG_MAX in <limits.h> for POSIX compilations, and
+ * <linux/limits.h> never does; ldso.c relies on the build passing
+ * -D_GNU_SOURCE. Use the kernel's value when it is not defined. */
+#ifndef ARG_MAX
+#define ARG_MAX 131072
+#endif
 #include <talloc.h>
 
 #include "tracee/tracee.h"
