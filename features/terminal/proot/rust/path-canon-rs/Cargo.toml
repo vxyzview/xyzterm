@@ -12,3 +12,6 @@ path = "../path-rs"
 
 [dependencies.extension-rs]
 path = "../extension-rs"
+
+[dependencies.path-string-rs]
+path = "../path-string-rs"

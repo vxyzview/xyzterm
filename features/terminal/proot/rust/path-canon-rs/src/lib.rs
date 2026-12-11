@@ -618,6 +618,136 @@ impl Host for RealFilesystemHost {
     }
 }
 
+/// `AT_FDCWD`: a relative path is then relative to the working directory.
+pub const AT_FDCWD: i32 = -100;
+
+/// What `translate_path_guest()` produced.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Translated {
+    /// The host path (`result` in the C).
+    pub host_path: String,
+    /// The canonicalized guest path, without finality, or an empty string
+    /// when an extension translated the path by itself (`guest_path` in the
+    /// C, `None` there).
+    pub guest_path: String,
+}
+
+/// Port of `translate_path()` / `translate_path_guest()`: the equivalent of
+/// `tracee->root + canon(dir_fd + user_path)`.
+///
+/// `cwd` is what `getcwd2()` returns for a relative path; `dir_fd` is the
+/// descriptor a relative path may be relative to instead ([`AT_FDCWD`]
+/// for none). `deref_final` is passed to `canonicalize()`. The
+/// `GUEST_PATH` and `TRANSLATED_PATH` extension notifications go through
+/// `host.extensions()`.
+///
+/// Returns `-errno` like the C.
+pub fn translate_path_guest<H: Host>(
+    host: &mut H,
+    cwd: &str,
+    dir_fd: i32,
+    user_path: &str,
+    deref_final: bool,
+    guest_path: bool,
+) -> Result<Translated, i32> {
+    let mut result: String;
+
+    // Use "/" as the base if it is an absolute guest path.
+    if user_path.starts_with('/') {
+        result = "/".to_string();
+    }
+    // It is relative to a directory referred by a descriptor, see
+    // openat(2) for details.
+    else if dir_fd != AT_FDCWD {
+        // The descriptor's guest path is the caller's business: the C
+        // calls get_fd_guest_path() here.
+        match fd_guest_path(dir_fd) {
+            Some(path) => result = path.to_string(),
+            None => return Err(-20), // -ENOTDIR
+        }
+    }
+    // It is relative to the current working directory.
+    else {
+        if cwd.len() >= PATH_MAX {
+            return Err(-36); // -ENAMETOOLONG
+        }
+        result = cwd.to_string();
+    }
+
+    // notify_extensions(tracee, GUEST_PATH, result, user_path): a negative
+    // status is an error, a positive one skips the translation.
+    let mut skip = false;
+    if let Some(extensions) = host.extensions() {
+        let result_handle = extensions.intern_string(&result);
+        let user_handle = extensions.intern_string(user_path);
+        let status = extensions.notify(ExtensionEvent::GuestPath, result_handle, user_handle);
+        if status < 0 {
+            return Err(status as i32);
+        }
+        skip = status > 0;
+    }
+
+    if !skip {
+        // So far "result" was used as a base path, it's time to join it to
+        // the user path.
+        if !result.starts_with('/') {
+            return Err(-22); // -EINVAL, the C asserts
+        }
+        let joined = join_paths(&[Some(&result), Some(user_path)])?;
+        result = "/".to_string();
+
+        // Canonicalize regarding the new root.
+        canonicalize(host, &joined, deref_final, &mut result, 0)?;
+
+        // Without the final "/" or "/." canonicalize() keeps to tell a
+        // directory is expected.
+        if guest_path {
+            let chopped = path_string_rs::chop_finality(&result);
+            // Final binding substitution to convert "result" into a host
+            // path, since canonicalize() works from the guest point of view.
+            let mut host_result = chopped.clone();
+            host.substitute_binding(&mut host_result)?;
+            let mut translated = Translated {
+                host_path: host_result,
+                guest_path: chopped,
+            };
+            notify_translated(host, &mut translated);
+            return Ok(translated);
+        }
+
+        let mut host_result = result;
+        host.substitute_binding(&mut host_result)?;
+        let mut translated = Translated {
+            host_path: host_result,
+            guest_path: String::new(),
+        };
+        notify_translated(host, &mut translated);
+        return Ok(translated);
+    }
+
+    let mut translated = Translated {
+        host_path: result,
+        guest_path: String::new(),
+    };
+    notify_translated(host, &mut translated);
+    Ok(translated)
+}
+
+/// The `TRANSLATED_PATH` notification at the end of `translate_path_guest()`.
+fn notify_translated<H: Host>(host: &mut H, translated: &mut Translated) {
+    if let Some(extensions) = host.extensions() {
+        let handle = extensions.intern_string(&translated.host_path);
+        let _ = extensions.notify(ExtensionEvent::TranslatedPath, handle, 0);
+    }
+}
+
+/// The guest path of the descriptor `dir_fd`: the embedding program
+/// (`translate-path` in the full port) resolves it through
+/// `/proc/<pid>/fd/...`; here there is no tracee, so it is unknown.
+fn fd_guest_path(_dir_fd: i32) -> Option<String> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1002,5 +1132,179 @@ mod tests {
         let mut guest_path = String::new();
         canonicalize_in_root(&mut host, "/root", "/..", true, &mut guest_path).unwrap();
         assert_eq!(guest_path, "/root/");
+    }
+}
+
+#[cfg(test)]
+mod translate_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// A host with a small in-memory file system and a guest root at
+    /// "/root".
+    #[derive(Default)]
+    struct FakeHost {
+        /// host path -> entries (a mode bit, S_IFDIR for directories)
+        entries: BTreeMap<String, u32>,
+        /// symlinks: host path -> target
+        links: BTreeMap<String, String>,
+        git_paths: Vec<String>,
+    }
+
+    impl FakeHost {
+        fn dir(&mut self, path: &str) {
+            self.entries.insert(path.to_string(), S_IFDIR);
+        }
+        fn file(&mut self, path: &str) {
+            self.entries.insert(path.to_string(), 0o100000);
+        }
+        fn link(&mut self, path: &str, target: &str) {
+            self.entries.insert(path.to_string(), S_IFLNK);
+            self.links.insert(path.to_string(), target.to_string());
+        }
+        fn root() -> Self {
+            let mut host = Self::default();
+            host.dir("/");
+            host.dir("/root");
+            host.dir("/root/bin");
+            host.file("/root/bin/sh");
+
+            host.dir("/root/tmp");
+            host.link("/root/bin/sh-link", "sh");
+            host.dir("/etc");
+            host.dir("/etc/host");
+            host.dir("/etc/guest");
+            host
+        }
+    }
+
+    impl Host for FakeHost {
+        fn substitute_binding(&mut self, guest_path: &mut String) -> Result<(), i32> {
+            // The guest root is bound to /root, and /etc/host shadows
+            // /etc/guest.
+            if let Some(rest) = guest_path.strip_prefix("/etc/guest") {
+                *guest_path = format!("/etc/host{rest}");
+                return Ok(());
+            }
+            if guest_path == "/" || guest_path.starts_with('/') {
+                *guest_path = format!("/root{guest_path}");
+                if guest_path.as_str() == "/root/" {
+                    *guest_path = "/root".to_string();
+                }
+                return Ok(());
+            }
+            Err(-2)
+        }
+
+        fn lstat(&mut self, host_path: &str) -> Result<u32, i32> {
+            self.git_paths.push(host_path.to_string());
+            self.entries.get(host_path).copied().ok_or(-2)
+        }
+
+        fn readlink(&mut self, host_path: &str) -> Option<String> {
+            self.links.get(host_path).cloned()
+        }
+
+        fn readlink_proc(
+            &mut self,
+            _scratch_path: &str,
+            _proc_base: &str,
+            _component: &str,
+            _comparison: path_rs::port::Comparison,
+        ) -> (i32, Option<String>) {
+            (DONT_CANONICALIZE, None)
+        }
+
+        fn detranslate_path(&mut self, path: &mut String, _referrer: &str) -> Result<(), i32> {
+            // Like the C: no transformation required is not an error.
+            if let Some(rest) = path.strip_prefix("/root") {
+                *path = if rest.is_empty() {
+                    "/".to_string()
+                } else {
+                    rest.to_string()
+                };
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_absolute_path_is_canonicalized_from_the_guest_root() {
+        let mut host = FakeHost::root();
+        let translated = translate_path_guest(
+            &mut host,
+            "/nowhere",
+            AT_FDCWD,
+            "/bin/../bin/sh",
+            true,
+            true,
+        )
+        .unwrap();
+        assert_eq!(translated.guest_path, "/bin/sh");
+        assert_eq!(translated.host_path, "/root/bin/sh");
+    }
+
+    #[test]
+    fn a_relative_path_is_joined_to_the_cwd() {
+        let mut host = FakeHost::root();
+        let translated =
+            translate_path_guest(&mut host, "/tmp/", AT_FDCWD, "b", true, true).unwrap();
+        assert_eq!(translated.guest_path, "/tmp/b");
+    }
+
+    #[test]
+    fn the_final_binding_turns_the_guest_path_into_a_host_path() {
+        let mut host = FakeHost::root();
+        let translated =
+            translate_path_guest(&mut host, "/", AT_FDCWD, "/tmp", true, true).unwrap();
+        assert_eq!(translated.guest_path, "/tmp");
+        assert_eq!(translated.host_path, "/root/tmp");
+    }
+
+    #[test]
+    fn a_symlink_is_dereferenced_unless_it_is_final() {
+        let mut host = FakeHost::root();
+        let translated =
+            translate_path_guest(&mut host, "/", AT_FDCWD, "/bin/sh-link", true, true).unwrap();
+        // sh-link -> sh.
+        assert_eq!(translated.guest_path, "/bin/sh");
+        assert_eq!(translated.host_path, "/root/bin/sh");
+    }
+
+    #[test]
+    fn a_relative_path_needs_a_known_descriptor() {
+        let mut host = FakeHost::root();
+        assert_eq!(
+            translate_path_guest(&mut host, "/", 7, "file", true, true),
+            Err(-20)
+        );
+    }
+
+    #[test]
+    fn a_too_long_cwd_is_anametoolong() {
+        let mut host = FakeHost::root();
+        let cwd = "/".repeat(PATH_MAX);
+        assert_eq!(
+            translate_path_guest(&mut host, &cwd, AT_FDCWD, "file", true, true),
+            Err(-36)
+        );
+    }
+
+    #[test]
+    fn a_missing_path_is_an_enoent() {
+        let mut host = FakeHost::root();
+        assert_eq!(
+            translate_path_guest(&mut host, "/", AT_FDCWD, "/no/such", true, true),
+            Err(-2)
+        );
+    }
+
+    #[test]
+    fn without_guest_path_only_the_host_path_is_returned() {
+        let mut host = FakeHost::root();
+        let translated =
+            translate_path_guest(&mut host, "/", AT_FDCWD, "/bin/sh", false, false).unwrap();
+        assert_eq!(translated.guest_path, "");
+        assert_eq!(translated.host_path, "/root/bin/sh");
     }
 }
