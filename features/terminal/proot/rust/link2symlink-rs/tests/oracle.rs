@@ -173,11 +173,7 @@ fn every_oracle_case_matches() {
         .unwrap();
     std::fs::write(base.join(".l2s.bad1234.0002"), b"").unwrap();
     std::fs::write(base.join(".l2s.other1234.0002"), b"").unwrap();
-    std::os::unix::fs::symlink(
-        base.join(".l2s.other1234.0002"),
-        base.join(".l2s.bad1234"),
-    )
-    .unwrap();
+    std::os::unix::fs::symlink(base.join(".l2s.other1234.0002"), base.join(".l2s.bad1234")).unwrap();
     std::fs::write(base.join(".l2s.gone1234.0003"), b"").unwrap();
 
     // The C lost_intermediates table persists across its cases.
