@@ -78,7 +78,10 @@ fn parse(text: &str) -> Json {
 }
 
 fn field<'a>(fields: &'a [(String, Json)], name: &str) -> Option<&'a Json> {
-    fields.iter().find(|(key, _)| key == name).map(|(_, value)| value)
+    fields
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value)
 }
 
 /// Split a JSON object into its top-level fields.
@@ -209,8 +212,7 @@ fn the_path_helpers_match_the_c() {
     std::fs::write(dir.join("exec"), b"").unwrap();
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir.join("plain"), std::fs::Permissions::from_mode(0o644))
-            .unwrap();
+        std::fs::set_permissions(dir.join("plain"), std::fs::Permissions::from_mode(0o644)).unwrap();
         std::fs::set_permissions(dir.join("exec"), std::fs::Permissions::from_mode(0o755))
             .unwrap();
     }
@@ -268,13 +270,14 @@ fn the_path_helpers_match_the_c() {
         };
         let got = match get("fn") {
             Json::Str(function) if function == "which" => {
+                // The command may name the oracle's tree: replay it in ours.
                 let command = remap(&text(&args[0]), &base);
                 let paths = match &args[1] {
                     Json::Null => None,
                     other => Some(remap(&text(other), &base)),
                 };
                 match path_rs::port::which(paths.as_deref(), &command) {
-                    Ok(guest) => Ok(guest),
+                    Ok(guest) => Ok(remap(&guest, &base)),
                     Err((code, _guest)) => Err(code),
                 }
             }
@@ -283,8 +286,9 @@ fn the_path_helpers_match_the_c() {
                 path_rs::port::realpath2(text(&args[0]).as_bytes(), deref)
                     .map(|out| String::from_utf8_lossy(&out).into_owned())
             }
-            Json::Str(function) if function == "getcwd2" => path_rs::port::getcwd2()
-                .map(|out| String::from_utf8_lossy(&out).into_owned()),
+            Json::Str(function) if function == "getcwd2" => {
+                path_rs::port::getcwd2().map(|out| String::from_utf8_lossy(&out).into_owned())
+            }
             other => panic!("unknown function {other:?}"),
         };
         assert_eq!(got, want, "{line}");
@@ -305,7 +309,10 @@ fn remap(path: &str, base: &str) -> String {
     };
     // The temporary directory itself maps to base's parent, since base is the
     // oracle's `pp-fi-XXXXXX` tree.
-    let parent = std::path::Path::new(base).parent().unwrap().to_string_lossy();
+    let parent = std::path::Path::new(base)
+        .parent()
+        .unwrap()
+        .to_string_lossy();
     if rest.is_empty() {
         return parent.into_owned();
     }

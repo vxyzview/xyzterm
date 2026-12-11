@@ -13,7 +13,9 @@ fn every_oracle_case_matches() {
         let get = |name: &str| fields.iter().find(|(k, _)| k == name).unwrap().1.clone();
         match get("fn").as_str() {
             "chop_finality" => {
-                let path = take_string(&mut split_top_level(&get("args").trim().trim_start_matches('[').trim_end_matches(']').to_string()));
+                let args = get("args");
+                let inner = args.trim().trim_start_matches('[').trim_end_matches(']');
+                let path = take_string(&mut split_top_level(inner));
                 assert_eq!(path_string_rs::chop_finality(&path), get("ok"), "{line}");
             }
             "substitute_path_prefix" => {
@@ -56,7 +58,11 @@ fn every_oracle_case_matches() {
                             None
                         } else {
                             let text = part.trim_start_matches('"').trim_end_matches('"');
-                            Some(if text == "<huge>" { huge.clone() } else { text.to_string() })
+                            Some(if text == "<huge>" {
+                                huge.clone()
+                            } else {
+                                text.to_string()
+                            })
                         }
                     })
                     .collect();

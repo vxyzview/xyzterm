@@ -163,10 +163,7 @@ pub fn read_chain_link(path: &[u8], lost: &mut LostIntermediates) -> Result<Vec<
 
 /// Port of `read_faked_hard_link()`: the intermediate the faked hard link
 /// `link` points to, or -EINVAL when `link` is not a faked hard link.
-pub fn read_faked_hard_link(
-    link: &[u8],
-    lost: &mut LostIntermediates,
-) -> Result<Vec<u8>, i32> {
+pub fn read_faked_hard_link(link: &[u8], lost: &mut LostIntermediates) -> Result<Vec<u8>, i32> {
     let intermediate = read_chain_link(link, lost)?;
     let Some((_, name)) = split_name(&intermediate) else {
         return Err(-22); // -EINVAL, no slash
@@ -179,10 +176,7 @@ pub fn read_faked_hard_link(
 
 /// Port of `resolve_faked_hard_link()`: the file the faked hard link `link`
 /// refers to, an intermediate resolving to itself, or -errno.
-pub fn resolve_faked_hard_link(
-    link: &[u8],
-    lost: &mut LostIntermediates,
-) -> Result<Vec<u8>, i32> {
+pub fn resolve_faked_hard_link(link: &[u8], lost: &mut LostIntermediates) -> Result<Vec<u8>, i32> {
     let intermediate = read_faked_hard_link(link, lost)?;
     match read_chain_link(&intermediate, lost) {
         Ok(final_path) => Ok(final_path),
@@ -206,10 +200,7 @@ pub fn read_intermediate(
 
 /// Port of `find_intermediate()`: the intermediate of `final_path`, the name
 /// up to its last dot, when it points to the same file, or -errno.
-pub fn find_intermediate(
-    final_path: &[u8],
-    lost: &mut LostIntermediates,
-) -> Result<Vec<u8>, i32> {
+pub fn find_intermediate(final_path: &[u8], lost: &mut LostIntermediates) -> Result<Vec<u8>, i32> {
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::MetadataExt;
 

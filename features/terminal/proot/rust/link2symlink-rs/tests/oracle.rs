@@ -349,11 +349,9 @@ fn compare_case(
         "read_intermediate" => {
             let got = read_intermediate(&remap(&args[0]), table);
             match (got, field(fields, "out")) {
-                (Ok(out), Value::Str(want)) => assert_eq!(
-                    out,
-                    remap(&Value::Str(want.clone())),
-                    "{fields:?}"
-                ),
+                (Ok(out), Value::Str(want)) => {
+                    assert_eq!(out, remap(&Value::Str(want.clone())), "{fields:?}")
+                }
                 (Err(code), Value::Null) => {
                     assert_eq!(Value::Int(code.into()), *expected, "{fields:?}")
                 }
@@ -363,11 +361,9 @@ fn compare_case(
         "find_intermediate" => {
             let got = find_intermediate(&remap(&args[0]), table);
             match (got, field(fields, "out")) {
-                (Ok(out), Value::Str(want)) => assert_eq!(
-                    out,
-                    remap(&Value::Str(want.clone())),
-                    "{fields:?}"
-                ),
+                (Ok(out), Value::Str(want)) => {
+                    assert_eq!(out, remap(&Value::Str(want.clone())), "{fields:?}")
+                }
                 (Err(code), Value::Null) => {
                     assert_eq!(Value::Int(code.into()), *expected, "{fields:?}")
                 }

@@ -195,7 +195,11 @@ pub fn which(paths: Option<&str>, command: &str) -> Result<String, (i32, String)
     }
 
     if is_explicit {
-        return if found { Ok(guest_path) } else { Err((-1, guest_path)) };
+        return if found {
+            Ok(guest_path)
+        } else {
+            Err((-1, guest_path))
+        };
     }
 
     let from_env;
