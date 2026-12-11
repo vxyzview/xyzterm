@@ -11,6 +11,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <linux/limits.h>
+#include <linux/binfmts.h>
 #include <stdbool.h>
 #include <talloc.h>
 
