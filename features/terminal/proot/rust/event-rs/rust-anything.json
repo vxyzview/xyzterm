@@ -58,7 +58,7 @@
       "name": "handle_tracee_event",
       "file": "tracee/event.c",
       "line": 463,
-      "reason": "passes a pointer (`Tracee*`): ownership must be designed"
+      "reason": "passes a pointer (`Tracee*`): ownership must be designed; its seccomp helpers are ported (set_seccomp_after_ptrace_enter, set_seccomp_ptrace_event_supported)"
     },
     {
       "name": "restart_tracee",
