@@ -5,6 +5,8 @@
 
 #![forbid(unsafe_code)]
 
+use crate::sysnum;
+
 /// Port of `word_t detranslate_sysnum(Abi abi, Sysnum sysnum)` (`syscall/sysnum.c:104`).
 pub fn detranslate_sysnum(abi: std::ffi::c_int, sysnum: std::ffi::c_int) -> std::ffi::c_ulong {
     // SYSCALL_AVOIDER is (word_t) -1 on AArch64: "Syscall -2 appears to cause
@@ -138,6 +140,45 @@ const SYSNUMS_ARM: [(u16, u16); 368] = [
     (432, 90), (433, 92), (435, 42), (437, 233), (439, 66), (442, 198), (452, 75), (467, 231),
 ];
 
+/// Port of `stringify_sysnum()` (`syscall/sysnum.c:146`): the human readable
+/// name of `sysnum`: `"void"` for PR_void, the bare name otherwise (the C
+/// returns `""` past the last one, which the enum cannot represent).
+pub fn stringify_sysnum(sysnum: sysnum::Sysnum) -> &'static str {
+    if sysnum == sysnum::Sysnum::void {
+        return "void";
+    }
+    sysnum.name()
+}
+
+/// Port of `translate_sysnum()` (`syscall/sysnum.c:82`): the neutral
+/// `Sysnum` of the architecture number `sysnum` for `abi`, or `PR_void`.
+///
+/// The C table is dense, indexed by architecture number, and zero (PR_void)
+/// where a number has no entry; here only the entries are kept, so a missing
+/// number is PR_void. The C checks `index > length` (so the last index reads
+/// past the table); here it is a missing number.
+pub fn translate_sysnum(abi: std::ffi::c_int, sysnum: std::ffi::c_ulong) -> sysnum::Sysnum {
+    const ABI_DEFAULT: std::ffi::c_int = 0;
+    const ABI_2: std::ffi::c_int = 1;
+
+    // get_sysnums() asserts on any other abi; with NDEBUG it leaves the table
+    // unset, so treat it as no table.
+    let table: &[(u16, u16)] = match abi {
+        ABI_DEFAULT => &SYSNUMS_ARM64,
+        ABI_2 => &SYSNUMS_ARM,
+        _ => return sysnum::Sysnum::void,
+    };
+    let Ok(arch) = u16::try_from(sysnum) else {
+        return sysnum::Sysnum::void;
+    };
+    match table.iter().find(|&&(number, _)| number == arch) {
+        Some(&(_, neutral)) => {
+            sysnum::Sysnum::from_number(i32::from(neutral)).unwrap_or(sysnum::Sysnum::void)
+        }
+        None => sysnum::Sysnum::void,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,6 +198,50 @@ mod tests {
         assert_eq!(names[0], "ARM_BASE");
         // PR_void is 0, then each SYSNUM(...) line follows in order.
         1 + names.iter().position(|&n| n == name).unwrap() as std::ffi::c_int
+    }
+
+    #[test]
+    fn translate_is_detranslate_back() {
+        // Every neutral syscall of the arm64 table is the number detranslate
+        // gives it, except where an earlier arch number shares it (the C
+        // tables have such duplicates, and detranslate returns the first).
+        for &(arch, neutral) in &SYSNUMS_ARM64 {
+            let sysnum = sysnum::Sysnum::from_number(std::ffi::c_int::from(neutral)).unwrap();
+            let back = detranslate_sysnum(0, std::ffi::c_int::from(neutral));
+            let first = find_in(&SYSNUMS_ARM64, std::ffi::c_int::from(neutral)).unwrap();
+            assert_eq!(back, u64::from(first));
+            assert_eq!(translate_sysnum(0, u64::from(arch)), sysnum);
+        }
+        assert_eq!(translate_sysnum(0, 9999), sysnum::Sysnum::void);
+    }
+
+    #[test]
+    fn the_sysnum_enum_matches_the_list() {
+        let list = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/main/cpp/syscall/sysnums.list"
+        ))
+        .unwrap();
+        let names: Vec<&str> = list
+            .lines()
+            .filter_map(|line| line.strip_prefix("SYSNUM("))
+            .map(|rest| rest.trim_end_matches(')'))
+            .collect();
+        assert_eq!(sysnum::ALL.len(), names.len() + 1);
+        for (number, name) in names.iter().enumerate() {
+            let sysnum = sysnum::ALL[number + 1];
+            assert_eq!(sysnum.c_name(), format!("PR_{name}"), "{name}");
+            assert_eq!(sysnum as usize, number + 1);
+        }
+        assert_eq!(sysnum::Sysnum::void.c_name(), "PR_void");
+    }
+
+    #[test]
+    fn stringify_names_the_sysnum() {
+        assert_eq!(stringify_sysnum(sysnum::Sysnum::void), "void");
+        let open_the_file = sysnum::Sysnum::from_number(pr("openat")).unwrap();
+        assert_eq!(stringify_sysnum(open_the_file), "openat");
+        assert_eq!(stringify_sysnum(sysnum::Sysnum::r#break), "break");
     }
 
     #[test]

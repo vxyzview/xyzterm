@@ -768,3 +768,13 @@ impl L2sDirectory {
         }
     }
 }
+
+/// Port of `is_open_syscall()`: whether `sysnum` opens a file.
+pub fn is_open_syscall(sysnum: sysnum_rs::sysnum::Sysnum) -> bool {
+    use sysnum_rs::sysnum::Sysnum;
+
+    matches!(
+        sysnum,
+        Sysnum::creat | Sysnum::open | Sysnum::openat | Sysnum::openat2
+    )
+}

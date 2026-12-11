@@ -158,7 +158,8 @@ pub fn realpath2(path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32> {
     };
     let parent = std::fs::canonicalize(std::ffi::OsStr::from_bytes(parent))
         .map_err(|error| -error.raw_os_error().unwrap_or(5))?;
-    let parent = String::from_utf8_lossy(&parent.into_os_string().into_vec()).into_owned();
+    let parent = parent.into_os_string().into_vec();
+    let parent = String::from_utf8_lossy(&parent).into_owned();
     let name = String::from_utf8_lossy(name).into_owned();
     Ok(join_paths(&[Some(parent.as_str()), Some(name.as_str())])?.into_bytes())
 }

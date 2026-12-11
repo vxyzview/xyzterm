@@ -2,6 +2,7 @@
 //! by rust-anything from `rust-anything.json`. All of the crate's `unsafe` code lives in this file.
 
 pub mod port;
+pub mod sysnum;
 
 /// `word_t detranslate_sysnum(Abi abi, Sysnum sysnum)` (`syscall/sysnum.c:104`).
 #[cfg(not(feature = "shadow"))]
@@ -22,4 +23,15 @@ pub extern "C" fn rust_anything_detranslate_sysnum(
     sysnum: std::ffi::c_int,
 ) -> std::ffi::c_ulong {
     port::detranslate_sysnum(abi, sysnum)
+}
+
+/// `translate_sysnum` as `rust_anything_translate_sysnum`, for shadow builds beside the
+/// original.
+#[cfg(feature = "shadow")]
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_anything_translate_sysnum(
+    abi: std::ffi::c_int,
+    sysnum: std::ffi::c_ulong,
+) -> std::ffi::c_int {
+    port::translate_sysnum(abi, sysnum) as std::ffi::c_int
 }
