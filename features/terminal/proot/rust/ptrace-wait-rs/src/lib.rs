@@ -108,14 +108,12 @@ pub fn expected_wait_clone(wait_options: u64, is_thread: bool) -> bool {
     const __WALL: u64 = 0x4000_0000;
     const __WCLONE: u64 = 0x8000_0000;
 
-    if wait_options & __WALL == __WALL {
-        return true;
-    }
-    if wait_options & __WCLONE != 0 && is_thread {
-        return true;
-    }
-    // Otherwise the kernel only reports non-thread children.
-    !is_thread
+    // ((((wait_options) & __WALL) != 0)
+    //  || ((((wait_options) & __WCLONE) != 0) && (tracee)->clone)
+    //  || ((((wait_options) & __WCLONE) == 0) && !(tracee)->clone))
+    (wait_options & __WALL) != 0
+        || ((wait_options & __WCLONE) != 0 && is_thread)
+        || ((wait_options & __WCLONE) == 0 && !is_thread)
 }
 
 /// `PTRACE_EVENT_*` from a wait status: `(status & 0xfff00) >> 8`, as the C
@@ -556,7 +554,9 @@ mod tests {
     fn wait_clone_expectations() {
         assert!(expected_wait_clone(0x4000_0000, true));
         assert!(expected_wait_clone(0x8000_0000, true));
-        assert!(expected_wait_clone(0x8000_0000, false));
+        // __WCLONE asks for clone children only: a non-clone one is not
+        // expected (the third clause of the C macro requires __WCLONE == 0).
+        assert!(!expected_wait_clone(0x8000_0000, false));
         assert!(expected_wait_clone(0, false));
         assert!(!expected_wait_clone(0, true));
     }
