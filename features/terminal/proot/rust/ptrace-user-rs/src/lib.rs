@@ -119,8 +119,11 @@ pub fn convert_user_regs_index(index: usize) -> usize {
 /// regs 27*8, u_fpvalid 8, i387 512, u_tsize..u_ssize 8, start_code 8,
 /// start_stack 8, signal 4, reserved 4, u_ar0 8, u_fpstate 8, magic 8,
 /// u_comm 32).
+pub const U_DEBUGREG_OFFSET: usize = 848;
+
+/// Convert the `u_debugreg` offset of the 32-bit area into the one of the
+/// 64-bit area (`convert_user_debugreg_offset()`).
 pub fn convert_user_debugreg_offset(offset: usize) -> usize {
-    const U_DEBUGREG_OFFSET: usize = 848;
     let layout = user_area_layout();
     debug_assert!(offset >= layout.debugreg_offset);
     debug_assert!(offset < layout.debugreg_offset + layout.debugreg_size);

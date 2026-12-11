@@ -43,6 +43,8 @@ pub const MAP_ANONYMOUS: u64 = 0x20;
 /// One `LoadInfo` of `execve/execve.h`, reduced to the fields used.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LoadInfo {
+    /// `host_path`.
+    pub host_path: String,
     /// `user_path`.
     pub user_path: String,
     /// `raw_path`.
@@ -60,6 +62,8 @@ pub struct LoadInfo {
 /// The `interp` of a `LoadInfo`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Interp {
+    /// `host_path`.
+    pub host_path: String,
     /// `user_path`.
     pub user_path: String,
     /// `mappings`.
@@ -379,6 +383,7 @@ mod tests {
 
     fn sample(interp: bool) -> LoadInfo {
         LoadInfo {
+            host_path: "/host/bin/ls".to_string(),
             user_path: "/bin/ls".to_string(),
             raw_path: "/bin/ls".to_string(),
             mappings: vec![
@@ -389,6 +394,7 @@ mod tests {
             needs_executable_stack: false,
             interp: if interp {
                 Some(Box::new(Interp {
+                    host_path: "/host/lib/ld.so".to_string(),
                     user_path: "/lib/ld.so".to_string(),
                     mappings: vec![mapping(0x7f00_0000, 0x1000, 5)],
                     elf_header: header(0x7f00_0100, 0x34, 32, 2),
