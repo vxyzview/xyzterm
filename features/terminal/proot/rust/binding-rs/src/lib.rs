@@ -1,0 +1,693 @@
+//! The binding table of proot's `path/binding.c`: a host path and a guest
+//! path paired, kept in two sorted lists so the longest matching prefix wins.
+//!
+//! Ported: `get_binding()`, `get_path_binding()`, `get_root()`,
+//! `substitute_binding()` and the ordering of `insort_binding()` /
+//! `insort_binding2()`. The C keeps the bindings in talloc-owned CIRCLEQ
+//! lists through three link fields (pending, guest, host); here a [`Binding`]
+//! is a plain value and the lists are [`Vec`]s of indices into
+//! [`Bindings::bindings`], in the same order the C lists have.
+//!
+//! Not ported: the talloc hold/free dance (`hold_binding()`,
+//! `release_binding()`, `free_binding()`), the tmpfs bookkeeping of
+//! `hold_tmpfs()`, and `initialize_bindings()` with its canonicalization of
+//! the guest paths: they need a `Tracee`, a file system and the temp
+//! directory helpers.
+
+use path_rs::port::compare_paths2;
+use path_rs::port::Comparison;
+use path_string_rs::belongs_to_guestfs;
+use path_string_rs::substitute_path_prefix;
+
+/// The size of the C `PATH_MAX` buffers.
+pub const PATH_MAX: usize = 4096;
+
+/// Which list of bindings a path is looked up in, as `Side` in
+/// `path/path.h`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Side {
+    Guest,
+    Host,
+    /// Bindings as the user gave them, not canonicalized yet.
+    Pending,
+}
+
+/// A path with its cached length, as `Path` in `path/path.h`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Path {
+    pub path: Vec<u8>,
+    pub length: usize,
+}
+
+impl Path {
+    pub fn new(path: &[u8]) -> Self {
+        Path {
+            path: path.to_vec(),
+            length: path.len(),
+        }
+    }
+
+    /// Set the path and its cached length together, as the C does with
+    /// `strcpy()` followed by `strlen()`.
+    pub fn set(&mut self, path: &[u8]) {
+        self.path = path.to_vec();
+        self.length = path.len();
+    }
+}
+
+/// One `Binding` from `path/binding.h`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Binding {
+    pub host: Path,
+    pub guest: Path,
+    pub need_substitution: bool,
+    pub must_exist: bool,
+}
+
+impl Binding {
+    /// A new binding, both paths set: what `insort_binding3()` builds
+    /// before `insort_binding2()` decides `need_substitution`.
+    pub fn new(host_path: &[u8], guest_path: &[u8]) -> Self {
+        Binding {
+            host: Path::new(host_path),
+            guest: Path::new(guest_path),
+            need_substitution: false,
+            must_exist: false,
+        }
+    }
+}
+
+/// The binding lists of one file-system name-space, as `Bindings` (per
+/// side) in `path/binding.h`, holding the bindings by index.
+#[derive(Clone, Default, Debug)]
+pub struct Bindings {
+    bindings: Vec<Binding>,
+    pending: Vec<usize>,
+    guest: Vec<usize>,
+    host: Vec<usize>,
+}
+
+/// What `get_binding()` found: which binding, and where in the list.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Found {
+    pub binding: usize,
+    pub position: usize,
+}
+
+impl Bindings {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn list(&self, side: Side) -> &[usize] {
+        match side {
+            Side::Guest => &self.guest,
+            Side::Host => &self.host,
+            Side::Pending => &self.pending,
+        }
+    }
+
+    fn list_mut(&mut self, side: Side) -> &mut Vec<usize> {
+        match side {
+            Side::Guest => &mut self.guest,
+            Side::Host => &mut self.host,
+            Side::Pending => &mut self.pending,
+        }
+    }
+
+    /// The bindings in `side`'s list, in order.
+    pub fn entries(&self, side: Side) -> Vec<&Binding> {
+        self.list(side).iter().map(|&i| &self.bindings[i]).collect()
+    }
+
+    /// The number of bindings `side`'s list holds.
+    pub fn len(&self, side: Side) -> usize {
+        self.list(side).len()
+    }
+
+    pub fn is_empty(&self, side: Side) -> bool {
+        self.list(side).is_empty()
+    }
+
+    /// The binding at `position` in `side`'s list.
+    pub fn binding(&self, side: Side, position: usize) -> &Binding {
+        &self.bindings[self.list(side)[position]]
+    }
+
+    /// Port of `get_binding()`: the first binding of `side` whose path is a
+    /// prefix of `path` (longest first, the lists are sorted), skipping a
+    /// host-side false positive when `path` belongs to the guest rootfs.
+    ///
+    /// The C asserts `path` is absolute and that `side` is not pending; here
+    /// a pending lookup finds nothing.
+    pub fn get_binding(&self, side: Side, path: &[u8]) -> Option<Found> {
+        for (position, &binding_index) in self.list(side).iter().enumerate() {
+            let binding = &self.bindings[binding_index];
+            let reference = match side {
+                Side::Guest => &binding.guest,
+                Side::Host => &binding.host,
+                // The C asserts on PENDING here.
+                Side::Pending => return None,
+            };
+
+            let comparison = compare_paths2(&reference.path, path);
+            if !matches!(
+                comparison,
+                Comparison::PathsAreEqual | Comparison::Path1IsPrefix
+            ) {
+                continue;
+            }
+
+            // Avoid false positive when a prefix of the rootfs is
+            // used as an asymmetric binding, ex.:
+            //
+            //     proot -m /usr:/location /usr/local/slackware
+            //
+            // `get_root()` is only called on the host side, as the C's
+            // short-circuit evaluation does.
+            if side == Side::Host
+                && compare_paths2(self.root().unwrap_or(b"/"), b"/") != Comparison::PathsAreEqual
+                && belongs_to_guestfs(self.root().unwrap_or(b"/"), path)
+            {
+                continue;
+            }
+
+            return Some(Found {
+                binding: binding_index,
+                position,
+            });
+        }
+
+        None
+    }
+
+    /// Port of `get_path_binding()`: the side's path of the binding
+    /// `get_binding()` found for `path`.
+    pub fn get_path_binding(&self, side: Side, path: &[u8]) -> Option<&[u8]> {
+        let found = self.get_binding(side, path)?;
+        let binding = &self.bindings[found.binding];
+        match side {
+            Side::Guest => Some(&binding.guest.path),
+            Side::Host => Some(&binding.host.path),
+            // The C asserts on PENDING here.
+            Side::Pending => None,
+        }
+    }
+
+    /// Port of `get_root()`: the host path of the guest rootfs, that is, the
+    /// host path of the last binding of the guest list, or of the pending
+    /// list while the bindings are not initialized yet. `None` when there is
+    /// no such binding.
+    ///
+    /// The C asserts the last guest binding is the "/" one, but asserts are
+    /// compiled out in the Release build (NDEBUG), and the oracle recorded
+    /// what it really does: with only non-root bindings it returns the host
+    /// path of the last one (ex. `/usr`, which then makes every host lookup
+    /// under it hit the rootfs false-positive guard). On an empty guest list
+    /// the C reads past the list head instead; `None` stands for that.
+    pub fn root(&self) -> Option<&[u8]> {
+        if self.guest.is_empty() {
+            let &last = self.pending.last()?;
+            let binding = &self.bindings[last];
+            if compare_paths2(&binding.guest.path, b"/") != Comparison::PathsAreEqual {
+                return None;
+            }
+            return Some(&binding.host.path);
+        }
+
+        let last = &self.bindings[*self.guest.last().unwrap()];
+        Some(&last.host.path)
+    }
+
+    /// Port of `substitute_binding()`: substitute the guest path (if any)
+    /// with the host path in `path`, or the other way around on the host
+    /// side.
+    ///
+    /// Returns `Err(-ENOENT)` when no binding matches, `Ok(0)` for a
+    /// symmetric binding (a binding location, no substitution needed), and
+    /// `Ok(1)` when the prefix was substituted.
+    ///
+    /// Like the C, an `-ENAMETOOLONG` from `substitute_path_prefix()` is
+    /// ignored: the path is then left unchanged and 1 is still returned.
+    pub fn substitute_binding(&mut self, side: Side, path: &mut Vec<u8>) -> Result<i32, i32> {
+        let found = self.get_binding(side, path).ok_or(-2)?; // -ENOENT
+        let binding = &self.bindings[found.binding];
+
+        // Is it a "symetric" binding?
+        if !binding.need_substitution {
+            return Ok(0);
+        }
+
+        let (reference, reverse_reference) = match side {
+            Side::Guest => (&binding.guest, &binding.host),
+            Side::Host => (&binding.host, &binding.guest),
+            // The C asserts on PENDING here.
+            Side::Pending => return Err(-13), // -EACCES
+        };
+
+        if let Ok(substituted) =
+            substitute_path_prefix(path, reference.length, &reverse_reference.path)
+        {
+            *path = substituted;
+        }
+
+        Ok(1)
+    }
+
+    /// Port of `insort_binding3()` followed by `insort_binding2()`: create
+    /// a binding and insert it in the guest and host lists, sorted so the
+    /// longest path comes first. The index of the new binding is returned.
+    pub fn insort_binding3(&mut self, host_path: &[u8], guest_path: &[u8]) -> usize {
+        let index = self.bindings.len();
+        self.bindings.push(Binding::new(host_path, guest_path));
+        self.insort_binding2(index);
+        index
+    }
+
+    /// Port of `insort_binding2()`: decide whether substitution is needed,
+    /// then insert the binding in the guest and host lists.
+    pub fn insort_binding2(&mut self, index: usize) {
+        self.bindings[index].need_substitution = compare_paths2(
+            &self.bindings[index].host.path,
+            &self.bindings[index].guest.path,
+        ) != Comparison::PathsAreEqual;
+
+        self.insort_binding(Side::Guest, index);
+        self.insort_binding(Side::Host, index);
+    }
+
+    /// Port of `insort_binding()`: insert `index` in `side`'s list, sorted
+    /// by decreasing path length (the C's `compare_paths2()` order), so
+    /// nested bindings are substituted deterministically.
+    ///
+    /// On a duplicate guest path the new binding replaces the old one (the
+    /// last binding is active) and the old one is removed from every list,
+    /// as `free_binding()` does. On the host side the first inserted
+    /// binding stays first, as `copy_bindings()` relies on.
+    pub fn insort_binding(&mut self, side: Side, index: usize) {
+        let mut previous: Option<usize> = None; // position in the list
+                                                // The C starts `next` at the first element, not at the head, so the
+                                                // "deepest container" update below never fires for a non-empty list:
+                                                // a binding contained by any other is inserted at the head.
+        let mut next: Option<usize> = if self.list(side).is_empty() {
+            None
+        } else {
+            Some(0)
+        };
+        let mut replace: Option<(usize, usize)> = None; // (position, old binding)
+
+        let mut position = 0;
+        while position < self.list(side).len() {
+            let iterator = self.list(side)[position];
+            let (binding_path, iterator_path) = {
+                let binding = &self.bindings[index];
+                let iterator = &self.bindings[iterator];
+                match side {
+                    Side::Pending | Side::Guest => (&binding.guest, &iterator.guest),
+                    Side::Host => (&binding.host, &iterator.host),
+                }
+            };
+
+            let comparison = compare_paths2(&binding_path.path, &iterator_path.path);
+            match comparison {
+                Comparison::PathsAreEqual => {
+                    if side == Side::Host {
+                        previous = Some(position);
+                    } else {
+                        // Replace this iterator with the new binding.
+                        replace = Some((position, iterator));
+                        break;
+                    }
+                }
+                // The new binding contains the iterator.
+                Comparison::Path1IsPrefix => previous = Some(position),
+                // The iterator contains the new binding: use the deepest
+                // container. In the C, `next` is the first element already,
+                // so this only sets it when the list was empty.
+                Comparison::Path2IsPrefix => {
+                    if next.is_none() {
+                        next = Some(position);
+                    }
+                }
+                Comparison::PathsAreNotComparable => {}
+            }
+
+            position += 1;
+        }
+
+        if let Some((position, old)) = replace {
+            self.list_mut(side)[position] = index;
+            self.remove_from_all_lists(old);
+            return;
+        }
+
+        let list = self.list_mut(side);
+        if let Some(previous) = previous {
+            list.insert(previous + 1, index);
+        } else if let Some(next) = next {
+            list.insert(next, index);
+        } else {
+            list.insert(0, index);
+        }
+    }
+
+    /// The removal half of the C `free_binding()`: drop a binding from every
+    /// list it is linked in.
+    fn remove_from_all_lists(&mut self, index: usize) {
+        for side in [Side::Pending, Side::Guest, Side::Host] {
+            self.list_mut(side).retain(|&i| i != index);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paths(bindings: &Bindings, side: Side) -> Vec<&[u8]> {
+        bindings
+            .entries(side)
+            .iter()
+            .map(|b| match side {
+                Side::Guest => b.guest.path.as_slice(),
+                Side::Host => b.host.path.as_slice(),
+                Side::Pending => b.guest.path.as_slice(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn longest_prefix_first() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        bindings.insort_binding3(b"/usr", b"/usr");
+        bindings.insort_binding3(b"/usr/bin", b"/usr/bin");
+        bindings.insort_binding3(b"/usr/local", b"/usr/local");
+
+        assert_eq!(
+            paths(&bindings, Side::Guest),
+            vec![
+                b"/usr/local".as_slice(),
+                b"/usr/bin".as_slice(),
+                b"/usr".as_slice(),
+                b"/".as_slice(),
+            ]
+        );
+        assert_eq!(paths(&bindings, Side::Host), paths(&bindings, Side::Guest));
+    }
+
+    #[test]
+    fn insertion_in_reverse_order_keeps_longest_first() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        bindings.insort_binding3(b"/usr", b"/usr");
+        bindings.insort_binding3(b"/usr/bin", b"/usr/bin");
+
+        // The C inserts a binding contained by any other at the head, so
+        // equal-length siblings end up in reverse insertion order.
+        assert_eq!(
+            paths(&bindings, Side::Guest),
+            vec![b"/usr/bin".as_slice(), b"/usr".as_slice(), b"/".as_slice()]
+        );
+    }
+
+    #[test]
+    fn get_binding_longest_prefix() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        bindings.insort_binding3(b"/usr", b"/usr");
+        bindings.insort_binding3(b"/usr/bin", b"/usr/bin");
+
+        let found = bindings.get_binding(Side::Guest, b"/usr/bin/ls").unwrap();
+        assert_eq!(
+            bindings
+                .binding(Side::Guest, found.position)
+                .guest
+                .path
+                .as_slice(),
+            b"/usr/bin"
+        );
+
+        let found = bindings.get_binding(Side::Guest, b"/usr/share").unwrap();
+        assert_eq!(
+            bindings
+                .binding(Side::Guest, found.position)
+                .guest
+                .path
+                .as_slice(),
+            b"/usr"
+        );
+
+        let found = bindings.get_binding(Side::Guest, b"/etc/passwd").unwrap();
+        assert_eq!(
+            bindings
+                .binding(Side::Guest, found.position)
+                .guest
+                .path
+                .as_slice(),
+            b"/"
+        );
+
+        // "/usrbi" is only a string prefix of "/usr/bin": no component
+        // boundary, so only the root binding matches. Note that "/" matches
+        // every absolute path: compare_paths2() strips its trailing slash,
+        // leaving a zero-length prefix.
+        let found = bindings.get_binding(Side::Guest, b"/usrbi").unwrap();
+        assert_eq!(
+            bindings
+                .binding(Side::Guest, found.position)
+                .guest
+                .path
+                .as_slice(),
+            b"/"
+        );
+        assert_eq!(
+            bindings.get_path_binding(Side::Guest, b"/usr/bin"),
+            Some(b"/usr/bin".as_slice())
+        );
+        assert_eq!(
+            bindings.get_path_binding(Side::Guest, b"/usrbi"),
+            Some(b"/".as_slice())
+        );
+    }
+
+    #[test]
+    fn rootfs_false_positive_guard() {
+        // A prefix of the rootfs used as an asymmetric binding must not
+        // capture paths that belong to the rootfs.
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/usr/local/slackware", b"/");
+        bindings.insort_binding3(b"/usr", b"/location");
+
+        // "/usr/local/slackware/etc" is in the rootfs, so it must not be
+        // captured by the asymmetric "/usr" binding: the guard skips both
+        // (the rootfs binding too) and nothing matches.
+        assert_eq!(
+            bindings.get_binding(Side::Host, b"/usr/local/slackware/etc"),
+            None
+        );
+
+        // Outside the rootfs, the asymmetric binding matches.
+        let found = bindings.get_binding(Side::Host, b"/usr/share").unwrap();
+        assert_eq!(
+            bindings
+                .binding(Side::Host, found.position)
+                .host
+                .path
+                .as_slice(),
+            b"/usr"
+        );
+
+        // The guest side is not guarded.
+        let found = bindings.get_binding(Side::Guest, b"/location/x").unwrap();
+        assert_eq!(
+            bindings
+                .binding(Side::Guest, found.position)
+                .guest
+                .path
+                .as_slice(),
+            b"/location"
+        );
+    }
+
+    #[test]
+    fn rootfs_guard_is_skipped_when_root_is_slash() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        bindings.insort_binding3(b"/usr", b"/usr");
+
+        // With root == "/", every host path belongs to the guestfs, but the
+        // C only applies the guard when the root is not "/".
+        let found = bindings.get_binding(Side::Host, b"/usr/bin/ls").unwrap();
+        assert_eq!(
+            bindings
+                .binding(Side::Host, found.position)
+                .host
+                .path
+                .as_slice(),
+            b"/usr"
+        );
+    }
+
+    #[test]
+    fn symmetric_substitution() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        bindings.insort_binding3(b"/usr/bin", b"/usr/bin");
+
+        assert!(!bindings.binding(Side::Guest, 0).need_substitution);
+
+        let mut path = b"/usr/bin/ls".to_vec();
+        assert_eq!(bindings.substitute_binding(Side::Guest, &mut path), Ok(0));
+        assert_eq!(path, b"/usr/bin/ls");
+
+        let mut path = b"/etc/passwd".to_vec();
+        assert_eq!(bindings.substitute_binding(Side::Host, &mut path), Ok(0));
+        assert_eq!(path, b"/etc/passwd");
+    }
+
+    #[test]
+    fn asymmetric_substitution() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        bindings.insort_binding3(b"/home/user", b"/mnt");
+
+        assert!(bindings.binding(Side::Guest, 0).need_substitution);
+
+        // Guest to host: /mnt/file -> /home/user/file
+        let mut path = b"/mnt/file".to_vec();
+        assert_eq!(bindings.substitute_binding(Side::Guest, &mut path), Ok(1));
+        assert_eq!(path, b"/home/user/file");
+
+        // Host to guest: /home/user/file -> /mnt/file
+        let mut path = b"/home/user/file".to_vec();
+        assert_eq!(bindings.substitute_binding(Side::Host, &mut path), Ok(1));
+        assert_eq!(path, b"/mnt/file");
+
+        // "/" is symmetric: no substitution, path unchanged.
+        let mut path = b"/etc".to_vec();
+        assert_eq!(bindings.substitute_binding(Side::Guest, &mut path), Ok(0));
+        assert_eq!(path, b"/etc");
+    }
+
+    #[test]
+    fn no_binding_is_enoent() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/usr", b"/usr");
+
+        // "/etc/passwd" matches no binding of this table.
+        let mut path = b"/etc/passwd".to_vec();
+        assert_eq!(bindings.substitute_binding(Side::Guest, &mut path), Err(-2));
+        assert_eq!(path, b"/etc/passwd");
+        assert!(bindings.get_binding(Side::Guest, b"/etc/passwd").is_none());
+        assert_eq!(bindings.get_path_binding(Side::Guest, b"/etc/passwd"), None);
+
+        // An empty table finds nothing either.
+        let mut empty = Bindings::new();
+        assert!(empty.get_binding(Side::Guest, b"/").is_none());
+        assert_eq!(empty.root(), None);
+        let mut path = b"/".to_vec();
+        assert_eq!(empty.substitute_binding(Side::Guest, &mut path), Err(-2));
+    }
+
+    #[test]
+    fn duplicate_guest_binding_replaces_the_old_one() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        bindings.insort_binding3(b"/old", b"/same");
+        bindings.insort_binding3(b"/new", b"/same");
+
+        // Only one binding for /same remains, the last one, in either list.
+        for side in [Side::Guest, Side::Host] {
+            let same: Vec<&Binding> = bindings
+                .entries(side)
+                .into_iter()
+                .filter(|b| b.guest.path.as_slice() == b"/same")
+                .collect();
+            assert_eq!(same.len(), 1, "{side:?}");
+            assert_eq!(same[0].host.path.as_slice(), b"/new", "{side:?}");
+        }
+        assert_eq!(
+            bindings.get_path_binding(Side::Guest, b"/same/x"),
+            Some(b"/same".as_slice())
+        );
+    }
+
+    #[test]
+    fn duplicate_host_binding_keeps_the_first() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        bindings.insort_binding3(b"/same", b"/first");
+        bindings.insort_binding3(b"/same", b"/second");
+
+        // Both stay in the host list; get_binding() finds the first one.
+        let hosts: Vec<&Binding> = bindings
+            .entries(Side::Host)
+            .into_iter()
+            .filter(|b| b.host.path.as_slice() == b"/same")
+            .collect();
+        assert_eq!(hosts.len(), 2);
+        assert_eq!(hosts[0].guest.path.as_slice(), b"/first");
+        assert_eq!(hosts[1].guest.path.as_slice(), b"/second");
+        assert_eq!(
+            bindings.get_path_binding(Side::Host, b"/same/x"),
+            Some(b"/same".as_slice())
+        );
+    }
+
+    #[test]
+    fn root_from_guest_and_pending_lists() {
+        // Pending: not initialized yet, the "/" binding gives the root.
+        let mut bindings = Bindings::new();
+        let index = bindings.bindings.len();
+        bindings.bindings.push(Binding::new(b"/rootfs", b"/"));
+        bindings.insort_binding(Side::Pending, index);
+        assert_eq!(bindings.root(), Some(b"/rootfs".as_slice()));
+
+        // Another pending binding: "/" still sorts last, so it is still
+        // the root.
+        let index = bindings.bindings.len();
+        bindings.bindings.push(Binding::new(b"/other", b"/other"));
+        bindings.insort_binding(Side::Pending, index);
+        assert_eq!(bindings.root(), Some(b"/rootfs".as_slice()));
+
+        // A pending list whose last binding is not "/" has no root.
+        let mut bindings = Bindings::new();
+        let index = bindings.bindings.len();
+        bindings.bindings.push(Binding::new(b"/rootfs", b"/"));
+        bindings.insort_binding(Side::Pending, index);
+        let index = bindings.bindings.len();
+        bindings.bindings.push(Binding::new(b"/a/b/c", b"/a/b/c"));
+        bindings.insort_binding(Side::Pending, index);
+        // "/" was inserted first, and a contained binding goes to the head,
+        // so "/" is still last.
+        assert_eq!(bindings.root(), Some(b"/rootfs".as_slice()));
+        let index = bindings.bindings.len();
+        bindings.bindings.push(Binding::new(b"/a", b"/a"));
+        bindings.insort_binding(Side::Pending, index);
+        // Still sorted: /a/b/c, /a, /.
+        assert_eq!(bindings.root(), Some(b"/rootfs".as_slice()));
+
+        // Once the guest list exists, its last binding is the root.
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/rootfs", b"/");
+        bindings.insort_binding3(b"/usr", b"/usr");
+        assert_eq!(bindings.root(), Some(b"/rootfs".as_slice()));
+    }
+
+    #[test]
+    fn pending_lookup_finds_nothing() {
+        let mut bindings = Bindings::new();
+        let index = bindings.bindings.len();
+        bindings.bindings.push(Binding::new(b"/host", b"/guest"));
+        bindings.insort_binding(Side::Pending, index);
+
+        assert_eq!(bindings.get_binding(Side::Pending, b"/guest/x"), None);
+        assert_eq!(bindings.get_path_binding(Side::Pending, b"/guest/x"), None);
+        let mut path = b"/guest/x".to_vec();
+        assert_eq!(
+            bindings.substitute_binding(Side::Pending, &mut path),
+            Err(-2)
+        );
+    }
+}

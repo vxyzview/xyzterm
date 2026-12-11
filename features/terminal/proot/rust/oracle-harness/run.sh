@@ -94,6 +94,11 @@ link_oracle "$WORK/pathstr" "$HERE/pathstr.c"
 
 # The helpers below stay out of the C ABI (they take a Tracee or a binding
 # table), so their oracles are separate programs whose output is appended.
+echo "== binding table (binding_test.c)"
+mkdir -p "$RUST/binding-rs/tests"
+link_oracle "$WORK/binding" "$HERE/binding_test.c"
+(cd "$WORK" && ./binding) >"$RUST/binding-rs/tests/oracle-cases.jsonl"
+
 echo "== strip_root (strip_root.c)"
 link_oracle "$WORK/strip_root" "$HERE/strip_root.c"
 (cd "$WORK" && ./strip_root) >>"$RUST/path-string-rs/tests/oracle-cases.jsonl"
