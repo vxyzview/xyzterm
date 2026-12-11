@@ -6,6 +6,9 @@ use path_proc_rs::{readlink_proc, Action, Comparison};
 
 #[test]
 fn every_oracle_case_matches() {
+    // The oracle recorded its own pid (its "pid" field and /proc/<pid>
+    // paths): it was masked to 0 and @PID@; replay with this process's pid.
+    let pid: u32 = std::process::id();
     let cases = include_str!("oracle-cases.jsonl");
     let mut checked = 0;
     for line in cases.lines().filter(|l| !l.trim().is_empty()) {
@@ -13,16 +16,16 @@ fn every_oracle_case_matches() {
         let get = |name: &str| fields.iter().find(|(k, _)| k == name).unwrap().1.as_str();
         if get("fn") == "readlink_proc2" {
             // The wrapper: referer in, the emulated target (NUL included) out.
-            let pid: u32 = get("pid").parse().unwrap();
             let referer = get("args")
                 .trim_start_matches('[')
                 .trim_end_matches(']')
-                .trim_matches('"');
+                .trim_matches('"')
+                .replace("@PID@", &pid.to_string());
             let expected_code: i64 = get("ok").parse().unwrap();
             let expected_out = if get("out") == "null" {
                 None
             } else {
-                Some(get("out"))
+                Some(get("out").replace("@PID@", &pid.to_string()))
             };
             match path_proc_rs::readlink_proc2(pid, referer.as_bytes()) {
                 Ok(out) => {
@@ -30,7 +33,7 @@ fn every_oracle_case_matches() {
                         .map(|bytes| String::from_utf8(bytes[..bytes.len() - 1].to_vec()).unwrap());
                     let code = text.as_ref().map_or(0, |t| t.len() as i64);
                     assert_eq!(code, expected_code, "{line}");
-                    assert_eq!(text.as_deref(), expected_out, "{line}");
+                    assert_eq!(text.as_deref(), expected_out.as_deref(), "{line}");
                 }
                 Err(code) => {
                     assert_eq!(i64::from(code), expected_code, "{line}");
@@ -42,7 +45,6 @@ fn every_oracle_case_matches() {
         }
         assert_eq!(get("fn"), "readlink_proc", "{line}");
 
-        let pid: u32 = get("pid").parse().unwrap();
         let args = parse_list(get("args"));
         // The oracle wrote @PID@ where it passed its own pid in base.
         let base = args[0].replace("@PID@", &pid.to_string());
@@ -58,7 +60,7 @@ fn every_oracle_case_matches() {
         let expected_out = if get("out") == "null" {
             None
         } else {
-            Some(get("out"))
+            Some(get("out").replace("@PID@", &pid.to_string()))
         };
 
         let (code, out_text) = match readlink_proc(pid, base, component, comparison) {
@@ -76,7 +78,7 @@ fn every_oracle_case_matches() {
             Err(code) => (i64::from(code), None),
         };
         assert_eq!(code, expected_code, "{line}");
-        assert_eq!(out_text.as_deref(), expected_out, "{line}");
+        assert_eq!(out_text.as_deref(), expected_out.as_deref(), "{line}");
         checked += 1;
     }
     assert_eq!(checked, 17, "every oracle case was replayed");

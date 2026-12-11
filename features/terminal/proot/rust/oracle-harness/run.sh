@@ -63,14 +63,21 @@ echo "== link2symlink, path/proc, path/path helpers (oracle.c + l2s_test.c)"
 link_oracle "$WORK/oracle" extension/link2symlink/link2symlink.c.o \
 	"$HERE/oracle.c" "$HERE/l2s_test.c" "$HERE/proc_test.c"
 (cd "$WORK" && ./oracle) >"$WORK/oracle.jsonl"
-# readlink_proc and readlink_proc2 cases belong to path-proc-rs
+# readlink_proc and readlink_proc2 cases belong to path-proc-rs. They are
+# recorded for the oracle's own pid (the "pid" field and /proc/<pid> paths):
+# mask it (the crate's test puts its pid back) so the file only changes when an
+# answer does. A literal /proc/<that pid> in an argument would be masked too;
+# no case uses one.
+PID=$(awk 'match($0, /"pid":[0-9]+/) { print substr($0, RSTART + 6, RLENGTH - 6); exit }' "$WORK/oracle.jsonl")
 grep -E '"fn": ?"(readlink_proc|readlink_proc2)"' "$WORK/oracle.jsonl" \
+	| sed -E "s#/proc/$PID([^0-9]|\$)#/proc/@PID@\1#g; s#\"pid\":$PID#\"pid\":0#g" \
 	>"$RUST/path-proc-rs/tests/oracle-cases.jsonl" || true
 # link2symlink-rs replays only what it ports: the file is filtered below.
-# The random l2s-XXXXXX trees appear in the arguments: their name is masked
-# (the crate's test puts NNNN back) so the file only changes when an answer does.
+# The random l2s-XXXXXX trees appear in the arguments (under $TMPDIR, or
+# L2S_BASE): their directory and name are masked (the crate's test replays the
+# scenario in its own tree) so the file only changes when an answer does.
 grep -vE '"fn": ?"(is_internal_file|resolve_faked_hard_link|readlink_proc|readlink_proc2)"' "$WORK/oracle.jsonl" \
-	| sed -E 's#l2s-(mi|se|sd|mv|rf|rs|fs|fi|dir)-[A-Za-z0-9]{6}#l2s-\1-NNNN#g' \
+	| sed -E 's#(/[^"/]*)*/l2s-(mi|se|sd|mv|rf|rs|fs|fi|dir)-[A-Za-z0-9]{6}#/tmp/l2s-\2-NNNN#g' \
 	>"$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
 
 echo "== execve/elf (elfo.c)"
@@ -86,7 +93,11 @@ link_oracle "$WORK/canon" path/canon.c.o "$HERE/canon.c" "$HERE/canon_test.c"
 
 echo "== which, realpath2, getcwd2 (pathpath.c)"
 link_oracle "$WORK/pathpath" "$HERE/pathpath.c"
-(cd "$WORK" && ./pathpath) >"$RUST/path-rs/tests/pathpath-cases.jsonl"
+# The temporary tree's directory and random name are masked (the crate's test
+# makes its own and maps the recorded one onto it).
+(cd "$WORK" && ./pathpath) \
+	| sed -E 's#(/[^"/]*)*/pp-fi-[A-Za-z0-9]{6}#/tmp/pp-fi-NNNN#g' \
+	>"$RUST/path-rs/tests/pathpath-cases.jsonl"
 
 echo "== path/path string helpers (pathstr.c)"
 link_oracle "$WORK/pathstr" "$HERE/pathstr.c"
