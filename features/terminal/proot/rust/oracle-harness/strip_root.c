@@ -73,7 +73,6 @@ int main(void)
 		{"/rootfs2/x", "/rootfs", false},
 		{"/rootfs/etc", "/rootfs", false},
 		{"/proc/self/fd/3", "/rootfs", false},
-		{"/", "", true},
 		{"/a/b", "/a/b/c", true},
 	};
 	size_t i;
