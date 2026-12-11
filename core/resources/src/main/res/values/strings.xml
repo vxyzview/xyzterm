@@ -311,6 +311,7 @@
     <string name="keep_screen_on">Keep screen on</string>
     <string name="keep_screen_on_desc">Prevent the screen from sleeping while a terminal is open</string>
     <string name="service_connection_error">Lost connection to the terminal service</string>
+    <string name="service_connection_title">Terminal service unavailable</string>
     <string name="retry">Retry</string>
     <string name="notification_channel_name">Terminal sessions</string>
     <string name="notification_channel_desc">Shows running terminal sessions</string>
@@ -350,6 +351,8 @@
     <string name="terms_ready">You\'ve reached the end</string>
     <string name="setup_tagline">terminal-only · no root · no telemetry</string>
     <string name="permission_allowed_count">%1$d of %2$d allowed</string>
+    <string name="permission_all_set">All set</string>
+    <string name="permission_allow">Allow</string>
     <!-- Defaults for translations that predate the terminal-only build; aapt drops locale-only strings. -->
 <string name="setup_complete_title">Setup Complete!</string>
     <string name="setup_complete_desc">Your xyzterm is now ready to use on your device.</string>
