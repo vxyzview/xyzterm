@@ -1,0 +1,12 @@
+[package]
+name = "kompat-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Rust port of proot's kompat extension (virtual kernel release, syscall compatibility)"
+
+[dependencies]
+abi-rs = { path = "../abi-rs" }
+sysnum-rs = { path = "../sysnum-rs" }
+proot-util-rs = { path = "../proot-util-rs" }
+note-rs = { path = "../note-rs" }
