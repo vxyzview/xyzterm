@@ -1,0 +1,645 @@
+//! Port of `syscall/syscall.c`: the generic syscall translation stage.
+//!
+//! Ported: `get_sysarg_path()`, `set_sysarg_data()`, `set_sysarg_path()`,
+//! `is_voided_syscall()`, `kernel_cancels_voided_syscall()` and
+//! `translate_syscall()`.
+//!
+//! `translate_syscall()` drives everything else: the chained syscalls of
+//! `syscall/chain.c` ([`Chain`] of chain-rs), the extensions
+//! ([`Extension`]), the enter and exit translations
+//! ([`translate_syscall_enter`], [`translate_syscall_exit`]) and the register
+//! bank of `tracee/reg.c` ([`Regs`] of reg-rs). They are behind the
+//! [`SyscallHost`] trait, and the registers behind [`SyscallRegs`], so this
+//! state machine can be read and tested on its own.
+
+use chain_rs::{Chain, SysnumWorkaroundState};
+
+/// `PATH_MAX`.
+pub const PATH_MAX: usize = 4096;
+
+/// `SYSCALL_AVOIDER`, as the guest ABI sees it: the syscall PRoot replaces
+/// the ones it answers itself with. `-1` on most architectures (the kernel
+/// then cancels the call), `222` (tuxcall) on ARM.
+pub const SYSCALL_AVOIDER: i64 = -1;
+
+/// The syscall PRoot uses to void a syscall (`PR_void`), as `set_sysnum()`
+/// takes it.
+pub const PR_VOID: i32 = -1;
+
+/// `PR_brk`: the syscall whose first argument is zeroed when a syscall can't
+/// be avoided, so that it only queries the break value.
+pub const PR_BRK: i32 = 45;
+
+/// `PTRACE_SYSCALL`, the restart mode that stops at the syscall exit.
+pub const PTRACE_SYSCALL: i32 = 1;
+/// `PTRACE_CONT`, the restart mode that never stops at the syscall exit.
+pub const PTRACE_CONT: i32 = 0;
+
+/// `SYSNUM_WORKAROUND_INACTIVE`.
+pub const SYSNUM_WORKAROUND_INACTIVE: i32 = 0;
+/// `SYSNUM_WORKAROUND_PROCESS_FAULTY_CALL`.
+pub const SYSNUM_WORKAROUND_PROCESS_FAULTY_CALL: i32 = 1;
+/// `SYSNUM_WORKAROUND_PROCESS_REPLACED_CALL`.
+pub const SYSNUM_WORKAROUND_PROCESS_REPLACED_CALL: i32 = 2;
+
+/// The registers `get_sysarg_path()` and `translate_syscall()` read and
+/// write.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reg {
+    /// `SYSARG_NUM`.
+    Num,
+    /// `SYSARG_1` .. `SYSARG_6`.
+    Arg1,
+    Arg2,
+    Arg3,
+    Arg4,
+    Arg5,
+    Arg6,
+    /// `SYSARG_RESULT`.
+    Result,
+    /// `STACK_POINTER`.
+    StackPointer,
+    /// `INSTR_POINTER`.
+    InstructionPointer,
+}
+
+/// The register bank of the tracee: `peek_reg()` and `poke_reg()` of
+/// `tracee/reg.c`.
+pub trait SyscallRegs {
+    /// `peek_reg(tracee, version, reg)`, `original` selecting the ORIGINAL
+    /// bank.
+    fn peek(&self, original: bool, reg: Reg) -> u64;
+    /// `poke_reg(tracee, reg, value)`: writes the CURRENT bank.
+    fn poke(&mut self, reg: Reg, value: u64);
+    /// `save_current_regs(tracee, version)`, `original` selecting ORIGINAL.
+    fn save_current(&mut self, original: bool);
+    /// `set_sysnum(tracee, sysnum)`.
+    fn set_sysnum(&mut self, sysnum: i32);
+    /// `get_sysnum(tracee, ORIGINAL)`.
+    fn original_sysnum(&self) -> i32;
+    /// `push_specific_regs(tracee, override_sysnum)`: `Ok(())` when the
+    /// registers were pushed, the C's negative status otherwise.
+    fn push_specific(&mut self, override_sysnum: bool) -> Result<(), i32>;
+}
+
+/// Everything `translate_syscall()` drives besides the registers.
+pub trait SyscallHost {
+    /// `tracee->exe != NULL`: the tracee runs a program.
+    fn has_exe(&self) -> bool;
+    /// `IS_IN_SYSENTER(tracee)`.
+    fn is_enter_stage(&self) -> bool;
+    /// `tracee->regs_fetched_at_stop`, and then `fetch_regs(tracee)`:
+    /// `Ok(())` if the registers are there.
+    fn fetch_regs_if_needed(&mut self) -> Result<(), i32>;
+    /// `tracee->chain`, the chained syscalls.
+    fn chain(&mut self) -> &mut Chain;
+    /// `notify_extensions(tracee, event, ...)`: the C's status.
+    fn notify_extensions(&mut self, event: ExtensionEvent) -> i32;
+    /// `translate_syscall_enter(tracee)`: the C's status.
+    fn translate_syscall_enter(&mut self) -> i32;
+    /// `translate_syscall_exit(tracee)`.
+    fn translate_syscall_exit(&mut self);
+    /// `chain_next_syscall(tracee)`.
+    fn chain_next_syscall(&mut self);
+    /// `restart_current_syscall_as_chained(tracee)`: the C's status.
+    fn restart_current_syscall_as_chained(&mut self) -> i32;
+    /// `tracee->restart_how`, which the event loop reads after the call.
+    fn restart_how(&self) -> i32;
+    /// Sets `tracee->restart_how`.
+    fn set_restart_how(&mut self, how: i32);
+    /// `tracee->status`, the status the exit stage takes over.
+    fn status(&self) -> i32;
+    /// Sets `tracee->status`.
+    fn set_status(&mut self, status: i32);
+    /// `tracee->sysexit_pending`, whether the event loop has to wait for the
+    /// syscall exit.
+    fn set_sysexit_pending(&mut self, pending: bool);
+    /// `tracee->restore_original_regs`.
+    fn set_restore_original_regs(&mut self, restore: bool);
+    /// `tracee->voided_syscall_cancelled`.
+    fn set_voided_syscall_cancelled(&mut self, cancelled: bool);
+    /// `print_current_regs(tracee, verbose_level, message)`.
+    fn print_current_regs(&mut self, verbose_level: i32, message: &str);
+    /// `is_32on64_mode(tracee)`: a 32-bit ABI on a 64-bit kernel, where the
+    /// avoider is truncated to 32 bits.
+    fn is_32on64_mode(&self) -> bool;
+    /// Whether the host kernel cancels a voided syscall, that is whether
+    /// `SYSCALL_AVOIDER` is negative for this architecture (see
+    /// [`kernel_cancels_voided_syscall`]).
+    fn kernel_cancels_voided_syscall(&self) -> bool;
+}
+
+/// The extension notification events of `translate_syscall()`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExtensionEvent {
+    /// `SYSCALL_CHAINED_ENTER`.
+    SyscallChainedEnter,
+    /// `SYSCALL_CHAINED_EXIT`.
+    SyscallChainedExit,
+}
+
+/// `get_sysarg_path()`: copies the NUL-terminated path of at most `PATH_MAX`
+/// bytes at the address held in `reg` into `path`. Returns its size, or
+/// `-errno`.
+pub fn get_sysarg_path<R: SyscallRegs, M>(
+    regs: &R,
+    memory: &mut M,
+    reg: Reg,
+) -> Result<Vec<u8>, i32>
+where
+    M: FnMut(u64, usize) -> Result<Vec<u8>, i32>,
+{
+    let src = regs.peek(false, reg);
+    // The parameter may be NULL, which some syscalls allow (utimensat(2)).
+    if src == 0 {
+        return Ok(Vec::new());
+    }
+
+    let path = memory(src, PATH_MAX)?;
+    let length = path
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(path.len());
+    Ok(path[..length].to_vec())
+}
+
+/// `set_sysarg_data()`: writes `data` to a new block of the tracee memory
+/// and makes `reg` point to it. `Ok(address)` or `-errno`.
+pub fn set_sysarg_data<
+    R: SyscallRegs,
+    A: FnMut(usize) -> u64,
+    W: FnMut(u64, &[u8]) -> Result<(), i32>,
+>(
+    regs: &mut R,
+    alloc: &mut A,
+    write: &mut W,
+    data: &[u8],
+    reg: Reg,
+) -> Result<u64, i32> {
+    let tracee_ptr = alloc(data.len());
+    if tracee_ptr == 0 {
+        return Err(-14); // -EFAULT
+    }
+    write(tracee_ptr, data)?;
+    regs.poke(reg, tracee_ptr);
+    Ok(tracee_ptr)
+}
+
+/// `set_sysarg_path()`: `set_sysarg_data()` of the NUL-terminated `path`.
+pub fn set_sysarg_path<
+    R: SyscallRegs,
+    A: FnMut(usize) -> u64,
+    W: FnMut(u64, &[u8]) -> Result<(), i32>,
+>(
+    regs: &mut R,
+    alloc: &mut A,
+    write: &mut W,
+    path: &[u8],
+    reg: Reg,
+) -> Result<u64, i32> {
+    let length = path
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(path.len());
+    let mut data = path[..length].to_vec();
+    data.push(0);
+    set_sysarg_data(regs, alloc, write, &data, reg)
+}
+
+/// `is_voided_syscall()`: whether the syscall number `version` holds is the
+/// avoider, ie. whether PRoot replaced the syscall the tracee asked for with
+/// a no-op in order to answer it itself.
+pub fn is_voided_syscall<R: SyscallRegs>(
+    regs: &R,
+    original: bool,
+    avoider: i64,
+    is_32on64_mode: bool,
+) -> bool {
+    let mut avoider = avoider as u64;
+    if is_32on64_mode {
+        avoider &= 0xFFFF_FFFF;
+    }
+    regs.peek(original, Reg::Num) == avoider && regs.peek(true, Reg::Num) != avoider
+}
+
+/// `kernel_cancels_voided_syscall()`: whether the host kernel cancels a
+/// syscall PRoot voided instead of letting the avoider it was replaced with
+/// run. A tracer that turns a syscall number negative cancels the call: the
+/// kernel neither executes it (the result PRoot poked at the enter stage
+/// stays untouched) nor, on kernels which evaluate seccomp before the ptrace
+/// sysenter stop, reports that stop. ARM's avoider is tuxcall(2), number 222,
+/// which is neither negative nor out of range: it really reaches the kernel.
+pub fn kernel_cancels_voided_syscall(avoider: i64) -> bool {
+    // A 32-bit tracee running on a 64-bit kernel needs no special case: the
+    // avoider reaches that kernel truncated to its 32 least significant bits,
+    // which are read back as a negative syscall number just the same.
+    avoider < 0
+}
+
+/// `translate_syscall()`: translate the syscall the tracee stopped in, at
+/// its enter or exit stage.
+pub fn translate_syscall<R, H>(regs: &mut R, host: &mut H)
+where
+    R: SyscallRegs,
+    H: SyscallHost,
+{
+    let is_enter_stage = host.is_enter_stage();
+
+    // The C asserts that the tracee runs a program.
+    if !host.has_exe() {
+        return;
+    }
+
+    if host.fetch_regs_if_needed().is_err() {
+        return;
+    }
+
+    let mut suppressed_syscall_status = 0;
+
+    if is_enter_stage {
+        // Never restore original register values at the end of this stage.
+        host.set_restore_original_regs(false);
+        host.set_voided_syscall_cancelled(false);
+
+        host.print_current_regs(3, "sysenter start");
+
+        // Translate the syscall only if it was actually requested by the
+        // tracee, it is not a syscall chained by PRoot.
+        let status = if !chain_has_syscalls(host.chain()) {
+            regs.save_current(true);
+            let status = host.translate_syscall_enter();
+            regs.save_current(false);
+            status
+        } else {
+            if host.chain().sysnum_workaround_state != SysnumWorkaroundState::ProcessReplacedCall {
+                let _ = host.notify_extensions(ExtensionEvent::SyscallChainedEnter);
+            }
+            host.set_restart_how(PTRACE_SYSCALL);
+            0
+        };
+
+        // Remember the tracee status for the "exit" stage and avoid the
+        // actual syscall if an error was reported by the translation or an
+        // extension.
+        if status < 0 {
+            regs.set_sysnum(PR_VOID);
+            regs.poke(Reg::Result, status as i64 as u64);
+            host.set_status(status);
+        } else {
+            host.set_status(1);
+
+            // PRoot answers some syscalls itself: their number was replaced
+            // with the avoider and their result poked just now, at the enter
+            // stage. Whenever that avoider syscall reaches the host kernel,
+            // the kernel is free to overwrite the result register -- with
+            // -ENOSYS when it doesn't implement the number, or with the
+            // syscall's own first argument when an outer seccomp policy traps
+            // it, since SECCOMP_RET_TRAP rolls the registers back to their
+            // pre-syscall values (Android sandboxes do exactly that to the
+            // in-range number ARM uses as the avoider). Only
+            // translate_syscall_exit() puts the faked result back, so make
+            // sure the exit stage is reached; syscalls whose seccomp filter
+            // entry already asks for it just keep what they had. An avoider
+            // the kernel cancels needs none of this, and asking for a stop the
+            // kernel doesn't report there would desynchronize the event loop.
+            let avoider = SYSCALL_AVOIDER;
+            if is_voided_syscall(regs, false, avoider, host.is_32on64_mode())
+                && !host.kernel_cancels_voided_syscall()
+            {
+                host.set_sysexit_pending(true);
+                host.set_restart_how(PTRACE_SYSCALL);
+            }
+        }
+
+        // Restore tracee's stack pointer now if it won't hit the sysexit
+        // stage (i.e. when seccomp is enabled and there's nothing else to
+        // do).
+        if host.restart_how() == PTRACE_CONT {
+            suppressed_syscall_status = host.status();
+            host.set_status(0);
+            let stack_pointer = regs.peek(true, Reg::StackPointer);
+            regs.poke(Reg::StackPointer, stack_pointer);
+        }
+    } else {
+        // By default, restore original register values at the end of this
+        // stage.
+        host.set_restore_original_regs(true);
+
+        host.print_current_regs(5, "sysexit start");
+
+        // Translate the syscall only if it was actually requested by the
+        // tracee, it is not a syscall chained by PRoot.
+        let chain = host.chain();
+        if !chain_has_syscalls(chain)
+            || chain.sysnum_workaround_state == SysnumWorkaroundState::ProcessReplacedCall
+        {
+            chain.sysnum_workaround_state = SysnumWorkaroundState::Inactive;
+            host.translate_syscall_exit();
+        } else if host.chain().sysnum_workaround_state == SysnumWorkaroundState::ProcessFaultyCall {
+            host.chain().sysnum_workaround_state = SysnumWorkaroundState::ProcessReplacedCall;
+        } else {
+            let _ = host.notify_extensions(ExtensionEvent::SyscallChainedExit);
+        }
+
+        // Reset the tracee's status.
+        host.set_status(0);
+
+        // Insert the next chained syscall, if any.
+        if chain_has_syscalls(host.chain()) {
+            host.chain_next_syscall();
+        }
+    }
+
+    let override_sysnum = is_enter_stage && !chain_has_syscalls(host.chain());
+    let mut push_regs_status = host_push_specific(regs, host, override_sysnum);
+
+    // Whether the syscall number PRoot chose is the one the tracee is really
+    // going to enter the kernel with.
+    let sysnum_pushed = override_sysnum && push_regs_status.is_ok();
+
+    // Handle inability to change syscall number.
+    if push_regs_status.is_err() && override_sysnum {
+        let orig_sysnum = regs.peek(true, Reg::Num);
+        let current_sysnum = regs.peek(false, Reg::Num);
+        host.print_current_regs(4, "pre_push");
+        if orig_sysnum != current_sysnum {
+            // Restart current syscall as chained.
+            if current_sysnum != SYSCALL_AVOIDER as u64 {
+                let _ = host.restart_current_syscall_as_chained();
+            } else if suppressed_syscall_status != 0 {
+                // If we've decided to fail this syscall by setting it to
+                // no-op and continuing, but turns out that we can't just make
+                // syscall nop, restore tracee->status and intercept syscall
+                // exit.
+                host.set_status(suppressed_syscall_status);
+                host.set_restart_how(PTRACE_SYSCALL);
+            }
+
+            // Set syscall arguments to make it fail: for most syscalls all
+            // args are set to -1, hoping there is among them an invalid
+            // request/address/fd/value that will make the syscall fail.
+            for reg in [
+                Reg::Arg1,
+                Reg::Arg2,
+                Reg::Arg3,
+                Reg::Arg4,
+                Reg::Arg5,
+                Reg::Arg6,
+            ] {
+                regs.poke(reg, u64::MAX);
+            }
+
+            // For brk() the first argument is zeroed: it is used to query
+            // the value without changing it.
+            if regs.original_sysnum() == PR_BRK {
+                regs.poke(Reg::Arg1, 0);
+            }
+
+            // Push regs again without changing syscall.
+            push_regs_status = host_push_specific(regs, host, false);
+            if push_regs_status.is_err() {
+                // The C warns: "can't set tracee registers in workaround".
+            }
+        }
+    }
+
+    if is_enter_stage {
+        // Tell the event loop that the host kernel is about to drop this
+        // syscall on the floor, hence that it reports no sysenter stop for
+        // it. The avoider must have made it to the tracee for that: when the
+        // syscall number can't be changed, the fallback above lets the
+        // original syscall run with invalid arguments instead.
+        let cancelled = sysnum_pushed
+            && host.kernel_cancels_voided_syscall()
+            && is_voided_syscall(regs, false, SYSCALL_AVOIDER, host.is_32on64_mode());
+        host.set_voided_syscall_cancelled(cancelled);
+
+        host.print_current_regs(5, "sysenter end");
+    } else {
+        host.print_current_regs(4, "sysexit end");
+    }
+}
+
+/// `has_chained_syscalls(tracee)`, for the chain alone: whether syscalls are
+/// still to come.
+fn chain_has_syscalls(chain: &Chain) -> bool {
+    chain
+        .syscalls
+        .as_ref()
+        .is_some_and(|syscalls| !syscalls.is_empty())
+}
+
+/// `push_specific_regs(regs, tracee, override_sysnum)`: pushes the registers,
+/// with the syscall number PRoot chose when `override_sysnum`.
+fn host_push_specific<R: SyscallRegs, H: SyscallHost>(
+    regs: &mut R,
+    _host: &mut H,
+    override_sysnum: bool,
+) -> Result<(), i32> {
+    regs.push_specific(override_sysnum)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct FakeRegs {
+        current: std::collections::BTreeMap<u8, u64>,
+        original: std::collections::BTreeMap<u8, u64>,
+        pushed: Vec<bool>,
+        push_fails: bool,
+    }
+
+    impl FakeRegs {
+        fn set(&mut self, reg: Reg, value: u64) {
+            self.current.insert(reg as u8, value);
+        }
+        fn original_of(&self, reg: Reg) -> u64 {
+            *self.original.get(&(reg as u8)).unwrap_or(&0)
+        }
+    }
+
+    impl SyscallRegs for FakeRegs {
+        fn peek(&self, original: bool, reg: Reg) -> u64 {
+            if original {
+                self.original_of(reg)
+            } else {
+                *self.current.get(&(reg as u8)).unwrap_or(&0)
+            }
+        }
+        fn poke(&mut self, reg: Reg, value: u64) {
+            self.current.insert(reg as u8, value);
+        }
+        fn save_current(&mut self, original: bool) {
+            if original {
+                self.original = self.current.clone();
+            }
+        }
+        fn set_sysnum(&mut self, sysnum: i32) {
+            self.current.insert(Reg::Num as u8, sysnum as i64 as u64);
+        }
+        fn original_sysnum(&self) -> i32 {
+            self.original_of(Reg::Num) as i64 as i32
+        }
+        fn push_specific(&mut self, override_sysnum: bool) -> Result<(), i32> {
+            self.pushed.push(override_sysnum);
+            if self.push_fails {
+                return Err(-1);
+            }
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeHost {
+        enter: bool,
+        chain: Chain,
+        events: Vec<ExtensionEvent>,
+        enter_status: i32,
+        restart_how: i32,
+        status: i32,
+        sysexit_pending: bool,
+        restore_original_regs: bool,
+        voided_cancelled: bool,
+        prints: Vec<(i32, String)>,
+        exited: bool,
+    }
+
+    impl SyscallHost for FakeHost {
+        fn has_exe(&self) -> bool {
+            true
+        }
+        fn is_enter_stage(&self) -> bool {
+            self.enter
+        }
+        fn fetch_regs_if_needed(&mut self) -> Result<(), i32> {
+            Ok(())
+        }
+        fn chain(&mut self) -> &mut Chain {
+            &mut self.chain
+        }
+        fn notify_extensions(&mut self, event: ExtensionEvent) -> i32 {
+            self.events.push(event);
+            0
+        }
+        fn translate_syscall_enter(&mut self) -> i32 {
+            self.enter_status
+        }
+        fn translate_syscall_exit(&mut self) {
+            self.exited = true;
+        }
+        fn chain_next_syscall(&mut self) {}
+        fn restart_current_syscall_as_chained(&mut self) -> i32 {
+            0
+        }
+        fn restart_how(&self) -> i32 {
+            self.restart_how
+        }
+        fn set_restart_how(&mut self, how: i32) {
+            self.restart_how = how;
+        }
+        fn status(&self) -> i32 {
+            self.status
+        }
+        fn set_status(&mut self, status: i32) {
+            self.status = status;
+        }
+        fn set_sysexit_pending(&mut self, pending: bool) {
+            self.sysexit_pending = pending;
+        }
+        fn set_restore_original_regs(&mut self, restore: bool) {
+            self.restore_original_regs = restore;
+        }
+        fn set_voided_syscall_cancelled(&mut self, cancelled: bool) {
+            self.voided_cancelled = cancelled;
+        }
+        fn print_current_regs(&mut self, level: i32, message: &str) {
+            self.prints.push((level, message.to_string()));
+        }
+        fn is_32on64_mode(&self) -> bool {
+            false
+        }
+        fn kernel_cancels_voided_syscall(&self) -> bool {
+            kernel_cancels_voided_syscall(SYSCALL_AVOIDER)
+        }
+    }
+
+    #[test]
+    fn the_voided_syscall_is_recognised() {
+        let mut regs = FakeRegs::default();
+        // ORIGINAL holds the syscall the tracee asked for, 5...
+        regs.set(Reg::Num, 5);
+        regs.save_current(true);
+        // ... and PRoot replaced it with the avoider in CURRENT.
+        regs.set(Reg::Num, (-1i64) as u64);
+        assert!(is_voided_syscall(&regs, false, -1, false));
+        // With the avoider in ORIGINAL too, PRoot voided nothing.
+        regs.original.insert(Reg::Num as u8, (-1i64) as u64);
+        assert!(!is_voided_syscall(&regs, false, -1, false));
+    }
+
+    #[test]
+    fn a_negative_avoider_is_cancelled() {
+        assert!(kernel_cancels_voided_syscall(-1));
+        assert!(!kernel_cancels_voided_syscall(222));
+    }
+
+    #[test]
+    fn a_failed_enter_is_voided() {
+        let mut regs = FakeRegs::default();
+        regs.set(Reg::Num, 5);
+        let mut host = FakeHost {
+            enter: true,
+            enter_status: -2,
+            ..FakeHost::default()
+        };
+        translate_syscall(&mut regs, &mut host);
+        // PR_void replaced the number and the result holds the error.
+        assert_eq!(regs.peek(false, Reg::Num), (-1i64) as u64);
+        assert_eq!(regs.peek(false, Reg::Result), (-2i64) as u64);
+        // The exit stage reads the status saved for it: the C resets
+        // tracee->status to 0 at the exit stage, so only the bypassed
+        // syscall keeps it, and push_specific_regs() succeeds here.
+        assert!(regs.pushed.contains(&true));
+    }
+
+    #[test]
+    fn the_exit_stage_is_translated() {
+        let mut regs = FakeRegs::default();
+        let mut host = FakeHost {
+            enter: false,
+            ..FakeHost::default()
+        };
+        translate_syscall(&mut regs, &mut host);
+        assert!(host.exited);
+        assert!(host.restore_original_regs);
+        assert_eq!(host.status, 0);
+        assert_eq!(host.prints.last().unwrap().1, "sysexit end");
+    }
+
+    #[test]
+    fn the_path_of_a_null_argument_is_empty() {
+        let regs = FakeRegs::default();
+        let mut memory = |_address: u64, _size: usize| -> Result<Vec<u8>, i32> {
+            panic!("no memory is read for a NULL argument")
+        };
+        assert_eq!(get_sysarg_path(&regs, &mut memory, Reg::Arg1), Ok(vec![]));
+    }
+
+    #[test]
+    fn a_path_is_read_up_to_its_nul() {
+        let mut regs = FakeRegs::default();
+        regs.set(Reg::Arg2, 0x1000);
+        let mut memory = |address: u64, _size: usize| -> Result<Vec<u8>, i32> {
+            assert_eq!(address, 0x1000);
+            let mut path = b"/tmp/a".to_vec();
+            path.resize(PATH_MAX, 0);
+            Ok(path)
+        };
+        assert_eq!(
+            get_sysarg_path(&regs, &mut memory, Reg::Arg2),
+            Ok(b"/tmp/a".to_vec())
+        );
+    }
+}
