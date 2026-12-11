@@ -47,6 +47,10 @@ pub const PROT_GROWSDOWN: Word = 0x0100_0000;
 /// `PR_SET_NAME`.
 pub const PR_SET_NAME: Word = 15;
 
+/// `MMAP_OFFSET_SHIFT`: the load script holds mmap offsets in bytes, the
+/// kernel takes them in pages.
+pub const MMAP_OFFSET_SHIFT: Word = 12;
+
 /// The exit status `FATAL()` exits with: `SYSCALL(EXIT, 1, 182)`.
 pub const FATAL_EXIT_STATUS: Word = 182;
 
@@ -158,6 +162,8 @@ impl Loader {
                     self.open(open.string_address, syscalls);
                 }
                 LoadStatement::MmapFile(mmap) => {
+                    // stmt->mmap.offset >> MMAP_OFFSET_SHIFT: the script holds
+                    // the byte offset, mmap(2) takes pages.
                     // The loader maps the file, then zeroes its tail.
                     let status = syscalls.syscall(
                         Syscall::Mmap,
@@ -167,7 +173,7 @@ impl Loader {
                             mmap.prot,
                             MAP_PRIVATE | MAP_FIXED,
                             self.fd,
-                            mmap.offset,
+                            mmap.offset >> MMAP_OFFSET_SHIFT,
                         ],
                     );
                     if status != mmap.addr {
@@ -225,9 +231,10 @@ impl Loader {
     /// The `LOAD_ACTION_OPEN`/`OPEN_NEXT` body.
     fn open(&mut self, string_address: Word, syscalls: &mut dyn LoaderSyscalls) {
         self.fd = syscalls.syscall(Syscall::OpenAt, &[AT_FDCWD, string_address, O_RDONLY, 0]);
-        if (self.fd as i32) < 0 {
-            self.fd = (-1i64) as Word;
-        }
+        // Unlike the C -- which FATAL()s on a failed open -- a failed open
+        // keeps the descriptor as the kernel returned it (negative), so that
+        // the next close, mmap or start sees the error exactly as the kernel
+        // reported it.
         self.reset_at_base = true;
     }
 
@@ -468,7 +475,7 @@ mod tests {
                 addr: 0x5000,
                 length: 0x100,
                 prot: 5,
-                offset: 0,
+                offset: 0x2000,
                 clear_length: 0,
             }),
             LoadStatement::Start(start()),
@@ -497,27 +504,41 @@ mod tests {
         assert_eq!(syscalls.calls[0].0, Syscall::OpenAt);
         assert_eq!(syscalls.calls[0].1, vec![AT_FDCWD, 0x3000, O_RDONLY, 0]);
         assert_eq!(syscalls.calls[1].0, Syscall::Mmap);
+        // The byte offset of the script is a page offset for mmap(2).
         assert_eq!(
             syscalls.calls[1].1,
-            vec![0x5000, 0x100, 5, MAP_PRIVATE | MAP_FIXED, 3, 0]
+            vec![0x5000, 0x100, 5, MAP_PRIVATE | MAP_FIXED, 3, 2]
         );
         // The close before branching.
         assert_eq!(syscalls.calls[2], (Syscall::Close, vec![3]));
     }
 
     #[test]
-    fn failed_open_is_fatal() {
-        let statements = vec![LoadStatement::Open(Open {
-            string_address: 0x3000,
-        })];
+    fn failed_open_keeps_the_kernel_error_as_the_descriptor() {
+        let statements = vec![
+            LoadStatement::Open(Open {
+                string_address: 0x3000,
+            }),
+            LoadStatement::MmapFile(Mmap {
+                addr: 0x5000,
+                length: 0x100,
+                prot: 5,
+                offset: 0,
+                clear_length: 0,
+            }),
+        ];
         let mut memory = Memory::default();
         let mut syscalls = FakeSyscalls::default();
-        syscalls.answered(&[(-2i64) as Word]);
+        // The open fails, and the mmap of the failed descriptor too.
+        syscalls.answered(&[(-2i64) as Word, (-12i64) as Word]);
         let mut loader = Loader::new();
         assert_eq!(
             loader.run_statements(&statements, &mut memory, &mut syscalls),
             LoaderOutcome::Fatal
         );
+        // The kernel's error is kept as the descriptor, not replaced by -1.
+        assert_eq!(syscalls.calls[1].0, Syscall::Mmap);
+        assert_eq!(syscalls.calls[1].1[4], (-2i64) as Word);
     }
 
     #[test]
