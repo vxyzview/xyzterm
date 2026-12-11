@@ -6,14 +6,9 @@
 //! substitutions, which look the pid up in proot's global tracee list and read
 //! each tracee's state; they stay in C until that state is owned here.
 
-/// One `Comparison` from `path/path.h`, in its C order.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Comparison {
-    PathsAreEqual,
-    Path1IsPrefix,
-    Path2IsPrefix,
-    PathsAreNotComparable,
-}
+/// One `Comparison` from `path/path.h`, in its C order: the shared port of
+/// `path-rs`.
+pub use path_rs::port::Comparison;
 
 /// What `readlink_proc()` answers: `DEFAULT` lets the caller read the link
 /// itself, `Canonicalize` means `result` holds the emulated target, and
@@ -158,12 +153,7 @@ fn with_nul(mut text: String) -> Vec<u8> {
 /// Port of `compare_paths()`, re-exported from `path-rs` where it was ported and
 /// checked against the C original.
 pub fn compare_paths(path1: &[u8], path2: &[u8]) -> Comparison {
-    match path_rs::port::compare_paths(Some(path1), Some(path2)) {
-        0 => Comparison::PathsAreEqual,
-        1 => Comparison::Path1IsPrefix,
-        2 => Comparison::Path2IsPrefix,
-        _ => Comparison::PathsAreNotComparable,
-    }
+    path_rs::port::compare_paths(Some(path1), Some(path2))
 }
 
 /// Port of `readlink_proc2()`: emulate `readlink(referer)` for a canonical

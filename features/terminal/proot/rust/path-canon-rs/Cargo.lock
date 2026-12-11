@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "path-canon-rs"
 version = "0.1.0"
+dependencies = [
+ "path-rs",
+]
+
+[[package]]
+name = "path-rs"
+version = "0.1.0"

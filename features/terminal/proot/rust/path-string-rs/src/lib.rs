@@ -170,9 +170,14 @@ fn compare_paths(path1: &[u8], path2: &[u8]) -> Comparison {
 /// into a guest path by removing `root` in front of it.
 ///
 /// Returns the C length (including the NUL) on success, 0 when the path is
-/// not under the root and needs no check, or `-EPERM` when it is not under
-/// the root and `sanity_check` asks that it must be.
+/// not under the root and needs no check, or `-EPERM` (as -1, the C value)
+/// when it is not under the root and `sanity_check` asks that it must be.
+///
+/// Checked against the C on a root that is "/", a prefix of the path, equal
+/// to it, or unrelated; the C aborts when `root` is empty, since
+/// `compare_paths()` asserts non-empty paths.
 pub fn strip_root(path: &mut Vec<u8>, root: &[u8], sanity_check: bool) -> Result<usize, i32> {
+    assert!(!root.is_empty(), "the C asserts non-empty paths");
     match compare_paths(root, path) {
         Comparison::Path1IsPrefix => {
             // Remove the leading part, that is, the "root".

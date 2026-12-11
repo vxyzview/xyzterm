@@ -78,6 +78,12 @@ echo "== path/path string helpers (pathstr.c)"
 link_oracle "$WORK/pathstr" "$HERE/pathstr.c"
 (cd "$WORK" && ./pathstr) >"$RUST/path-string-rs/tests/oracle-cases.jsonl"
 
+# The helpers below stay out of the C ABI (they take a Tracee or a binding
+# table), so their oracles are separate programs whose output is appended.
+echo "== strip_root (strip_root.c)"
+link_oracle "$WORK/strip_root" "$HERE/strip_root.c"
+(cd "$WORK" && ./strip_root) >>"$RUST/path-string-rs/tests/oracle-cases.jsonl"
+
 echo "== get_temp_directory (tdir.c)"
 link_oracle "$WORK/tdir" "$HERE/tdir.c"
 {

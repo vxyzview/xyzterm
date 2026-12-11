@@ -11,12 +11,13 @@ fn every_oracle_case_matches() {
     {
         let fields = parse_object(line);
         let get = |name: &str| fields.iter().find(|(k, _)| k == name).unwrap().1.clone();
-        let (path, old_length, new_prefix) = parse_args(&get("args"));
         match get("fn").as_str() {
             "chop_finality" => {
+                let path = take_string(&mut split_top_level(&get("args").trim().trim_start_matches('[').trim_end_matches(']').to_string()));
                 assert_eq!(path_string_rs::chop_finality(&path), get("ok"), "{line}");
             }
             "substitute_path_prefix" => {
+                let (path, old_length, new_prefix) = parse_args(&get("args"));
                 // The oracle printed a 4095-byte prefix as <huge>.
                 let new_prefix = if new_prefix == "<huge>" {
                     let mut huge = vec![b'a'; path_string_rs::PATH_MAX - 1];
@@ -65,14 +66,33 @@ fn every_oracle_case_matches() {
                     Err(code) => assert_eq!(code.to_string(), get("ok"), "{line}"),
                 }
             }
+            "strip_root" => {
+                let inner = get("args")
+                    .trim()
+                    .trim_start_matches('[')
+                    .trim_end_matches(']')
+                    .to_string();
+                let mut parts = split_top_level(&inner);
+                let root = take_string(&mut parts);
+                let path = take_string(&mut parts);
+                let sanity_check: bool = parts.remove(0).trim().parse().unwrap();
+                let mut got = path.into_bytes();
+                match path_string_rs::strip_root(&mut got, root.as_bytes(), sanity_check) {
+                    Ok(length) => {
+                        assert_eq!(length.to_string(), get("ok"), "{line}");
+                        assert_eq!(String::from_utf8(got).unwrap(), get("out"), "{line}");
+                    }
+                    Err(code) => assert_eq!(code.to_string(), get("ok"), "{line}"),
+                }
+            }
             other => panic!("unknown function {other}"),
         }
         checked += 1;
     }
-    assert_eq!(checked, 46, "every oracle case was replayed");
+    assert_eq!(checked, 61, "every oracle case was replayed");
 }
 
-/// `args` is `["<path>"]` or `["<path>", <old length>, "<new prefix>"]`.
+/// `args` is `["<path>", <old length>, "<new prefix>"]`.
 fn parse_args(args: &str) -> (String, String, String) {
     let inner = args.trim().trim_start_matches('[').trim_end_matches(']');
     let mut parts = split_top_level(inner);

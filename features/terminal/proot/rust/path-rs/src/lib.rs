@@ -28,7 +28,7 @@ pub extern "C" fn compare_paths(path1: *const c_char, path2: *const c_char) -> s
     port::compare_paths(
         crate::__rust_anything_c_abi::c_str(path1),
         crate::__rust_anything_c_abi::c_str(path2),
-    )
+    ) as std::ffi::c_int
 }
 
 /// `compare_paths` as `rust_anything_compare_paths`, for shadow builds beside the original.
@@ -41,5 +41,5 @@ pub extern "C" fn rust_anything_compare_paths(
     port::compare_paths(
         crate::__rust_anything_c_abi::c_str(path1),
         crate::__rust_anything_c_abi::c_str(path2),
-    )
+    ) as std::ffi::c_int
 }

@@ -38,12 +38,6 @@
   "classes": [],
   "js_only": [
     {
-      "name": "join_paths",
-      "file": "path/path.c",
-      "line": 52,
-      "reason": "is variadic"
-    },
-    {
       "name": "which",
       "file": "path/path.c",
       "line": 153,
@@ -126,12 +120,6 @@
       "file": "path/path.c",
       "line": 835,
       "reason": "passes a pointer (`const Tracee*`): ownership must be designed"
-    },
-    {
-      "name": "compare_paths2",
-      "file": "path/path.c",
-      "line": 850,
-      "reason": "passes a string (`const char*`) and its length (`length1`) as separate parameters"
     },
     {
       "name": "list_open_fd",

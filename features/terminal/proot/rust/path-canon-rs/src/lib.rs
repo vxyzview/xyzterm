@@ -146,24 +146,10 @@ pub const DONT_CANONICALIZE: u8 = 2;
 const MAXSYMLINKS: u32 = 32;
 
 /// The C `join_paths(2, result, path, component)`: one separator between
-/// the two, none doubled.
+/// the two, none doubled.  The shared port (`path-rs`) is checked against the
+/// C by its oracle.
 fn join_paths(path: &str, component: &str) -> Result<String, i32> {
-    const PATH_MAX: usize = 4096;
-    let mut result = String::with_capacity(path.len() + component.len() + 1);
-    result.push_str(path);
-    if !result.is_empty() && !result.ends_with('/') && !component.starts_with('/') {
-        result.push('/');
-        result.push_str(component);
-    } else if !result.is_empty() && result.ends_with('/') && component.starts_with('/') {
-        result.push_str(&component[1..]);
-    } else {
-        result.push_str(component);
-    }
-    // The C counts the NUL too: new_length + 1 >= PATH_MAX fails.
-    if result.len() + 1 >= PATH_MAX {
-        return Err(-36); // -ENAMETOOLONG
-    }
-    Ok(result)
+    path_rs::port::join_paths(&[Some(path), Some(component)])
 }
 
 /// Port of `canonicalize_in()`: canonicalize `user_path` into `guest_path`,

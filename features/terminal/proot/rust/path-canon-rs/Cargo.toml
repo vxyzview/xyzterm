@@ -6,3 +6,6 @@ license = "GPL-2.0-or-later"
 description = "Rust port of proot path component helpers (path/canon.c)"
 
 [dependencies]
+
+[dependencies.path-rs]
+path = "../path-rs"
