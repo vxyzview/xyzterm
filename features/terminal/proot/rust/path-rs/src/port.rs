@@ -129,6 +129,42 @@ pub fn getcwd2() -> Result<Vec<u8>, i32> {
     Ok(cwd)
 }
 
+/// Port of `guest_realpath()` (the nominal case, no tracee): the
+/// canonicalized form of `path`, like `realpath2()` but without the
+/// translation: the guest path can't be told from the host one when that
+/// latter is bound elsewhere too, and a relative symlink doesn't lead to the
+/// same place from both.
+///
+/// The guest canonicalization itself needs the tracee's bindings: `canon`
+/// does it from the guest point of view (see `path-canon-rs`); here it is
+/// the same `realpath2()` on the joined path, which is what the C does when
+/// `tracee == NULL`.
+pub fn guest_realpath(path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32> {
+    let joined = if path.first() == Some(&b'/') {
+        path.to_vec()
+    } else {
+        let cwd = getcwd2()?;
+        join_paths_bytes(&cwd, path)?
+    };
+    realpath2(&joined, deref_final)
+}
+
+/// `join_paths(2, result, base, path)` over byte strings.
+pub fn join_paths_bytes(base: &[u8], path: &[u8]) -> Result<Vec<u8>, i32> {
+    let mut result = Vec::with_capacity(base.len() + path.len() + 1);
+    result.extend_from_slice(base);
+    if result.last() != Some(&b'/') && path.first() != Some(&b'/') {
+        result.push(b'/');
+    }
+    // Two separators already.
+    let skip = usize::from(result.last() == Some(&b'/') && path.first() == Some(&b'/'));
+    result.extend_from_slice(&path[skip..]);
+    if result.len() + 1 >= PATH_MAX {
+        return Err(-36); // -ENAMETOOLONG
+    }
+    Ok(result)
+}
+
 /// Port of `realpath2()` in the nominal case (no tracee): the canonicalized
 /// `path`, keeping the final component when `deref_final` is false, or
 /// `-errno`.
@@ -189,7 +225,7 @@ pub fn which(paths: Option<&str>, command: &str) -> Result<String, (i32, String)
         }
         // Don't dereference the final component to preserve argv0 in case
         // it is a symlink to script.
-        if let Ok(path) = realpath2(command.as_bytes(), false) {
+        if let Ok(path) = guest_realpath(command.as_bytes(), false) {
             guest_path = String::from_utf8_lossy(&path).into_owned();
             found = true;
         }
@@ -203,6 +239,20 @@ pub fn which(paths: Option<&str>, command: &str) -> Result<String, (i32, String)
         };
     }
 
+    which_search(paths, command, &mut guest_path)
+}
+
+/// The `$PATH` look-up part of `which()`: `paths` when given, otherwise
+/// `$PATH` (relatively to the tracee's file-system name-space in the C; the
+/// process environment here).
+pub fn which_search(
+    paths: Option<&str>,
+    command: &str,
+    guest_path: &mut str,
+) -> Result<String, (i32, String)> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::PermissionsExt;
+
     let from_env;
     let paths = match paths {
         Some(paths) => paths,
@@ -212,7 +262,7 @@ pub fn which(paths: Option<&str>, command: &str) -> Result<String, (i32, String)
         }
     };
     if paths.is_empty() {
-        return Err((-1, guest_path));
+        return Err((-1, guest_path.to_string()));
     }
 
     for dir in paths.split(':') {
@@ -227,11 +277,67 @@ pub fn which(paths: Option<&str>, command: &str) -> Result<String, (i32, String)
             && let Ok(statr) = std::fs::metadata(std::ffi::OsStr::from_bytes(&host_path))
             && statr.is_file()
             && (statr.permissions().mode() & 0o100) != 0
-            && let Ok(guest) = realpath2(path.as_bytes(), false)
+            && let Ok(guest) = guest_realpath(path.as_bytes(), false)
         {
             return Ok(String::from_utf8_lossy(&guest).into_owned());
         }
     }
 
-    Err((-1, guest_path))
+    Err((-1, guest_path.to_string()))
+}
+
+#[cfg(test)]
+mod guest_realpath_tests {
+    use super::*;
+
+    #[test]
+    fn an_absolute_path_is_canonicalized() {
+        let dir = std::env::temp_dir();
+        let path = format!(
+            "{}/../{}",
+            dir.display(),
+            dir.file_name().unwrap().to_string_lossy()
+        );
+        let expected = std::fs::canonicalize(&dir).unwrap();
+        assert_eq!(
+            guest_realpath(path.as_bytes(), true).unwrap(),
+            expected.as_os_str().as_encoded_bytes().to_vec()
+        );
+    }
+
+    #[test]
+    fn a_relative_path_is_joined_to_the_cwd() {
+        let cwd = std::env::current_dir().unwrap();
+        let got = guest_realpath(b".", true).unwrap();
+        assert_eq!(got, cwd.as_os_str().as_encoded_bytes().to_vec());
+    }
+
+    #[test]
+    fn a_missing_path_is_an_error() {
+        assert!(guest_realpath(b"/definitely/not/here", true).is_err());
+    }
+
+    #[test]
+    fn paths_are_joined_like_the_c() {
+        assert_eq!(join_paths_bytes(b"/a", b"b").unwrap(), b"/a/b");
+        assert_eq!(join_paths_bytes(b"/a/", b"b").unwrap(), b"/a/b");
+        assert_eq!(join_paths_bytes(b"/a", b"/b").unwrap(), b"/a/b");
+        assert_eq!(join_paths_bytes(b"/a/", b"/b").unwrap(), b"/a/b");
+    }
+
+    #[test]
+    fn the_path_lookup_finds_a_command() {
+        let mut guest_path = String::new();
+        let found = which_search(Some("/bin:/usr/bin"), "sh", &mut guest_path).unwrap();
+        assert!(found.ends_with("/sh"));
+    }
+
+    #[test]
+    fn the_path_lookup_reports_a_missing_command() {
+        let mut guest_path = String::new();
+        assert_eq!(
+            which_search(Some("/bin"), "no-such-program-xyz", &mut guest_path),
+            Err((-1, String::new()))
+        );
+    }
 }
