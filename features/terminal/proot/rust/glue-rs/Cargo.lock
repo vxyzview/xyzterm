@@ -15,15 +15,6 @@ name = "glue-rs"
 version = "0.1.0"
 dependencies = [
  "binding-rs",
- "path-canon-rs",
- "path-rs",
- "path-temp-rs",
-]
-
-[[package]]
-name = "path-canon-rs"
-version = "0.1.0"
-dependencies = [
  "path-rs",
 ]
 
@@ -33,8 +24,4 @@ version = "0.1.0"
 
 [[package]]
 name = "path-string-rs"
-version = "0.1.0"
-
-[[package]]
-name = "path-temp-rs"
 version = "0.1.0"
