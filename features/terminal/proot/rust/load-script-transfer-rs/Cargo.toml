@@ -1,0 +1,28 @@
+[package]
+name = "load-script-transfer-rs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Rust port of proot's transfer_load_script() (execve/exit.c)"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+# Export only the `rust_anything_` names, to link beside the original C code.
+shadow = []
+
+[dependencies]
+loader-script-rs = { path = "../loader-script-rs" }
+elf-rs = { path = "../elf-rs" }
+
+[profile.release]
+lto = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rust]
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
