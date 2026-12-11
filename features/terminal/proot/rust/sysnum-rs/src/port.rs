@@ -45,54 +45,6 @@ fn find_in(table: &[(u16, u16)], sysnum: std::ffi::c_int) -> Option<u16> {
         .find_map(|&(arch, e)| (std::ffi::c_int::from(e) == sysnum).then_some(arch))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The PR_<name> index of a sysnums.list entry (see SYSNUMS_ARM64).
-    fn pr(name: &str) -> std::ffi::c_int {
-        let list = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/main/cpp/syscall/sysnums.list"
-        ))
-        .unwrap();
-        let names: Vec<&str> = list
-            .lines()
-            .filter_map(|line| line.strip_prefix("SYSNUM("))
-            .map(|rest| rest.trim_end_matches(')'))
-            .collect();
-        assert_eq!(names[0], "ARM_BASE");
-        // PR_void is 0, then each SYSNUM(...) line follows in order.
-        1 + names.iter().position(|&n| n == name).unwrap() as std::ffi::c_int
-    }
-
-    #[test]
-    fn detranslate_finds_the_arm64_number() {
-        assert_eq!(detranslate_sysnum(0, pr("openat")), 56);
-        assert_eq!(detranslate_sysnum(0, pr("read")), 63);
-        assert_eq!(detranslate_sysnum(0, pr("execve")), 221);
-    }
-
-    #[test]
-    fn detranslate_finds_the_arm_number() {
-        assert_eq!(detranslate_sysnum(1, pr("openat")), 322);
-        assert_eq!(detranslate_sysnum(1, pr("read")), 3);
-        assert_eq!(detranslate_sysnum(1, pr("execve")), 11);
-    }
-
-    #[test]
-    fn detranslate_answers_the_avoiders() {
-        assert_eq!(detranslate_sysnum(0, 0), std::ffi::c_ulong::MAX);
-        assert_eq!(detranslate_sysnum(1, 0), std::ffi::c_ulong::MAX);
-        // Not in any table.
-        assert_eq!(detranslate_sysnum(0, pr("getpmsg")), std::ffi::c_ulong::MAX);
-    }
-
-    #[test]
-    fn an_unknown_abi_has_no_table() {
-        assert_eq!(detranslate_sysnum(7, pr("openat")), std::ffi::c_ulong::MAX);
-    }
-}
 
 // The sysnum tables are generated from the C tables: each pair is (arch number,
 // PR_<name> index in syscall/sysnums.list). Several arch numbers can share one
@@ -186,3 +138,52 @@ const SYSNUMS_ARM: [(u16, u16); 368] = [
     (395, 243), (396, 244), (397, 375), (417, 275), (428, 230), (429, 199), (430, 91), (431, 88),
     (432, 90), (433, 92), (435, 42), (437, 233), (439, 66), (442, 198), (452, 75), (467, 231),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The PR_<name> index of a sysnums.list entry (see SYSNUMS_ARM64).
+    fn pr(name: &str) -> std::ffi::c_int {
+        let list = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/main/cpp/syscall/sysnums.list"
+        ))
+        .unwrap();
+        let names: Vec<&str> = list
+            .lines()
+            .filter_map(|line| line.strip_prefix("SYSNUM("))
+            .map(|rest| rest.trim_end_matches(')'))
+            .collect();
+        assert_eq!(names[0], "ARM_BASE");
+        // PR_void is 0, then each SYSNUM(...) line follows in order.
+        1 + names.iter().position(|&n| n == name).unwrap() as std::ffi::c_int
+    }
+
+    #[test]
+    fn detranslate_finds_the_arm64_number() {
+        assert_eq!(detranslate_sysnum(0, pr("openat")), 56);
+        assert_eq!(detranslate_sysnum(0, pr("read")), 63);
+        assert_eq!(detranslate_sysnum(0, pr("execve")), 221);
+    }
+
+    #[test]
+    fn detranslate_finds_the_arm_number() {
+        assert_eq!(detranslate_sysnum(1, pr("openat")), 322);
+        assert_eq!(detranslate_sysnum(1, pr("read")), 3);
+        assert_eq!(detranslate_sysnum(1, pr("execve")), 11);
+    }
+
+    #[test]
+    fn detranslate_answers_the_avoiders() {
+        assert_eq!(detranslate_sysnum(0, 0), std::ffi::c_ulong::MAX);
+        assert_eq!(detranslate_sysnum(1, 0), std::ffi::c_ulong::MAX);
+        // Not in any table.
+        assert_eq!(detranslate_sysnum(0, pr("getpmsg")), std::ffi::c_ulong::MAX);
+    }
+
+    #[test]
+    fn an_unknown_abi_has_no_table() {
+        assert_eq!(detranslate_sysnum(7, pr("openat")), std::ffi::c_ulong::MAX);
+    }
+}
