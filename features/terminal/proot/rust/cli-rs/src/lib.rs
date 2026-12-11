@@ -10,6 +10,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod proot;
+
 pub use extension_rs::{ExtensionEvent, ExtensionId, Extensions};
 
 /// The C's `int` status for the option handlers: 0 on success, negative
@@ -184,6 +186,9 @@ pub struct Config {
     pub cwd: ::core::option::Option<String>,
     /// The qemu command, split in words.
     pub qemu: ::core::option::Option<Vec<String>>,
+    /// The command to execute, as resolved by the exe phase of the CLI
+    /// (the C's `tracee->exe`).
+    pub initial_exe: ::core::option::Option<String>,
     /// The verboseness level.
     pub verbose: i32,
     /// Whether the process should be killed on exit.

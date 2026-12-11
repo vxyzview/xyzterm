@@ -7,11 +7,30 @@ name = "cli-rs"
 version = "0.1.0"
 dependencies = [
  "extension-rs",
+ "path-canon-rs",
+ "path-rs",
+ "path-string-rs",
  "replace-rs",
 ]
 
 [[package]]
 name = "extension-rs"
+version = "0.1.0"
+
+[[package]]
+name = "path-canon-rs"
+version = "0.1.0"
+dependencies = [
+ "extension-rs",
+ "path-rs",
+]
+
+[[package]]
+name = "path-rs"
+version = "0.1.0"
+
+[[package]]
+name = "path-string-rs"
 version = "0.1.0"
 
 [[package]]

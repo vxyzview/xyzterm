@@ -8,3 +8,6 @@ description = "Port of proot's CLI framework (cli/cli.c, cli.h, note.c)"
 [dependencies]
 extension-rs = { path = "../extension-rs" }
 replace-rs = { path = "../replace-rs" }
+path-rs = { path = "../path-rs" }
+path-canon-rs = { path = "../path-canon-rs" }
+path-string-rs = { path = "../path-string-rs" }

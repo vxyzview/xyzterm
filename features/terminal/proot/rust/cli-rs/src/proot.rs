@@ -1,0 +1,1225 @@
+//! Port of `proot/src/main/cpp/cli/proot.c` and `proot.h`: proot's own
+//! command-line interface, the option table and the handlers that fill the
+//! [`Config`] of `cli-rs`.
+//!
+//! The C threads a `Tracee *` through every handler; here the state they
+//! touch is the [`Config`] (`rootfs`, `user_bindings`, `cwd`, `qemu`,
+//! `verbose`, `kill_on_exit`, `extensions`, `notes`), the environment (for
+//! `$HOME` and `$PATH`), and the [`Host`] a path is resolved against
+//! ([`path_canon_rs::Host`], as `canonicalize()` needs).
+
+#![forbid(unsafe_code)]
+
+use std::collections::BTreeMap;
+
+use crate::{
+    parse_integer_option, print_version, Argument, Cli, Config, ExtensionRequest, Option, Severity,
+    Status,
+};
+use path_canon_rs::Host;
+
+/// The end of an option list (the C's `END_OF_OPTIONS`).
+pub const END_OF_OPTIONS: Option = Option {
+    class: "",
+    handler: |_, _, _| 0,
+    description: "",
+    detail: "",
+    arguments: &[],
+};
+
+/// The host rootfs the `-q` option binds to `/host-rootfs`, `HOST_ROOTFS`.
+pub const HOST_ROOTFS: &str = "/host-rootfs";
+
+/// The bindings `-R` adds, after `-r` (the C's `recommended_bindings`).
+pub const RECOMMENDED_BINDINGS: &[&str] = &[
+    "/etc/host.conf",
+    "/etc/hosts",
+    "/etc/hosts.equiv",
+    "/etc/mtab",
+    "/etc/netgroup",
+    "/etc/networks",
+    "/etc/passwd",
+    "/etc/group",
+    "/etc/nsswitch.conf",
+    "/etc/resolv.conf",
+    "/etc/localtime",
+    "/dev/",
+    "/sys/",
+    "/proc/",
+    "/tmp/",
+    "/run/",
+    "/var/run/dbus/system_bus_socket",
+    "$HOME",
+    "*path*",
+];
+
+/// The bindings `-S` adds, after `-r` (the C's `recommended_su_bindings`).
+pub const RECOMMENDED_SU_BINDINGS: &[&str] = &[
+    "/etc/host.conf",
+    "/etc/hosts",
+    "/etc/nsswitch.conf",
+    "/etc/resolv.conf",
+    "/dev/",
+    "/sys/",
+    "/proc/",
+    "/tmp/",
+    "/run/shm",
+    "$HOME",
+    "*path*",
+];
+
+/// What a handler can see besides the [`Config`]: the environment the C
+/// reads with `getenv()`, and the host the paths are canonicalized against.
+#[derive(Default)]
+pub struct Environment {
+    /// The variables, e.g. HOME and PATH.
+    pub vars: BTreeMap<String, String>,
+}
+
+impl Environment {
+    /// An environment from `KEY=VALUE` pairs, the last one winning.
+    pub fn from_vars<I, S>(vars: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let mut map = BTreeMap::new();
+        for var in vars {
+            let var = var.as_ref();
+            if let Some(eq) = var.find('=') {
+                map.insert(var[..eq].to_string(), var[eq + 1..].to_string());
+            }
+        }
+        Self { vars: map }
+    }
+
+    /// `getenv(name)`.
+    pub fn get(&self, name: &str) -> ::core::option::Option<&str> {
+        self.vars.get(name).map(String::as_str)
+    }
+
+    /// `expand_front_variable()` over the environment.
+    pub fn expand(&self, string: &str) -> String {
+        let environment: Vec<(String, String)> = self
+            .vars
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        crate::expand_front_variable(string, &environment)
+    }
+}
+
+/// The state a handler works on: the [`Config`] plus the [`Environment`].
+pub struct ProotState {
+    /// The configuration being built.
+    pub config: Config,
+    /// The environment.
+    pub environment: Environment,
+}
+
+/// The handler signature proot uses: it needs more than the [`Config`].
+pub type ProotHandler = fn(&mut ProotState, value: ::core::option::Option<&str>) -> Status;
+
+/// One proot option: the `cli-rs` [`Option`] shape, but with a
+/// [`ProotHandler`].
+#[derive(Clone, Copy)]
+pub struct ProotOption {
+    /// The section of the usage this option is printed in.
+    pub class: &'static str,
+    /// What the option does.
+    pub handler: ProotHandler,
+    /// The one-line description.
+    pub description: &'static str,
+    /// The long description, printed by the detailed usage.
+    pub detail: &'static str,
+    /// The aliases, terminated by an alias with an empty name.
+    pub arguments: &'static [Argument],
+}
+
+/// `handle_option_r()`: `chroot $PATH` is `mount --bind $PATH /`.
+pub fn handle_option_r(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
+    let value = value.unwrap_or("");
+    state.config.rootfs = Some(value.to_string());
+    state
+        .config
+        .user_bindings
+        .push((value.to_string(), Some("/".to_string())));
+    0
+}
+
+/// `handle_option_b()`: `-b host[:guest]`.
+pub fn handle_option_b(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
+    let value = value.unwrap_or("");
+    match value.split_once(':') {
+        Some((host, guest)) => state
+            .config
+            .user_bindings
+            .push((host.to_string(), Some(guest.to_string()))),
+        None => state.config.user_bindings.push((value.to_string(), None)),
+    }
+    0
+}
+
+/// `handle_option_q()`: split `command` on spaces, like the C's loop, then
+/// bind the host rootfs and hide `/etc/ld.so.preload`.
+pub fn handle_option_q(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
+    let value = value.unwrap_or("");
+    // The C's split: runs of spaces, no empty words, no trailing word.
+    let words: Vec<String> = value
+        .split(' ')
+        .filter(|word| !word.is_empty())
+        .map(str::to_string)
+        .collect();
+    state.config.qemu = Some(words);
+    state
+        .config
+        .user_bindings
+        .push(("/".to_string(), Some(HOST_ROOTFS.to_string())));
+    state.config.user_bindings.push((
+        "/dev/null".to_string(),
+        Some("/etc/ld.so.preload".to_string()),
+    ));
+    0
+}
+
+/// `handle_option_w()`: the initial working directory.
+pub fn handle_option_w(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
+    state.config.cwd = Some(value.unwrap_or("").to_string());
+    0
+}
+
+/// `handle_option_k()`: only the last `-k` is enabled.
+pub fn handle_option_k(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
+    let value = value.unwrap_or("");
+    if state
+        .config
+        .extensions
+        .iter()
+        .any(|extension| matches!(extension, ExtensionRequest::Kompat(_)))
+    {
+        state.config.note(
+            Severity::Warning,
+            crate::Origin::User,
+            "option -k was already specified",
+        );
+        state.config.note(
+            Severity::Info,
+            crate::Origin::User,
+            "only the last -k option is enabled",
+        );
+        state
+            .config
+            .extensions
+            .retain(|extension| !matches!(extension, ExtensionRequest::Kompat(_)));
+    }
+    state
+        .config
+        .extensions
+        .push(ExtensionRequest::Kompat(value.to_string()));
+    0
+}
+
+/// `handle_option_i()`: only the last `-i/-0/-S` is enabled.
+pub fn handle_option_i(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
+    let value = value.unwrap_or("");
+    if state
+        .config
+        .extensions
+        .iter()
+        .any(|extension| matches!(extension, ExtensionRequest::FakeId0(_)))
+    {
+        state.config.note(
+            Severity::Warning,
+            crate::Origin::User,
+            "option -i/-0/-S was already specified",
+        );
+        state.config.note(
+            Severity::Info,
+            crate::Origin::User,
+            "only the last -i/-0/-S option is enabled",
+        );
+        state
+            .config
+            .extensions
+            .retain(|extension| !matches!(extension, ExtensionRequest::FakeId0(_)));
+    }
+    state
+        .config
+        .extensions
+        .push(ExtensionRequest::FakeId0(value.to_string()));
+    0
+}
+
+/// `handle_option_0()`: `-i 0:0`.
+#[allow(non_snake_case)] // the C name
+pub fn handle_option_0(state: &mut ProotState, _value: ::core::option::Option<&str>) -> Status {
+    handle_option_i(state, Some("0:0"))
+}
+
+/// `--kill-on-exit`.
+pub fn handle_option_kill_on_exit(
+    state: &mut ProotState,
+    _value: ::core::option::Option<&str>,
+) -> Status {
+    state.config.kill_on_exit = true;
+    0
+}
+
+/// `handle_option_v()`: the verboseness level, also kept in
+/// `GLOBAL_VERBOSE_LEVEL`.
+pub fn handle_option_v(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
+    let value = value.unwrap_or("");
+    let Some(level) = parse_integer_option(&mut state.config, value, "-v") else {
+        return -1;
+    };
+    state.config.verbose = level;
+    crate::GLOBAL_VERBOSE_LEVEL.store(level, std::sync::atomic::Ordering::Relaxed);
+    0
+}
+
+/// `handle_option_V()`: the version and the colophon, then stop (the C
+/// returns -1 with `exit_failure` false).
+#[allow(non_snake_case)] // the C name
+pub fn handle_option_V(_state: &mut ProotState, _value: ::core::option::Option<&str>) -> Status {
+    let cli = proot_cli();
+    // The accelerators are build-time facts of the C; both are on here.
+    let text = print_version(&cli, true, true);
+    // The C printf()s the version, the colophon and the licenses.
+    println!("{text}");
+    println!("\n{}", cli.colophon);
+    -1
+}
+
+/// `handle_option_h()`: the detailed usage, then stop.
+#[allow(non_snake_case)] // the C name
+pub fn handle_option_h(_state: &mut ProotState, _value: ::core::option::Option<&str>) -> Status {
+    let cli = proot_cli();
+    println!("{}", crate::print_usage(&cli, true));
+    -1
+}
+
+/// `new_bindings()`: add each of `bindings`, expanding `$NAME` in front,
+/// with `*path*` replaced by `value`.
+pub fn new_bindings(state: &mut ProotState, bindings: &[&str], value: &str) {
+    for binding in bindings {
+        let path = if *binding != "*path*" {
+            state.environment.expand(binding)
+        } else {
+            value.to_string()
+        };
+        state.config.user_bindings.push((path, None));
+    }
+}
+
+/// `handle_option_R()`: `-r` plus the recommended bindings.
+#[allow(non_snake_case)] // the C name
+pub fn handle_option_R(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
+    let value = value.unwrap_or("");
+    let status = handle_option_r(state, value.into());
+    if status < 0 {
+        return status;
+    }
+    new_bindings(state, RECOMMENDED_BINDINGS, value);
+    0
+}
+
+/// `handle_option_S()`: `-0`, `-r` and the minimal bindings.
+#[allow(non_snake_case)] // the C name
+pub fn handle_option_S(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
+    let value = value.unwrap_or("");
+    let status = handle_option_0(state, value.into());
+    if status < 0 {
+        return status;
+    }
+    let status = handle_option_r(state, value.into());
+    if status < 0 {
+        return status;
+    }
+    new_bindings(state, RECOMMENDED_SU_BINDINGS, value);
+    0
+}
+
+/// `--link2symlink` / `-l`.
+pub fn handle_option_link2symlink(
+    state: &mut ProotState,
+    _value: ::core::option::Option<&str>,
+) -> Status {
+    state.config.extensions.push(ExtensionRequest::Link2Symlink);
+    0
+}
+
+/// `--ashmem-memfd` (Android only in the C, accepted everywhere here).
+pub fn handle_option_ashmem_memfd(
+    state: &mut ProotState,
+    _value: ::core::option::Option<&str>,
+) -> Status {
+    state.config.extensions.push(ExtensionRequest::AshmemMemfd);
+    0
+}
+
+/// `--sysvipc`.
+pub fn handle_option_sysvipc(
+    state: &mut ProotState,
+    _value: ::core::option::Option<&str>,
+) -> Status {
+    state.config.extensions.push(ExtensionRequest::Sysvipc);
+    0
+}
+
+/// `-L`.
+#[allow(non_snake_case)] // the C name
+pub fn handle_option_L(state: &mut ProotState, _value: ::core::option::Option<&str>) -> Status {
+    state
+        .config
+        .extensions
+        .push(ExtensionRequest::FixSymlinkSize);
+    0
+}
+
+/// `-H`.
+#[allow(non_snake_case)] // the C name
+pub fn handle_option_H(state: &mut ProotState, _value: ::core::option::Option<&str>) -> Status {
+    state.config.extensions.push(ExtensionRequest::HiddenFiles);
+    0
+}
+
+/// `-p`.
+#[allow(non_snake_case)] // the C name
+pub fn handle_option_p(state: &mut ProotState, _value: ::core::option::Option<&str>) -> Status {
+    state.config.extensions.push(ExtensionRequest::PortSwitch);
+    0
+}
+
+/// `pre_initialize_bindings()`: default the cwd to "." and the rootfs to
+/// "/" when the options said nothing. Returns the cursor.
+pub fn pre_initialize_bindings(state: &mut ProotState, _argv: &[String], cursor: usize) -> Status {
+    if state.config.cwd.is_none() {
+        let status = handle_option_w(state, Some("."));
+        if status < 0 {
+            return -1;
+        }
+    }
+    if state.config.rootfs.is_none() {
+        let status = handle_option_r(state, Some("/"));
+        if status < 0 {
+            return -1;
+        }
+    }
+    cursor as Status
+}
+
+/// `post_initialize_exe()`: resolve the full host path of `qemu[0]`.
+///
+/// The C calls `which()`, a look-up in the guest namespace (through the
+/// tracee's mappings); here the command is resolved against `host` with
+/// `path-rs`'s `which()` in the nominal case, and a failure is the C's -1.
+pub fn post_initialize_exe<H: Host>(
+    state: &mut ProotState,
+    host: &mut H,
+    _argv: &[String],
+    cursor: usize,
+) -> Status {
+    let _ = host; // The guest-namespace look-up belongs to the syscall stage.
+    let Some(qemu) = state.config.qemu.clone() else {
+        return cursor as Status;
+    };
+    let Some(first) = qemu.first() else {
+        return cursor as Status;
+    };
+    let paths = state.environment.get("PATH");
+    match path_rs::port::which(paths, first) {
+        Ok(path) => {
+            if let Some(qemu) = state.config.qemu.as_mut() {
+                qemu[0] = path;
+            }
+            cursor as Status
+        }
+        Err(_) => -1,
+    }
+}
+
+/// `initialize_cwd()`: canonicalize the working directory in the guest
+/// rootfs, chop the finality, and keep `PWD` consistent.
+///
+/// The C canonicalizes through the tracee's bindings; here it goes through
+/// `host` (`path-canon-rs`'s `canonicalize()`), with `getcwd()` as the base
+/// when the cwd is relative.
+pub fn initialize_cwd<H: Host>(state: &mut ProotState, host: &mut H) -> Status {
+    let cwd = state.config.cwd.clone().unwrap_or_default();
+
+    let base = if !cwd.starts_with('/') {
+        match std::env::current_dir() {
+            Ok(dir) => dir.to_string_lossy().into_owned(),
+            Err(error) => {
+                state.config.note(
+                    Severity::Error,
+                    crate::Origin::Internal,
+                    format!(
+                        "getcwd: {}",
+                        error
+                            .raw_os_error()
+                            .map(strerror)
+                            .unwrap_or("Unknown error")
+                    ),
+                );
+                return -1;
+            }
+        }
+    } else {
+        "/".to_string()
+    };
+
+    // The ending "." ensures canonicalize() reports an error when the cwd
+    // does not exist or is not a directory.
+    let Ok(path2) = path_string_rs::join_paths(&[Some(&base), Some(&cwd), Some(".")]) else {
+        state.config.note(
+            Severity::Error,
+            crate::Origin::Internal,
+            "getcwd: File name too long",
+        );
+        return -1;
+    };
+
+    let mut path = "/".to_string();
+    if path_canon_rs::canonicalize(host, &path2, true, &mut path, 0).is_err() {
+        state.config.note(
+            Severity::Warning,
+            crate::Origin::User,
+            format!("can't chdir(\"{path2}\") in the guest rootfs: No such file or directory"),
+        );
+        state.config.note(
+            Severity::Info,
+            crate::Origin::User,
+            "default working directory is now \"/\"",
+        );
+        path = "/".to_string();
+    }
+    let path = path_string_rs::chop_finality(&path);
+
+    state.config.cwd = Some(path);
+    0
+}
+
+/// `initialize_exe()`: canonicalize the command from a guest point of view.
+///
+/// `exe` defaults to "/bin/sh"; the look-up is `which()` on `paths` (the
+/// reconfigured PATH, or $PATH), then the result is the command that will be
+/// executed.
+pub fn initialize_exe(state: &mut ProotState, exe: ::core::option::Option<&str>) -> Status {
+    let exe = exe.unwrap_or("/bin/sh");
+    let paths = state.environment.get("PATH");
+    match path_rs::port::which(paths, exe) {
+        Ok(path) => {
+            state.config.initial_exe = Some(path);
+            0
+        }
+        Err(_) => -1,
+    }
+}
+
+/// `strerror()` for the few errors initialize_cwd() reports.
+fn strerror(errno: i32) -> &'static str {
+    match errno {
+        2 => "No such file or directory",
+        13 => "Permission denied",
+        36 => "File name too long",
+        _ => "Unknown error",
+    }
+}
+
+/// The option aliases of one option, from the C's initializers.
+const ARGUMENTS_R: &[Argument] = &[
+    Argument::with_value("-r", ' ', "path"),
+    Argument::with_value("--rootfs", '=', "path"),
+    Argument::flag(""),
+];
+const ARGUMENTS_B: &[Argument] = &[
+    Argument::with_value("-b", ' ', "path"),
+    Argument::with_value("--bind", '=', "path"),
+    Argument::with_value("-m", ' ', "path"),
+    Argument::with_value("--mount", '=', "path"),
+    Argument::flag(""),
+];
+const ARGUMENTS_Q: &[Argument] = &[
+    Argument::with_value("-q", ' ', "command"),
+    Argument::with_value("--qemu", '=', "command"),
+    Argument::flag(""),
+];
+const ARGUMENTS_W: &[Argument] = &[
+    Argument::with_value("-w", ' ', "path"),
+    Argument::with_value("--pwd", '=', "path"),
+    Argument::with_value("--cwd", '=', "path"),
+    Argument::flag(""),
+];
+const ARGUMENTS_KILL_ON_EXIT: &[Argument] = &[Argument::flag("--kill-on-exit"), Argument::flag("")];
+const ARGUMENTS_V: &[Argument] = &[
+    Argument::with_value("-v", ' ', "value"),
+    Argument::with_value("--verbose", '=', "value"),
+    Argument::flag(""),
+];
+const ARGUMENTS_VERSION: &[Argument] = &[
+    Argument::flag("-V"),
+    Argument::flag("--version"),
+    Argument::flag("--about"),
+    Argument::flag(""),
+];
+const ARGUMENTS_HELP: &[Argument] = &[
+    Argument::flag("-h"),
+    Argument::flag("--help"),
+    Argument::flag("--usage"),
+    Argument::flag(""),
+];
+const ARGUMENTS_K: &[Argument] = &[
+    Argument::with_value("-k", ' ', "string"),
+    Argument::with_value("--kernel-release", '=', "string"),
+    Argument::flag(""),
+];
+const ARGUMENTS_0: &[Argument] = &[
+    Argument::flag("-0"),
+    Argument::flag("--root-id"),
+    Argument::flag(""),
+];
+const ARGUMENTS_I: &[Argument] = &[
+    Argument::with_value("-i", ' ', "string"),
+    Argument::with_value("--change-id", '=', "string"),
+    Argument::flag(""),
+];
+const ARGUMENTS_LINK2SYMLINK: &[Argument] = &[
+    Argument::flag("--link2symlink"),
+    Argument::flag("-l"),
+    Argument::flag(""),
+];
+const ARGUMENTS_SYSVIPC: &[Argument] = &[Argument::flag("--sysvipc"), Argument::flag("")];
+const ARGUMENTS_ASHMEM_MEMFD: &[Argument] = &[Argument::flag("--ashmem-memfd"), Argument::flag("")];
+const ARGUMENTS_H: &[Argument] = &[Argument::flag("-H"), Argument::flag("")];
+const ARGUMENTS_P: &[Argument] = &[Argument::flag("-p"), Argument::flag("")];
+const ARGUMENTS_L: &[Argument] = &[Argument::flag("-L"), Argument::flag("")];
+const ARGUMENTS_R_ALIAS: &[Argument] =
+    &[Argument::with_value("-R", ' ', "path"), Argument::flag("")];
+const ARGUMENTS_S_ALIAS: &[Argument] =
+    &[Argument::with_value("-S", ' ', "path"), Argument::flag("")];
+
+/// The class names of the C's option sections.
+pub const CLASS_REGULAR: &str = "Regular options";
+/// `Extension options`.
+pub const CLASS_EXTENSION: &str = "Extension options";
+/// `Alias options`.
+pub const CLASS_ALIAS: &str = "Alias options";
+
+/// The `Option` table of proot, from `proot.h` (the descriptions kept
+/// short: the detailed usage text lives in the C's `detail` fields).
+pub const PROOT_OPTIONS: &[ProotOption] = &[
+    ProotOption {
+        class: CLASS_REGULAR,
+        handler: handle_option_r,
+        description: "Use *path* as the new guest root file-system, default is /.",
+        detail: "\tThe specified path typically contains a Linux distribution where\n\
+                 \tall new programs will be confined.  The default rootfs is /\n\
+                 \twhen none is specified, this makes sense when the bind mechanism\n\
+                 \tis used to relocate host files and directories, see the -b\n\
+                 \toption and the Examples section for details.\n\
+                 \t\n\
+                 \tIt is recommended to use the -R or -S options instead.",
+        arguments: ARGUMENTS_R,
+    },
+    ProotOption {
+        class: CLASS_REGULAR,
+        handler: handle_option_b,
+        description: "Make the content of *path* accessible in the guest rootfs.",
+        detail: "\tThis option makes any file or directory of the host rootfs\n\
+                 \taccessible in the confined environment just as if it were part of\n\
+                 \tthe guest rootfs.  By default the host path is bound to the same\n\
+                 \tpath in the guest rootfs but users can specify any other location\n\
+                 \twith the syntax: -b *host_path*:*guest_location*.",
+        arguments: ARGUMENTS_B,
+    },
+    ProotOption {
+        class: CLASS_REGULAR,
+        handler: handle_option_q,
+        description: "Execute guest programs through QEMU as specified by *command*.",
+        detail: "\tEach time a guest program is going to be executed, PRoot inserts\n\
+                 \tthe QEMU user-mode command in front of the initial request.",
+        arguments: ARGUMENTS_Q,
+    },
+    ProotOption {
+        class: CLASS_REGULAR,
+        handler: handle_option_w,
+        description: "Set the initial working directory to *path*.",
+        detail: "\tSome programs expect to be launched from a given directory but do\n\
+                 \tnot perform any chdir by themselves.",
+        arguments: ARGUMENTS_W,
+    },
+    ProotOption {
+        class: CLASS_REGULAR,
+        handler: handle_option_kill_on_exit,
+        description: "Kill all processes on command exit.",
+        detail: "\tWhen the executed command leaves orphean or detached processes\n\
+                 \taround, proot waits until all processes possibly terminate. This option forces\n\
+                 \tthe immediate termination of all tracee processes when the main command exits.",
+        arguments: ARGUMENTS_KILL_ON_EXIT,
+    },
+    ProotOption {
+        class: CLASS_REGULAR,
+        handler: handle_option_v,
+        description: "Set the level of debug information to *value*.",
+        detail: "\tThe higher the integer value is, the more detailed debug\n\
+                 \tinformation is printed to the standard error stream.",
+        arguments: ARGUMENTS_V,
+    },
+    ProotOption {
+        class: CLASS_REGULAR,
+        handler: handle_option_V,
+        description: "Print version, copyright, license and contact, then exit.",
+        detail: "",
+        arguments: ARGUMENTS_VERSION,
+    },
+    ProotOption {
+        class: CLASS_REGULAR,
+        handler: handle_option_h,
+        description: "Print the version and the command-line usage, then exit.",
+        detail: "",
+        arguments: ARGUMENTS_HELP,
+    },
+    ProotOption {
+        class: CLASS_EXTENSION,
+        handler: handle_option_k,
+        description: "Make current kernel appear as kernel release *string*.",
+        detail: "\tIf a program is run on a kernel older than the one expected by its\n\
+                 \tGNU C library, the following error is reported: \"FATAL: kernel too\n\
+                 \told\".",
+        arguments: ARGUMENTS_K,
+    },
+    ProotOption {
+        class: CLASS_EXTENSION,
+        handler: handle_option_0,
+        description: "Make current user appear as \"root\" and fake its privileges.",
+        detail: "\tSome programs will refuse to work if they are not run with \"root\"\n\
+                 \tprivileges, even if there is no technical reason for that.",
+        arguments: ARGUMENTS_0,
+    },
+    ProotOption {
+        class: CLASS_EXTENSION,
+        handler: handle_option_i,
+        description: "Make current user and group appear as *string* \"uid:gid\".",
+        detail: "\tThis option makes the current user and group appear as uid and\n\
+                 \tgid.",
+        arguments: ARGUMENTS_I,
+    },
+    ProotOption {
+        class: CLASS_EXTENSION,
+        handler: handle_option_link2symlink,
+        description: "Replace hard links with symlinks, pretending they are really hardlinks",
+        detail: "\tEmulates hard links with symbolic links when SELinux policies\n\
+                 \tdo not allow hard links.",
+        arguments: ARGUMENTS_LINK2SYMLINK,
+    },
+    ProotOption {
+        class: CLASS_EXTENSION,
+        handler: handle_option_sysvipc,
+        description: "Handle System V IPC syscalls in proot",
+        detail: "\tHandles System V IPC syscalls (shmget, semget, msgget, etc.)\n\
+                 \tsyscalls inside proot.",
+        arguments: ARGUMENTS_SYSVIPC,
+    },
+    ProotOption {
+        class: CLASS_EXTENSION,
+        handler: handle_option_ashmem_memfd,
+        description:
+            "Emulate memfd_create support through ashmem and simulate fstat.st_size for ashmem",
+        detail: "",
+        arguments: ARGUMENTS_ASHMEM_MEMFD,
+    },
+    ProotOption {
+        class: CLASS_EXTENSION,
+        handler: handle_option_H,
+        description: "Hide files and directories starting with '.proot.' .",
+        detail: "",
+        arguments: ARGUMENTS_H,
+    },
+    ProotOption {
+        class: CLASS_EXTENSION,
+        handler: handle_option_p,
+        description: "Modify bindings to protected ports to use a higher port number.",
+        detail: "",
+        arguments: ARGUMENTS_P,
+    },
+    ProotOption {
+        class: CLASS_EXTENSION,
+        handler: handle_option_L,
+        description: "Correct the size returned from lstat for symbolic links.",
+        detail: "",
+        arguments: ARGUMENTS_L,
+    },
+    ProotOption {
+        class: CLASS_ALIAS,
+        handler: handle_option_R,
+        description: "Alias: -r *path* + a couple of recommended -b.",
+        detail: "\tPrograms isolated in *path*, a guest rootfs, might still need to\n\
+                 \taccess information about the host system.",
+        arguments: ARGUMENTS_R_ALIAS,
+    },
+    ProotOption {
+        class: CLASS_ALIAS,
+        handler: handle_option_S,
+        description: "Alias: -0 -r *path* + a couple of recommended -b.",
+        detail: "\tThis option is useful to safely create and install packages into\n\
+                 \tthe guest rootfs.",
+        arguments: ARGUMENTS_S_ALIAS,
+    },
+];
+
+/// The C's `proot_cli`, with the version of `build.h`.
+pub fn proot_cli() -> Cli {
+    Cli {
+        name: "proot",
+        version: "5.1.0",
+        subtitle: "chroot, mount --bind, and binfmt_misc without privilege/setup",
+        synopsis: "proot [option] ... [command]",
+        colophon: "Visit https://github.com/termux/proot/issues for help, bug reports, etc...\n\
+Copyright (C) 2015 STMicroelectronics, licensed under GPL v2 or later.",
+        logo: " _____ _____              ___\n\
+|  __ \\  __ \\_____  _____|   |_\n\
+|   __/     /  _  \\/  _  \\    _|\n\
+|__|  |__|__\\_____/\\_____/\\____|",
+        pre_initialize_bindings: None,
+        post_initialize_bindings: None,
+        pre_initialize_cwd: None,
+        post_initialize_cwd: None,
+        pre_initialize_exe: None,
+        post_initialize_exe: None,
+        options: &[],
+    }
+}
+
+/// Runs `argv` through proot's option table: the C's `parse_config()`
+/// loop, with the handlers of [`PROOT_OPTIONS`].
+///
+/// Returns the index of the command in `argv` (the C's return value), or
+/// a negative status: -1 on error, -2 when -h/-V stopped it.
+pub fn parse_argv(state: &mut ProotState, argv: &[String]) -> Status {
+    if argv.len() == 1 {
+        let cli = proot_cli();
+        println!("{}", crate::print_usage(&cli, false));
+        return -1;
+    }
+
+    let mut pending: ::core::option::Option<ProotHandler> = None;
+    let mut index = 1;
+    while index < argv.len() {
+        let arg = &argv[index];
+
+        if let Some(handler) = pending {
+            let status = handler(state, Some(arg));
+            if status < 0 {
+                return -2;
+            }
+            pending = None;
+            index += 1;
+            continue;
+        }
+
+        if !arg.starts_with('-') {
+            break;
+        }
+
+        let mut matched: ::core::option::Option<(&ProotOption, &Argument, usize)> = None;
+        'outer: for option in PROOT_OPTIONS {
+            for argument in option.arguments {
+                if argument.name.is_empty() {
+                    break;
+                }
+                let length = argument.name.len();
+                if !arg.starts_with(argument.name) {
+                    continue;
+                }
+                if arg.len() > length && arg.as_bytes()[length] as char != argument.separator {
+                    state.config.note(
+                        Severity::Error,
+                        crate::Origin::User,
+                        format!(
+                            "option '{arg}' expects a value separated by '{}'.",
+                            argument.separator
+                        ),
+                    );
+                    return -1;
+                }
+                matched = Some((option, argument, length));
+                break 'outer;
+            }
+        }
+
+        let Some((option, argument, length)) = matched else {
+            state.config.note(
+                Severity::Error,
+                crate::Origin::User,
+                format!("unknown option '{arg}'."),
+            );
+            return -1;
+        };
+
+        if !argument.has_value() {
+            let status = (option.handler)(state, None);
+            if status < 0 {
+                return -2;
+            }
+        } else if arg.as_bytes().get(length).map(|&byte| byte as char) == Some(argument.separator) {
+            let status = (option.handler)(state, Some(&arg[length + 1..]));
+            if status < 0 {
+                return -2;
+            }
+        } else {
+            if argument.separator != ' ' {
+                state.config.note(
+                    Severity::Error,
+                    crate::Origin::User,
+                    format!(
+                        "option '{arg}' expects a value separated by '{}'.",
+                        argument.separator
+                    ),
+                );
+                return -1;
+            }
+            pending = Some(option.handler);
+        }
+
+        if pending.is_some() && index == argv.len() - 1 {
+            state.config.note(
+                Severity::Error,
+                crate::Origin::User,
+                format!("missing value for option '{arg}'."),
+            );
+            return -1;
+        }
+        index += 1;
+    }
+
+    // HOOK_CONFIG: pre_initialize_bindings, then the cwd and exe phases.
+    let cursor = pre_initialize_bindings(state, argv, index);
+    if cursor < 0 {
+        return -1;
+    }
+    cursor
+}
+
+/// `get_proot_cli()`: the tool name, for the diagnostics.
+pub fn tool_name() -> &'static str {
+    "proot"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn new_state() -> ProotState {
+        ProotState {
+            config: Config::new("proot"),
+            environment: Environment::from_vars(["HOME=/home/user", "PATH=/bin:/usr/bin"]),
+        }
+    }
+
+    fn argv(words: &[&str]) -> Vec<String> {
+        words.iter().map(|word| word.to_string()).collect()
+    }
+
+    #[test]
+    fn the_rootfs_is_a_binding_to_the_guest_root() {
+        let mut state = new_state();
+        handle_option_r(&mut state, Some("/data/data/com.termux/files"));
+        assert_eq!(
+            state.config.rootfs.as_deref(),
+            Some("/data/data/com.termux/files")
+        );
+        assert_eq!(
+            state.config.user_bindings,
+            vec![(
+                "/data/data/com.termux/files".to_string(),
+                Some("/".to_string())
+            )]
+        );
+    }
+
+    #[test]
+    fn a_binding_splits_on_the_colon() {
+        let mut state = new_state();
+        handle_option_b(&mut state, Some("/host"));
+        handle_option_b(&mut state, Some("/a:/b"));
+        assert_eq!(
+            state.config.user_bindings,
+            vec![
+                ("/host".to_string(), None),
+                ("/a".to_string(), Some("/b".to_string()))
+            ]
+        );
+    }
+
+    #[test]
+    fn qemu_splits_on_spaces_and_adds_bindings() {
+        let mut state = new_state();
+        handle_option_q(&mut state, Some("qemu-arm -L  /usr/arm-linux "));
+        assert_eq!(
+            state.config.qemu,
+            Some(vec![
+                "qemu-arm".to_string(),
+                "-L".to_string(),
+                "/usr/arm-linux".to_string()
+            ])
+        );
+        assert_eq!(
+            state.config.user_bindings,
+            vec![
+                ("/".to_string(), Some(HOST_ROOTFS.to_string())),
+                (
+                    "/dev/null".to_string(),
+                    Some("/etc/ld.so.preload".to_string())
+                )
+            ]
+        );
+    }
+
+    #[test]
+    fn only_the_last_kernel_release_is_kept() {
+        let mut state = new_state();
+        handle_option_k(&mut state, Some("2.6.0"));
+        handle_option_k(&mut state, Some("4.19.0"));
+        assert_eq!(
+            state.config.extensions,
+            vec![ExtensionRequest::Kompat("4.19.0".to_string())]
+        );
+        assert_eq!(state.config.notes.len(), 2);
+        assert_eq!(
+            state.config.notes[0].message,
+            "option -k was already specified"
+        );
+    }
+
+    #[test]
+    fn only_the_last_id_is_kept() {
+        let mut state = new_state();
+        handle_option_0(&mut state, None);
+        handle_option_i(&mut state, Some("1000:1000"));
+        assert_eq!(
+            state.config.extensions,
+            vec![ExtensionRequest::FakeId0("1000:1000".to_string())]
+        );
+        assert_eq!(
+            state.config.notes[0].message,
+            "option -i/-0/-S was already specified"
+        );
+    }
+
+    #[test]
+    fn the_verbose_level_is_global() {
+        let mut state = new_state();
+        handle_option_v(&mut state, Some("3"));
+        assert_eq!(state.config.verbose, 3);
+        assert_eq!(
+            crate::GLOBAL_VERBOSE_LEVEL.load(std::sync::atomic::Ordering::Relaxed),
+            3
+        );
+        // Not an integer: an error note and a failure.
+        assert_eq!(handle_option_v(&mut state, Some("abc")), -1);
+        assert_eq!(
+            state.config.last_note().unwrap().message,
+            "option `-v` expects an integer value."
+        );
+    }
+
+    #[test]
+    fn the_aliases_bind_the_recommended_paths() {
+        let mut state = new_state();
+        handle_option_R(&mut state, Some("/guest"));
+        // -r plus every recommended binding, $HOME expanded, *path* the value.
+        let bindings = &state.config.user_bindings;
+        assert_eq!(bindings[0], ("/guest".to_string(), Some("/".to_string())));
+        assert_eq!(bindings.len(), 1 + RECOMMENDED_BINDINGS.len());
+        assert!(bindings.contains(&("/etc/passwd".to_string(), None)));
+        assert!(bindings.contains(&("/home/user".to_string(), None)));
+        assert!(bindings.contains(&("/guest".to_string(), None)));
+    }
+
+    #[test]
+    fn the_su_alias_is_root() {
+        let mut state = new_state();
+        handle_option_S(&mut state, Some("/guest"));
+        assert!(state
+            .config
+            .extensions
+            .contains(&ExtensionRequest::FakeId0("0:0".to_string())));
+        assert_eq!(state.config.user_bindings[1].0, "/etc/host.conf");
+    }
+
+    #[test]
+    fn the_bindings_default_to_dot_and_slash() {
+        let mut state = new_state();
+        let cursor = pre_initialize_bindings(&mut state, &[], 2);
+        assert_eq!(cursor, 2);
+        assert_eq!(state.config.cwd.as_deref(), Some("."));
+        assert_eq!(state.config.rootfs.as_deref(), Some("/"));
+
+        // Given values are kept.
+        let mut state = new_state();
+        state.config.cwd = Some("/work".to_string());
+        state.config.rootfs = Some("/root".to_string());
+        pre_initialize_bindings(&mut state, &[], 0);
+        assert_eq!(state.config.cwd.as_deref(), Some("/work"));
+        assert_eq!(state.config.rootfs.as_deref(), Some("/root"));
+    }
+
+    #[test]
+    fn parse_argv_stops_at_the_command() {
+        let mut state = new_state();
+        let args = argv(&[
+            "proot", "-r", "/guest", "-b", "/a:/b", "-0", "/bin/sh", "-c", "ls",
+        ]);
+        assert_eq!(parse_argv(&mut state, &args), 6);
+        assert_eq!(state.config.rootfs.as_deref(), Some("/guest"));
+        assert_eq!(
+            state.config.user_bindings[1],
+            ("/a".to_string(), Some("/b".to_string()))
+        );
+
+        // The defaults are applied by the hook.
+        assert_eq!(state.config.cwd.as_deref(), Some("."));
+    }
+
+    #[test]
+    fn parse_argv_reads_coalesced_values() {
+        let mut state = new_state();
+        let args = argv(&["proot", "--rootfs=/guest", "--verbose=5", "true"]);
+        assert_eq!(parse_argv(&mut state, &args), 3);
+        assert_eq!(state.config.rootfs.as_deref(), Some("/guest"));
+        assert_eq!(state.config.verbose, 5);
+    }
+
+    #[test]
+    fn parse_argv_reports_the_errors() {
+        let mut state = new_state();
+        assert_eq!(parse_argv(&mut state, &argv(&["proot", "--nope"])), -1);
+        assert_eq!(
+            state.config.last_note().unwrap().message,
+            "unknown option '--nope'."
+        );
+
+        let mut state = new_state();
+        assert_eq!(parse_argv(&mut state, &argv(&["proot", "-r"])), -1);
+        assert_eq!(
+            state.config.last_note().unwrap().message,
+            "missing value for option '-r'."
+        );
+
+        let mut state = new_state();
+        assert_eq!(parse_argv(&mut state, &argv(&["proot", "-r=/guest"])), -1);
+        assert_eq!(
+            state.config.last_note().unwrap().message,
+            "option '-r=/guest' expects a value separated by ' '."
+        );
+    }
+
+    #[test]
+    fn parse_argv_handles_help_and_version() {
+        let mut state = new_state();
+        assert_eq!(parse_argv(&mut state, &argv(&["proot", "-h"])), -2);
+        let mut state = new_state();
+        assert_eq!(parse_argv(&mut state, &argv(&["proot", "-V"])), -2);
+    }
+
+    #[test]
+    fn parse_argv_prints_the_usage_without_arguments() {
+        let mut state = new_state();
+        assert_eq!(parse_argv(&mut state, &argv(&["proot"])), -1);
+    }
+
+    #[test]
+    fn initialize_cwd_canonicalizes_the_working_directory() {
+        let mut host = path_canon_rs::RealFilesystemHost;
+        let mut state = new_state();
+        state.config.cwd = Some("/tmp/../usr".to_string());
+        assert_eq!(initialize_cwd(&mut state, &mut host), 0);
+        assert_eq!(state.config.cwd.as_deref(), Some("/usr"));
+
+        // A missing directory: the warning and the fallback to "/".
+        let mut state = new_state();
+        state.config.cwd = Some("/definitely/not/here".to_string());
+        assert_eq!(initialize_cwd(&mut state, &mut host), 0);
+        assert_eq!(state.config.cwd.as_deref(), Some("/"));
+        assert_eq!(state.config.notes[0].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn initialize_exe_finds_the_shell() {
+        let mut state = new_state();
+        state
+            .environment
+            .vars
+            .insert("PATH".to_string(), "/bin:/usr/bin".to_string());
+        assert_eq!(initialize_exe(&mut state, None), 0);
+        let exe = state.config.initial_exe.unwrap();
+        assert!(exe.ends_with("/bin/sh") || exe.starts_with("/usr/bin/sh") || exe.contains("sh"));
+
+        let mut state = new_state();
+        state
+            .environment
+            .vars
+            .insert("PATH".to_string(), "/bin".to_string());
+        assert_eq!(initialize_exe(&mut state, Some("/no/such/program")), -1);
+    }
+
+    #[test]
+    fn post_initialize_exe_resolves_qemu() {
+        let mut host = path_canon_rs::RealFilesystemHost;
+        let mut state = new_state();
+        state
+            .environment
+            .vars
+            .insert("PATH".to_string(), "/bin:/usr/bin".to_string());
+        state.config.qemu = Some(vec!["sh".to_string(), "-c".to_string()]);
+        assert_eq!(post_initialize_exe(&mut state, &mut host, &[], 4), 4);
+        let qemu = state.config.qemu.unwrap();
+        assert!(qemu[0].starts_with('/'));
+
+        // Nothing to do without qemu.
+        let mut state = new_state();
+        assert_eq!(post_initialize_exe(&mut state, &mut host, &[], 3), 3);
+        assert!(state.config.qemu.is_none());
+    }
+
+    #[test]
+    fn the_option_table_has_the_c_options() {
+        let names: Vec<&str> = PROOT_OPTIONS
+            .iter()
+            .map(|option| option.arguments[0].name)
+            .collect();
+        for name in [
+            "-r",
+            "-b",
+            "-q",
+            "-w",
+            "--kill-on-exit",
+            "-v",
+            "-V",
+            "-h",
+            "-k",
+            "-0",
+            "-i",
+            "--link2symlink",
+            "--sysvipc",
+            "--ashmem-memfd",
+            "-H",
+            "-p",
+            "-L",
+            "-R",
+            "-S",
+        ] {
+            assert!(names.contains(&name), "{name} missing");
+        }
+        assert_eq!(PROOT_OPTIONS.len(), 19);
+    }
+
+    #[test]
+    fn the_cli_is_the_c_one() {
+        let cli = proot_cli();
+        assert_eq!(cli.name, "proot");
+        assert_eq!(cli.synopsis, "proot [option] ... [command]");
+        assert!(cli.logo.contains("_____"));
+    }
+}
