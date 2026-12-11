@@ -67,7 +67,10 @@ link_oracle "$WORK/oracle" extension/link2symlink/link2symlink.c.o \
 grep -E '"fn": ?"(readlink_proc|readlink_proc2)"' "$WORK/oracle.jsonl" \
 	>"$RUST/path-proc-rs/tests/oracle-cases.jsonl" || true
 # link2symlink-rs replays only what it ports: the file is filtered below.
+# The random l2s-XXXXXX trees appear in the arguments: their name is masked
+# (the crate's test puts NNNN back) so the file only changes when an answer does.
 grep -vE '"fn": ?"(is_internal_file|resolve_faked_hard_link|readlink_proc|readlink_proc2)"' "$WORK/oracle.jsonl" \
+	| sed -E 's#l2s-(mi|se|sd|mv|rf|rs|fs|fi|dir)-[A-Za-z0-9]{6}#l2s-\1-NNNN#g' \
 	>"$RUST/link2symlink-rs/tests/oracle-cases.jsonl"
 
 echo "== path/canon helpers (canon.c + canon_test.c)"
@@ -90,11 +93,12 @@ link_oracle "$WORK/strip_root" "$HERE/strip_root.c"
 
 echo "== get_temp_directory (tdir.c)"
 link_oracle "$WORK/tdir" "$HERE/tdir.c"
+# One fresh process per scenario: the C caches its answer in a static.
 {
-	echo '{"scenario": "unset", "value": null, "ok": "/tmp"}'
-	echo '{"scenario": "dir", "value": "/home/xyzterm", "ok": "/home/xyzterm"}'
-	echo '{"scenario": "missing", "value": "/nonexistent-dir-xyz", "ok": "/nonexistent-dir-xyz"}'
-	echo '{"scenario": "empty", "value": "", "ok": ""}'
+	echo '{"scenario": "unset", "value": null, "ok": '"$( (cd "$WORK" && TSCEN=u ./tdir) | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))')"'}'
+	echo '{"scenario": "dir", "value": "/home/xyzterm", "ok": '"$( (cd "$WORK" && TSCEN=d/home/xyzterm ./tdir) | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))')"'}'
+	echo '{"scenario": "missing", "value": "/nonexistent-dir-xyz", "ok": '"$( (cd "$WORK" && TSCEN=m ./tdir) | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))')"'}'
+	echo '{"scenario": "empty", "value": "", "ok": '"$( (cd "$WORK" && TSCEN=e ./tdir) | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))')"'}'
 } >"$RUST/path-temp-rs/tests/oracle-cases.jsonl"
 
 echo "== temp entries (tcreate.c)"
