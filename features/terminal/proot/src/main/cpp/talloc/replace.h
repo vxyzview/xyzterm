@@ -182,6 +182,7 @@
 
 #ifdef HAVE_SYS_TYPES_H
 #include <sys/types.h>
+#include <fcntl.h> /* loff_t: musl only defines it here under _GNU_SOURCE */
 #endif
 
 #ifdef HAVE_SYS_SYSMACROS_H

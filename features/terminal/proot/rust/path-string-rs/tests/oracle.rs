@@ -37,11 +37,39 @@ fn every_oracle_case_matches() {
                     (Err(code), _) => assert_eq!(code.to_string(), get("ok"), "{line}"),
                 }
             }
+            "join_paths" => {
+                let inner = get("args")
+                    .trim()
+                    .trim_start_matches('[')
+                    .trim_end_matches(']')
+                    .to_string();
+                let mut parts = split_top_level(&inner);
+                let number: usize = parts.remove(0).trim().parse().unwrap();
+                let huge = "a".repeat(path_string_rs::PATH_MAX - 1);
+                let paths: Vec<Option<String>> = parts
+                    .into_iter()
+                    .take(number)
+                    .map(|part| {
+                        let part = part.trim();
+                        if part == "null" {
+                            None
+                        } else {
+                            let text = part.trim_start_matches('"').trim_end_matches('"');
+                            Some(if text == "<huge>" { huge.clone() } else { text.to_string() })
+                        }
+                    })
+                    .collect();
+                let paths: Vec<Option<&str>> = paths.iter().map(|p| p.as_deref()).collect();
+                match path_string_rs::join_paths(&paths) {
+                    Ok(out) => assert_eq!(out, get("out"), "{line}"),
+                    Err(code) => assert_eq!(code.to_string(), get("ok"), "{line}"),
+                }
+            }
             other => panic!("unknown function {other}"),
         }
         checked += 1;
     }
-    assert_eq!(checked, 27, "every oracle case was replayed");
+    assert_eq!(checked, 46, "every oracle case was replayed");
 }
 
 /// `args` is `["<path>"]` or `["<path>", <old length>, "<new prefix>"]`.

@@ -22,6 +22,53 @@ pub fn chop_finality(path: &str) -> String {
     .collect()
 }
 
+/// Port of `join_paths()` for two or three paths (the C is variadic): the
+/// concatenation of the paths, with one separator in between when needed, or
+/// `Err(-ENAMETOOLONG)` when it does not fit a `PATH_MAX` buffer. `None`
+/// parts are skipped, as the C does.
+pub fn join_paths(paths: &[Option<&str>]) -> Result<String, i32> {
+    let mut result = String::new();
+    let mut status = 0;
+
+    for path in paths.iter().flatten() {
+        let path_length = path.len();
+        let length = result.len();
+
+        // A new path separator is needed.
+        if length > 0 && !result.ends_with('/') && !path.starts_with('/') {
+            if length + path_length + 1 + 1 >= PATH_MAX {
+                status = -36; // -ENAMETOOLONG
+                break;
+            }
+            result.push('/');
+            result.push_str(path);
+        }
+        // There are already two path separators.
+        else if length > 0 && result.ends_with('/') && path.starts_with('/') {
+            if length + path_length - 1 + 1 >= PATH_MAX {
+                status = -36; // -ENAMETOOLONG
+                break;
+            }
+            result.push_str(&path[1..]);
+        }
+        // There's already one path separator, or result is empty.
+        else {
+            if length + path_length + 1 >= PATH_MAX {
+                status = -36; // -ENAMETOOLONG
+                break;
+            }
+            result.push_str(path);
+        }
+
+        status = 0;
+    }
+
+    if status < 0 {
+        return Err(status);
+    }
+    Ok(result)
+}
+
 /// Port of `substitute_path_prefix()`: replace the first `old_prefix_length`
 /// bytes of `path` with `new_prefix`, returning the new length, or
 /// `Err(-ENAMETOOLONG)` when the result would not fit a `PATH_MAX` buffer.

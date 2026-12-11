@@ -1,3 +1,4 @@
+#define _LARGEFILE64_SOURCE
 /* -*- c-set-style: "K&R"; c-basic-offset: 8 -*-
  *
  * This file is part of PRoot.

@@ -1,3 +1,4 @@
+#define _LARGEFILE64_SOURCE
 #include <errno.h>     /* E*, */
 #include <signal.h>    /* SIGSYS, */
 #include <unistd.h>    /* getpgid, */

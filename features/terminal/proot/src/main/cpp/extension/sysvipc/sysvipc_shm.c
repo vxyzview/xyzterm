@@ -12,6 +12,9 @@
 #include <sys/un.h>
 
 #include <unistd.h>
+#ifndef TEMP_FAILURE_RETRY
+#define TEMP_FAILURE_RETRY(exp) ({ __typeof__(exp) _rc; do { _rc = (exp); } while (_rc == -1 && errno == EINTR); _rc; })
+#endif
 #include <assert.h> /* assert */
 #include <sys/errno.h> /* E* */
 #include <sys/stat.h> /* S_IR */

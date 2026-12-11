@@ -3,6 +3,7 @@
 #include <string.h>
 #include <limits.h>
 #include <linux/limits.h>
+int join_paths(int number_paths, char result[PATH_MAX], ...);
 void chop_finality(char *path);
 size_t substitute_path_prefix(char path[PATH_MAX], size_t old_prefix_length,
 			const char *new_prefix, size_t new_prefix_length);
@@ -59,6 +60,47 @@ int main(void)
 		snprintf(buf, sizeof(buf), "/bin");
 		size_t r = substitute_path_prefix(buf, 1, big, 4095);
 		printf("{\"fn\":\"substitute_path_prefix\",\"args\":[\"/bin\",1,\"<huge>\"],\"ok\":%zd,\"out\":null}\n", (ssize_t) r);
+	}
+	/* join_paths: the variadic concatenation canonicalize() and
+	 * translate_path_guest() use. */
+	static const char *join_cases[][3] = {
+		{"/", "etc", NULL},
+		{"/", "etc", "passwd"},
+		{"/etc", "passwd", NULL},
+		{"", "/etc", NULL},
+		{"/", "/etc", NULL},
+		{"/etc/", "/passwd", NULL},
+		{"/etc", "passwd/", NULL},
+		{"", "", NULL},
+		{NULL, "etc", NULL},
+		{"/a", NULL, "b"},
+		{"/a", NULL, NULL},
+		{"relative", "path", NULL},
+		{"/", ".", NULL},
+		{"/foo", "bar", "baz"},
+		{"foo", "/bar", NULL},
+		{"foo/", "bar", NULL},
+		{"", NULL, NULL},
+	};
+	for (i = 0; i < sizeof(join_cases)/sizeof(join_cases[0]); i++) {
+		char result[PATH_MAX];
+		int number = 2 + (join_cases[i][2] != NULL);
+		int st = join_paths(number, result, join_cases[i][0], join_cases[i][1], join_cases[i][2]);
+		printf("{\"fn\":\"join_paths\",\"args\":[%d,", number);
+		if (join_cases[i][0]) jstr(join_cases[i][0]); else printf("null"); printf(",");
+		if (join_cases[i][1]) jstr(join_cases[i][1]); else printf("null"); printf(",");
+		if (join_cases[i][2]) jstr(join_cases[i][2]); else printf("null");
+		printf("],\"ok\":%d,\"out\":", st); jstr(result); printf("}\n");
+	}
+	/* ENAMETOOLONG: two huge paths, then a huge one and "/". */
+	{
+		static char big[PATH_MAX];
+		char result[PATH_MAX];
+		memset(big, 'a', sizeof(big) - 1); big[sizeof(big) - 1] = '\0';
+		int st = join_paths(2, result, big, big);
+		printf("{\"fn\":\"join_paths\",\"args\":[2,\"<huge>\",\"<huge>\"],\"ok\":%d,\"out\":", st); jstr(result); printf("}\n");
+		st = join_paths(2, result, big, "/");
+		printf("{\"fn\":\"join_paths\",\"args\":[2,\"<huge>\",\"/\"],\"ok\":%d,\"out\":", st); jstr(result); printf("}\n");
 	}
 	return 0;
 }

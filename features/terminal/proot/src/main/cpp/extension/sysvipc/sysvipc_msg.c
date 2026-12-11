@@ -7,6 +7,12 @@
 
 #include <sys/errno.h> /* E* */
 #include <sys/msg.h> /* IPC_PRIVATE */
+#ifndef MSG_COPY
+#define MSG_COPY 040000
+#endif
+#ifndef MSG_EXCEPT
+#define MSG_EXCEPT 020000
+#endif
 #include <syscall.h> /* syscall() */
 #include <string.h> /* memset */
 #include <time.h> /* time */
