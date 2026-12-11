@@ -1,0 +1,29 @@
+[package]
+name = "glue-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Rust port of `path/glue.c`, the glue rootfs between guest and host paths"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+# Export only the `rust_anything_` names, to link beside the original C code.
+shadow = []
+
+[dependencies]
+binding-rs = { path = "../binding-rs" }
+path-canon-rs = { path = "../path-canon-rs" }
+path-rs = { path = "../path-rs" }
+path-temp-rs = { path = "../path-temp-rs" }
+
+[profile.release]
+lto = true
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rust]
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
