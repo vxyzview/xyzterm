@@ -5,12 +5,16 @@
 
 #![forbid(unsafe_code)]
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 // File-scope state of tracee/event.c. The C code keeps one copy per process;
 // a whole-app port owns one copy per app, so these are process-wide atomics.
 static SECCOMP_AFTER_PTRACE_ENTER: AtomicBool = AtomicBool::new(false);
 static SECCOMP_PTRACE_EVENT_SUPPORTED: AtomicBool = AtomicBool::new(false);
+static SECCOMP_DETECTED: AtomicBool = AtomicBool::new(false);
+static DELIVER_SIGTRAP: AtomicBool = AtomicBool::new(false);
+static SECCOMP_AFTER_PTRACE_ENTER_CHECKED: AtomicBool = AtomicBool::new(false);
+static LAST_EXIT_STATUS: AtomicI32 = AtomicI32::new(0);
 
 /// Port of `int event_loop()` (`tracee/event.c:305`).
 ///
@@ -43,6 +47,555 @@ pub fn set_seccomp_ptrace_event_supported(supported: bool) {
 /// Port of `bool seccomp_ptrace_event_is_supported()` (`tracee/event.c:927`).
 pub fn seccomp_ptrace_event_is_supported() -> bool {
     SECCOMP_PTRACE_EVENT_SUPPORTED.load(Ordering::Relaxed)
+}
+
+/// `WIFEXITED(status)`.
+pub fn wifexited(status: i32) -> bool {
+    (status & 0x7f) == 0
+}
+
+/// `WEXITSTATUS(status)`.
+pub fn wexitstatus(status: i32) -> i32 {
+    (status & 0xff00) >> 8
+}
+
+/// `WIFSIGNALED(status)`.
+pub fn wifsignaled(status: i32) -> bool {
+    let term = status & 0x7f;
+    term != 0 && term != 0x7f
+}
+
+/// `WTERMSIG(status)`.
+pub fn wtermsig(status: i32) -> i32 {
+    status & 0x7f
+}
+
+/// `WIFSTOPPED(status)`.
+pub fn wifstopped(status: i32) -> bool {
+    (status & 0xff) == 0x7f
+}
+
+/// The `PTRACE_*` requests and options event.c uses (`linux/ptrace.h`).
+pub mod ptrace {
+    pub const PTRACE_CONT: i32 = 7;
+    pub const PTRACE_SYSCALL: i32 = 1;
+    pub const PTRACE_SETOPTIONS: u64 = 0x4200;
+    pub const PTRACE_GETSIGINFO: u64 = 0x4202;
+
+    pub const O_TRACESYSGOOD: u64 = 0x1;
+    pub const O_TRACEFORK: u64 = 0x2;
+    pub const O_TRACEVFORK: u64 = 0x4;
+    pub const O_TRACECLONE: u64 = 0x8;
+    pub const O_TRACEEXEC: u64 = 0x10;
+    pub const O_TRACEVFORKDONE: u64 = 0x20;
+    pub const O_TRACEEXIT: u64 = 0x40;
+    pub const O_TRACESECCOMP: u64 = 0x80;
+
+    pub const EVENT_FORK: i32 = 1;
+    pub const EVENT_VFORK: i32 = 2;
+    pub const EVENT_CLONE: i32 = 3;
+    pub const EVENT_EXEC: i32 = 4;
+    pub const EVENT_VFORK_DONE: i32 = 5;
+    pub const EVENT_EXIT: i32 = 6;
+    pub const EVENT_SECCOMP: i32 = 7;
+    pub const EVENT_SECCOMP2: i32 = 8;
+}
+
+/// The signal numbers event.c switches on.
+pub mod signal {
+    pub const SIGTRAP: i32 = 5;
+    pub const SIGSTOP: i32 = 19;
+    pub const SIGSYS: i32 = 31;
+}
+/// The default ptrace options event.c sets.
+pub const DEFAULT_PTRACE_OPTIONS: u64 = ptrace::O_TRACESYSGOOD
+    | ptrace::O_TRACEFORK
+    | ptrace::O_TRACEVFORK
+    | ptrace::O_TRACEVFORKDONE
+    | ptrace::O_TRACEEXEC
+    | ptrace::O_TRACECLONE
+    | ptrace::O_TRACEEXIT;
+
+/// Records one bare SIGTRAP was delivered, as the C's `deliver_sigtrap`.
+pub fn take_deliver_sigtrap() -> bool {
+    DELIVER_SIGTRAP.load(Ordering::Relaxed)
+}
+
+/// The C `seccomp` state of a tracee.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum SeccompState {
+    /// Not enabled.
+    #[default]
+    Disabled,
+    /// Enabled: seccomp events accelerate the trace.
+    Enabled,
+    /// Disabled by the current syscall, still in the common flow.
+    Disabling,
+}
+
+/// The `struct Tracee` fields `handle_tracee_event()` touches, as plain data.
+#[derive(Clone, Debug)]
+pub struct EventTracee {
+    /// `vpid`.
+    pub vpid: u64,
+    /// `status`: 0 in sysenter, otherwise in sysexit.
+    pub status: u64,
+    /// `seccomp`.
+    pub seccomp: SeccompState,
+    /// `restart_how`.
+    pub restart_how: i32,
+    /// `last_restart_how`.
+    pub last_restart_how: i32,
+    /// `sysexit_pending`.
+    pub sysexit_pending: bool,
+    /// `chain.syscalls` is not NULL.
+    pub chained_syscalls: bool,
+    /// `chain.suppressed_signal`.
+    pub suppressed_signal: i32,
+    /// `restore_original_regs_after_seccomp_event`.
+    pub restore_original_regs_after_seccomp_event: bool,
+    /// `seccomp_already_handled_enter`.
+    pub seccomp_already_handled_enter: bool,
+    /// `skip_next_seccomp_signal`.
+    pub skip_next_seccomp_signal: bool,
+    /// `restore_sysarg1_after_sigsys`.
+    pub restore_sysarg1_after_sigsys: bool,
+    /// `voided_syscall_cancelled`.
+    pub voided_syscall_cancelled: bool,
+    /// `pending_child`.
+    pub pending_child: bool,
+    /// `sigstop`: 0 none, 1 pending, 2 ignored, 3 allowed.
+    pub sigstop: i32,
+    /// `exe` is NULL.
+    pub exe_is_null: bool,
+    /// `regs_fetched_at_stop`.
+    pub regs_fetched_at_stop: bool,
+}
+
+impl EventTracee {
+    /// A fresh tracee, as `new_tracee()` leaves it.
+    pub fn new(vpid: u64) -> Self {
+        Self {
+            vpid,
+            status: 0,
+            seccomp: SeccompState::Disabled,
+            restart_how: 0,
+            last_restart_how: 0,
+            sysexit_pending: false,
+            chained_syscalls: false,
+            suppressed_signal: 0,
+            restore_original_regs_after_seccomp_event: false,
+            seccomp_already_handled_enter: false,
+            skip_next_seccomp_signal: false,
+            restore_sysarg1_after_sigsys: false,
+            voided_syscall_cancelled: false,
+            pending_child: false,
+            sigstop: 0,
+            exe_is_null: false,
+            regs_fetched_at_stop: false,
+        }
+    }
+
+    /// `IS_IN_SYSENTER(tracee)` (`tracee/tracee.h`).
+    pub fn is_in_sysenter(&self) -> bool {
+        self.status == 0
+    }
+}
+
+/// The `SIGSTOP` states of `tracee->sigstop`.
+pub mod sigstop {
+    pub const PENDING: i32 = 1;
+    pub const IGNORED: i32 = 2;
+    pub const ALLOWED: i32 = 3;
+}
+
+/// What `handle_tracee_event()` needs from the rest of the C code.
+pub trait EventContext {
+    /// `get_sysnum(tracee, CURRENT)`.
+    fn current_sysnum(&self) -> i32;
+    /// `PR_void`.
+    fn pr_void(&self) -> i32;
+    /// `SYSCALL_AVOIDER`.
+    fn syscall_avoider(&self) -> i32;
+    /// `filtered_sysnum_flags(sysnum)`.
+    fn filtered_sysnum_flags(&self, sysnum: i32) -> u64;
+    /// `FILTER_SYSEXIT`.
+    fn filter_sysexit(&self) -> u64;
+    /// `fetch_regs(tracee)`: -errno on error.
+    fn fetch_regs(&mut self) -> i32;
+    /// `translate_syscall(tracee)`.
+    fn translate_syscall(&mut self);
+    /// `resolve_pending_child(tracee)`.
+    fn resolve_pending_child(&mut self);
+    /// `new_child(tracee, clone_flags)`.
+    fn new_child(&mut self, clone_flags: u64);
+    /// `adopt_held_children()`.
+    fn adopt_held_children(&mut self);
+    /// `check_architecture(tracee)`.
+    fn check_architecture(&mut self);
+    /// `terminate_tracee(tracee)`.
+    fn terminate_tracee(&mut self);
+    /// `were_all_tracees_killed()`.
+    fn were_all_tracees_killed(&self) -> bool;
+    /// `handle_ptracee_event(tracee, tracee_status)`: true to keep stopped.
+    fn handle_ptracee_event(&mut self, tracee_status: i32) -> bool;
+    /// `notify_extensions(tracee, NEW_STATUS, tracee_status, 0)`: true when
+    /// it returned 0.
+    fn notify_extensions_new_status(&mut self, tracee_status: i32) -> bool;
+    /// `ptrace(PTRACE_SETOPTIONS, pid, NULL, options)`: 0 or -errno.
+    fn ptrace_setoptions(&mut self, options: u64) -> i32;
+    /// `kernel_supports_ptrace_event_seccomp()`.
+    fn kernel_supports_ptrace_event_seccomp(&self) -> bool;
+    /// `ptrace(PTRACE_GETSIGINFO, pid, NULL, &siginfo)`: 0 or -errno.
+    fn ptrace_getsiginfo(&mut self) -> i32;
+    /// `siginfo.si_code`.
+    fn siginfo_si_code(&self) -> i32;
+    /// `siginfo.si_syscall`.
+    fn siginfo_si_syscall(&self) -> i32;
+    /// `handle_seccomp_event(tracee)`.
+    fn handle_seccomp_event(&mut self) -> i32;
+    /// `SYS_SECCOMP`.
+    fn sys_seccomp(&self) -> i32;
+    /// Note a message (the C's `VERBOSE`/`note`), for the recorded tests.
+    fn note(&mut self, message: &str);
+}
+
+/// `seccomp_after_ptrace_enter = getenv("PROOT_ASSUME_NEW_SECCOMP") != NULL`,
+/// once.
+pub fn init_seccomp_after_ptrace_enter(assume_new_seccomp: bool) {
+    if !SECCOMP_AFTER_PTRACE_ENTER_CHECKED.swap(true, Ordering::Relaxed) {
+        SECCOMP_AFTER_PTRACE_ENTER.store(assume_new_seccomp, Ordering::Relaxed);
+    }
+}
+
+/// Port of `handle_tracee_event()`: handle the current event
+/// (`tracee_status`) of `tracee` and return the signal to restart it with.
+///
+/// The seccomp detection flags are file statics in the C, shared by every
+/// tracee: they are the module's process-wide atomics here.
+pub fn handle_tracee_event(
+    tracee: &mut EventTracee,
+    tracee_status: i32,
+    context: &mut dyn EventContext,
+) -> i32 {
+    let sysexit_necessary = tracee.sysexit_pending
+        || tracee.chained_syscalls
+        || tracee.restore_original_regs_after_seccomp_event;
+    if tracee.restart_how == 0 {
+        if tracee.seccomp == SeccompState::Enabled && !sysexit_necessary {
+            tracee.restart_how = ptrace::PTRACE_CONT;
+        } else {
+            tracee.restart_how = ptrace::PTRACE_SYSCALL;
+        }
+    }
+
+    let mut signal = 0;
+
+    if wifexited(tracee_status) {
+        let last_exit_status = wexitstatus(tracee_status);
+        LAST_EXIT_STATUS.store(last_exit_status, Ordering::Relaxed);
+        context.terminate_tracee();
+    } else if wifsignaled(tracee_status) {
+        context.check_architecture();
+        if tracee.vpid == 1 && !context.were_all_tracees_killed() {
+            LAST_EXIT_STATUS.store(128 + wtermsig(tracee_status), Ordering::Relaxed);
+        }
+        context.terminate_tracee();
+    } else if wifstopped(tracee_status) {
+        signal = (tracee_status & 0xfff00) >> 8;
+
+        match signal {
+            // SIGTRAP (falling through into SIGTRAP | 0x80).
+            s if s == signal::SIGTRAP => {
+                // Only the first bare SIGTRAP is the tracing loop's: the
+                // others carry TRACE*FORK/CLONE/EXEC information.
+                if !take_deliver_sigtrap() {
+                    DELIVER_SIGTRAP.store(true, Ordering::Relaxed);
+                    // Try to enable seccomp mode 2...
+                    let status =
+                        context.ptrace_setoptions(DEFAULT_PTRACE_OPTIONS | ptrace::O_TRACESECCOMP);
+                    if status < 0 {
+                        // ... otherwise use default options only.
+                        let status = context.ptrace_setoptions(DEFAULT_PTRACE_OPTIONS);
+                        if status < 0 {
+                            context.note("ptrace(PTRACE_SETOPTIONS)");
+                        }
+                        SECCOMP_PTRACE_EVENT_SUPPORTED.store(false, Ordering::Relaxed);
+                    } else {
+                        // Old Android kernels accept unknown option bits
+                        // without implementing them: cross-check the
+                        // version, PTRACE_EVENT_SECCOMP is Linux >= 3.5.
+                        let supported = context.kernel_supports_ptrace_event_seccomp();
+                        SECCOMP_PTRACE_EVENT_SUPPORTED.store(supported, Ordering::Relaxed);
+                    }
+                }
+                signal = 0;
+                // This tracee got signaled then freed during the sysenter
+                // stage but the kernel reports the sysexit stage: discard
+                // this spurious event.
+                if tracee.exe_is_null {
+                    tracee.restart_how = ptrace::PTRACE_CONT;
+                    return 0;
+                }
+                match tracee.seccomp {
+                    SeccompState::Enabled => {
+                        if tracee.is_in_sysenter() {
+                            // Ensure the sysexit stage will be hit.
+                            tracee.restart_how = ptrace::PTRACE_SYSCALL;
+                            tracee.sysexit_pending = true;
+                        } else {
+                            // The next sysenter is notified by seccomp.
+                            tracee.restart_how = ptrace::PTRACE_CONT;
+                            tracee.sysexit_pending = false;
+                        }
+                        handle_syscall_stop(tracee, context, &mut signal);
+                    }
+                    SeccompState::Disabled => {
+                        handle_syscall_stop(tracee, context, &mut signal);
+                    }
+                    SeccompState::Disabling => {
+                        // Seccomp was disabled by the previous syscall, but
+                        // its sysenter stage was already handled.
+                        tracee.seccomp = SeccompState::Disabled;
+                        if tracee.is_in_sysenter() {
+                            tracee.status = 1;
+                        }
+                    }
+                }
+            }
+            // SIGTRAP | 0x80: a syscall stop.
+            s if s == signal::SIGTRAP + 0x80 => {
+                signal = 0;
+                if tracee.exe_is_null {
+                    tracee.restart_how = ptrace::PTRACE_CONT;
+                    return 0;
+                }
+                match tracee.seccomp {
+                    SeccompState::Enabled => {
+                        if tracee.is_in_sysenter() {
+                            tracee.restart_how = ptrace::PTRACE_SYSCALL;
+                            tracee.sysexit_pending = true;
+                        } else {
+                            tracee.restart_how = ptrace::PTRACE_CONT;
+                            tracee.sysexit_pending = false;
+                        }
+                        handle_syscall_stop(tracee, context, &mut signal);
+                    }
+                    SeccompState::Disabled => {
+                        handle_syscall_stop(tracee, context, &mut signal);
+                    }
+                    SeccompState::Disabling => {
+                        tracee.seccomp = SeccompState::Disabled;
+                        if tracee.is_in_sysenter() {
+                            tracee.status = 1;
+                        }
+                    }
+                }
+            }
+            // PTRACE_EVENT_SECCOMP (the second number is a kernel quirk).
+            s if s == signal::SIGTRAP + (ptrace::EVENT_SECCOMP2 << 8)
+                || s == signal::SIGTRAP + (ptrace::EVENT_SECCOMP << 8) =>
+            {
+                signal = 0;
+
+                if !SECCOMP_DETECTED.swap(true, Ordering::Relaxed) {
+                    tracee.seccomp = SeccompState::Enabled;
+                    let after_ptrace_enter = !tracee.is_in_sysenter();
+                    SECCOMP_AFTER_PTRACE_ENTER.store(after_ptrace_enter, Ordering::Relaxed);
+                    context.note(if after_ptrace_enter {
+                        "ptrace acceleration (seccomp mode 2, new syscall order) enabled"
+                    } else {
+                        "ptrace acceleration (seccomp mode 2, old syscall order) enabled"
+                    });
+                }
+
+                tracee.skip_next_seccomp_signal = false;
+
+                // If the kernel triggered the seccomp event after we handled
+                // the syscall enter, skip it.
+                if seccomp_event_happens_after_enter_sigtrap() && !tracee.is_in_sysenter() {
+                    tracee.restart_how = tracee.last_restart_how;
+                    context.note("skipping PTRACE_EVENT_SECCOMP for already handled sysenter");
+                    return signal;
+                }
+
+                // Use the common ptrace flow if seccomp was explicitly
+                // disabled for this tracee.
+                if tracee.seccomp != SeccompState::Enabled {
+                    return signal;
+                }
+
+                let status = context.fetch_regs();
+                if status < 0 {
+                    return signal;
+                }
+                tracee.regs_fetched_at_stop = true;
+
+                // PRoot knows the filter's flags already.
+                let flags = context.filtered_sysnum_flags(context.current_sysnum());
+
+                if (flags & context.filter_sysexit()) != 0 || sysexit_necessary {
+                    if seccomp_event_happens_after_enter_sigtrap() {
+                        tracee.restart_how = ptrace::PTRACE_SYSCALL;
+                        context.translate_syscall();
+                    }
+                    tracee.restart_how = ptrace::PTRACE_SYSCALL;
+                    return signal;
+                }
+
+                // Handle the sysenter stage right now.
+                tracee.restart_how = ptrace::PTRACE_CONT;
+                context.translate_syscall();
+
+                if tracee.sysexit_pending {
+                    tracee.restart_how = ptrace::PTRACE_SYSCALL;
+                }
+                if tracee.seccomp == SeccompState::Disabling {
+                    tracee.restart_how = ptrace::PTRACE_SYSCALL;
+                }
+
+                // On kernels evaluating seccomp before the ptrace sysenter
+                // stop, that stop is still to come for this syscall: ignore
+                // it since its work was done here, unless the enter stage
+                // voided the syscall (then the kernel skips it and the next
+                // stop is the sysexit one).
+                if seccomp_event_happens_after_enter_sigtrap()
+                    && tracee.restart_how == ptrace::PTRACE_SYSCALL
+                    && !tracee.voided_syscall_cancelled
+                {
+                    tracee.seccomp_already_handled_enter = true;
+                }
+            }
+            s if s == signal::SIGTRAP + (ptrace::EVENT_VFORK << 8) => {
+                signal = 0;
+                context.new_child(0x4000 /* CLONE_VFORK */);
+            }
+            s if s == signal::SIGTRAP + (ptrace::EVENT_FORK << 8)
+                || s == signal::SIGTRAP + (ptrace::EVENT_CLONE << 8) =>
+            {
+                signal = 0;
+                context.new_child(0);
+            }
+            s if s == signal::SIGTRAP + (ptrace::EVENT_VFORK_DONE << 8)
+                || s == signal::SIGTRAP + (ptrace::EVENT_EXEC << 8)
+                || s == signal::SIGTRAP + (ptrace::EVENT_EXIT << 8) =>
+            {
+                signal = 0;
+                if tracee.last_restart_how != 0 {
+                    tracee.restart_how = tracee.last_restart_how;
+                }
+            }
+            s if s == signal::SIGSTOP => {
+                // Stop this tracee until the fork/clone notification.
+                if tracee.exe_is_null {
+                    tracee.sigstop = sigstop::PENDING;
+                    signal = -1;
+                    context.adopt_held_children();
+                }
+                // The first SIGSTOP only notifies the tracer.
+                if tracee.sigstop == sigstop::IGNORED {
+                    tracee.sigstop = sigstop::ALLOWED;
+                    signal = 0;
+                }
+            }
+            s if s == signal::SIGSYS => {
+                let _ = context.ptrace_getsiginfo();
+                if context.siginfo_si_code() == context.sys_seccomp() {
+                    // A filter raising SIGSYS cancels the syscall: the
+                    // sysenter stop following a seccomp event is never
+                    // reported.
+                    tracee.seccomp_already_handled_enter = false;
+
+                    if !tracee.is_in_sysenter() {
+                        context.note("Handling syscall exit from SIGSYS");
+                        context.translate_syscall();
+                        // The synthesized sysexit handlers may poke
+                        // SYSARG_RESULT, which is SYSARG_1 on ARM: restore
+                        // it from the entry snapshot.
+                        tracee.restore_sysarg1_after_sigsys = true;
+                    }
+
+                    if tracee.skip_next_seccomp_signal
+                        || context.siginfo_si_syscall() == context.syscall_avoider()
+                    {
+                        context.note("suppressed SIGSYS after void syscall");
+                        tracee.skip_next_seccomp_signal = false;
+                        tracee.restore_sysarg1_after_sigsys = false;
+                        signal = 0;
+                    } else {
+                        signal = context.handle_seccomp_event();
+                    }
+                } else {
+                    context.note("non-seccomp SIGSYS");
+                }
+            }
+            _ => {
+                // Deliver as-is, unless chaining syscalls.
+                if tracee.chained_syscalls || tracee.restore_original_regs_after_seccomp_event {
+                    tracee.suppressed_signal = signal;
+                    signal = 0;
+                }
+            }
+        }
+    }
+
+    signal
+}
+
+/// The syscall stop half of the SIGTRAP cases, shared by them as the C's
+/// fall-through.
+fn handle_syscall_stop(tracee: &mut EventTracee, context: &mut dyn EventContext, signal: &mut i32) {
+    if tracee.seccomp_already_handled_enter {
+        tracee.seccomp_already_handled_enter = false;
+        tracee.restart_how = ptrace::PTRACE_SYSCALL;
+        return;
+    }
+
+    let was_sysenter = tracee.is_in_sysenter();
+
+    context.translate_syscall();
+
+    if !was_sysenter && tracee.pending_child {
+        context.resolve_pending_child();
+    }
+
+    // The outer seccomp policy may trap the avoider syscall PRoot voided at
+    // sysenter: swallow that SIGSYS instead of replaying the syscall.
+    if was_sysenter {
+        tracee.skip_next_seccomp_signal = context.current_sysnum() == context.pr_void();
+    } else {
+        tracee.skip_next_seccomp_signal = false;
+    }
+
+    // Redeliver the signal suppressed during a syscall chain.
+    if tracee.suppressed_signal != 0
+        && !tracee.chained_syscalls
+        && !tracee.restore_original_regs_after_seccomp_event
+    {
+        *signal = tracee.suppressed_signal;
+        tracee.suppressed_signal = 0;
+    }
+
+    // This syscall has disabled seccomp.
+    if tracee.seccomp == SeccompState::Disabling {
+        tracee.restart_how = ptrace::PTRACE_SYSCALL;
+        tracee.seccomp = SeccompState::Disabled;
+    }
+}
+
+/// The `last_exit_status` the event loop returns.
+pub fn last_exit_status() -> i32 {
+    LAST_EXIT_STATUS.load(Ordering::Relaxed)
+}
+
+/// `restart_tracee(tracee, signal)`: issue the restart, then forget the
+/// request.
+pub fn restart_tracee(tracee: &mut EventTracee, signal: i32, issue: &mut dyn FnMut(i32, i32)) {
+    let how = tracee.restart_how;
+    issue(how, signal);
+    tracee.last_restart_how = how;
+    tracee.restart_how = 0;
+    tracee.regs_fetched_at_stop = false;
 }
 
 #[cfg(test)]
