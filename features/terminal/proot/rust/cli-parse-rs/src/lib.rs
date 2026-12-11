@@ -40,6 +40,21 @@ pub enum ParseError {
     MissingValue,
 }
 
+impl ParseError {
+    /// The C message of `print_error_separator()` and of the unknown/missing
+    /// option errors, without the `note()` prefix.
+    pub fn message(&self, arg: &str) -> String {
+        match self {
+            ParseError::Separator(argument) => format!(
+                "option '{}' and its value must be separated by '{}'.",
+                argument.name, argument.separator
+            ),
+            ParseError::Unknown => format!("unknown option '{arg}'."),
+            ParseError::MissingValue => format!("missing value for option '{arg}'."),
+        }
+    }
+}
+
 /// Match `arg` against the options, one option's aliases at a time in their
 /// table order, as the C loops do. Returns the first alias that matches.
 pub fn match_argument(arg: &str, options: &[&[Argument]]) -> Result<Match, ParseError> {
@@ -79,6 +94,100 @@ pub fn match_argument(arg: &str, options: &[&[Argument]]) -> Result<Match, Parse
     Err(ParseError::Unknown)
 }
 
+/// The C's `known_option:` outcome for one argument: the handler call the
+/// main loop of `parse_config()` does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// The option takes no value: `handler(tracee, cli, NULL)`, at `index`.
+    NoValue { index: usize },
+    /// The value is coalesced with the option: `handler(tracee, cli,
+    /// &arg[length + 1])`, at `index`.
+    Coalesced { arg: Argument, index: usize },
+    /// A short option: `handler = option->handler`, and the next argument is
+    /// its value (`handler(tracee, cli, arg)` on the next iteration).
+    Separated { arg: Argument, index: usize },
+    /// The value of the previous `Separated` option, at `index`.
+    SeparatedValue { arg: Argument, index: usize },
+    /// The first argument that is not an option: `argc_offset`, the command
+    /// starts at `index`.
+    Command { index: usize },
+}
+
+/// An error at one argument, as the C's `note()` then `return -1`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepError {
+    /// The argv index the error is about.
+    pub index: usize,
+    /// The error.
+    pub error: ParseError,
+}
+
+/// `for (i = 1; i < argc; i++)` of `parse_config()` up to the first
+/// non-option argument (the C's `argc_offset`).
+///
+/// `argv` is the whole command line, `argv[0]` the program name.  The C's
+/// `handler != NULL` state is represented by a `Step::Separated` followed by
+/// a `Step::SeparatedValue` for the next argument.  A short option as the last
+/// argument is the C's "missing value" error.
+pub fn parse_arguments(argv: &[String], options: &[&[Argument]]) -> Result<Vec<Step>, StepError> {
+    let mut steps = Vec::new();
+    let mut pending: Option<(Argument, usize)> = None;
+    let mut i = 1;
+    while i < argv.len() {
+        let arg = &argv[i];
+
+        // The current argument is the value of a short option.
+        if let Some((argument, _)) = pending.take() {
+            steps.push(Step::SeparatedValue { arg: argument, index: i });
+            i += 1;
+            continue;
+        }
+
+        if !arg.starts_with('-') {
+            steps.push(Step::Command { index: i });
+            return Ok(steps);
+        }
+
+        match match_argument(arg, options) {
+            Ok(Match::NoValue) => steps.push(Step::NoValue { index: i }),
+            Ok(Match::Value(argument)) => steps.push(Step::Coalesced {
+                arg: argument,
+                index: i,
+            }),
+            Ok(Match::NextArgument) => {
+                // The alias that matched: the ' '-separated one.
+                let argument = options
+                    .iter()
+                    .flat_map(|aliases| aliases.iter())
+                    .find(|argument| {
+                        argument.takes_value
+                            && argument.separator == ' '
+                            && arg.starts_with(argument.name)
+                            && arg.len() == argument.name.len()
+                    })
+                    .copied()
+                    .expect("a NextArgument match implies a ' '-separated alias");
+                steps.push(Step::Separated {
+                    arg: argument,
+                    index: i,
+                });
+                pending = Some((argument, i));
+            }
+            Err(error) => return Err(StepError { index: i, error }),
+        }
+
+        // known_option:
+        if pending.is_some() && i == argv.len() - 1 {
+            return Err(StepError {
+                index: i,
+                error: ParseError::MissingValue,
+            });
+        }
+        i += 1;
+    }
+    Ok(steps)
+}
+
 /// Parse C's `strtol(value, &end, 10)` the way `parse_integer_option()` uses
 /// it: an error when strtol sets errno (out of range) or reads nothing.
 pub fn parse_integer(value: &str) -> Option<i64> {
@@ -94,6 +203,13 @@ pub fn parse_integer(value: &str) -> Option<i64> {
     }
     let end = sign_len + digit_count;
     trimmed[..end].parse().ok() // Err is ERANGE
+}
+
+/// `parse_integer_option(tracee, variable, value, option)`: the value the C
+/// stores in `*variable` (an `int`, so `strtol`'s `long` is truncated), or
+/// None after the C's "option `%s` expects an integer value." error.
+pub fn parse_integer_option(value: &str) -> Option<i32> {
+    parse_integer(value).map(|number| number as i32)
 }
 
 /// Port of `expand_front_variable()`: expand the environment variable in

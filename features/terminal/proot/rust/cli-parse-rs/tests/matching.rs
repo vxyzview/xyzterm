@@ -138,3 +138,91 @@ fn front_variables_expand_like_c() {
     // A set but empty variable expands to nothing in front of the suffix.
     assert_eq!(expand_front_variable("$EMPTY/x", env), "/x");
 }
+
+use cli_parse_rs::{parse_arguments, parse_integer_option, Step, StepError};
+
+#[test]
+fn the_argument_loop_walks_like_parse_config() {
+    let opts = options();
+
+    // proot -r /tmp -v 2 -h ls -l
+    let argv: Vec<String> = ["proot", "-r", "/tmp", "-v", "2", "-h", "ls", "-l"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert_eq!(
+        parse_arguments(&argv, &opts),
+        Ok(vec![
+            Step::Separated {
+                arg: ROOTFS[0],
+                index: 1
+            },
+            Step::SeparatedValue {
+                arg: ROOTFS[0],
+                index: 2
+            },
+            Step::Separated {
+                arg: VERBOSE[0],
+                index: 3
+            },
+            Step::SeparatedValue {
+                arg: VERBOSE[0],
+                index: 4
+            },
+            Step::NoValue { index: 5 },
+            // The command starts here: the rest is not parsed as options.
+            Step::Command { index: 6 },
+        ])
+    );
+
+    // --rootfs=/tmp is coalesced.
+    let argv: Vec<String> = ["proot", "--rootfs=/tmp", "true"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert_eq!(
+        parse_arguments(&argv, &opts),
+        Ok(vec![
+            Step::Coalesced {
+                arg: ROOTFS[1],
+                index: 1
+            },
+            Step::Command { index: 2 },
+        ])
+    );
+
+    // proot -r: the last argument is a short option without a value.
+    let argv: Vec<String> = ["proot", "-r"].iter().map(|s| s.to_string()).collect();
+    assert_eq!(
+        parse_arguments(&argv, &opts),
+        Err(StepError {
+            index: 1,
+            error: cli_parse_rs::ParseError::MissingValue
+        })
+    );
+
+    // proot --bad: unknown option.
+    let argv: Vec<String> = ["proot", "--bad"].iter().map(|s| s.to_string()).collect();
+    assert_eq!(
+        parse_arguments(&argv, &opts),
+        Err(StepError {
+            index: 1,
+            error: cli_parse_rs::ParseError::Unknown
+        })
+    );
+
+    // No arguments at all: argc == 1, the C prints the usage and fails;
+    // here, no steps and no command.
+    let argv: Vec<String> = ["proot"].iter().map(|s| s.to_string()).collect();
+    assert_eq!(parse_arguments(&argv, &opts), Ok(vec![]));
+}
+
+#[test]
+fn integer_options_truncate_into_an_int() {
+    // parse_integer_option stores strtol's long into an int.
+    assert_eq!(parse_integer_option("42"), Some(42));
+    assert_eq!(parse_integer_option("-1"), Some(-1));
+    // 2^32 fits a long but not an int: the C keeps the low bits.
+    assert_eq!(parse_integer_option("4294967297"), Some(1));
+    assert_eq!(parse_integer_option("abc"), None);
+}
