@@ -14,6 +14,7 @@ shadow = []
 
 [dependencies]
 chain-rs = { path = "../chain-rs" }
+reg-rs = { path = "../reg-rs" }
 
 [profile.release]
 lto = true

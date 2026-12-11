@@ -95,12 +95,14 @@ pub enum RegVersion {
     Current,
     /// `ORIGINAL`.
     Original,
+    /// `MODIFIED`.
+    Modified,
     /// `ORIGINAL_SECCOMP_REWRITE`.
     OriginalSeccompRewrite,
 }
 
 /// `NB_REG_VERSION`.
-pub const NB_REG_VERSION: usize = 3;
+pub const NB_REG_VERSION: usize = 4;
 
 impl RegVersion {
     /// The array index of this version, as the C enum.
@@ -108,7 +110,8 @@ impl RegVersion {
         match self {
             RegVersion::Current => 0,
             RegVersion::Original => 1,
-            RegVersion::OriginalSeccompRewrite => 2,
+            RegVersion::Modified => 2,
+            RegVersion::OriginalSeccompRewrite => 3,
         }
     }
 }

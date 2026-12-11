@@ -14,6 +14,8 @@
 
 use chain_rs::{Chain, SysnumWorkaroundState};
 
+pub mod regs;
+
 /// `PATH_MAX`.
 pub const PATH_MAX: usize = 4096;
 
