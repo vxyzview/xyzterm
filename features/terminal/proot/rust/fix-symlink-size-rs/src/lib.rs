@@ -1263,6 +1263,134 @@ pub fn handle_perm_err_exit_end(
     result
 }
 
+/// What the C's `deref_fd_link()` calls out to.
+pub struct DerefOperations<'a> {
+    /// `substitute_binding(tracee, GUEST, link_path)`.
+    pub substitute_binding: &'a mut PathOperation,
+    /// `readlink(link_path, referee, sizeof(referee) - 1)`.
+    pub readlink: &'a mut PathOperation,
+    /// `detranslate_path(tracee, referee, link_path)`.
+    pub detranslate_path: &'a mut DetranslateOperation,
+}
+
+/// A path in, a path or -errno out.
+pub type PathOperation = dyn FnMut(&[u8]) -> Result<Vec<u8>, i32>;
+
+/// A path and the link it came from in, a path or -errno out.
+pub type DetranslateOperation = dyn FnMut(&[u8], &[u8]) -> Result<Vec<u8>, i32>;
+
+/// What [`deref_fd_link`] answers: the C's return value, and the paths it
+/// rewrote.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct DerefFdLink {
+    /// 0: not a descriptor link, 1: dereferenced, -errno: error.
+    pub status: i32,
+    /// The guest path of the file, rewritten.
+    pub guest_path: Vec<u8>,
+    /// The host path of the file, if asked for.
+    pub host_path: Option<Vec<u8>>,
+}
+
+/// Port of `static int deref_fd_link(Tracee *tracee, char guest_path[PATH_MAX],
+/// char host_path[PATH_MAX])` (`syscall/enter.c`): dereference `guest_path`,
+/// a canonicalized guest path, if it names a descriptor, that is
+/// "/proc/<PID>/fd/<FD>": canonicalize() keeps such a link as is when it's
+/// the final component (see readlink_proc()), but mount(2) acts on the file
+/// it refers to, as does a descriptor opened through it. The guest path of
+/// this file is then copied in `guest_path`, and its host path in
+/// `host_path` unless `want_host_path` is false.
+///
+/// `substitute_binding` is the C's (guest to host), `readlink` reads the
+/// link, and `detranslate_path` turns the referee back into a guest path.
+/// Returns -errno if an error occured, 1 if `guest_path` was a descriptor,
+/// 0 otherwise.
+pub fn deref_fd_link(
+    guest_path: &[u8],
+    want_host_path: bool,
+    operations: &mut DerefOperations,
+) -> DerefFdLink {
+    // sscanf(guest_path, "/proc/%d/fd/%d%c", &fd_pid, &fd_number, &extra) != 2
+    if !is_proc_fd_link(guest_path) {
+        return DerefFdLink {
+            status: 0,
+            guest_path: guest_path.to_vec(),
+            host_path: None,
+        };
+    }
+
+    let mut link_path = match (operations.substitute_binding)(guest_path) {
+        Ok(path) => path,
+        Err(status) => {
+            return DerefFdLink {
+                status,
+                guest_path: guest_path.to_vec(),
+                host_path: None,
+            }
+        }
+    };
+    // strcpy(link_path, guest_path) happens before; the binding
+    // substitution may rewrite it.
+    if link_path.is_empty() {
+        link_path = guest_path.to_vec();
+    }
+
+    let referee = match (operations.readlink)(&link_path) {
+        Ok(referee) => referee,
+        Err(status) => {
+            return DerefFdLink {
+                status,
+                guest_path: guest_path.to_vec(),
+                host_path: None,
+            }
+        }
+    };
+
+    // Pipes, sockets, ... don't belong to the file-system.
+    if referee.first() != Some(&b'/') {
+        return DerefFdLink {
+            status: -20, // -ENOTDIR
+            guest_path: guest_path.to_vec(),
+            host_path: None,
+        };
+    }
+
+    let host_path = if want_host_path {
+        Some(referee.clone())
+    } else {
+        None
+    };
+
+    // The descriptor may have been opened through another guest path than
+    // the one detranslation picks, see remember_fd_path().
+    match (operations.detranslate_path)(&referee, &link_path) {
+        Ok(guest) => DerefFdLink {
+            status: 1,
+            guest_path: guest,
+            host_path,
+        },
+        Err(status) => DerefFdLink {
+            status,
+            guest_path: guest_path.to_vec(),
+            host_path,
+        },
+    }
+}
+
+/// The `sscanf()` of [`deref_fd_link`]: "/proc/<pid>/fd/<fd>", with nothing
+/// after.
+fn is_proc_fd_link(path: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(path) else {
+        return false;
+    };
+    let Some(rest) = text.strip_prefix("/proc/") else {
+        return false;
+    };
+    let Some((pid, rest)) = rest.split_once("/fd/") else {
+        return false;
+    };
+    pid.parse::<i32>().is_ok() && !rest.is_empty() && rest.parse::<i32>().is_ok()
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -2039,6 +2167,102 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn a_descriptor_link_is_dereferenced() {
+        // /proc/7/fd/3 is a link to /tmp/file.
+        let mut guest = b"/proc/7/fd/3".to_vec();
+        let mut substitute = |path: &[u8]| Ok([path, b" (host)"].concat());
+        let mut readlink = |path: &[u8]| {
+            assert_eq!(path, b"/proc/7/fd/3 (host)");
+            Ok(b"/tmp/file".to_vec())
+        };
+        let mut detranslate = |referee: &[u8], link: &[u8]| {
+            assert_eq!(referee, b"/tmp/file");
+            assert_eq!(link, b"/proc/7/fd/3 (host)");
+            Ok(b"/guest/file".to_vec())
+        };
+        let mut operations = DerefOperations {
+            substitute_binding: &mut substitute,
+            readlink: &mut readlink,
+            detranslate_path: &mut detranslate,
+        };
+        assert_eq!(
+            deref_fd_link(&mut guest, true, &mut operations),
+            DerefFdLink {
+                status: 1,
+                guest_path: b"/guest/file".to_vec(),
+                host_path: Some(b"/tmp/file".to_vec())
+            }
+        );
+
+        // Not a descriptor link: 0, the path is kept.
+        let mut guest = b"/tmp/file".to_vec();
+        let mut operations = DerefOperations {
+            substitute_binding: &mut substitute,
+            readlink: &mut readlink,
+            detranslate_path: &mut detranslate,
+        };
+        assert_eq!(
+            deref_fd_link(&mut guest, false, &mut operations),
+            DerefFdLink {
+                status: 0,
+                guest_path: b"/tmp/file".to_vec(),
+                host_path: None
+            }
+        );
+
+        // A pipe: the referee isn't a path, -ENOTDIR.
+        let mut guest = b"/proc/7/fd/3".to_vec();
+        let mut pipe = |_path: &[u8]| Ok(b"pipe:[123]".to_vec());
+        let mut operations = DerefOperations {
+            substitute_binding: &mut substitute,
+            readlink: &mut pipe,
+            detranslate_path: &mut detranslate,
+        };
+        assert_eq!(
+            deref_fd_link(&mut guest, false, &mut operations),
+            DerefFdLink {
+                status: -20,
+                guest_path: b"/proc/7/fd/3".to_vec(),
+                host_path: None
+            }
+        );
+
+        // A readlink error is the C's -errno.
+        let mut failing = |_path: &[u8]| Err(-2);
+        let mut operations = DerefOperations {
+            substitute_binding: &mut substitute,
+            readlink: &mut failing,
+            detranslate_path: &mut detranslate,
+        };
+        assert_eq!(
+            deref_fd_link(&mut guest, false, &mut operations),
+            DerefFdLink {
+                status: -2,
+                guest_path: b"/proc/7/fd/3".to_vec(),
+                host_path: None
+            }
+        );
+
+        // "/proc/self/fd/3" is no pid: not a link (the C's sscanf needs an
+        // int).
+        let mut guest = b"/proc/self/fd/3".to_vec();
+        let mut operations = DerefOperations {
+            substitute_binding: &mut substitute,
+            readlink: &mut readlink,
+            detranslate_path: &mut detranslate,
+        };
+        assert_eq!(deref_fd_link(&mut guest, false, &mut operations).status, 0);
+        // Neither is a path with something after the number.
+        let mut guest = b"/proc/7/fd/3x".to_vec();
+        let mut operations = DerefOperations {
+            substitute_binding: &mut substitute,
+            readlink: &mut readlink,
+            detranslate_path: &mut detranslate,
+        };
+        assert_eq!(deref_fd_link(&mut guest, false, &mut operations).status, 0);
     }
 
     #[test]
