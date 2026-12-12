@@ -529,6 +529,65 @@ impl Bindings {
     /// since the table is cleared afterwards, the effect is that every
     /// binding is dropped.  Returns the number of bindings that were in the
     /// list.
+    /// Port of `is_bound()`: whether a binding of the host list is exactly
+    /// `path`, and (when `guest_path` is given) through that guest path.
+    pub fn is_bound(&self, path: &[u8], guest_path: Option<&[u8]>) -> bool {
+        self.entries(Side::Host).into_iter().any(|binding| {
+            binding.host.length == path.len()
+                && binding.host.path == path
+                && guest_path.is_none_or(|guest_path| {
+                    compare_paths2(&binding.guest.path, guest_path) == Comparison::PathsAreEqual
+                })
+        })
+    }
+
+    /// Port of `move_bindings()`: make the bindings to the host path `path`
+    /// lead to `kept`, where the file was moved (a temp file the bindings
+    /// hold, see `keep_bound_file()`), with the substitution flag of the
+    /// new pair. The host list is re-sorted as each moved binding is put
+    /// back in it.
+    pub fn move_bindings(&mut self, path: &[u8], kept: &[u8]) -> usize {
+        let moved: Vec<usize> = self
+            .host
+            .iter()
+            .copied()
+            .filter(|&index| {
+                let binding = &self.bindings[index];
+                binding.host.length == path.len() && binding.host.path == path
+            })
+            .collect();
+        for &index in &moved {
+            let position = self.host.iter().position(|&i| i == index).unwrap();
+            self.host.remove(position);
+
+            let binding = &mut self.bindings[index];
+            binding.host.set(kept);
+            binding.need_substitution = compare_paths2(&binding.host.path, &binding.guest.path)
+                != Comparison::PathsAreEqual;
+
+            self.insort_binding(Side::Host, index);
+        }
+        moved.len()
+    }
+
+    /// Port of `free_host_only_bindings()`: free the bindings of the host
+    /// list that are in no other list.
+    pub fn free_host_only_bindings(&mut self) -> usize {
+        let mut freed = 0;
+        for position in (0..self.host.len()).rev() {
+            let index = self.host[position];
+            if !self.pending.contains(&index) && !self.guest.contains(&index) {
+                self.host.remove(position);
+                self.freed[index] = true;
+                freed += 1;
+            }
+        }
+        freed
+    }
+
+    /// Port of `remove_bindings()`, the destructor of one side's list: the C
+    /// frees every binding of the list; here the list, and the bindings only
+    /// it holds, are dropped.
     pub fn remove_bindings(&mut self, side: Side) -> usize {
         let removed = self.list_mut(side).len();
         self.bindings.clear();
@@ -579,6 +638,49 @@ mod tests {
                 .binding,
             2
         );
+    }
+
+    #[test]
+    fn a_moved_binding_leads_to_the_kept_file() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        bindings.insort_binding3(b"/data", b"/mnt/data");
+        bindings.insort_binding3(b"/data", b"/mnt/other");
+
+        assert!(bindings.is_bound(b"/data", None));
+        assert!(bindings.is_bound(b"/data", Some(b"/mnt/data")));
+        assert!(!bindings.is_bound(b"/data", Some(b"/mnt/none")));
+        assert!(!bindings.is_bound(b"/dat", None));
+
+        // Both bindings to /data now lead to the kept file.
+        assert_eq!(bindings.move_bindings(b"/data", b"/tmp/kept-1"), 2);
+        assert!(!bindings.is_bound(b"/data", None));
+        assert!(bindings.is_bound(b"/tmp/kept-1", Some(b"/mnt/data")));
+        let hosts: Vec<&[u8]> = paths(&bindings, Side::Host);
+        assert!(hosts.contains(&b"/tmp/kept-1".as_slice()));
+        // Asymmetric now: substitution is needed both ways.
+        let found = bindings.get_binding(Side::Host, b"/tmp/kept-1").unwrap();
+        assert!(
+            bindings
+                .binding(Side::Host, found.position)
+                .need_substitution
+        );
+
+        // Nothing to move: nothing changes.
+        assert_eq!(bindings.move_bindings(b"/elsewhere", b"/tmp/kept-2"), 0);
+
+        // A binding entered in the host list only is freed, the others
+        // stay.
+        let mut bindings = Bindings::new();
+        let guest_and_host = bindings.insort_binding3(b"/usr", b"/usr");
+        let host_only = bindings.bindings.len();
+        bindings.bindings.push(Binding::new(b"/only", b"/only"));
+        bindings.freed.push(false);
+        bindings.insort_binding(Side::Host, host_only);
+        assert_eq!(bindings.free_host_only_bindings(), 1);
+        assert_eq!(bindings.len(Side::Host), 1);
+        assert!(!bindings.freed[guest_and_host]);
+        assert!(bindings.freed[host_only]);
     }
 
     #[test]
