@@ -1224,6 +1224,45 @@ pub fn open_derefs_final(flags: u64) -> bool {
     (flags & O_NOFOLLOW) == 0 && ((flags & O_EXCL) == 0 || (flags & O_CREAT) == 0)
 }
 
+/// Port of `static int handle_perm_err_exit_end(Tracee *tracee, Config *config,
+/// bool even_if_not_root)` (`extension/fake_id0/fake_id0.c`): the syscall
+/// result to report, once the exit stage runs.
+///
+/// `sysnum` is the CURRENT syscall number: a call set to PR_getuid or
+/// PR_void "succeeded" in altering a meta file correctly, so its result is 0.
+/// Then a permission error is overridden when the tracee was supposed to
+/// have the capability: root, or `even_if_not_root`.
+///
+/// Returns the result to poke (the C always returns 0).
+pub fn handle_perm_err_exit_end(
+    result: i32,
+    sysnum: i32,
+    config: &FakeId,
+    even_if_not_root: bool,
+    getuid_sysnum: i32,
+    void_sysnum: i32,
+) -> i32 {
+    // If the call has been set to PR_void, it "succeeded" in altering a
+    // meta file correctly.
+    if sysnum == getuid_sysnum && result != 0 {
+        return 0;
+    }
+    if sysnum == void_sysnum && result != 0 {
+        return 0;
+    }
+
+    // Override only permission errors.
+    if result != EPERM && result != EACCES {
+        return result;
+    }
+
+    // Force success if the tracee was supposed to have the capability.
+    if even_if_not_root || config.euid == 0 {
+        return 0;
+    }
+    result
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1999,6 +2038,63 @@ mod tests {
                 &mut belongs
             ),
             0
+        );
+    }
+
+    #[test]
+    fn a_permission_error_is_overridden_for_root() {
+        const GETUID: i32 = 24;
+        const VOID: i32 = 0;
+        let user = FakeId {
+            euid: 1000,
+            ..FakeId::default()
+        };
+        let root = FakeId {
+            euid: 0,
+            ..FakeId::default()
+        };
+
+        // A call set to getuid or void "succeeded": its result is cleared.
+        assert_eq!(
+            handle_perm_err_exit_end(-1, GETUID, &user, false, GETUID, VOID),
+            0
+        );
+        assert_eq!(
+            handle_perm_err_exit_end(-2, VOID, &user, false, GETUID, VOID),
+            0
+        );
+        // Another error stands.
+        assert_eq!(
+            handle_perm_err_exit_end(-2, 15, &user, false, GETUID, VOID),
+            -2
+        );
+        // A permission error is overridden for root...
+        assert_eq!(
+            handle_perm_err_exit_end(-1, 15, &root, false, GETUID, VOID),
+            0
+        );
+        assert_eq!(
+            handle_perm_err_exit_end(-13, 15, &root, false, GETUID, VOID),
+            0
+        );
+        // ...or when asked to, even for a user...
+        assert_eq!(
+            handle_perm_err_exit_end(-1, 15, &user, true, GETUID, VOID),
+            0
+        );
+        // ...but stands otherwise.
+        assert_eq!(
+            handle_perm_err_exit_end(-1, 15, &user, false, GETUID, VOID),
+            -1
+        );
+        assert_eq!(
+            handle_perm_err_exit_end(-13, 15, &user, false, GETUID, VOID),
+            -13
+        );
+        // A success is kept.
+        assert_eq!(
+            handle_perm_err_exit_end(5, 15, &user, false, GETUID, VOID),
+            5
         );
     }
 
