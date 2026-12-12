@@ -999,6 +999,66 @@ pub fn handle_rename_exit_end(
     RenameExit::Move
 }
 
+/// Port of `static void remove_orphaned_meta_files(char path[PATH_MAX])`
+/// (`extension/fake_id0/unlink.c`): delete the meta files in the directory at
+/// `path` if nothing else is there and none of their files exists, so that
+/// the directory can be removed. Such orphaned meta files are invisible to
+/// the guest when hidden_files is on, and they would make rmdir(2) fail with
+/// ENOTEMPTY.
+///
+/// `entries` is the directory's listing, `file_exists` the C's
+/// `lstat(entry_path, &statl) == 0 || errno != ENOENT` (true when the file
+/// exists, or the lstat failed for another reason than ENOENT), and
+/// `unlink` the C's `unlink(entry_path)`.
+///
+/// Entries are checked first, then deleted: nothing is deleted unless every
+/// entry is an orphaned meta file.
+pub fn remove_orphaned_meta_files(
+    path: &[u8],
+    entries: &[Vec<u8>],
+    file_exists: &mut dyn FnMut(&[u8]) -> bool,
+    unlink: &mut dyn FnMut(&[u8]) -> i32,
+) -> Vec<Vec<u8>> {
+    let tag = META_TAG.as_bytes();
+    let mut to_delete = Vec::new();
+
+    // Check every entry first, then delete them.
+    for entry in entries {
+        let name = entry.as_slice();
+        if name == b"." || name == b".." {
+            continue;
+        }
+        if !name.starts_with(tag) {
+            // Nothing is deleted, not even the meta files seen before.
+            return Vec::new();
+        }
+
+        // A meta file for an empty name belongs to nothing.
+        if name.len() > tag.len() {
+            let mut entry_path = path.to_vec();
+            entry_path.push(b'/');
+            entry_path.extend_from_slice(&name[tag.len()..]);
+            if entry_path.len() >= PATH_MAX || file_exists(&entry_path) {
+                return Vec::new();
+            }
+        }
+        to_delete.push(entry.clone());
+    }
+
+    let mut deleted = Vec::new();
+    for name in &to_delete {
+        let mut entry_path = path.to_vec();
+        entry_path.push(b'/');
+        entry_path.extend_from_slice(name);
+        if entry_path.len() >= PATH_MAX {
+            return deleted;
+        }
+        unlink(&entry_path);
+        deleted.push(name.clone());
+    }
+    deleted
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1775,6 +1835,74 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn orphaned_meta_files_are_removed_last() {
+        // All entries are meta files of missing files: all removed.
+        let entries = vec![
+            b".".to_vec(),
+            b"..".to_vec(),
+            b".proot-meta-file.a".to_vec(),
+            b".proot-meta-file.b".to_vec(),
+        ];
+        let deleted = {
+            let mut exists = |_path: &[u8]| false;
+            let mut unlinked = Vec::new();
+            let mut unlink = |path: &[u8]| {
+                unlinked.push(path.to_vec());
+                0
+            };
+            let deleted = remove_orphaned_meta_files(b"/d", &entries, &mut exists, &mut unlink);
+            (deleted, unlinked)
+        };
+        assert_eq!(
+            deleted.0,
+            vec![
+                b".proot-meta-file.a".to_vec(),
+                b".proot-meta-file.b".to_vec()
+            ]
+        );
+        assert_eq!(
+            deleted.1,
+            vec![
+                b"/d/.proot-meta-file.a".to_vec(),
+                b"/d/.proot-meta-file.b".to_vec()
+            ]
+        );
+
+        // A regular file: nothing is removed.
+        let entries = vec![b".proot-meta-file.a".to_vec(), b"file".to_vec()];
+        let (deleted, unlinked) = {
+            let mut exists = |_path: &[u8]| false;
+            let mut unlinked = Vec::new();
+            let mut unlink = |path: &[u8]| {
+                unlinked.push(path.to_vec());
+                0
+            };
+            let deleted = remove_orphaned_meta_files(b"/d", &entries, &mut exists, &mut unlink);
+            (deleted, unlinked)
+        };
+        assert!(deleted.is_empty());
+        assert!(unlinked.is_empty());
+
+        // A meta file whose file exists: nothing is removed.
+        let entries = vec![b".proot-meta-file.a".to_vec()];
+        let deleted = {
+            let mut exists = |path: &[u8]| path == b"/d/a";
+            let mut unlink = |_path: &[u8]| 0;
+            remove_orphaned_meta_files(b"/d", &entries, &mut exists, &mut unlink)
+        };
+        assert!(deleted.is_empty());
+
+        // A meta file for an empty name belongs to nothing: removed.
+        let entries = vec![b".proot-meta-file.".to_vec()];
+        let deleted = {
+            let mut exists = |_path: &[u8]| false;
+            let mut unlink = |_path: &[u8]| 0;
+            remove_orphaned_meta_files(b"/d", &entries, &mut exists, &mut unlink)
+        };
+        assert_eq!(deleted, vec![b".proot-meta-file.".to_vec()]);
     }
 
     #[test]
