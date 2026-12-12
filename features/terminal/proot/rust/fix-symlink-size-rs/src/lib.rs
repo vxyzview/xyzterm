@@ -787,6 +787,80 @@ pub fn handle_chmod_enter_end(
     ChmodEnter::Apply(real_mode(call_mode))
 }
 
+/// Port of `int handle_chmod_exit_end(Tracee *tracee, Config *config)`'s
+/// decision (`extension/fake_id0/chmod.c`): the meta file of the pending
+/// path is written with the pending mode only if the kernel applied it
+/// (`result == 0`) and it still exists.
+///
+/// Returns `Some((owner, group, mode))` to write, `None` to write nothing.
+/// The pending path is always forgotten afterwards.
+pub fn handle_chmod_exit_end(
+    pending: Option<(u32, MetaEntry)>,
+    result: i32,
+    meta_exists: bool,
+) -> Option<MetaEntry> {
+    let (pending_mode, (_, owner, group)) = pending?;
+    if result == 0 && meta_exists {
+        return Some((pending_mode, owner, group));
+    }
+    None
+}
+
+/// Port of `int handle_chown_enter_end(Tracee *tracee, Reg path_sysarg,
+/// Reg owner_sysarg, Reg group_sysarg, Reg fd_sysarg, Reg dirfd_sysarg,
+/// Config *config)` (`extension/fake_id0/chown.c`)'s userland checks, once
+/// the path is known: which owner and group the meta file is written with.
+///
+/// `owner`/`group` are the syscall arguments (u32::MAX for -1),
+/// `read_meta` the meta file's content.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ChownEnter {
+    /// Rewrite the meta file with these ids (and the mode it had), then
+    /// answer the syscall itself (the C sets it to getuid).
+    Write {
+        owner: u32,
+        group: u32,
+        /// What to poke in the owner argument, if anything.
+        poke_owner: Option<u32>,
+    },
+    /// Leave the meta file alone, and answer the syscall (getuid).
+    Answer,
+    /// Fail with this error.
+    Deny(i32),
+}
+
+/// [`handle_chown_enter_end`].
+pub fn handle_chown_enter_end(
+    owner: u32,
+    group: u32,
+    config: &FakeId,
+    read_meta: MetaEntry,
+) -> ChownEnter {
+    let (_, read_owner, read_group) = read_meta;
+
+    // A -1 argument means "unchanged": the meta file's value is kept.
+    let owner = if owner == u32::MAX { read_owner } else { owner };
+    let group = if group == u32::MAX { read_group } else { group };
+
+    if config.euid == 0 {
+        return ChownEnter::Write {
+            owner,
+            group,
+            poke_owner: None,
+        };
+    }
+
+    if config.euid == read_owner {
+        return ChownEnter::Write {
+            owner: read_owner,
+            group,
+            poke_owner: Some(read_owner),
+        };
+    }
+
+    ChownEnter::Deny(EPERM)
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1562,6 +1636,74 @@ mod tests {
                 &mut belongs
             ),
             0
+        );
+    }
+
+    #[test]
+    fn a_chmod_is_written_back_only_once_applied() {
+        let pending = Some((0o644, (0o755, 1, 2)));
+        assert_eq!(handle_chmod_exit_end(pending, 0, true), Some((0o644, 1, 2)));
+        // Refused by the kernel: nothing.
+        assert_eq!(handle_chmod_exit_end(pending, -1, true), None);
+        // Meta file gone: nothing.
+        assert_eq!(handle_chmod_exit_end(pending, 0, false), None);
+        // Nothing pending: nothing.
+        assert_eq!(handle_chmod_exit_end(None, 0, true), None);
+    }
+
+    #[test]
+    fn only_the_owner_or_root_may_chown() {
+        let owner = FakeId {
+            euid: 1000,
+            ..FakeId::default()
+        };
+        let meta = (0o644, 1000, 100);
+
+        // The owner may change the group, not the owner.
+        assert_eq!(
+            handle_chown_enter_end(u32::MAX, 200, &owner, meta),
+            ChownEnter::Write {
+                owner: 1000,
+                group: 200,
+                poke_owner: Some(1000)
+            }
+        );
+        // The owner asking for another owner: it is given back to them,
+        // only the group changes.
+        assert_eq!(
+            handle_chown_enter_end(2000, 200, &owner, meta),
+            ChownEnter::Write {
+                owner: 1000,
+                group: 200,
+                poke_owner: Some(1000)
+            }
+        );
+        // Someone who owns neither the file nor root: EPERM.
+        assert_eq!(
+            handle_chown_enter_end(2000, 200, &owner, (0o644, 7, 7)),
+            ChownEnter::Deny(EPERM)
+        );
+        // Root may change both.
+        let root = FakeId {
+            euid: 0,
+            ..FakeId::default()
+        };
+        assert_eq!(
+            handle_chown_enter_end(2000, 200, &root, meta),
+            ChownEnter::Write {
+                owner: 2000,
+                group: 200,
+                poke_owner: None
+            }
+        );
+        // -1 keeps the meta file's value.
+        assert_eq!(
+            handle_chown_enter_end(u32::MAX, u32::MAX, &root, meta),
+            ChownEnter::Write {
+                owner: 1000,
+                group: 100,
+                poke_owner: None
+            }
         );
     }
 
