@@ -61,10 +61,10 @@ pub fn append_runtime_binding_lines(bindings: &Bindings) -> String {
 ///
 /// The C runs `for (i = 0; i < 4 && chunk - line < line_len; i++) {
 /// chunk = strchr(chunk, ' '); chunk++; }`: four spaces are skipped, so
-/// `chunk` points just past the fourth one -- at the last character of the
-/// root column, not at the column itself (the C then matches
-/// `chunk_end - chunk == 5` against "/data", i.e. it compares the column's
-/// last character plus its trailing space).
+/// `chunk` points at the fifth column -- the mount point, not the root
+/// column (the C's comment says "root", but id, parent, major:minor and
+/// root make four columns, so the fifth is the mount point). The "/data"
+/// test below therefore matches a mount point, keeping the C's behaviour.
 fn root_column_tail(line: &str) -> Option<usize> {
     let bytes = line.as_bytes();
     let mut chunk = 0usize;
@@ -331,49 +331,41 @@ mod tests {
     }
 
     #[test]
-    fn an_android_root_without_a_data_column_writes_nothing() {
+    fn an_android_root_keeps_data_as_slash_and_the_standard_mounts() {
         let mut host = fake_host(MOUNTINFO);
         let mut path = b"/proc/42/mountinfo".to_vec();
         check_open_path(&mut host, &mut path, 1);
 
-        // The C matches "/data" against the root column: here every root
-        // column is "/", so no line matches; the file is still written (and
-        // redirected), but it holds no mount lines.
         assert_eq!(path, b"/tmp/mountinfo.1");
-        // No data line was found, so no standard mounts were copied either
-        // (only the bindings are appended).
-        let written = &host.written[&b"/tmp/mountinfo.1".to_vec()];
-        assert!(!String::from_utf8_lossy(written).contains("0:20 / /dev"));
-    }
-
-    #[test]
-    fn an_android_root_rewrites_the_data_line_and_keeps_standard_mounts() {
-        // A table whose fourth column ends with "/data" -- as the C's
-        // off-by-one match requires: the column is "...x/data" and its last
-        // character is 'a'.
-        let lines = "25 0 253:1 / / rw shared:1 - ext4 /dev/block/dm-1 rw\n\
-36 25 0:20 / /dev rw - devtmpfs dev rw\n\
-47 25 0:21 / /proc rw - proc proc rw\n\
-58 25 0:22 /x/data /data rw - ext4 /dev/block/dm-2 rw\n\
-69 25 0:23 / /sys rw - sysfs sysfs rw\n\
-80 25 0:24 / /tmp rw - tmpfs tmpfs rw\n";
-        let mut host = fake_host(lines);
-        let mut path = b"/proc/42/mountinfo".to_vec();
-        check_open_path(&mut host, &mut path, 1);
-
-        eprintln!("KEYS: {:?} path: {:?}", host.written.keys().collect::<Vec<_>>(), path);
         let written = &host.written[&b"/tmp/mountinfo.1".to_vec()];
         let text = String::from_utf8_lossy(written);
-        // The matched line: only the root column's first character ("/")
-        // is kept, then the line continues from the trailing space.
-        assert!(text.starts_with("58 25 0:22 /x/data / rw - ext4 /dev/block/dm-2 rw\n"));
-        // Then the standard mounts, verbatim; non-standard ones are gone.
+        // The mount point "/data" is truncated to "/" (the C matches and
+        // writes the first character of the fifth column, then the rest
+        // from its trailing space).
+        assert!(text.contains("58 25 0:22 / / rw - ext4 /dev/block/dm-2 rw\n"));
+        // Then the standard mounts, verbatim; the others are gone.
         assert!(text.contains("36 25 0:20 / /dev rw - devtmpfs dev rw\n"));
         assert!(text.contains("47 25 0:21 / /proc rw - proc proc rw\n"));
         assert!(text.contains("69 25 0:23 / /sys rw - sysfs sysfs rw\n"));
         assert!(text.contains("80 25 0:24 / /tmp rw - tmpfs tmpfs rw\n"));
         assert!(!text.contains("253:1 / / rw"));
-        assert_eq!(path, b"/tmp/mountinfo.1");
+    }
+
+    #[test]
+    fn an_android_root_without_a_data_mount_point_writes_only_bindings() {
+        // No mount point is exactly "/data": no line matches.
+        let lines = "25 0 253:1 / / rw shared:1 - ext4 /dev/block/dm-1 rw\n\
+36 25 0:20 / /dev rw - devtmpfs dev rw\n";
+        let lines = lines;
+        let mut host = fake_host(lines);
+        let mut path = b"/proc/42/mountinfo".to_vec();
+        check_open_path(&mut host, &mut path, 1);
+
+        // Nothing was matched, so the path is not redirected...
+        assert_eq!(path, b"/proc/42/mountinfo");
+        // ...though the (empty) file was still written.
+        let written = &host.written[&b"/tmp/mountinfo.1".to_vec()];
+        assert!(written.is_empty());
     }
 
     #[test]
