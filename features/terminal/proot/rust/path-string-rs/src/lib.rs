@@ -421,6 +421,41 @@ pub fn recall_fd_path<H: FdPathHost>(
     false
 }
 
+/// Port of `get_fd_guest_path()`: the guest path of the file the descriptor
+/// `fd` of the process `pid` of `host` refers to, written in `guest_path`.
+///
+/// The kernel's host path is looked up, named descriptors (pipes, sockets...)
+/// are rejected with -ENOTDIR, the guest path the descriptor was opened through
+/// is recalled when possible, and the path is detranslated otherwise. The root
+/// is the guestfs root.
+pub fn get_fd_guest_path<H: DetranslateHost + FdPathHost>(
+    host: &mut H,
+    fd_paths: &FdPaths,
+    root: &[u8],
+    pid: i32,
+    fd: i32,
+    guest_path: &mut Vec<u8>,
+) -> Result<(), i32> {
+    const ENOTDIR: i32 = 20;
+
+    // /proc/@pid/fd/@fd -> guest_path.
+    FdPathHost::readlink_proc_pid_fd(host, pid, fd, guest_path)?;
+
+    // Named file descriptors may reference special objects like pipes,
+    // sockets, inodes, ... Such objects do not belong to the file-system.
+    if guest_path.first() != Some(&b'/') {
+        return Err(-ENOTDIR);
+    }
+
+    if recall_fd_path(fd_paths, host, pid, fd, guest_path) {
+        return Ok(());
+    }
+
+    // Remove the leading "root" part of the base (required!).
+    detranslate_path(host, root, guest_path, None)?;
+    Ok(())
+}
+
 /// What `detranslate_path()` needs from its environment besides the root:
 /// the host bindings and the emulated "/proc" links.
 ///
@@ -1294,5 +1329,119 @@ mod fd_paths_tests {
             fd_paths.get(0).map(|entry| entry.fd),
             Some(FD_PATHS_SIZE as i32)
         );
+    }
+}
+
+#[cfg(test)]
+mod fd_guest_path_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// The rootfs is "/root", the "/data" binding leads to "/host/data", and
+    /// a few descriptors are known.
+    #[derive(Default)]
+    struct FakeHost {
+        links: BTreeMap<(i32, i32), Vec<u8>>,
+    }
+
+    impl DetranslateHost for FakeHost {
+        fn substitute_binding_host(&mut self, path: &mut Vec<u8>) -> Result<i32, i32> {
+            if let Some(rest) = path.strip_prefix(b"/host/data".as_slice()) {
+                *path = [b"/data".as_slice(), rest].concat();
+                return Ok(1);
+            }
+            Ok(0)
+        }
+
+        fn host_binding(&self, _path: &[u8]) -> Option<Vec<u8>> {
+            None
+        }
+
+        fn readlink_proc2(
+            &mut self,
+            _proc_path: &mut Vec<u8>,
+            _referrer: &[u8],
+        ) -> Result<isize, i32> {
+            Ok(0)
+        }
+    }
+
+    impl FdPathHost for FakeHost {
+        fn readlink_proc_pid_fd(&self, pid: i32, fd: i32, path: &mut Vec<u8>) -> Result<(), i32> {
+            match self.links.get(&(pid, fd)) {
+                Some(link) => {
+                    *path = link.clone();
+                    Ok(())
+                }
+                None => Err(-9), // -EBADF
+            }
+        }
+
+        fn substitute_binding_guest(&self, path: &mut Vec<u8>) -> Result<i32, i32> {
+            if let Some(rest) = path.strip_prefix(b"/data".as_slice()) {
+                *path = [b"/host/data".as_slice(), rest].concat();
+                return Ok(1);
+            }
+            Ok(0)
+        }
+    }
+
+    #[test]
+    fn the_guest_path_of_a_descriptor_is_looked_up() {
+        let mut host = FakeHost::default();
+        host.links.insert((42, 1), b"/etc/passwd".to_vec());
+        host.links.insert((42, 2), b"/host/data/file".to_vec());
+        host.links.insert((42, 3), b"pipe:[1234]".to_vec());
+
+        let fd_paths = FdPaths::new();
+
+        // A descriptor of the rootfs: the path doesn't lead to a binding,
+        // the "root" prefix is removed when it is there.
+        let mut path = Vec::new();
+        assert_eq!(
+            get_fd_guest_path(&mut host, &fd_paths, b"/root", 42, 1, &mut path),
+            Ok(())
+        );
+        assert_eq!(path, b"/etc/passwd");
+
+        // A descriptor of a binding: it is detranslated.
+        let mut path = Vec::new();
+        assert_eq!(
+            get_fd_guest_path(&mut host, &fd_paths, b"/root", 42, 2, &mut path),
+            Ok(())
+        );
+        assert_eq!(path, b"/data/file");
+
+        // A named descriptor doesn't belong to the file system.
+        let mut path = Vec::new();
+        assert_eq!(
+            get_fd_guest_path(&mut host, &fd_paths, b"/root", 42, 3, &mut path),
+            Err(-20) // -ENOTDIR
+        );
+
+        // No such descriptor.
+        let mut path = Vec::new();
+        assert_eq!(
+            get_fd_guest_path(&mut host, &fd_paths, b"/root", 42, 9, &mut path),
+            Err(-9)
+        );
+    }
+
+    #[test]
+    fn a_remembered_descriptor_gives_the_path_it_was_opened_through() {
+        let mut host = FakeHost::default();
+        // The kernel says /host/data/other, but it was opened as /data/other
+        // (through the binding).
+        host.links.insert((42, 4), b"/host/data/other".to_vec());
+
+        let mut fd_paths = FdPaths::new();
+        fd_paths.remember(&host, 42, 4, b"/data/other");
+
+        let mut path = Vec::new();
+        assert_eq!(
+            get_fd_guest_path(&mut host, &fd_paths, b"/root", 42, 4, &mut path),
+            Ok(())
+        );
+        assert_eq!(path, b"/data/other");
     }
 }
