@@ -1793,6 +1793,38 @@ pub fn l2s_link_to_host_path(
     }
 }
 
+/// What [`remember_opened_link`] changes in the tracee and its extension's
+/// configuration.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct PendingLink {
+    /// The faked hard link the opened file is, to be remembered at the exit
+    /// stage (`config->pending_link`).
+    pub pending_link: Vec<u8>,
+    /// Whether the exit stage has to be intercepted
+    /// (`tracee->sysexit_pending = true; tracee->restart_how = PTRACE_SYSCALL`).
+    pub sysexit_pending: bool,
+}
+
+/// Port of `remember_opened_link()`: when `host_path`, the file an open(2)-like
+/// syscall opened, is a faked hard link, remember it for the exit stage, where
+/// the descriptor number is known.
+///
+/// `dereferenced_link` is the extension's `config->dereferenced_link`, the one
+/// of the translation in progress.  The C sets the tracee's `sysexit_pending`
+/// and `restart_how`: [`PendingLink::sysexit_pending`] reports that.  Returns
+/// `None` when nothing is to be remembered.
+pub fn remember_opened_link(
+    host_path: &[u8],
+    dereferenced_link: Option<&[u8]>,
+    lost: &mut LostIntermediates,
+) -> Option<PendingLink> {
+    let link = l2s_link_to_host_path(host_path, dereferenced_link, lost)?;
+    Some(PendingLink {
+        pending_link: link,
+        sysexit_pending: true,
+    })
+}
+
 /// The `final_host_path` of the C: what the canonicalization of the guest
 /// path being translated found out about its final host path -- whether it is
 /// a symlink, according to the lstat(2) made for its HOST_PATH event. This
@@ -2644,6 +2676,33 @@ mod fd_cache_tests {
             return None;
         }
         Some((link, moved.intermediate, moved.final_path))
+    }
+
+    #[test]
+    fn an_opened_link_is_remembered_for_the_exit_stage() {
+        let dir = Dir::new("remember-opened");
+        let mut lost = LostIntermediates::default();
+        let Some((link, _, final_path)) = make_chain(&dir, &mut lost) else {
+            return;
+        };
+
+        // Opened through its faked hard link: the link is remembered.
+        let pending = remember_opened_link(&final_path, Some(&link), &mut lost).unwrap();
+        assert_eq!(pending.pending_link, link);
+        assert!(pending.sysexit_pending);
+
+        // Not an l2s file: nothing.
+        assert_eq!(
+            remember_opened_link(b"/nonexistent/file", Some(&link), &mut lost),
+            None
+        );
+        // No dereferenced link: nothing.
+        assert_eq!(remember_opened_link(&final_path, None, &mut lost), None);
+        // The link does not point to this file: nothing.
+        assert_eq!(
+            remember_opened_link(&final_path, Some(b"/other/link"), &mut lost),
+            None
+        );
     }
 
     #[test]
