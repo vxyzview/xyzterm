@@ -1980,6 +1980,9 @@ pub struct Mount<'a> {
     pub flags: u64,
 }
 
+/// The `cover_cwd(tracee, guest_path)` callback of [`MountOperations`].
+pub type CoverCwdCallback<'a> = &'a mut dyn FnMut(&[u8]);
+
 /// What the C's `emulate_mount()` calls out to.
 pub struct MountOperations<'a> {
     /// `guest_canonicalize(tracee, src_user, guest_path)`.
@@ -1991,6 +1994,10 @@ pub struct MountOperations<'a> {
     pub translate_source: &'a mut PathOperation<'a>,
     /// `canonicalize_mount_target(tracee, target_user, guest_path)`.
     pub canonicalize_target: &'a mut PathOperation<'a>,
+    /// `cover_cwd(tracee, guest_path)`: the C remembers the working
+    /// directory on the host when the mount covers it. `None` when the
+    /// caller doesn't emulate it.
+    pub cover_cwd: Option<CoverCwdCallback<'a>>,
 }
 
 /// What [`emulate_mount`] asks the caller to do: the C's early returns,
@@ -2072,6 +2079,10 @@ pub fn emulate_mount(mount: &Mount, operations: &mut MountOperations) -> MountEm
         Ok(path) => path,
         Err(_) => return MountEmulation::Ignored,
     };
+
+    if let Some(cover_cwd) = operations.cover_cwd.as_mut() {
+        cover_cwd(&guest_path);
+    }
 
     if tmpfs {
         return MountEmulation::Tmpfs { guest_path };
@@ -3856,6 +3867,7 @@ mod tests {
                     deref_source: &mut deref_source,
                     translate_source: &mut translate_source,
                     canonicalize_target: &mut canonicalize_target,
+                    cover_cwd: None,
                 };
                 emulate_mount(&mount, &mut operations)
             };
