@@ -947,6 +947,58 @@ pub fn handle_mk_enter_end(orig_exists: bool, mode: u32) -> Option<u32> {
     Some(mode | 0o700)
 }
 
+/// Port of `int handle_rename_exit_end(Tracee *tracee, Reg oldpath_sysarg,
+/// Reg newpath_sysarg, Reg flags_sysarg, Config *config)`
+/// (`extension/fake_id0/rename.c`), once the kernel renamed: the meta file is
+/// moved along with the file.
+///
+/// `flags` is the renameat2 flags (0 when none), `old_exists` whether the old
+/// path still exists (it does after an exchange, or a whiteout), and
+/// `old_meta`/`new_meta` whether the two meta files exist.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RenameExit {
+    /// Exchange the two meta files (RENAME_EXCHANGE).
+    Exchange,
+    /// Move the old meta file to the new path.
+    Move,
+    /// Nothing to do.
+    Nothing,
+}
+
+/// RENAME_EXCHANGE and RENAME_WHITEOUT (`linux/fs.h`).
+pub const RENAME_EXCHANGE: u32 = 1 << 1;
+pub const RENAME_WHITEOUT: u32 = 1 << 2;
+
+/// [`handle_rename_exit_end`]: the C's decision.
+pub fn handle_rename_exit_end(
+    result: i32,
+    flags: u32,
+    old_exists: bool,
+    old_meta_exists: bool,
+) -> RenameExit {
+    // A call the kernel refused leaves the meta files where they are.
+    if result != 0 {
+        return RenameExit::Nothing;
+    }
+
+    if flags & RENAME_EXCHANGE != 0 {
+        return RenameExit::Exchange;
+    }
+
+    // rename(2) does nothing when both names are links to the same file: the
+    // old name still exists, and the meta file stays with it. After a
+    // RENAME_WHITEOUT the old name exists too, as a whiteout.
+    if flags & RENAME_WHITEOUT == 0 && old_exists {
+        return RenameExit::Nothing;
+    }
+
+    if !old_meta_exists {
+        return RenameExit::Nothing;
+    }
+
+    RenameExit::Move
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1722,6 +1774,38 @@ mod tests {
                 &mut belongs
             ),
             0
+        );
+    }
+
+    #[test]
+    fn a_rename_moves_the_meta_file_along() {
+        // Renamed: the old meta file goes to the new path.
+        assert_eq!(handle_rename_exit_end(0, 0, false, true), RenameExit::Move);
+        // No meta file: nothing.
+        assert_eq!(
+            handle_rename_exit_end(0, 0, false, false),
+            RenameExit::Nothing
+        );
+        // The old name still exists (same file, or a whiteout without the
+        // flag): nothing.
+        assert_eq!(
+            handle_rename_exit_end(0, 0, true, true),
+            RenameExit::Nothing
+        );
+        // Except after a whiteout, where the old name is the whiteout.
+        assert_eq!(
+            handle_rename_exit_end(0, RENAME_WHITEOUT, true, true),
+            RenameExit::Move
+        );
+        // An exchange swaps them.
+        assert_eq!(
+            handle_rename_exit_end(0, RENAME_EXCHANGE, true, true),
+            RenameExit::Exchange
+        );
+        // A refused rename: nothing.
+        assert_eq!(
+            handle_rename_exit_end(-17, RENAME_EXCHANGE, false, true),
+            RenameExit::Nothing
         );
     }
 
