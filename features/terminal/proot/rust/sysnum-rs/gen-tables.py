@@ -30,6 +30,9 @@ TABLES = [
 
 ENTRY = re.compile(r"\[\s*(\d+)\s*\]\s*=\s*PR_(\w+)")
 
+# `src/selection.rs` -- which table an ABI names on each architecture -- is
+# appended verbatim after the tables: it follows arch.h by hand.
+
 
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT
@@ -68,6 +71,8 @@ def main():
             line += piece
         out.append(line)
         out.append("];")
+    out.append("")
+    out.append(open("src/selection.rs", encoding="utf-8").read().strip("\n"))
     print("\n".join(out))
 
 
