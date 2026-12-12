@@ -847,6 +847,235 @@ pub fn translate_wait_exit(ptracer: &mut dyn WaitExitPtracer) -> Result<i32, i32
     ptracer.update_wait_status()
 }
 
+/// The `PTRACE_*` requests `translate_ptrace_exit()` handles (the numbers
+/// of `linux/ptrace.h` on x86 / generic Linux).
+pub mod ptrace_request {
+    pub const TRACEME: u64 = 0;
+    pub const PEEKTEXT: u64 = 1;
+    pub const PEEKDATA: u64 = 2;
+    pub const PEEKUSER: u64 = 3;
+    pub const POKETEXT: u64 = 4;
+    pub const POKEDATA: u64 = 5;
+    pub const POKEUSER: u64 = 6;
+    pub const CONT: u64 = 7;
+    pub const KILL: u64 = 8;
+    pub const SINGLESTEP: u64 = 9;
+    pub const GETREGS: u64 = 12;
+    pub const SETREGS: u64 = 13;
+    pub const GETFPREGS: u64 = 14;
+    pub const SETFPREGS: u64 = 15;
+    pub const ATTACH: u64 = 16;
+    pub const DETACH: u64 = 17;
+    pub const SYSCALL: u64 = 24;
+    pub const SETOPTIONS: u64 = 0x4200;
+    pub const GETEVENTMSG: u64 = 0x4201;
+    pub const GETSIGINFO: u64 = 0x4202;
+    pub const SETSIGINFO: u64 = 0x4203;
+    pub const GETREGSET: u64 = 0x4204;
+    pub const SETREGSET: u64 = 0x4205;
+    pub const SINGLEBLOCK: u64 = 33;
+    pub const GET_THREAD_AREA: u64 = 25;
+    pub const SET_THREAD_AREA: u64 = 26;
+    pub const ARCH_PRCTL: u64 = 30;
+    pub const GETVFPREGS: u64 = 27;
+    pub const GETFPXREGS: u64 = 18;
+}
+
+/// Port of `stringify_ptrace(request)` (`ptrace/ptrace.c`): the name of a
+/// ptrace request, "PTRACE_???" when unknown.
+pub fn stringify_ptrace(request: u64) -> &'static str {
+    use ptrace_request::*;
+    match request {
+        TRACEME => "PTRACE_TRACEME",
+        PEEKTEXT => "PTRACE_PEEKTEXT",
+        PEEKDATA => "PTRACE_PEEKDATA",
+        PEEKUSER => "PTRACE_PEEKUSER",
+        POKETEXT => "PTRACE_POKETEXT",
+        POKEDATA => "PTRACE_POKEDATA",
+        POKEUSER => "PTRACE_POKEUSER",
+        CONT => "PTRACE_CONT",
+        KILL => "PTRACE_KILL",
+        SINGLESTEP => "PTRACE_SINGLESTEP",
+        GETREGS => "PTRACE_GETREGS",
+        SETREGS => "PTRACE_SETREGS",
+        GETFPREGS => "PTRACE_GETFPREGS",
+        SETFPREGS => "PTRACE_SETFPREGS",
+        ATTACH => "PTRACE_ATTACH",
+        DETACH => "PTRACE_DETACH",
+        GETFPXREGS => "PTRACE_GETFPXREGS",
+        SYSCALL => "PTRACE_SYSCALL",
+        SETOPTIONS => "PTRACE_SETOPTIONS",
+        GETEVENTMSG => "PTRACE_GETEVENTMSG",
+        GETSIGINFO => "PTRACE_GETSIGINFO",
+        SETSIGINFO => "PTRACE_SETSIGINFO",
+        GETREGSET => "PTRACE_GETREGSET",
+        SETREGSET => "PTRACE_SETREGSET",
+        SINGLEBLOCK => "PTRACE_SINGLEBLOCK",
+        GET_THREAD_AREA => "PTRACE_GET_THREAD_AREA",
+        SET_THREAD_AREA => "PTRACE_SET_THREAD_AREA",
+        GETVFPREGS => "PTRACE_GETVFPREGS",
+        ARCH_PRCTL => "PTRACE_ARCH_PRCTL",
+        _ => "PTRACE_???",
+    }
+}
+
+/// Port of `translate_ptrace_enter(Tracee *tracee)`: the ptrace syscall has
+/// to be emulated since it can't be nested, so it becomes a "void" one.
+pub fn translate_ptrace_enter(tracee: &mut dyn FnMut()) {
+    tracee();
+}
+
+/// The state `ptracee` shares with its `ptracer` (`PTRACER` / `PTRACEE`).
+pub trait PtracePair {
+    /// `PTRACEE.ptracer != NULL`.
+    fn has_ptracer(&self) -> bool;
+    /// `PTRACEE.ptracer == ptracee` (the ptracer is the ptracee itself).
+    fn ptracer_is_self(&self) -> bool;
+    /// `attach_to_ptracer(ptracee, ptracer)`: bzero PTRACEE, set the ptracer,
+    /// `PTRACER.nb_ptracees++`.
+    fn attach_to_ptracer(&mut self);
+    /// `detach_from_ptracer(ptracee)`: PTRACEE.ptracer = NULL,
+    /// `PTRACER.nb_ptracees--` (asserted > 0).
+    fn detach_from_ptracer(&mut self);
+    /// `PTRACER.waits_in`.
+    fn waits_in(&self) -> i32;
+    /// `PTRACER.waits_in = value`.
+    fn set_waits_in(&mut self, value: i32);
+    /// `ptracer->pid`.
+    fn ptracer_pid(&self) -> i32;
+    /// `kill(pid, SIGSTOP)`: -errno on error.
+    fn kill_sigstop(&mut self, pid: i32) -> Result<(), i32>;
+    /// `ptracer->sigstop = SIGSTOP_IGNORED`.
+    fn set_sigstop_ignored(&mut self);
+    /// `tracee->seccomp`.
+    fn seccomp(&self) -> SeccompState;
+    /// `tracee->seccomp = DISABLING`.
+    fn set_seccomp_disabling(&mut self);
+    /// `note(tracee, WARNING, INTERNAL, message)`.
+    fn note(&mut self, message: &str);
+}
+
+/// Port of `translate_ptrace_exit()`'s TRACEME request: the only one used by
+/// a tracee. Returns -errno on error, 0 otherwise.
+pub fn ptrace_exit_traceme(pair: &mut dyn PtracePair) -> Result<(), i32> {
+    // The emulated ptrace in PRoot has the same limitation as the real
+    // ptrace in the Linux kernel: only one tracer per process.
+    if pair.has_ptracer() || pair.ptracer_is_self() {
+        return Err(-1); // -EPERM
+    }
+
+    pair.attach_to_ptracer();
+
+    // Detect when the ptracer has gone to wait before the ptracee did the
+    // ptrace(ATTACHME) request.
+    if pair.waits_in() == waits_in::KERNEL {
+        let pid = pair.ptracer_pid();
+        match pair.kill_sigstop(pid) {
+            Ok(()) => {
+                pair.set_sigstop_ignored();
+                pair.set_waits_in(waits_in::PROOT);
+            }
+            Err(_) => pair.note(&format!("can't wake ptracer {pid}")),
+        }
+    }
+
+    // Disable seccomp acceleration for this tracee and all its children
+    // since we can't assume what are the syscalls its tracer is interested
+    // with.
+    if pair.seccomp() == SeccompState::Enabled {
+        pair.set_seccomp_disabling();
+    }
+
+    Ok(())
+}
+
+/// Port of `translate_ptrace_exit()`'s ATTACH request. Returns -errno on
+/// error, 0 otherwise.
+pub fn ptrace_exit_attach(
+    pair: &mut dyn PtracePair,
+    ptracee_found: bool,
+    ptracee_pid: i32,
+) -> Result<(), i32> {
+    if !ptracee_found {
+        return Err(-3); // -ESRCH
+    }
+
+    // Same limitation as the kernel: only one tracer per process.
+    if pair.has_ptracer() || pair.ptracer_is_self() {
+        return Err(-1); // -EPERM
+    }
+
+    pair.attach_to_ptracer();
+
+    // The tracee is sent a SIGSTOP, but will not necessarily have stopped
+    // by the completion of this call -- man 2 ptrace.
+    let _ = pair.kill_sigstop(ptracee_pid);
+
+    Ok(())
+}
+
+/// What a `PTRACE_*` request does to the ptracee, as the switch of
+/// `translate_ptrace_exit()` decides it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PtraceRequestAction {
+    /// The ptracee is restarted (after its state was updated).
+    Restart,
+    /// The request is answered by PRoot: the ptracee is not restarted.
+    Done,
+}
+
+/// The restart-related state of the ptracee.
+pub trait PtraceeRestart {
+    /// `PTRACEE.ignore_syscalls = value`.
+    fn set_ignore_syscalls(&mut self, value: bool);
+    /// `ptracee->restart_how = value`.
+    fn set_restart_how(&mut self, value: i32);
+    /// `PTRACEE.options = data`.
+    fn set_options(&mut self, options: u64);
+}
+
+/// The early part of the request switch: what the C does before the requests
+/// that need data buffers. Returns the action and the forced signal
+/// (`forced_signal`, -1 when none).
+pub fn ptrace_exit_restart_request(
+    request: u64,
+    data: u64,
+    ptracee: &mut dyn PtraceeRestart,
+    pair: &mut dyn PtracePair,
+) -> (PtraceRequestAction, i32) {
+    use ptrace_request::*;
+    let mut forced_signal = -1;
+    match request {
+        SYSCALL => {
+            ptracee.set_ignore_syscalls(false);
+            forced_signal = data as i32;
+        }
+        CONT => {
+            ptracee.set_ignore_syscalls(true);
+            forced_signal = data as i32;
+        }
+        SINGLESTEP => {
+            ptracee.set_restart_how(SINGLESTEP as i32);
+            forced_signal = data as i32;
+        }
+        SINGLEBLOCK => {
+            ptracee.set_restart_how(SINGLEBLOCK as i32);
+            forced_signal = data as i32;
+        }
+        DETACH => {
+            pair.detach_from_ptracer();
+        }
+        SETOPTIONS => {
+            ptracee.set_options(data);
+            return (PtraceRequestAction::Done, -1);
+        }
+        _ => {
+            return (PtraceRequestAction::Done, -1);
+        }
+    }
+    (PtraceRequestAction::Restart, forced_signal)
+}
+
 /// The syscall stop half of the SIGTRAP cases, shared by them as the C's
 /// fall-through.
 fn handle_syscall_stop(tracee: &mut EventTracee, context: &mut dyn EventContext, signal: &mut i32) {
@@ -995,6 +1224,186 @@ mod tests {
         let stop = 0x7f | (signal::SIGSTOP << 8);
         assert_eq!(stringify_event(stop), "stopped: SIGSTOP");
         assert_eq!(stringify_event(0x7f | (9 << 8)), "stopped: unknown");
+    }
+
+    #[test]
+    fn ptrace_requests_are_named() {
+        assert_eq!(stringify_ptrace(ptrace_request::TRACEME), "PTRACE_TRACEME");
+        assert_eq!(stringify_ptrace(ptrace_request::CONT), "PTRACE_CONT");
+        assert_eq!(
+            stringify_ptrace(ptrace_request::SETOPTIONS),
+            "PTRACE_SETOPTIONS"
+        );
+        assert_eq!(stringify_ptrace(1234), "PTRACE_???");
+    }
+
+    #[derive(Default)]
+    struct FakePair {
+        has_ptracer: bool,
+        self_tracer: bool,
+        attached: bool,
+        detached: bool,
+        waits_in: i32,
+        killed: Vec<i32>,
+        sigstop_ignored: bool,
+        seccomp: SeccompState,
+        seccomp_disabling: bool,
+        notes: Vec<String>,
+    }
+
+    impl PtracePair for FakePair {
+        fn has_ptracer(&self) -> bool {
+            self.has_ptracer
+        }
+
+        fn ptracer_is_self(&self) -> bool {
+            self.self_tracer
+        }
+
+        fn attach_to_ptracer(&mut self) {
+            self.attached = true;
+            self.has_ptracer = true;
+        }
+
+        fn detach_from_ptracer(&mut self) {
+            self.detached = true;
+            self.has_ptracer = false;
+        }
+
+        fn waits_in(&self) -> i32 {
+            self.waits_in
+        }
+
+        fn set_waits_in(&mut self, value: i32) {
+            self.waits_in = value;
+        }
+
+        fn ptracer_pid(&self) -> i32 {
+            7
+        }
+
+        fn kill_sigstop(&mut self, pid: i32) -> Result<(), i32> {
+            self.killed.push(pid);
+            Ok(())
+        }
+
+        fn set_sigstop_ignored(&mut self) {
+            self.sigstop_ignored = true;
+        }
+
+        fn seccomp(&self) -> SeccompState {
+            self.seccomp
+        }
+
+        fn set_seccomp_disabling(&mut self) {
+            self.seccomp_disabling = true;
+        }
+
+        fn note(&mut self, message: &str) {
+            self.notes.push(message.to_string());
+        }
+    }
+
+    #[test]
+    fn traceme_attaches_the_parent_and_wakes_it() {
+        let mut pair = FakePair {
+            waits_in: waits_in::KERNEL,
+            seccomp: SeccompState::Enabled,
+            ..FakePair::default()
+        };
+        assert_eq!(ptrace_exit_traceme(&mut pair), Ok(()));
+        assert!(pair.attached);
+        assert_eq!(pair.killed, [7]);
+        assert!(pair.sigstop_ignored);
+        assert_eq!(pair.waits_in, waits_in::PROOT);
+        assert!(pair.seccomp_disabling);
+
+        // A second tracer: EPERM.
+        assert_eq!(ptrace_exit_traceme(&mut pair), Err(-1));
+
+        // A ptracer already waiting in PRoot: not woken again.
+        let mut pair = FakePair {
+            waits_in: waits_in::PROOT,
+            ..FakePair::default()
+        };
+        assert_eq!(ptrace_exit_traceme(&mut pair), Ok(()));
+        assert!(pair.killed.is_empty());
+
+        // A process tracing itself: EPERM.
+        let mut pair = FakePair {
+            self_tracer: true,
+            ..FakePair::default()
+        };
+        assert_eq!(ptrace_exit_traceme(&mut pair), Err(-1));
+    }
+
+    #[test]
+    fn attach_requires_the_ptracee() {
+        let mut pair = FakePair::default();
+        assert_eq!(ptrace_exit_attach(&mut pair, false, 9), Err(-3));
+        assert_eq!(ptrace_exit_attach(&mut pair, true, 9), Ok(()));
+        assert_eq!(pair.killed, [9]);
+        assert!(pair.attached);
+    }
+
+    #[derive(Default)]
+    struct FakeRestart {
+        ignore_syscalls: Option<bool>,
+        restart_how: i32,
+        options: u64,
+    }
+
+    impl PtraceeRestart for FakeRestart {
+        fn set_ignore_syscalls(&mut self, value: bool) {
+            self.ignore_syscalls = Some(value);
+        }
+
+        fn set_restart_how(&mut self, value: i32) {
+            self.restart_how = value;
+        }
+
+        fn set_options(&mut self, options: u64) {
+            self.options = options;
+        }
+    }
+
+    #[test]
+    fn restart_requests_update_the_ptracee() {
+        let mut pair = FakePair::default();
+        let mut ptracee = FakeRestart::default();
+
+        let (action, signal) = ptrace_exit_restart_request(
+            ptrace_request::SYSCALL,
+            11,
+            &mut ptracee,
+            &mut pair,
+        );
+        assert_eq!((action, signal), (PtraceRequestAction::Restart, 11));
+        assert_eq!(ptracee.ignore_syscalls, Some(false));
+
+        let (_, signal) =
+            ptrace_exit_restart_request(ptrace_request::CONT, 0, &mut ptracee, &mut pair);
+        assert_eq!(signal, 0);
+        assert_eq!(ptracee.ignore_syscalls, Some(true));
+
+        let (_, signal) =
+            ptrace_exit_restart_request(ptrace_request::SINGLESTEP, 0, &mut ptracee, &mut pair);
+        assert_eq!(signal, 0);
+        assert_eq!(ptracee.restart_how, 9);
+
+        let (_, _) =
+            ptrace_exit_restart_request(ptrace_request::SINGLEBLOCK, 0, &mut ptracee, &mut pair);
+        assert_eq!(ptracee.restart_how, 33);
+
+        let (action, _) =
+            ptrace_exit_restart_request(ptrace_request::SETOPTIONS, 0x11, &mut ptracee, &mut pair);
+        assert_eq!(action, PtraceRequestAction::Done);
+        assert_eq!(ptracee.options, 0x11);
+
+        let (action, _) =
+            ptrace_exit_restart_request(ptrace_request::DETACH, 0, &mut ptracee, &mut pair);
+        assert_eq!(action, PtraceRequestAction::Restart);
+        assert!(pair.detached);
     }
 
     // The two flags are process-wide, so this one test owns them.
