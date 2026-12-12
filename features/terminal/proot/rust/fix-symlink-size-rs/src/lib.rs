@@ -46,6 +46,11 @@ pub struct FakeId {
     pub fsgid: u32,
     /// `config->umask`.
     pub umask: u32,
+    /// `config->caps_active`: whether the emulated process keeps the
+    /// capabilities of the real one.
+    pub caps_active: bool,
+    /// `config->keep_caps`: prctl(PR_SET_KEEPCAPS, 1).
+    pub keep_caps: bool,
 }
 
 /// Port of `int get_permissions(char meta_path[PATH_MAX], Config *config,
@@ -71,6 +76,122 @@ pub fn get_permissions(mode: u32, config: &FakeId, uses_real: bool) -> i32 {
 
 /// What `read_meta_file()` answers: the mode, owner and group of a meta file.
 pub type MetaEntry = (u32, u32, u32);
+
+impl FakeId {
+    /// Whether any of the real, effective or saved uid is root, the C's
+    /// `prev_root`.
+    fn prev_root(&self) -> bool {
+        self.ruid == 0 || self.euid == 0 || self.suid == 0
+    }
+
+    /// `MAYBE_DROP_CAPS(prev_root)`: capabilities are dropped on leaving
+    /// root, unless they were kept.
+    fn maybe_drop_caps(&mut self, prev_root: bool) {
+        if prev_root && !self.keep_caps && self.ruid != 0 && self.euid != 0 && self.suid != 0 {
+            self.caps_active = false;
+        }
+    }
+}
+
+/// `UNSET_ID(id)`: (uid_t) -1.
+pub fn unset_id(id: u32) -> bool {
+    id == u32::MAX
+}
+
+/// `UNCHANGED_ID(id)`: unset, or already the effective id.
+pub fn unchanged_id(id: u32, config: &FakeId) -> bool {
+    unset_id(id) || id == config.euid
+}
+
+/// What one of the id setters answers: the C returns -EPERM or 0 (having
+/// poked 0 into the syscall result).
+pub type SetIdStatus = Result<(), i32>;
+
+/// Port of `SETXID(id, version)` (`extension/fake_id0/fake_id0.c`):
+/// setuid(2) and setgid(2).
+pub fn set_xid(id: u32, config: &mut FakeId) -> SetIdStatus {
+    let prev_root = config.prev_root();
+    let allowed = config.euid == 0
+        || config.caps_active
+        || id == config.ruid
+        || id == config.euid
+        || id == config.suid;
+    if !allowed {
+        return Err(EPERM);
+    }
+    if config.euid == 0 || config.caps_active {
+        config.ruid = id;
+        config.suid = id;
+    }
+    config.euid = id;
+    config.fsuid = id;
+    config.maybe_drop_caps(prev_root);
+    Ok(())
+}
+
+/// Port of `SETREXID(id, version)` (`extension/fake_id0/fake_id0.c`):
+/// setreuid(2) and setregid(2), from the real and effective ids.
+pub fn set_rexid(real: u32, effective: u32, config: &mut FakeId) -> SetIdStatus {
+    let prev_root = config.prev_root();
+    let allowed = config.euid == 0
+        || config.caps_active
+        || (unchanged_id(effective, config) && unchanged_id(real, config))
+        || (real == config.euid && (effective == config.ruid || unchanged_id(effective, config)))
+        || (effective == config.ruid && (real == config.euid || unchanged_id(real, config)))
+        || (effective == config.suid && unchanged_id(real, config));
+    if !allowed {
+        return Err(EPERM);
+    }
+
+    if !unset_id(effective) {
+        if effective != config.ruid {
+            config.suid = effective;
+        }
+        config.euid = effective;
+        config.fsuid = effective;
+    }
+
+    // Since it changes the current ruid value, this has to be done after
+    // euid handling.
+    if !unset_id(real) {
+        if !unset_id(effective) {
+            config.suid = effective;
+        }
+        config.ruid = real;
+    }
+
+    config.maybe_drop_caps(prev_root);
+    Ok(())
+}
+
+/// Port of `SETRESXID(type, version)` (`extension/fake_id0/fake_id0.c`):
+/// setresuid(2) and setresgid(2).
+pub fn set_resxid(real: u32, effective: u32, saved: u32, config: &mut FakeId) -> SetIdStatus {
+    let prev_root = config.prev_root();
+    let equals_any = |id: u32| id == config.ruid || id == config.euid || id == config.suid;
+    let allowed = config.euid == 0
+        || config.caps_active
+        || ((unset_id(real) || equals_any(real))
+            && (unset_id(effective) || equals_any(effective))
+            && (unset_id(saved) || equals_any(saved)));
+    if !allowed {
+        return Err(EPERM);
+    }
+
+    if !unset_id(real) {
+        config.ruid = real;
+    }
+    if !unset_id(effective) {
+        config.euid = effective;
+        config.fsuid = effective;
+    }
+    if !unset_id(saved) {
+        config.suid = saved;
+    }
+
+    config.maybe_drop_caps(prev_root);
+    Ok(())
+}
 
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
@@ -247,6 +368,9 @@ pub const ENAMETOOLONG: i32 = -36;
 
 /// The C's `-EACCES`.
 pub const EACCES: i32 = -13;
+
+/// The C's `-EPERM`.
+pub const EPERM: i32 = -1;
 
 /// The C's `IGNORE_SYSARG`: no descriptor argument, the guest root is meant.
 pub const IGNORE_SYSARG: u32 = 2000;
@@ -845,6 +969,89 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn the_id_setters_follow_the_linux_rules() {
+        // An unprivileged process may only set its effective id to one of
+        // its ids.
+        let mut config = FakeId {
+            ruid: 1000,
+            euid: 1000,
+            suid: 1000,
+            ..FakeId::default()
+        };
+        assert_eq!(set_xid(1000, &mut config), Ok(()));
+        assert_eq!(config.euid, 1000);
+        assert_eq!(set_xid(0, &mut config), Err(EPERM));
+
+        // Root may set anything, but leaves root: its capabilities are
+        // dropped.
+        let mut config = FakeId {
+            ruid: 0,
+            euid: 0,
+            suid: 0,
+            caps_active: true,
+            ..FakeId::default()
+        };
+        assert_eq!(set_xid(1000, &mut config), Ok(()));
+        assert_eq!(
+            (config.ruid, config.euid, config.suid, config.fsuid),
+            (1000, 1000, 1000, 1000)
+        );
+        assert!(!config.caps_active);
+
+        // Kept capabilities stay.
+        let mut config = FakeId {
+            ruid: 0,
+            euid: 0,
+            suid: 0,
+            caps_active: true,
+            keep_caps: true,
+            ..FakeId::default()
+        };
+        assert_eq!(set_xid(1000, &mut config), Ok(()));
+        assert!(config.caps_active);
+
+        // setreuid may swap the real and effective ids.
+        let mut config = FakeId {
+            ruid: 1000,
+            euid: 2000,
+            suid: 2000,
+            ..FakeId::default()
+        };
+        assert_eq!(set_rexid(2000, 1000, &mut config), Ok(()));
+        // The new effective id becomes the saved one: 1000.
+        assert_eq!((config.ruid, config.euid, config.suid), (2000, 1000, 1000));
+        // -1 leaves an id alone.
+        assert_eq!(set_rexid(u32::MAX, 2000, &mut config), Ok(()));
+        assert_eq!((config.ruid, config.euid), (2000, 2000));
+        assert_eq!(set_rexid(0, 0, &mut config), Err(EPERM));
+
+        // setresuid sets each one, -1 leaving it alone.
+        let mut config = FakeId {
+            ruid: 0,
+            euid: 0,
+            suid: 0,
+            ..FakeId::default()
+        };
+        assert_eq!(set_resxid(1, 2, 3, &mut config), Ok(()));
+        assert_eq!(
+            (config.ruid, config.euid, config.fsuid, config.suid),
+            (1, 2, 2, 3)
+        );
+        assert_eq!(set_resxid(u32::MAX, 1, u32::MAX, &mut config), Ok(()));
+        assert_eq!((config.ruid, config.euid, config.suid), (1, 1, 3));
+        // Starting from root, any value is allowed.
+        let mut config = FakeId {
+            ruid: 0,
+            euid: 0,
+            suid: 0,
+            ..FakeId::default()
+        };
+        assert_eq!(set_resxid(10, 20, 30, &mut config), Ok(()));
+        // Then only the three.
+        assert_eq!(set_resxid(40, 20, 30, &mut config), Err(EPERM));
     }
 
     #[test]
