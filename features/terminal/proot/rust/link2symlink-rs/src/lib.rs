@@ -649,7 +649,8 @@ pub fn move_and_symlink_path(
             }
         } else {
             // An ordinary symbolic link: the C links the name its content
-            // spells instead (link_symbolic_link()).
+            // spells instead, see link_symbolic_link() and
+            // move_and_symlink_ordinary_link().
             return Err(-2);
         }
     } else if is_l2s_file(original) && {
@@ -869,6 +870,29 @@ fn unlink(l2s: Option<&L2sDirectory>, path: &[u8]) -> std::ffi::c_int {
         Some(l2s) => l2s.unlink(path),
         None => std::fs::remove_file(std::ffi::OsStr::from_bytes(path))
             .map_or_else(|error| -error_code(&error), |()| 0),
+    }
+}
+
+/// Port of `link_symbolic_link()`: make `link_target` a symbolic link with
+/// the content of the ordinary symbolic link `original`, which is left where
+/// it is -- its content is a guest path, relative to the directory of the
+/// link more often than not, not a host path a faked hard link could be made
+/// at. Both names are then two links with the same content rather than one
+/// with a link count of 2; a symbolic link's content can't be changed, so
+/// this only shows in their own metadata.
+///
+/// Returns 0 when the link was made (the C then voids the syscall), or
+/// -errno.
+pub fn link_symbolic_link(original: &[u8], link_target: &[u8]) -> i32 {
+    use std::os::unix::ffi::OsStrExt;
+
+    let content = match std::fs::read_link(std::ffi::OsStr::from_bytes(original)) {
+        Ok(content) => content,
+        Err(error) => return -error_code(&error),
+    };
+    match std::os::unix::fs::symlink(&content, std::ffi::OsStr::from_bytes(link_target)) {
+        Ok(()) => 0,
+        Err(error) => -error_code(&error),
     }
 }
 
@@ -1788,6 +1812,12 @@ mod move_and_symlink_tests {
         std::path::PathBuf::from(std::ffi::OsStr::from_bytes(path))
     }
 
+    /// A path as the link functions take it.
+    fn p(path: &[u8]) -> &std::path::Path {
+        use std::os::unix::ffi::OsStrExt;
+        std::path::Path::new(std::ffi::OsStr::from_bytes(path))
+    }
+
     #[test]
     fn the_first_link_renames_the_file_and_makes_its_chain() {
         let dir = TempDir::new("first");
@@ -1893,7 +1923,26 @@ mod move_and_symlink_tests {
         std::os::unix::fs::symlink(sl(&target), sl(&original)).unwrap();
         let link = dir.join("link");
         let mut lost = LostIntermediates::default();
-        assert!(move_and_symlink_path(&original, &link, None, &mut lost).is_err());
+        assert_eq!(
+            move_and_symlink_path(&original, &link, None, &mut lost),
+            Err(-2)
+        );
+    }
+
+    #[test]
+    fn an_ordinary_symlink_is_copied_by_link_symbolic_link() {
+        let dir = TempDir::new("ordinary-copy");
+        let target = dir.join("target");
+        std::fs::write(sl(&target), b"x").unwrap();
+        let original = dir.join("symlink");
+        std::os::unix::fs::symlink(std::path::Path::new("target"), sl(&original)).unwrap();
+        let link = dir.join("link");
+
+        // link_symbolic_link(): the link is a second link with the same
+        // content, not a hard link to the first one.
+        assert_eq!(link_symbolic_link(&original, &link), 0);
+        assert_eq!(std::fs::read_link(p(&link)).unwrap(), sl(b"target"));
+        assert_eq!(std::fs::read_link(p(&original)).unwrap(), sl(b"target"));
     }
 
     #[test]
