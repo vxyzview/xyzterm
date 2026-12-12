@@ -430,6 +430,66 @@ pub enum Type {
     Symlink,
 }
 
+/// The `translate_path2(tracee, dir_fd, path, reg, type)` callback of
+/// [`translate_sysarg`]: it translates `path` and writes it back itself.
+pub type TranslatePath2Callback<'a> =
+    &'a mut dyn FnMut(i32, &[u8], Type) -> Result<Option<Vec<u8>>, i32>;
+
+/// Port of `translate_sysarg(Tracee *tracee, Reg reg, Type type)`: extract
+/// the path argument at `reg` (`get_sysarg_path`) and translate it relative
+/// to AT_FDCWD (see [`translate_path2`]).
+pub fn translate_sysarg(
+    old_path: &[u8],
+    r#type: Type,
+    translate_path2: TranslatePath2Callback,
+) -> Result<Option<Vec<u8>>, i32> {
+    const AT_FDCWD: i32 = -100;
+    translate_path2(AT_FDCWD, old_path, r#type)
+}
+
+/// The host and guest paths of an unlinked file: what
+/// [`translate_unlinked_path`] hands to keep_bound_file().
+pub type UnlinkedPaths = (Vec<u8>, Vec<u8>);
+
+/// Port of `translate_unlinked_path(Tracee *tracee, int dir_fd, Reg reg,
+/// bool keep, char host_path[PATH_MAX], char guest_path[PATH_MAX])`:
+/// translate the path `user_path` of unlink(2) or unlinkat(2), relative to
+/// `dir_fd`, as [`translate_path2`] does. If `keep` is true (and the guest
+/// made a bind mount), the host and the guest paths of the file to remove
+/// may be copied for keep_bound_file().
+///
+/// `bind_mount_emulated` is the C's global of the same name,
+/// `translate_path_guest(dir_fd, user_path, deref)` returns (host, guest)
+/// paths, and `set_sysarg_path` writes the host path back at the register.
+/// Returns the host/guest pair to keep, if any, or -errno.
+pub fn translate_unlinked_path<T, W>(
+    dir_fd: i32,
+    user_path: &[u8],
+    keep: bool,
+    bind_mount_emulated: bool,
+    translate_path2: T,
+    translate_path_guest: W,
+    set_sysarg_path: impl FnOnce(&[u8]) -> Result<(), i32>,
+) -> Result<Option<UnlinkedPaths>, i32>
+where
+    T: FnOnce(i32, &[u8], Type) -> Result<Option<Vec<u8>>, i32>,
+    W: FnOnce(i32, &[u8], bool) -> Result<UnlinkedPaths, i32>,
+{
+    // Bind mounts are rare, unlinks are not: look for a binding to the
+    // file only once the guest made one. The bindings of the command line
+    // are left out until then.
+    if !keep || !bind_mount_emulated || user_path.is_empty() {
+        translate_path2(dir_fd, user_path, Type::Symlink)?;
+        return Ok(None);
+    }
+
+    let (host_path, guest_path) = translate_path_guest(dir_fd, user_path, false)?;
+
+    set_sysarg_path(&host_path)?;
+
+    Ok(Some((host_path, guest_path)))
+}
+
 /// Port of `translate_path2(Tracee *tracee, int dir_fd, char path[PATH_MAX],
 /// Reg reg, Type type)`: translate the path argument `path` of a syscall and
 /// write it back in the tracee's memory at `reg`.
@@ -2625,5 +2685,114 @@ mod resolve_openat2_in_root_tests {
             |_| Ok(()),
         );
         assert_eq!(status, Err(-9));
+    }
+}
+
+#[cfg(test)]
+mod translate_sysarg_tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    #[test]
+    fn the_path_is_translated_at_the_cwd() {
+        let seen = RefCell::new(Vec::new());
+        let status = translate_sysarg(b"bin/sh", Type::Regular, &mut |dir_fd, path, r#type| {
+            seen.borrow_mut()
+                .push((dir_fd, path.to_vec(), r#type == Type::Regular));
+            Ok(Some(b"/root/bin/sh".to_vec()))
+        });
+        assert_eq!(status, Ok(Some(b"/root/bin/sh".to_vec())));
+        assert_eq!(*seen.borrow(), [(-100, b"bin/sh".to_vec(), true)]);
+
+        // A NULL argument (an empty path) is passed along.
+        let status = translate_sysarg(b"", Type::Symlink, &mut |_, path, _| {
+            assert!(path.is_empty());
+            Ok(None)
+        });
+        assert_eq!(status, Ok(None));
+
+        // An error is returned as is.
+        let status = translate_sysarg(b"missing", Type::Symlink, &mut |_, _, _| Err(-2));
+        assert_eq!(status, Err(-2));
+    }
+
+    #[test]
+    fn an_unlinked_path_is_kept_only_after_a_bind_mount() {
+        // No bind mount yet: the plain translation, nothing kept.
+        let kept = translate_unlinked_path(
+            -100,
+            b"/file",
+            true,
+            false,
+            |dir_fd, path, r#type| {
+                assert_eq!((dir_fd, path, r#type), (-100, b"/file".as_slice(), Type::Symlink));
+                Ok(Some(b"/root/file".to_vec()))
+            },
+            |_, _, _| panic!("translate_path_guest must not be called"),
+            |_| panic!("set_sysarg_path must not be called"),
+        );
+        assert_eq!(kept, Ok(None));
+
+        // After a bind mount: the host and guest paths are kept.
+        let written = RefCell::new(Vec::new());
+        let kept = translate_unlinked_path(
+            -100,
+            b"/file",
+            true,
+            true,
+            |_, _, _| panic!("translate_path2 must not be called"),
+            |dir_fd, path, deref| {
+                assert_eq!((dir_fd, path, deref), (-100, b"/file".as_slice(), false));
+                Ok((b"/host/file".to_vec(), b"/guest/file".to_vec()))
+            },
+            |host_path| {
+                *written.borrow_mut() = host_path.to_vec();
+                Ok(())
+            },
+        );
+        assert_eq!(
+            kept,
+            Ok(Some((b"/host/file".to_vec(), b"/guest/file".to_vec())))
+        );
+        assert_eq!(*written.borrow(), b"/host/file");
+
+        // keep == false: the plain translation again.
+        let kept = translate_unlinked_path(
+            -100,
+            b"/file",
+            false,
+            true,
+            |_, _, _| Ok(None),
+            |_, _, _| panic!("translate_path_guest must not be called"),
+            |_| panic!("set_sysarg_path must not be called"),
+        );
+        assert_eq!(kept, Ok(None));
+
+        // A NULL path is translated as such.
+        let kept = translate_unlinked_path(
+            -100,
+            b"",
+            true,
+            true,
+            |_, path, _| {
+                assert!(path.is_empty());
+                Ok(None)
+            },
+            |_, _, _| panic!("translate_path_guest must not be called"),
+            |_| panic!("set_sysarg_path must not be called"),
+        );
+        assert_eq!(kept, Ok(None));
+
+        // A failing guest translation: -errno.
+        let kept = translate_unlinked_path(
+            -100,
+            b"/file",
+            true,
+            true,
+            |_, _, _| panic!("translate_path2 must not be called"),
+            |_, _, _| Err(-2),
+            |_| panic!("set_sysarg_path must not be called"),
+        );
+        assert_eq!(kept, Err(-2));
     }
 }
