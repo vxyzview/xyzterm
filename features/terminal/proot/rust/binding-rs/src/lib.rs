@@ -329,6 +329,90 @@ impl Bindings {
         Ok(index)
     }
 
+    /// Port of `initialize_binding()`: canonicalize the guest part of a
+    /// pending binding, then insert it in the guest and host lists.
+    ///
+    /// All bindings but "/" are canonicalized (the exception is required to
+    /// bootstrap it), in the guest namespace through `host` (the tracee's
+    /// rootfs); a trailing "!" asks for the final component not to be
+    /// dereferenced, and so does a host path that is a directory (the tracee
+    /// must perceive a symlink guest target as a directory). The finality is
+    /// chopped as `substitute_binding()` expects it.
+    ///
+    /// `host_mode` is `lstat(host)`'s mode (`None` on error), which gives
+    /// `glue_type` (S_IFREG for anything that isn't a directory, as
+    /// `build_glue()` can't make devices or links): it is put in
+    /// `glue_type`, then reset to 0. Returns the -errno of a
+    /// canonicalization that failed (the binding is left out), 0 otherwise.
+    pub fn initialize_binding<H: path_canon_rs::Host>(
+        &mut self,
+        index: usize,
+        host: &mut H,
+        host_mode: Option<u32>,
+        glue_type: &mut u32,
+    ) -> i32 {
+        const S_IFMT: u32 = 0o170000;
+        const S_IFDIR: u32 = 0o040000;
+        const S_IFLNK: u32 = 0o120000;
+        const S_IFCHR: u32 = 0o020000;
+        const S_IFBLK: u32 = 0o060000;
+
+        if compare_paths2(&self.bindings[index].guest.path, b"/") != Comparison::PathsAreEqual {
+            let mut path = String::from_utf8_lossy(&self.bindings[index].guest.path).into_owned();
+            let length = path.len();
+            debug_assert!(length > 0);
+
+            // Does the user explicitly tell not to dereference the guest
+            // path?
+            let mut dereference = path.as_bytes()[length - 1] != b'!';
+            if !dereference {
+                path.truncate(length - 1);
+            }
+
+            // Initial state before canonicalization.
+            self.bindings[index].guest.set(b"/");
+
+            // Remember the type of the final component, it will be used in
+            // build_glue() later: a symlink host is coerced to S_IFREG like
+            // char/block devices.
+            *glue_type = match host_mode {
+                Some(mode) if mode & S_IFMT == S_IFDIR => S_IFDIR,
+                Some(mode) if !matches!(mode & S_IFMT, S_IFBLK | S_IFCHR | S_IFLNK) => {
+                    mode & S_IFMT
+                }
+                _ => 0o100000, // S_IFREG
+            };
+
+            // When the source is a directory but the guest target is a
+            // symlink, the tracee must perceive the target as a directory:
+            // keep the literal target path.
+            if host_mode.is_some_and(|mode| mode & S_IFMT == S_IFDIR) {
+                dereference = false;
+            }
+
+            // Sanitize the guest path of the binding within the alternate
+            // rootfs, since substitute_binding() assumes it.
+            let mut guest_path = String::from("/");
+            if let Err(status) =
+                path_canon_rs::canonicalize(host, &path, dereference, &mut guest_path, 0)
+            {
+                self.bindings[index].guest.set(b"/");
+                return status;
+            }
+
+            // Remove the trailing "/" or "/." as expected by
+            // substitute_binding().
+            let chopped = path_string_rs::chop_finality(&guest_path);
+            self.bindings[index].guest.set(chopped.as_bytes());
+
+            // Disable definitively the creation of the glue for this binding.
+            *glue_type = 0;
+        }
+
+        self.insort_binding2(index);
+        0
+    }
+
     /// Port of `insort_binding3()` followed by `insort_binding2()`: create
     /// a binding and insert it in the guest and host lists, sorted so the
     /// longest path comes first. The index of the new binding is returned.
@@ -862,6 +946,70 @@ mod tests {
         assert_eq!(
             bindings.new_binding(long.as_bytes(), None, || unreachable!(), false),
             Err(-ENAMETOOLONG)
+        );
+    }
+
+    #[test]
+    fn initializing_a_binding_canonicalizes_its_guest_path() {
+        use path_canon_rs::RealFilesystemHost;
+
+        let mut host = RealFilesystemHost;
+        let mut bindings = Bindings::new();
+
+        // The rootfs binding is not canonicalized: it bootstraps the others.
+        let root = bindings
+            .new_binding(b"/", None, || unreachable!(), true)
+            .unwrap();
+        let mut glue_type = 1234;
+        assert_eq!(
+            bindings.initialize_binding(root, &mut host, Some(0o040755), &mut glue_type),
+            0
+        );
+        assert_eq!(glue_type, 1234);
+        assert_eq!(bindings.binding(Side::Guest, 0).guest.path, b"/");
+
+        // A directory binding on /tmp: canonicalized, trailing "/" or "/."
+        // chopped, the glue type disabled.
+        let tmp = bindings
+            .new_binding(b"/tmp", Some(b"/tmp/./"), || unreachable!(), false)
+            .unwrap();
+        let mut glue_type = 0;
+        assert_eq!(
+            bindings.initialize_binding(tmp, &mut host, Some(0o040755), &mut glue_type),
+            0
+        );
+        assert_eq!(glue_type, 0);
+        assert_eq!(
+            bindings.binding(Side::Guest, 0).guest.path.as_slice(),
+            b"/tmp"
+        );
+
+        // A missing guest path: the -errno, the binding left out of the
+        // lists.
+        let missing = bindings
+            .new_binding(b"/tmp", Some(b"/no/such/path"), || unreachable!(), false)
+            .unwrap();
+        let mut glue_type = 0;
+        assert_eq!(
+            bindings.initialize_binding(missing, &mut host, Some(0o040755), &mut glue_type),
+            -2
+        );
+        assert_eq!(bindings.len(Side::Guest), 2);
+
+        // A regular file: the glue type is kept while canonicalizing, by
+        // the final component's type.
+        let file = bindings
+            .new_binding(b"/tmp", Some(b"/tmp//"), || unreachable!(), false)
+            .unwrap();
+        let mut glue_type = 0;
+        assert_eq!(
+            bindings.initialize_binding(file, &mut host, Some(0o100644), &mut glue_type),
+            0
+        );
+        assert_eq!(glue_type, 0);
+        assert_eq!(
+            bindings.binding(Side::Guest, 0).guest.path.as_slice(),
+            b"/tmp"
         );
     }
 

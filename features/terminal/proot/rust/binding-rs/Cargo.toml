@@ -15,6 +15,7 @@ shadow = []
 [dependencies]
 path-rs = { path = "../path-rs" }
 path-string-rs = { path = "../path-string-rs" }
+path-canon-rs = { path = "../path-canon-rs" }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
