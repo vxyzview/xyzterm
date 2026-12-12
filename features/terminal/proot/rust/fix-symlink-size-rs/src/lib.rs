@@ -330,6 +330,36 @@ pub fn peer_credentials(
     })
 }
 
+/// The `AF_*` and `NETLINK_*` values of `is_audit_socket()`.
+pub const AF_NETLINK: u64 = 16;
+pub const NETLINK_AUDIT: u64 = 9;
+
+/// The C's `-EPROTONOSUPPORT`.
+pub const EPROTONOSUPPORT: i32 = -93;
+
+/// Port of `bool is_audit_socket(const Tracee *tracee)`'s decision, the
+/// socket arguments already read: whether `socket(AF_NETLINK, _, NETLINK_AUDIT)`
+/// creates a netlink audit socket. `args` is the C's `args[3]`:
+/// domain, type, protocol.
+pub fn is_audit_socket(args: &[u64; 3]) -> bool {
+    args[0] == AF_NETLINK && args[2] == NETLINK_AUDIT
+}
+
+/// Port of `int handle_socket_exit_end(Tracee *tracee, Config *config)`:
+/// the result of the socket syscall, once the kernel answered `result`.
+/// Only permission errors are overridden, and only to emulate the audit
+/// functionality a kernel may not have compiled in, when the tracee was
+/// supposed to have the capability -- that is, is root.
+pub fn handle_socket_exit_end(result: i32, audit_socket: bool, config: &FakeId) -> i32 {
+    if result != EPERM && result != EACCES {
+        return 0;
+    }
+    if audit_socket && config.euid == 0 {
+        return EPROTONOSUPPORT;
+    }
+    0
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1106,6 +1136,31 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn an_audit_socket_is_emulated_for_root_only() {
+        let root = FakeId {
+            euid: 0,
+            ..FakeId::default()
+        };
+        let user = FakeId {
+            euid: 1000,
+            ..FakeId::default()
+        };
+        let audit = [AF_NETLINK, 3, NETLINK_AUDIT];
+        assert!(is_audit_socket(&audit));
+        assert!(!is_audit_socket(&[AF_NETLINK, 3, 0]));
+        assert!(!is_audit_socket(&[2, 3, NETLINK_AUDIT]));
+
+        // A permission error on an audit socket for root: the kernel's
+        // audit support is emulated.
+        assert_eq!(handle_socket_exit_end(EPERM, true, &root), EPROTONOSUPPORT);
+        // For a user, or another error, or another socket: nothing.
+        assert_eq!(handle_socket_exit_end(EPERM, true, &user), 0);
+        assert_eq!(handle_socket_exit_end(-13, true, &root), EPROTONOSUPPORT);
+        assert_eq!(handle_socket_exit_end(-22, true, &root), 0);
+        assert_eq!(handle_socket_exit_end(EPERM, false, &root), 0);
     }
 
     #[test]
