@@ -277,6 +277,59 @@ pub fn get_real_mode(mode: u32, path: &[u8]) -> u32 {
     real_mode
 }
 
+/// `struct ucred` (`sys/socket.h`): who the peer of a socket is.
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Ucred {
+    pub pid: i32,
+    pub uid: u32,
+    pub gid: u32,
+}
+
+/// Port of `bool is_peercred_getsockopt(const Tracee *tracee, word_t *optval)`
+/// (`extension/fake_id0/getsockopt.c`), the part of it after the socketcall
+/// arguments are read: whether the getsockopt(2) asks for the credentials of
+/// the peer of a socket, answering where they are reported.
+///
+/// `args` is the C's `args[4]`: sockfd, level, optname, optval.
+pub fn is_peercred_getsockopt(args: &[u64; 4]) -> Option<u64> {
+    const SOL_SOCKET: u64 = 1;
+    const SO_PEERCRED: u64 = 17;
+
+    if args[1] != SOL_SOCKET || args[2] != SO_PEERCRED {
+        return None;
+    }
+    Some(args[3])
+}
+
+/// Port of `int handle_getsockopt_exit_end(Tracee *tracee)`'s rewriting of the
+/// credentials: the peer's uid and gid are reported as the ids of its
+/// fake_id0 config, if it has one. `peer_config` is that config, or `None`
+/// when the peer has none or another PRoot runs it; `own_config` is the
+/// tracee's, used when the peer runs as the real uid (`real_uid`).
+///
+/// Returns the credentials to write back, or `None` to leave them alone.
+pub fn peer_credentials(
+    cred: Ucred,
+    peer_config: Option<&FakeId>,
+    own_config: &FakeId,
+    real_uid: u32,
+) -> Option<Ucred> {
+    let mut peer_config = peer_config;
+    // A peer under another PRoot instance (or none) that runs as our real
+    // uid is the same user: report it with this tracee's own fake ids, as
+    // the tracee's getuid() does.
+    if peer_config.is_none() && cred.uid == real_uid {
+        peer_config = Some(own_config);
+    }
+    let peer_config = peer_config?;
+    Some(Ucred {
+        pid: cred.pid,
+        uid: peer_config.euid,
+        gid: peer_config.egid,
+    })
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1053,6 +1106,52 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn the_peer_credentials_are_reported_with_the_peer_ids() {
+        // Only SO_PEERCRED on SOL_SOCKET is answered.
+        let args = [3, 1, 17, 0x5000];
+        assert_eq!(is_peercred_getsockopt(&args), Some(0x5000));
+        assert_eq!(is_peercred_getsockopt(&[3, 1, 16, 0x5000]), None);
+        assert_eq!(is_peercred_getsockopt(&[3, 0, 17, 0x5000]), None);
+
+        let cred = Ucred {
+            pid: 42,
+            uid: 1000,
+            gid: 1000,
+        };
+        let own = FakeId {
+            euid: 2000,
+            egid: 200,
+            ..FakeId::default()
+        };
+        let peer = FakeId {
+            euid: 3000,
+            egid: 300,
+            ..FakeId::default()
+        };
+
+        // The peer's own config wins.
+        assert_eq!(
+            peer_credentials(cred, Some(&peer), &own, 1000),
+            Some(Ucred {
+                pid: 42,
+                uid: 3000,
+                gid: 300
+            })
+        );
+        // Without one, a peer of the real uid is this user: our ids.
+        assert_eq!(
+            peer_credentials(cred, None, &own, 1000),
+            Some(Ucred {
+                pid: 42,
+                uid: 2000,
+                gid: 200
+            })
+        );
+        // Another real uid is left alone.
+        assert_eq!(peer_credentials(cred, None, &own, 0), None);
     }
 
     #[test]
