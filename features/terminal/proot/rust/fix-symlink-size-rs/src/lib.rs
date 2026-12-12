@@ -72,6 +72,80 @@ pub fn get_permissions(mode: u32, config: &FakeId, uses_real: bool) -> i32 {
 /// What `read_meta_file()` answers: the mode, owner and group of a meta file.
 pub type MetaEntry = (u32, u32, u32);
 
+/// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
+/// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
+/// not -errno).
+pub fn path_exists(path: &[u8]) -> i32 {
+    use std::os::unix::ffi::OsStrExt;
+    if std::path::Path::new(std::ffi::OsStr::from_bytes(path)).exists() {
+        0
+    } else {
+        -1
+    }
+}
+
+/// Port of `int read_meta_file(char path[PATH_MAX], mode_t *mode, uid_t *owner,
+/// gid_t *group, Config *config)`: the mode, owner and group a meta file
+/// records, as `"<octal mode>\n<owner>\n<group>\n"` written by
+/// [`write_meta_file`]. A missing (or unreadable) meta file is permissive:
+/// everything for the emulated ids, mode 0o755.
+///
+/// Fields the file doesn't hold are left at 0, where the C leaves whatever
+/// `fscanf()` wrote.
+pub fn read_meta_file(path: &[u8], config: &FakeId) -> MetaEntry {
+    use std::os::unix::ffi::OsStrExt;
+    let content = match std::fs::read(std::ffi::OsStr::from_bytes(path)) {
+        Ok(content) => content,
+        Err(_) => return (otod(755) as u32, config.euid, config.egid),
+    };
+    let text = String::from_utf8_lossy(&content);
+    let mut fields = text.split_whitespace();
+    let mode = fields
+        .next()
+        .and_then(|field| field.parse::<i32>().ok())
+        .map(|mode| otod(mode) as u32)
+        .unwrap_or(0);
+    let owner = fields
+        .next()
+        .and_then(|field| field.parse::<u32>().ok())
+        .unwrap_or(0);
+    let group = fields
+        .next()
+        .and_then(|field| field.parse::<u32>().ok())
+        .unwrap_or(0);
+    (mode, owner, group)
+}
+
+/// Port of `int write_meta_file(char path[PATH_MAX], mode_t mode, uid_t owner,
+/// gid_t group, bool is_creat, Config *config)`: record them in the meta file
+/// at `path`. When `is_creat`, the umask applies, as it would to a real
+/// creation. Returns -1 when the file can't be written (the C returns it with
+/// errno set), 0 otherwise.
+pub fn write_meta_file(
+    path: &[u8],
+    mode: u32,
+    owner: u32,
+    group: u32,
+    is_creat: bool,
+    config: &FakeId,
+) -> i32 {
+    use std::io::Write;
+    use std::os::unix::ffi::OsStrExt;
+
+    let mode = if is_creat {
+        mode & !config.umask & 0o777
+    } else {
+        mode
+    };
+    let Ok(mut file) = std::fs::File::create(std::ffi::OsStr::from_bytes(path)) else {
+        return -1;
+    };
+    if write!(file, "{}\n{}\n{}\n", dtoo(mode as i32), owner, group).is_err() {
+        return -1;
+    }
+    0
+}
+
 /// Port of `int check_dir_perms(Tracee *tracee, char type, char path[PATH_MAX],
 /// char rel_path[PATH_MAX], Config *config)` (`extension/fake_id0/helper_functions.c`):
 /// check the permissions of every directory of `path`, up to `rel_path`:
@@ -720,5 +794,42 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn a_meta_file_round_trips_through_the_file_system() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = std::env::temp_dir().join(format!(
+            "meta-file-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bytes = |path: &std::path::Path| path.as_os_str().as_bytes().to_vec();
+        let meta = bytes(&dir.join(".proot-meta-file.file"));
+        let config = FakeId {
+            euid: 1000,
+            egid: 100,
+            umask: 0o022,
+            ..FakeId::default()
+        };
+
+        // A missing meta file is permissive.
+        assert_eq!(read_meta_file(&meta, &config), (0o755, 1000, 100));
+
+        // Written in octal, read back as the mode.
+        assert_eq!(write_meta_file(&meta, 0o644, 1000, 100, false, &config), 0);
+        assert_eq!(read_meta_file(&meta, &config), (0o644, 1000, 100));
+
+        // A creation applies the umask.
+        assert_eq!(write_meta_file(&meta, 0o666, 0, 0, true, &config), 0);
+        assert_eq!(read_meta_file(&meta, &config), (0o644, 0, 0));
+
+        // Unwritable: -1.
+        let gone = bytes(&dir.join("gone/file"));
+        assert_eq!(write_meta_file(&gone, 0o644, 0, 0, false, &config), -1);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
