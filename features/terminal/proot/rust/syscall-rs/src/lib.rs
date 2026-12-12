@@ -149,7 +149,7 @@ pub fn get_sysarg_path<R: SyscallRegs, M>(
     reg: Reg,
 ) -> Result<Vec<u8>, i32>
 where
-    M: FnMut(u64, usize) -> Result<Vec<u8>, i32>,
+    M: FnMut(u64, usize) -> Result<Vec<u8>, i32> + ?Sized,
 {
     let src = regs.peek(false, reg);
     // The parameter may be NULL, which some syscalls allow (utimensat(2)).
@@ -206,6 +206,185 @@ pub fn set_sysarg_path<
     let mut data = path[..length].to_vec();
     data.push(0);
     set_sysarg_data(regs, alloc, write, &data, reg)
+}
+
+/// `translate_path2()` of `syscall/enter.c`: translate the path `reg` of the
+/// current syscall holds, for an argument of `type` (a symlink's target is
+/// not dereferenced), and put the result back in the tracee's memory.
+///
+/// `translate` is `translate_path(tracee, new_path, dir_fd, path,
+/// type != SYMLINK)` and `set_sysarg_path` the one above. An empty path (a
+/// NULL argument) is left alone. Returns -errno or 0.
+pub fn translate_path2<R, T>(
+    regs: &mut R,
+    memory: &mut SysargMemory,
+    dir_fd: i32,
+    path: &[u8],
+    reg: Reg,
+    is_symlink_target: bool,
+    translate: T,
+) -> i32
+where
+    R: SyscallRegs,
+    T: FnOnce(i32, &[u8], bool) -> Result<Vec<u8>, i32>,
+{
+    // Special case where the argument was NULL.
+    if path.is_empty() {
+        return 0;
+    }
+
+    // Translate the original path.
+    let new_path = match translate(dir_fd, path, !is_symlink_target) {
+        Ok(new_path) => new_path,
+        Err(status) => return status,
+    };
+
+    match set_sysarg_path(regs, &mut memory.alloc, &mut memory.write, &new_path, reg) {
+        Ok(_) => 0,
+        Err(status) => status,
+    }
+}
+
+/// The tracee's memory, as the path translation functions need it: a way to
+/// read a path, and to write a new one.
+pub struct SysargMemory<'a> {
+    /// `read_string(tracee, dst, src, max)`.
+    pub read: &'a mut MemoryRead<'a>,
+    /// `alloc_mem(tracee, size)`.
+    pub alloc: &'a mut (dyn FnMut(usize) -> u64 + 'a),
+    /// `write_data(tracee, dest, src, size)`.
+    pub write: &'a mut MemoryWrite<'a>,
+}
+
+/// Reading the tracee's memory: an address and a size in, the bytes out.
+pub type MemoryRead<'a> = dyn FnMut(u64, usize) -> Result<Vec<u8>, i32> + 'a;
+
+/// Writing the tracee's memory: an address and the bytes in.
+pub type MemoryWrite<'a> = dyn FnMut(u64, &[u8]) -> Result<(), i32> + 'a;
+
+/// `translate_sysarg()` of `syscall/enter.c`: read the path `reg` of the
+/// current syscall holds, with `get_sysarg_path`, and translate it relative
+/// to the working directory with [`translate_path2`].
+pub fn translate_sysarg<R, T>(
+    regs: &mut R,
+    memory: &mut SysargMemory,
+    get_sysarg_path_reg: Reg,
+    reg: Reg,
+    is_symlink_target: bool,
+    translate: T,
+) -> i32
+where
+    R: SyscallRegs,
+    T: FnOnce(i32, &[u8], bool) -> Result<Vec<u8>, i32>,
+{
+    const AT_FDCWD: i32 = -100;
+
+    // Extract the original path.
+    let read = &mut *memory.read;
+    let old_path = match get_sysarg_path(regs, read, get_sysarg_path_reg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+
+    translate_path2(
+        regs,
+        memory,
+        AT_FDCWD,
+        &old_path,
+        reg,
+        is_symlink_target,
+        translate,
+    )
+}
+
+/// When [`translate_unlinked_path`] should look for a binding to the file
+/// it removes: `keep` is the C's argument, `bind_mount_emulated` its global.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct KeepBoundFile {
+    pub keep: bool,
+    pub bind_mount_emulated: bool,
+}
+
+/// What [`translate_unlinked_path`] did with the paths.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct UnlinkedPath {
+    /// -errno or 0.
+    pub status: i32,
+    /// The host path of the file, when looked for.
+    pub host_path: Vec<u8>,
+    /// The guest path of the file, when looked for.
+    pub guest_path: Vec<u8>,
+}
+
+/// `translate_unlinked_path()` of `syscall/enter.c`: translate the path
+/// `reg` of unlink(2) or unlinkat(2), relative to `dir_fd`, as
+/// [`translate_path2`] does. If `keep` is true, the host and guest paths of
+/// the file to remove may be reported, for `keep_bound_file()`; the guest
+/// path is left as is, or emptied, otherwise.
+///
+/// `bind_mount_emulated` is the C's global of that name (whether the guest
+/// made a bind mount), `translate_path_guest` the C's, and `set_sysarg_path`
+/// the one above.
+pub fn translate_unlinked_path<R, T, G>(
+    regs: &mut R,
+    memory: &mut SysargMemory,
+    dir_fd: i32,
+    reg: Reg,
+    keep: KeepBoundFile,
+    translate_path2_fn: T,
+    translate_path_guest: G,
+) -> UnlinkedPath
+where
+    R: SyscallRegs,
+    T: FnOnce(&mut R, &mut SysargMemory, i32, &[u8], Reg) -> i32,
+    G: FnOnce(i32, &[u8], bool) -> Result<(Vec<u8>, Vec<u8>), i32>,
+{
+    let read = &mut *memory.read;
+    let user_path = match get_sysarg_path(regs, read, reg) {
+        Ok(path) => path,
+        Err(status) => {
+            return UnlinkedPath {
+                status,
+                ..UnlinkedPath::default()
+            }
+        }
+    };
+
+    // Bind mounts are rare, unlinks are not: look for a binding to the file
+    // only once the guest made one. The bindings of the command line are
+    // left out until then.
+    if !keep.keep || !keep.bind_mount_emulated || user_path.is_empty() {
+        let status = translate_path2_fn(regs, memory, dir_fd, &user_path, reg);
+        let _ = status;
+        return UnlinkedPath {
+            status,
+            ..UnlinkedPath::default()
+        };
+    }
+
+    let (host_path, guest_path) = match translate_path_guest(dir_fd, &user_path, false) {
+        Ok(paths) => paths,
+        Err(status) => {
+            return UnlinkedPath {
+                status,
+                host_path: Vec::new(),
+                guest_path: Vec::new(),
+            }
+        }
+    };
+
+    match set_sysarg_path(regs, &mut memory.alloc, &mut memory.write, &host_path, reg) {
+        Ok(_) => UnlinkedPath {
+            status: 0,
+            host_path,
+            guest_path,
+        },
+        Err(status) => UnlinkedPath {
+            status,
+            host_path: Vec::new(),
+            guest_path: Vec::new(),
+        },
+    }
 }
 
 /// `is_voided_syscall()`: whether the syscall number `version` holds is the
@@ -618,6 +797,201 @@ mod tests {
         assert!(host.restore_original_regs);
         assert_eq!(host.status, 0);
         assert_eq!(host.prints.last().unwrap().1, "sysexit end");
+    }
+
+    #[test]
+    fn a_path_argument_is_translated_in_place() {
+        let mut regs = FakeRegs::default();
+        regs.set(Reg::Arg1, 0x1000);
+        let mut read =
+            |_address: u64, _size: usize| -> Result<Vec<u8>, i32> { Ok(b"/guest/a\0".to_vec()) };
+        let mut alloc = |size: usize| {
+            assert_eq!(size, b"/host/a\0".len());
+            0x2000
+        };
+        let written = std::cell::RefCell::new(Vec::new());
+        let mut write = |address: u64, data: &[u8]| {
+            assert_eq!(address, 0x2000);
+            written.borrow_mut().extend_from_slice(data);
+            Ok(())
+        };
+        let status = {
+            let mut memory = SysargMemory {
+                read: &mut read,
+                alloc: &mut alloc,
+                write: &mut write,
+            };
+            translate_sysarg(
+                &mut regs,
+                &mut memory,
+                Reg::Arg1,
+                Reg::Arg1,
+                false,
+                |dir_fd, path, deref_final| {
+                    assert_eq!(dir_fd, -100);
+                    assert_eq!(path, b"/guest/a");
+                    assert!(deref_final);
+                    Ok(b"/host/a".to_vec())
+                },
+            )
+        };
+        assert_eq!(status, 0);
+        assert_eq!(*written.borrow(), b"/host/a\0".to_vec());
+        assert_eq!(regs.peek(false, Reg::Arg1), 0x2000);
+
+        // A symlink target is not dereferenced.
+        let mut regs = FakeRegs::default();
+        regs.set(Reg::Arg2, 0x1000);
+        let mut read =
+            |_address: u64, _size: usize| -> Result<Vec<u8>, i32> { Ok(b"/guest/b\0".to_vec()) };
+        let mut alloc = |_size: usize| 0x2000;
+        let mut write = |_address: u64, _data: &[u8]| Ok(());
+        let mut memory = SysargMemory {
+            read: &mut read,
+            alloc: &mut alloc,
+            write: &mut write,
+        };
+        assert_eq!(
+            translate_sysarg(
+                &mut regs,
+                &mut memory,
+                Reg::Arg2,
+                Reg::Arg2,
+                true,
+                |_, _, deref_final| {
+                    assert!(!deref_final);
+                    Ok(b"/host/b".to_vec())
+                },
+            ),
+            0
+        );
+
+        // A translation error is the C's.
+        let mut regs = FakeRegs::default();
+        regs.set(Reg::Arg1, 0x1000);
+        let mut read =
+            |_address: u64, _size: usize| -> Result<Vec<u8>, i32> { Ok(b"/guest/c\0".to_vec()) };
+        let mut alloc = |_size: usize| panic!("nothing is written");
+        let mut write = |_address: u64, _data: &[u8]| panic!("nothing is written");
+        let mut memory = SysargMemory {
+            read: &mut read,
+            alloc: &mut alloc,
+            write: &mut write,
+        };
+        assert_eq!(
+            translate_sysarg(
+                &mut regs,
+                &mut memory,
+                Reg::Arg1,
+                Reg::Arg1,
+                false,
+                |_, _, _| Err(-2),
+            ),
+            -2
+        );
+    }
+
+    #[test]
+    fn an_unlinked_path_is_kept_only_for_bind_mounts() {
+        let mut regs = FakeRegs::default();
+        regs.set(Reg::Arg1, 0x1000);
+        let mut read =
+            |_address: u64, _size: usize| -> Result<Vec<u8>, i32> { Ok(b"/guest/gone\0".to_vec()) };
+        let mut alloc = |_size: usize| 0x2000;
+        let mut write = |_address: u64, _data: &[u8]| Ok(());
+        let mut memory = SysargMemory {
+            read: &mut read,
+            alloc: &mut alloc,
+            write: &mut write,
+        };
+
+        // No bind mount was emulated: the plain translation is enough.
+        let mut translated = None;
+        let result = translate_unlinked_path(
+            &mut regs,
+            &mut memory,
+            -100,
+            Reg::Arg1,
+            KeepBoundFile {
+                keep: true,
+                bind_mount_emulated: false,
+            },
+            |_regs, _memory, dir_fd, path, _reg| {
+                translated = Some((dir_fd, path.to_vec()));
+                0
+            },
+            |_, _, _| panic!("no binding is looked for"),
+        );
+        assert_eq!(result.status, 0);
+        assert_eq!(translated, Some((-100, b"/guest/gone".to_vec())));
+
+        // A bind mount was emulated: the host path is set, and both are
+        // reported.
+        let mut regs = FakeRegs::default();
+        regs.set(Reg::Arg1, 0x1000);
+        let mut alloc = |_size: usize| 0x2000;
+        let written = std::cell::RefCell::new(Vec::new());
+        let mut write = |_address: u64, data: &[u8]| {
+            written.borrow_mut().extend_from_slice(data);
+            Ok(())
+        };
+        let result = {
+            let mut memory = SysargMemory {
+                read: &mut read,
+                alloc: &mut alloc,
+                write: &mut write,
+            };
+            translate_unlinked_path(
+                &mut regs,
+                &mut memory,
+                -100,
+                Reg::Arg1,
+                KeepBoundFile {
+                    keep: true,
+                    bind_mount_emulated: true,
+                },
+                |_, _, _, _, _| panic!("the paths are looked for"),
+                |dir_fd, path, deref_final| {
+                    assert_eq!(dir_fd, -100);
+                    assert_eq!(path, b"/guest/gone");
+                    assert!(!deref_final);
+                    Ok((b"/host/gone".to_vec(), b"/guest/gone".to_vec()))
+                },
+            )
+        };
+        assert_eq!(
+            result,
+            UnlinkedPath {
+                status: 0,
+                host_path: b"/host/gone".to_vec(),
+                guest_path: b"/guest/gone".to_vec()
+            }
+        );
+        assert_eq!(*written.borrow(), b"/host/gone\0".to_vec());
+
+        // An error empties both paths.
+        let mut regs = FakeRegs::default();
+        regs.set(Reg::Arg1, 0x1000);
+        let mut memory = SysargMemory {
+            read: &mut read,
+            alloc: &mut alloc,
+            write: &mut write,
+        };
+        let result = translate_unlinked_path(
+            &mut regs,
+            &mut memory,
+            -100,
+            Reg::Arg1,
+            KeepBoundFile {
+                keep: true,
+                bind_mount_emulated: true,
+            },
+            |_, _, _, _, _| 0,
+            |_, _, _| Err(-5),
+        );
+        assert_eq!(result.status, -5);
+        assert!(result.host_path.is_empty());
+        assert!(result.guest_path.is_empty());
     }
 
     #[test]
