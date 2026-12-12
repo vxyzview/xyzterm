@@ -387,6 +387,25 @@ where
     }
 }
 
+/// `force_fork_sysexit()`, `keep_pushed_args()` and `request_sysexit()` of
+/// `syscall/enter.c`: force PRoot to intercept the exit stage of the syscall
+/// the tracee is entering (see [`SyscallHost::set_sysexit_pending`] and
+/// [`SyscallHost::set_restart_how`]).
+///
+/// - `force_fork_sysexit`: for fork(2)-like syscalls.
+/// - `keep_pushed_args`: the arguments now point below the stack pointer;
+///   on the seccomp PTRACE_CONT fast path the stack pointer is given back
+///   before the syscall runs, so a signal handler interrupting a blocking
+///   syscall could overwrite them, and the syscall would be restarted with
+///   garbage arguments. The exit stage keeps it lowered until the syscall is
+///   over.
+/// - `request_sysexit`: the syscall is filtered without FILTER_SYSEXIT
+///   because its exit stage only has work for some arguments.
+pub fn request_sysexit<H: SyscallHost>(host: &mut H) {
+    host.set_sysexit_pending(true);
+    host.set_restart_how(PTRACE_SYSCALL);
+}
+
 /// `is_voided_syscall()`: whether the syscall number `version` holds is the
 /// avoider, ie. whether PRoot replaced the syscall the tracee asked for with
 /// a no-op in order to answer it itself.
@@ -797,6 +816,14 @@ mod tests {
         assert!(host.restore_original_regs);
         assert_eq!(host.status, 0);
         assert_eq!(host.prints.last().unwrap().1, "sysexit end");
+    }
+
+    #[test]
+    fn a_sysexit_is_requested() {
+        let mut host = FakeHost::default();
+        request_sysexit(&mut host);
+        assert!(host.sysexit_pending);
+        assert_eq!(host.restart_how, PTRACE_SYSCALL);
     }
 
     #[test]
