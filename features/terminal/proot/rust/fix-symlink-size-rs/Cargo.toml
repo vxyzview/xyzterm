@@ -1,0 +1,10 @@
+[package]
+name = "fix-symlink-size-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Rust port of proot's fix_symlink_size extension (correct lstat sizes of links)"
+
+[dependencies]
+statx-rs = { path = "../statx-rs" }
+sysnum-rs = { path = "../sysnum-rs" }
