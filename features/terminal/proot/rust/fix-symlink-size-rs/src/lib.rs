@@ -360,6 +360,89 @@ pub fn handle_socket_exit_end(result: i32, audit_socket: bool, config: &FakeId) 
     0
 }
 
+/// `MAX_CONTROLLEN` of `handle_sendmsg_enter_end()`.
+pub const MAX_CONTROLLEN: usize = 1024;
+
+/// What [`sendmsg_fixup_credentials`] finds in the control buffer: the
+/// SCM_CREDENTIALS message it rewrote, if any.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct SendmsgFixup {
+    /// The control buffer, with the rewritten credentials.
+    pub control: Vec<u8>,
+    /// Whether a SCM_CREDENTIALS message was found and rewritten.
+    pub modified: bool,
+}
+
+/// Port of `handle_sendmsg_enter_end()`'s walk over the control messages of
+/// a sendmsg(2) (`extension/fake_id0/sendmsg.c`): the uid and gid of every
+/// SCM_CREDENTIALS message are set to the ones PRoot really has (the pid is
+/// kept). `control` is the control buffer read from the tracee,
+/// `sizeof_cmsghdr` and `alignofmask_cmsghdr` its layout's sizes (12 and 3
+/// for a 32-bit ABI on a 64-bit kernel, 16 and 7 otherwise).
+///
+/// Returns `None` where the C gives up (`return 0`, no fixup), and the
+/// buffer with `modified` set otherwise.
+pub fn sendmsg_fixup_credentials(
+    control: &[u8],
+    sizeof_cmsghdr: usize,
+    alignofmask_cmsghdr: usize,
+    real_uid: u32,
+    real_gid: u32,
+) -> SendmsgFixup {
+    // struct cmsghdr { size_t cmsg_len; int cmsg_level; int cmsg_type; }.
+    // Its first three words are read as the ABI's words.
+    const SOL_SOCKET: i32 = 1;
+    const SCM_CREDENTIALS: i32 = 2;
+    // sizeof(struct ucred).
+    const SIZEOF_UCRED: usize = 12;
+
+    let mut control = control.to_vec();
+    let mut modified = false;
+    let mut position = 0;
+    while position < control.len() {
+        if control.len() - position < sizeof_cmsghdr {
+            // Malformed: the header didn't fit in the last entry.
+            return SendmsgFixup::default();
+        }
+
+        let header = &control[position..position + sizeof_cmsghdr];
+        let (cmsg_len, cmsg_level, cmsg_type) = if sizeof_cmsghdr == 12 {
+            // A 32-bit ABI: three 32-bit fields.
+            let word = |i: usize| u32::from_ne_bytes(header[i * 4..i * 4 + 4].try_into().unwrap());
+            (word(0) as usize, word(1) as i32, word(2) as i32)
+        } else {
+            // Three words: size_t, then two ints.
+            let word_size = std::mem::size_of::<usize>();
+            let cmsg_len = usize::from_ne_bytes(header[..word_size].try_into().unwrap());
+            let level = i32::from_ne_bytes(header[word_size..word_size + 4].try_into().unwrap());
+            let r#type =
+                i32::from_ne_bytes(header[word_size + 4..word_size + 8].try_into().unwrap());
+            (cmsg_len, level, r#type)
+        };
+
+        if cmsg_len < sizeof_cmsghdr || cmsg_len > control.len() - position {
+            // Malformed: the header or body didn't fit in the entry.
+            return SendmsgFixup::default();
+        }
+
+        if cmsg_level == SOL_SOCKET && cmsg_type == SCM_CREDENTIALS {
+            if cmsg_len != sizeof_cmsghdr + SIZEOF_UCRED {
+                // Malformed: struct ucred size mismatch.
+                return SendmsgFixup::default();
+            }
+            let cred = position + sizeof_cmsghdr;
+            control[cred + 4..cred + 8].copy_from_slice(&real_uid.to_ne_bytes());
+            control[cred + 8..cred + 12].copy_from_slice(&real_gid.to_ne_bytes());
+            modified = true;
+        }
+
+        // Advance to the next message (CMSG_NXTHDR).
+        position += (cmsg_len + alignofmask_cmsghdr) & !alignofmask_cmsghdr;
+    }
+
+    SendmsgFixup { modified, control }
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1135,6 +1218,70 @@ mod tests {
                 &mut belongs
             ),
             0
+        );
+    }
+
+    #[test]
+    fn the_credentials_of_a_sendmsg_are_rewritten() {
+        // A 64-bit cmsghdr: 16 bytes of header, then a 12-byte ucred
+        // (pid, uid, gid).
+        let mut control = Vec::new();
+        control.extend_from_slice(&28usize.to_ne_bytes());
+        control.extend_from_slice(&1i32.to_ne_bytes()); // SOL_SOCKET
+        control.extend_from_slice(&2i32.to_ne_bytes()); // SCM_CREDENTIALS
+        control.extend_from_slice(&7i32.to_ne_bytes()); // pid
+        control.extend_from_slice(&1000u32.to_ne_bytes()); // uid
+        control.extend_from_slice(&1000u32.to_ne_bytes()); // gid
+
+        let fixup = sendmsg_fixup_credentials(&control, 16, 7, 1234, 4321);
+        assert!(fixup.modified);
+        // The pid is kept, the uid and gid are PRoot's.
+        assert_eq!(&fixup.control[16..20], &7i32.to_ne_bytes());
+        assert_eq!(&fixup.control[20..24], &1234u32.to_ne_bytes());
+        assert_eq!(&fixup.control[24..28], &4321u32.to_ne_bytes());
+
+        // Another message: nothing to rewrite.
+        let mut other = control.clone();
+        // cmsg_type is after cmsg_len and cmsg_level.
+        other[12..16].copy_from_slice(&3i32.to_ne_bytes()); // SCM_RIGHTS
+        let fixup = sendmsg_fixup_credentials(&other, 16, 7, 1234, 4321);
+        assert!(!fixup.modified);
+        assert_eq!(fixup.control, other);
+
+        // Malformed ones: no fixup at all.
+        // A header that doesn't fit.
+        assert_eq!(
+            sendmsg_fixup_credentials(&control[..20], 16, 7, 0, 0),
+            SendmsgFixup::default()
+        );
+        // A length beyond the buffer.
+        let mut long = control.clone();
+        long[..8].copy_from_slice(&100usize.to_ne_bytes());
+        assert_eq!(
+            sendmsg_fixup_credentials(&long, 16, 7, 0, 0),
+            SendmsgFixup::default()
+        );
+        // A ucred of the wrong size.
+        let mut short = control.clone();
+        short[..8].copy_from_slice(&20usize.to_ne_bytes());
+        assert_eq!(
+            sendmsg_fixup_credentials(&short, 16, 7, 0, 0),
+            SendmsgFixup::default()
+        );
+
+        // A 32-bit layout: 12 bytes of header, three 32-bit fields.
+        let mut control32 = Vec::new();
+        control32.extend_from_slice(&24u32.to_ne_bytes());
+        control32.extend_from_slice(&1i32.to_ne_bytes());
+        control32.extend_from_slice(&2i32.to_ne_bytes());
+        control32.extend_from_slice(&7i32.to_ne_bytes());
+        control32.extend_from_slice(&1000u32.to_ne_bytes());
+        control32.extend_from_slice(&1000u32.to_ne_bytes());
+        let fixup = sendmsg_fixup_credentials(&control32, 12, 3, 1234, 4321);
+        assert!(fixup.modified);
+        assert_eq!(
+            &fixup.control[16..24],
+            &[1234u32.to_ne_bytes(), 4321u32.to_ne_bytes()].concat()
         );
     }
 
