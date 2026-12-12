@@ -436,7 +436,131 @@ pub fn kernel_cancels_voided_syscall(avoider: i64) -> bool {
     avoider < 0
 }
 
-/// `translate_syscall()`: translate the syscall the tracee stopped in, at
+/// `AF_NETLINK`, as a socket domain.
+pub const AF_NETLINK_DOMAIN: u32 = 16;
+/// `NETLINK_ROUTE`, the only netlink protocol PRoot emulates.
+pub const NETLINK_ROUTE: u32 = 0;
+/// `SOCK_DGRAM`.
+pub const SOCK_DGRAM: u32 = 2;
+/// `SOCK_CLOEXEC`.
+pub const SOCK_CLOEXEC: u32 = 0o2000000;
+/// `SOCK_NONBLOCK`.
+pub const SOCK_NONBLOCK: u32 = 0o4000;
+/// `AF_UNIX`, the domain of the socket that substitutes a netlink one.
+pub const AF_UNIX_DOMAIN: u32 = 1;
+
+/// The result of [`substitute_netlink_socket`]: the socket the tracee asked
+/// for, as the enter stage of socket(2) then makes it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct NetlinkSocketSubstitution {
+    /// Whether the socket is the one PRoot substitutes.
+    pub substituted: bool,
+    /// Whether the socket is a NETLINK_ROUTE one at all (either way, its
+    /// descriptor is recorded at the exit stage).
+    pub netlink_route: bool,
+    /// The type the socket is made with: `*type` of the C.
+    pub r#type: u32,
+    /// The domain the socket is made with: AF_UNIX instead of AF_NETLINK
+    /// when substituted.
+    pub domain: u32,
+    /// The protocol the socket is made with: 0 instead of NETLINK_ROUTE
+    /// when substituted.
+    pub protocol: u32,
+    /// `tracee->pending_fake_netlink_socket` at the exit stage.
+    pub pending_fake: bool,
+    /// `tracee->pending_real_netlink_socket` at the exit stage.
+    pub pending_real: bool,
+}
+
+/// Port of `substitute_netlink_socket()` (`syscall/enter.c`): tell whether
+/// the socket(`domain`, `r#type`, `protocol`) the tracee is about to make is
+/// a NETLINK_ROUTE socket PRoot has to substitute, then `r#type` is the type
+/// of the AF_UNIX socket to make instead. Either way the NETLINK_ROUTE
+/// sockets are recorded at the exit stage (see [`record_netlink_socket`]):
+/// even a real one needs the ack emulation when the tracee thinks it
+/// configures a namespace of its own.
+///
+/// The C also asks the exit stage for the socket (`sysexit_pending = true`,
+/// `restart_how = PTRACE_SYSCALL`): the caller does that when `netlink_route`.
+pub fn substitute_netlink_socket(
+    domain: u32,
+    r#type: u32,
+    protocol: u32,
+    host_blocks: bool,
+) -> NetlinkSocketSubstitution {
+    let mut substitution = NetlinkSocketSubstitution {
+        substituted: false,
+        netlink_route: false,
+        r#type,
+        domain,
+        protocol,
+        pending_fake: false,
+        pending_real: false,
+    };
+
+    if domain != AF_NETLINK_DOMAIN || protocol != NETLINK_ROUTE {
+        return substitution;
+    }
+    substitution.netlink_route = true;
+
+    if !host_blocks {
+        substitution.pending_real = true;
+        return substitution;
+    }
+
+    // A non-blocking socket has to report EAGAIN once the reply is read:
+    // event loops count on it, systemd's sd-netlink for one.
+    substitution.r#type = SOCK_DGRAM | (r#type & (SOCK_CLOEXEC | SOCK_NONBLOCK));
+    substitution.domain = AF_UNIX_DOMAIN;
+    substitution.protocol = 0;
+    substitution.substituted = true;
+    substitution.pending_fake = true;
+    substitution
+}
+
+/// What [`record_netlink_socket`] asks the caller to do: record the
+/// descriptor of the socket that was made, if any.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct NetlinkSocketRecord {
+    /// The descriptor to record, `None` when the socket failed.
+    pub fd: Option<i32>,
+    /// Whether PRoot substitutes the socket (`fake` of
+    /// `add_netlink_socket()`).
+    pub fake: bool,
+    /// Whether the descriptor couldn't be tracked: the C warns
+    /// "can't track netlink socket %d".
+    pub untracked: bool,
+}
+
+/// Port of `record_netlink_socket()` (`syscall/enter.c`): the exit stage of
+/// the socket(2) that returned `result`, see [`substitute_netlink_socket`].
+/// `add` records the descriptor and answers whether it was tracked (the C's
+/// `add_netlink_socket()`).
+pub fn record_netlink_socket(
+    pending_fake: bool,
+    pending_real: bool,
+    result: i32,
+    add: impl FnOnce(i32, bool) -> bool,
+) -> Option<NetlinkSocketRecord> {
+    if !pending_fake && !pending_real {
+        return None;
+    }
+
+    let mut record = NetlinkSocketRecord {
+        fd: None,
+        fake: pending_fake,
+        untracked: false,
+    };
+    if result >= 0 {
+        record.fd = Some(result);
+        if !add(result, pending_fake) {
+            record.untracked = true;
+        }
+    }
+    Some(record)
+}
+
+/// Port of `translate_syscall()`: translate the syscall the tracee stopped in, at
 /// its enter or exit stage.
 pub fn translate_syscall<R, H>(regs: &mut R, host: &mut H)
 where
@@ -763,6 +887,86 @@ mod tests {
         fn kernel_cancels_voided_syscall(&self) -> bool {
             kernel_cancels_voided_syscall(SYSCALL_AVOIDER)
         }
+    }
+
+    #[test]
+    fn a_netlink_route_socket_is_substituted_when_the_host_blocks_it() {
+        // Another domain or protocol is left to the kernel.
+        let other = substitute_netlink_socket(1, SOCK_DGRAM, 0, true);
+        assert_eq!(
+            other,
+            NetlinkSocketSubstitution {
+                substituted: false,
+                netlink_route: false,
+                r#type: SOCK_DGRAM,
+                domain: 1,
+                protocol: 0,
+                pending_fake: false,
+                pending_real: false,
+            }
+        );
+        let other = substitute_netlink_socket(AF_NETLINK_DOMAIN, SOCK_DGRAM, 9, true);
+        assert!(!other.netlink_route);
+
+        // A NETLINK_ROUTE socket the host accepts is made for real, but
+        // recorded: the ack emulation needs it.
+        let real = substitute_netlink_socket(AF_NETLINK_DOMAIN, SOCK_DGRAM, NETLINK_ROUTE, false);
+        assert!(real.netlink_route);
+        assert!(!real.substituted);
+        assert!(real.pending_real);
+        assert_eq!(
+            (real.domain, real.r#type, real.protocol),
+            (AF_NETLINK_DOMAIN, SOCK_DGRAM, NETLINK_ROUTE)
+        );
+
+        // A blocked one is made AF_UNIX/SOCK_DGRAM, keeping the flags.
+        let fake = substitute_netlink_socket(
+            AF_NETLINK_DOMAIN,
+            SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK,
+            NETLINK_ROUTE,
+            true,
+        );
+        assert!(fake.substituted);
+        assert!(fake.pending_fake);
+        assert!(!fake.pending_real);
+        assert_eq!(fake.domain, AF_UNIX_DOMAIN);
+        assert_eq!(fake.protocol, 0);
+        assert_eq!(fake.r#type, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK);
+    }
+
+    #[test]
+    fn only_a_netlink_route_socket_is_recorded() {
+        // Nothing was substituted: nothing to record.
+        assert_eq!(record_netlink_socket(false, false, 3, |_, _| true), None);
+
+        // A socket that failed is not recorded either.
+        let record = record_netlink_socket(true, false, -1, |_, _| panic!("nothing to add"));
+        assert_eq!(
+            record,
+            Some(NetlinkSocketRecord {
+                fd: None,
+                fake: true,
+                untracked: false
+            })
+        );
+
+        // A made one is added, with whether PRoot substitutes it.
+        let record = record_netlink_socket(false, true, 7, |fd, fake| {
+            assert_eq!((fd, fake), (7, false));
+            true
+        });
+        assert_eq!(
+            record,
+            Some(NetlinkSocketRecord {
+                fd: Some(7),
+                fake: false,
+                untracked: false
+            })
+        );
+
+        // A descriptor the table doesn't take is reported untracked.
+        let record = record_netlink_socket(true, false, 8, |_, _| false);
+        assert!(record.unwrap().untracked);
     }
 
     #[test]
