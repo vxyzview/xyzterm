@@ -9,3 +9,4 @@ description = "Rust port of pure helpers from proot's link2symlink extension"
 rustix = { version = "1", features = ["fs"] }
 sysnum-rs = { path = "../sysnum-rs" }
 path-rs = { path = "../path-rs" }
+statx-rs = { path = "../statx-rs" }

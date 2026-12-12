@@ -1796,6 +1796,39 @@ pub fn handle_linkat_from_proc_fd(proc_path: &[u8], target_path: &[u8]) -> Linka
     }
 }
 
+/// Port of `link2symlink_handle_statx()`: a file of this extension is
+/// statx()ed through one of its names: the number of links reported is the
+/// count its name carries, for a final file only -- it is the one an
+/// intermediate points to, c.f. `handle_sysexit_end()` in the C. The kernel
+/// `statx()` did succeed, so the buffer is only reported as updated when it
+/// is changed.
+///
+/// `host_path` is the host path the guest path was translated to, `lost` the
+/// table `read_chain_link()` repairs with.
+pub fn handle_statx(
+    state: &mut statx_rs::StatxState,
+    host_path: &[u8],
+    lost: &mut LostIntermediates,
+) {
+    const STATX_NLINK: u32 = 0x0000_0004;
+
+    if state.statx_buf.stx_mask & STATX_NLINK == 0 {
+        return;
+    }
+
+    let link_count = get_link_count(host_path);
+    if link_count < 0 {
+        return;
+    }
+
+    if !is_final_file(host_path, lost) {
+        return;
+    }
+
+    state.statx_buf.stx_nlink = u32::try_from(link_count).unwrap_or(0);
+    state.updated_stats = true;
+}
+
 /// Port of `get_faked_hard_link_type()`: the d_type of what lstat(2)
 /// reports to the tracee for `path`, if it is a faked hard link, or -errno.
 ///
@@ -2450,6 +2483,39 @@ mod dereferenced_link_tests {
             ),
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod statx_tests {
+    use super::*;
+
+    fn state(mask: u32) -> statx_rs::StatxState {
+        statx_rs::StatxState {
+            statx_buf: statx_rs::Statx {
+                stx_mask: mask,
+                stx_nlink: 1,
+                ..Default::default()
+            },
+            updated_stats: false,
+        }
+    }
+
+    #[test]
+    fn a_name_without_a_count_is_left_alone() {
+        let mut state = state(0x0000_0004); // STATX_NLINK
+        let mut lost = LostIntermediates::default();
+        handle_statx(&mut state, b"/d/plain", &mut lost);
+        assert!(!state.updated_stats);
+        assert_eq!(state.statx_buf.stx_nlink, 1);
+    }
+
+    #[test]
+    fn the_mask_is_required() {
+        let mut state = state(0);
+        let mut lost = LostIntermediates::default();
+        handle_statx(&mut state, b"/d/.l2s.file0001.0002", &mut lost);
+        assert!(!state.updated_stats);
     }
 }
 

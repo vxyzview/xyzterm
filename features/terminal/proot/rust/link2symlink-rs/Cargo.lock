@@ -30,6 +30,7 @@ version = "0.1.0"
 dependencies = [
  "path-rs",
  "rustix",
+ "statx-rs",
  "sysnum-rs",
 ]
 
@@ -55,6 +56,10 @@ dependencies = [
  "linux-raw-sys",
  "windows-sys",
 ]
+
+[[package]]
+name = "statx-rs"
+version = "0.1.0"
 
 [[package]]
 name = "sysnum-rs"
