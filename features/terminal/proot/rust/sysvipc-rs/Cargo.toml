@@ -1,0 +1,10 @@
+[package]
+name = "sysvipc-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Rust port of proot's sysvipc extension (message queues, semaphores, shared memory)"
+
+[dependencies]
+chain-rs = { path = "../chain-rs" }
+sysnum-rs = { path = "../sysnum-rs" }
