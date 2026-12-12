@@ -579,6 +579,62 @@ pub fn empty_path_at_cwd(path: &mut Vec<u8>, dir_fd: i32, arg_is_null: bool, fla
     }
 }
 
+/// What `cover_cwd()` does to the tracee's file-system namespace: the
+/// fields of the C `FileSystemNameSpace` it reads and writes.
+pub trait CoverCwdHost {
+    /// `fs->covered_cwd`: whether the working directory is already covered.
+    fn covered_cwd(&self) -> Option<&[u8]>;
+
+    /// `fs->cwd`: the guest working directory.
+    fn cwd(&self) -> &[u8];
+
+    /// `translate_path(tracee, host_path, AT_FDCWD, ".", false)`, host_path
+    /// being a PATH_MAX buffer: the host path of the working directory, or
+    /// -errno.
+    fn translate_cwd(&mut self, host_path: &mut [u8]) -> Result<(), i32>;
+
+    /// `lstat(host_path, &statl)`: the mode of the host path, or -errno.
+    fn lstat(&mut self, host_path: &[u8]) -> Result<u32, i32>;
+
+    /// `fs->covered_cwd = host_path`.
+    fn set_covered_cwd(&mut self, host_path: &[u8]);
+}
+
+/// Port of `static void cover_cwd(Tracee *tracee, const char *guest_path)`
+/// (`syscall/enter.c`): remember where the working directory of the tracee is
+/// on the host if the mount about to be emulated at `guest_path` covers it.
+/// Nothing happens on error.
+pub fn cover_cwd<H: CoverCwdHost>(host: &mut H, guest_path: &[u8]) {
+    if host.covered_cwd().is_some() {
+        return;
+    }
+
+    let comparison = compare_paths(guest_path, host.cwd());
+    if comparison != Comparison::PathsAreEqual && comparison != Comparison::Path1IsPrefix {
+        return;
+    }
+
+    let mut host_path = vec![0u8; PATH_MAX];
+    if host.translate_cwd(&mut host_path).is_err() {
+        return;
+    }
+    let length = host_path
+        .iter()
+        .position(|&b| b == 0)
+        .unwrap_or(host_path.len());
+    let host_path = &host_path[..length];
+
+    let Ok(mode) = host.lstat(host_path) else {
+        return;
+    };
+    // S_ISDIR
+    if mode & 0o170000 != 0o040000 {
+        return;
+    }
+
+    host.set_covered_cwd(host_path);
+}
+
 /// Port of `translate_path2_parent()`: translate `path` without touching
 /// its final component.  This is needed for creation-style destination
 /// arguments such as link(2)'s newpath: the final name must be looked up
@@ -624,6 +680,96 @@ pub fn translate_path2_parent<T: Fn(i32, &[u8], bool) -> Result<Vec<u8>, i32>>(
 #[cfg(test)]
 mod translate_tests {
     use super::*;
+
+    #[test]
+    fn the_cwd_is_covered_only_when_the_mount_covers_it() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        /// A host namespace whose lstat answers a directory for anything
+        /// but "/not-a-dir".
+        struct Host {
+            covered: Rc<RefCell<Option<Vec<u8>>>>,
+            cwd: Vec<u8>,
+        }
+        impl CoverCwdHost for Host {
+            fn covered_cwd(&self) -> Option<&[u8]> {
+                // The borrow is dropped: only the emptiness is reported.
+                if self.covered.borrow().is_some() {
+                    Some(b"/")
+                } else {
+                    None
+                }
+            }
+            fn cwd(&self) -> &[u8] {
+                &self.cwd
+            }
+            fn translate_cwd(&mut self, host_path: &mut [u8]) -> Result<(), i32> {
+                host_path[..6].copy_from_slice(b"/host\0");
+                Ok(())
+            }
+            fn lstat(&mut self, host_path: &[u8]) -> Result<u32, i32> {
+                if host_path == b"/host" {
+                    Ok(0o040755)
+                } else {
+                    Err(-2)
+                }
+            }
+            fn set_covered_cwd(&mut self, host_path: &[u8]) {
+                *self.covered.borrow_mut() = Some(host_path.to_vec());
+            }
+        }
+        let covered = Rc::new(RefCell::new(None));
+
+        // The mount covers the cwd (or is above it): covered.
+        let mut host = Host {
+            covered: covered.clone(),
+            cwd: b"/tmp/work".to_vec(),
+        };
+        cover_cwd(&mut host, b"/tmp");
+        assert_eq!(*covered.borrow(), Some(b"/host".to_vec()));
+
+        // Once covered, nothing changes.
+        let mut host = Host {
+            covered: covered.clone(),
+            cwd: b"/tmp/work".to_vec(),
+        };
+        cover_cwd(&mut host, b"/elsewhere");
+        assert_eq!(*covered.borrow(), Some(b"/host".to_vec()));
+
+        // An unrelated mount leaves it as is.
+        let uncovered = Rc::new(RefCell::new(None));
+        let mut host = Host {
+            covered: uncovered.clone(),
+            cwd: b"/tmp/work".to_vec(),
+        };
+        cover_cwd(&mut host, b"/usr");
+        assert_eq!(*uncovered.borrow(), None);
+
+        // The mount covers the cwd but the cwd is not a directory.
+        struct NoDir(Rc<RefCell<Option<Vec<u8>>>>);
+        impl CoverCwdHost for NoDir {
+            fn covered_cwd(&self) -> Option<&[u8]> {
+                None
+            }
+            fn cwd(&self) -> &[u8] {
+                b"/tmp/work"
+            }
+            fn translate_cwd(&mut self, host_path: &mut [u8]) -> Result<(), i32> {
+                host_path[..10].copy_from_slice(b"/not-a-dir");
+                Ok(())
+            }
+            fn lstat(&mut self, _host_path: &[u8]) -> Result<u32, i32> {
+                Ok(0o100644)
+            }
+            fn set_covered_cwd(&mut self, host_path: &[u8]) {
+                *self.0.borrow_mut() = Some(host_path.to_vec());
+            }
+        }
+        let mut host = NoDir(uncovered.clone());
+        cover_cwd(&mut host, b"/tmp");
+        assert_eq!(*uncovered.borrow(), None);
+    }
 
     #[test]
     fn the_final_component_is_dereferenced_unless_nofollow_or_excl_creat() {
