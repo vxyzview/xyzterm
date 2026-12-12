@@ -421,6 +421,103 @@ pub fn recall_fd_path<H: FdPathHost>(
     false
 }
 
+/// The file type of a path argument (`Type` in `path/path.h`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Type {
+    /// `REGULAR`: the final component is followed.
+    Regular,
+    /// `SYMLINK`: the final component is not.
+    Symlink,
+}
+
+/// Port of `translate_path2(Tracee *tracee, int dir_fd, char path[PATH_MAX],
+/// Reg reg, Type type)`: translate the path argument `path` of a syscall and
+/// write it back in the tracee's memory at `reg`.
+///
+/// `path` is returned translated (the C's buffer is `new_path`); a NULL
+/// argument (an empty path) is left alone. `type` is the [`Type`] of the
+/// argument: every type but `Symlink` makes the final component be followed.
+///
+/// `translate_path` is the C's `translate_path(tracee, new_path, dir_fd,
+/// path, deref_final)` and `set_sysarg_path` writes it back.
+pub fn translate_path2<P, S>(
+    dir_fd: i32,
+    path: &[u8],
+    r#type: Type,
+    translate_path: P,
+    set_sysarg_path: S,
+) -> Result<Option<Vec<u8>>, i32>
+where
+    P: FnOnce(i32, &[u8], bool) -> Result<Vec<u8>, i32>,
+    S: FnOnce(&[u8]) -> Result<(), i32>,
+{
+    // Special case where the argument was NULL.
+    if path.is_empty() {
+        return Ok(None);
+    }
+
+    // Translate the original path.
+    let new_path = translate_path(dir_fd, path, r#type != Type::Symlink)?;
+
+    set_sysarg_path(&new_path)?;
+
+    Ok(Some(new_path))
+}
+
+/// Port of `translate_path2_parent(Tracee *tracee, int dir_fd, char
+/// path[PATH_MAX], Reg reg)`: translate `path` without touching its final
+/// component, then write it back at `reg`. See [`translate_path_parent_of`]
+/// for why; unlike it, this is exactly the C function: the whole path is
+/// translated when it ends with "/", "." or "..", and the result is
+/// written back with `set_sysarg_path`.
+pub fn translate_path2_parent<P, S>(
+    dir_fd: i32,
+    path: &[u8],
+    translate_path: P,
+    set_sysarg_path: S,
+) -> Result<Option<Vec<u8>>, i32>
+where
+    P: FnOnce(i32, &[u8], bool) -> Result<Vec<u8>, i32>,
+    S: FnOnce(&[u8]) -> Result<(), i32>,
+{
+    // Special case where the argument was NULL.
+    if path.is_empty() {
+        return Ok(None);
+    }
+
+    if path.ends_with(b"/") {
+        return translate_path2(dir_fd, path, Type::Symlink, translate_path, set_sysarg_path);
+    }
+
+    let last_slash = path.iter().rposition(|&byte| byte == b'/');
+    let (parent, leaf): (&[u8], &[u8]) = match last_slash {
+        None => (b".", path),
+        Some(0) => (b"/", &path[1..]),
+        Some(index) => {
+            if index >= PATH_MAX {
+                return Err(-36); // -ENAMETOOLONG
+            }
+            (&path[..index], &path[index + 1..])
+        }
+    };
+
+    if leaf.is_empty() || leaf == b"." || leaf == b".." {
+        return translate_path2(dir_fd, path, Type::Symlink, translate_path, set_sysarg_path);
+    }
+
+    let translated_parent = translate_path(dir_fd, parent, true)?;
+
+    let mut translated_path = translated_parent;
+    if !translated_path.ends_with(b"/") {
+        translated_path.push(b'/');
+    }
+    translated_path.extend_from_slice(leaf);
+
+    set_sysarg_path(&translated_path)?;
+
+    Ok(Some(translated_path))
+}
+
 /// Port of `get_fd_guest_path()`: the guest path of the file the descriptor
 /// `fd` of the process `pid` of `host` refers to, written in `guest_path`.
 ///
@@ -719,7 +816,7 @@ pub fn cover_cwd<H: CoverCwdHost>(host: &mut H, guest_path: &[u8]) {
     host.set_covered_cwd(host_path);
 }
 
-/// Port of `translate_path2_parent()`: translate `path` without touching
+/// Port of `translate_path_parent_of()`: translate `path` without touching
 /// its final component.  This is needed for creation-style destination
 /// arguments such as link(2)'s newpath: the final name must be looked up
 /// by the kernel as part of the operation, and probing it from PRoot first
@@ -727,7 +824,7 @@ pub fn cover_cwd<H: CoverCwdHost>(host: &mut H, guest_path: &[u8]) {
 ///
 /// `translate(dir_fd, path, deref)` is `translate_path()`: it returns the
 /// translated path or `-errno`.  An empty path is returned as is.
-pub fn translate_path2_parent<T: Fn(i32, &[u8], bool) -> Result<Vec<u8>, i32>>(
+pub fn translate_path_parent_of<T: Fn(i32, &[u8], bool) -> Result<Vec<u8>, i32>>(
     path: &[u8],
     dir_fd: i32,
     translate: T,
@@ -743,12 +840,7 @@ pub fn translate_path2_parent<T: Fn(i32, &[u8], bool) -> Result<Vec<u8>, i32>>(
     let (parent, leaf): (&[u8], &[u8]) = match path.iter().rposition(|&b| b == b'/') {
         None => (b".", path),
         Some(0) => (b"/", &path[1..]),
-        Some(last_slash) => {
-            if last_slash >= PATH_MAX {
-                return Err(-36); // -ENAMETOOLONG
-            }
-            (&path[..last_slash], &path[last_slash + 1..])
-        }
+        Some(last_slash) => (&path[..last_slash], &path[last_slash + 1..]),
     };
 
     if leaf.is_empty() || leaf == b"." || leaf == b".." {
@@ -927,29 +1019,29 @@ mod translate_tests {
 
         // The final component is kept as is, the parent translated.
         assert_eq!(
-            translate_path2_parent(b"/a/b/new", -100, translate),
+            translate_path_parent_of(b"/a/b/new", -100, translate),
             Ok(b"/host/a/b!/new".to_vec())
         );
         // A trailing slash, or a final "." / "..": the whole path is
         // translated without dereferencing.
         assert_eq!(
-            translate_path2_parent(b"/a/new/", -100, translate),
+            translate_path_parent_of(b"/a/new/", -100, translate),
             Ok(b"/host/a/new/".to_vec())
         );
         assert_eq!(
-            translate_path2_parent(b"/a/..", -100, translate),
+            translate_path_parent_of(b"/a/..", -100, translate),
             Ok(b"/host/a/..".to_vec())
         );
         // A bare name has "." for parent.
         assert_eq!(
-            translate_path2_parent(b"new", -100, translate),
+            translate_path_parent_of(b"new", -100, translate),
             Ok(b"/host.!/new".to_vec())
         );
         // An empty path is left alone.
-        assert_eq!(translate_path2_parent(b"", -100, translate), Ok(Vec::new()));
+        assert_eq!(translate_path_parent_of(b"", -100, translate), Ok(Vec::new()));
         // A failed translation is reported.
         assert_eq!(
-            translate_path2_parent(b"/a/new", -100, |_, _, _| Err(-2)),
+            translate_path_parent_of(b"/a/new", -100, |_, _, _| Err(-2)),
             Err(-2)
         );
     }
@@ -2027,5 +2119,147 @@ mod foreach_fd_tests {
         let message = notes[2].render(None).unwrap();
         assert!(message.contains("pid 42: access to \"/root/etc/passwd\" (fd 3)"));
         assert_eq!(notes[0].severity, note_rs::Severity::Warning);
+    }
+}
+
+#[cfg(test)]
+mod translate_path2_tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    #[test]
+    fn a_null_path_is_left_alone() {
+        let calls = RefCell::new(Vec::new());
+        let status = translate_path2(
+            AT_FDCWD,
+            b"",
+            Type::Regular,
+            |dir_fd, path, deref| {
+                calls.borrow_mut().push((dir_fd, path.to_vec(), deref));
+                Ok(b"/root".to_vec())
+            },
+            |_| Ok(()),
+        );
+        assert_eq!(status, Ok(None));
+        assert!(calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn the_translated_path_is_written_back() {
+        let written = RefCell::new(Vec::new());
+        let status = translate_path2(
+            -100,
+            b"bin/sh",
+            Type::Symlink,
+            |dir_fd, path, deref| {
+                assert_eq!((dir_fd, path, deref), (-100, b"bin/sh".as_slice(), false));
+                Ok(b"/root/bin/sh".to_vec())
+            },
+            |path| {
+                *written.borrow_mut() = path.to_vec();
+                Ok(())
+            },
+        );
+        assert_eq!(status, Ok(Some(b"/root/bin/sh".to_vec())));
+        assert_eq!(*written.borrow(), b"/root/bin/sh");
+
+        // A regular argument follows the final component.
+        let status = translate_path2(
+            -100,
+            b"bin/sh",
+            Type::Regular,
+            |_, _, deref| {
+                assert!(deref);
+                Ok(b"/root/bin/sh".to_vec())
+            },
+            |_| Ok(()),
+        );
+        assert_eq!(status, Ok(Some(b"/root/bin/sh".to_vec())));
+
+        // A failing translation is an -errno, and nothing is written.
+        let status = translate_path2(
+            -100,
+            b"missing",
+            Type::Regular,
+            |_, _, _| Err(-2),
+            |_| {
+                *written.borrow_mut() = b"unexpected".to_vec();
+                Ok(())
+            },
+        );
+        assert_eq!(status, Err(-2));
+        assert_eq!(*written.borrow(), b"/root/bin/sh");
+    }
+
+    #[test]
+    fn the_parent_of_a_destination_is_translated_alone() {
+        // link("a", "b/c"): only "b" is translated.
+        let calls = RefCell::new(Vec::new());
+        let written = RefCell::new(Vec::new());
+        let status = translate_path2_parent(
+            -100,
+            b"b/c",
+            |dir_fd, path, deref| {
+                calls.borrow_mut().push((dir_fd, path.to_vec(), deref));
+                Ok([b"/root/".as_slice(), path].concat())
+            },
+            |path| {
+                *written.borrow_mut() = path.to_vec();
+                Ok(())
+            },
+        );
+        assert_eq!(status, Ok(Some(b"/root/b/c".to_vec())));
+        assert_eq!(*calls.borrow(), [(-100, b"b".to_vec(), true)]);
+        assert_eq!(*written.borrow(), b"/root/b/c");
+
+        // A path with a trailing "/" or ending in "." / ".." is translated
+        // whole, as a symlink type.
+        for path in [b"b/c/".as_slice(), b"b/.", b"b/.."] {
+            calls.borrow_mut().clear();
+            let _ = translate_path2_parent(
+                -100,
+                path,
+                |dir_fd, path, deref| {
+                    calls.borrow_mut().push((dir_fd, path.to_vec(), deref));
+                    Ok(b"/root".to_vec())
+                },
+                |_| Ok(()),
+            );
+            assert_eq!(calls.borrow().len(), 1);
+            assert_eq!(calls.borrow()[0].1, path.to_vec());
+            assert!(!calls.borrow()[0].2);
+        }
+
+        // A bare name has "." as its parent.
+        calls.borrow_mut().clear();
+        let _ = translate_path2_parent(
+            -100,
+            b"c",
+            |dir_fd, path, deref| {
+                calls.borrow_mut().push((dir_fd, path.to_vec(), deref));
+                Ok(b"/root".to_vec())
+            },
+            |_| Ok(()),
+        );
+        assert_eq!(calls.borrow()[0].1, b".".to_vec());
+
+        // The root as parent, and an empty path.
+        calls.borrow_mut().clear();
+        let _ = translate_path2_parent(
+            -100,
+            b"/c",
+            |dir_fd, path, deref| {
+                calls.borrow_mut().push((dir_fd, path.to_vec(), deref));
+                Ok(b"/root".to_vec())
+            },
+            |_| Ok(()),
+        );
+        assert_eq!(calls.borrow()[0].1, b"/".to_vec());
+        calls.borrow_mut().clear();
+        assert_eq!(
+            translate_path2_parent(-100, b"", |_, _, _| Ok(Vec::new()), |_| Ok(())),
+            Ok(None)
+        );
+        assert!(calls.borrow().is_empty());
     }
 }
