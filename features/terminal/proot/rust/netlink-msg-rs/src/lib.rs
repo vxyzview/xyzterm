@@ -1302,6 +1302,67 @@ pub fn fake_netlink_sockname(in_size: u32, nl_pid: u32) -> ([u8; 12], u32) {
     (written, address.len() as u32)
 }
 
+/// Port of `connect_fake_netlink_socket()` (`syscall/enter.c`): emulate
+/// bind(2) or connect(2) on the fake netlink socket, whose descriptor is
+/// `fd`, made through socketcall(2) if `socketcall`.
+///
+/// The netlink address means nothing to its substitute, so the syscall can
+/// just succeed, but what the tracee writes on the socket with write(2) & co.
+/// -- requests that never go through sendto(2) / sendmsg(2), as busybox sends
+/// them -- must reach PRoot. The first of these syscalls connects the
+/// substitute to a socket of PRoot instead, its peer (see
+/// [`finish_fake_netlink_connect`] for the exit stage). Bubblewrap, glibc,
+/// iproute2, busybox and Go bind their netlink sockets first thing.
+///
+/// `peer` is `sock->peer`, `open_peer` calls `open_netlink_peer()` and
+/// answers the address to connect to (its length is the address' length).
+pub fn connect_fake_netlink_socket(
+    peer: i32,
+    open_peer: impl FnOnce() -> Result<Vec<u8>, i32>,
+) -> ConnectFakeNetlinkSocket {
+    if peer >= 0 {
+        return ConnectFakeNetlinkSocket::AlreadyConnected;
+    }
+    match open_peer() {
+        Ok(address) => ConnectFakeNetlinkSocket::ConnectPeer(address),
+        Err(_) => ConnectFakeNetlinkSocket::Failed,
+    }
+}
+
+/// What [`connect_fake_netlink_socket`] decides.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ConnectFakeNetlinkSocket {
+    /// The substitute already has its peer: the C still answers the syscall
+    /// with 0, as it does when the peer can't be made.
+    AlreadyConnected,
+    /// Connect the substitute to PRoot's socket at this address: the C
+    /// writes it in the tracee, pokes it as the connect(2) arguments (or the
+    /// SYS_CONNECT socketcall ones), then asks for the exit stage.
+    ConnectPeer(Vec<u8>),
+    /// The peer couldn't be made: the C closes it and answers the syscall
+    /// with 0.
+    Failed,
+}
+
+/// Port of `finish_fake_netlink_connect()`: exit stage of the connect(2)
+/// [`connect_fake_netlink_socket`] made of the bind(2) or connect(2) of the
+/// tracee on its descriptor `fd`. Whatever its result, the syscall of the
+/// tracee succeeds, as it would with a netlink socket; only its writes don't
+/// reach PRoot when the connection failed.
+///
+/// `close_peer` closes the peer of the fake socket (the C does it when the
+/// socket is fake). Returns whether the connection failed, for the C's
+/// verbose message.
+pub fn finish_fake_netlink_connect(result: i32, is_fake: bool, close_peer: impl FnOnce()) -> bool {
+    if result < 0 {
+        if is_fake {
+            close_peer();
+        }
+        return true;
+    }
+    false
+}
+
 /// `MSG_PEEK`: leave the datagram pending for the read that follows.
 pub const MSG_PEEK: i32 = 2;
 /// `MSG_TRUNC`: ask for the untruncated length (the libnetlink size-probe
@@ -2147,6 +2208,40 @@ mod tests {
         );
         // The buffers were too small: MSG_TRUNC is reported.
         assert_eq!(answer.msg_flags, Some(MSG_TRUNC));
+    }
+
+    #[test]
+    fn the_substitute_is_connected_to_the_peer_once() {
+        // No peer yet: it is opened, and the address returned.
+        let decision = connect_fake_netlink_socket(-1, || Ok(b"peer\0".to_vec()));
+        assert_eq!(
+            decision,
+            ConnectFakeNetlinkSocket::ConnectPeer(b"peer\0".to_vec())
+        );
+
+        // Already connected: nothing is opened.
+        let decision = connect_fake_netlink_socket(3, || panic!("no peer to open"));
+        assert_eq!(decision, ConnectFakeNetlinkSocket::AlreadyConnected);
+
+        // A peer that can't be opened leaves the syscall to be answered.
+        let decision = connect_fake_netlink_socket(-1, || Err(-13));
+        assert_eq!(decision, ConnectFakeNetlinkSocket::Failed);
+    }
+
+    #[test]
+    fn a_failed_connect_closes_the_peer_of_a_fake_socket() {
+        // A successful connect keeps the peer.
+        assert!(!finish_fake_netlink_connect(0, true, || panic!(
+            "the peer is kept"
+        )));
+        // A failed one closes it, for a fake socket.
+        let mut closed = false;
+        assert!(finish_fake_netlink_connect(-13, true, || closed = true));
+        assert!(closed);
+        // A real socket has no peer of PRoot's to close.
+        assert!(finish_fake_netlink_connect(-13, false, || panic!(
+            "nothing to close"
+        )));
     }
 
     #[test]
