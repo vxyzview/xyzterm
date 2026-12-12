@@ -703,6 +703,52 @@ pub fn read_sysarg_path(
     0
 }
 
+/// `UTIME_NOW` and `UTIME_OMIT` (`sys/stat.h`).
+pub const UTIME_NOW: i64 = (1 << 30) - 1;
+pub const UTIME_OMIT: i64 = (1 << 30) - 2;
+
+/// Port of `int handle_utimensat_enter_end(Tracee *tracee, Reg dirfd_sysarg,
+/// Reg path_sysarg, Reg times_sysarg, Config *config)`
+/// (`extension/fake_id0/utimensat.c`), once the path is known: whether the
+/// call would pass, according to the meta file.
+///
+/// `times` is `Some((atime_nsec, mtime_nsec, atime_valid, mtime_valid))` when
+/// the times argument is not NULL, as read (a field the C's `read_data()`
+/// couldn't read is 0); `owner`, `mode`, `group` are the meta file's, as
+/// `read_meta_file()` answers; `perms` is `get_permissions(meta_path, config,
+/// 0)`.
+///
+/// Returns -EACCES when the user isn't the owner (nor root), or lacks write
+/// permission, 0 otherwise.
+pub fn utimensat_permitted(
+    times: Option<(i64, i64, bool, bool)>,
+    config: &FakeId,
+    meta: MetaEntry,
+    perms: i32,
+) -> i32 {
+    // Only care about calls that attempt to change something.
+    if let Some((atime_nsec, mtime_nsec, atime_valid, mtime_valid)) = times {
+        let atime_now = atime_valid && atime_nsec == UTIME_NOW;
+        let mtime_now = mtime_valid && mtime_nsec == UTIME_NOW;
+        if !atime_now && !mtime_now {
+            return 0;
+        }
+    }
+
+    // Current user must be owner of file or root.
+    let (_, owner, _) = meta;
+    if config.euid != owner && config.euid != 0 {
+        return EACCES;
+    }
+
+    // If write permissions are on the file, continue.
+    if perms & 2 != 2 {
+        return EACCES;
+    }
+
+    0
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1479,6 +1525,36 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn utimensat_only_cares_about_changes() {
+        let config = FakeId {
+            euid: 1000,
+            ..FakeId::default()
+        };
+        let owner = (0o644, 1000, 1000);
+
+        // No times: the owner's write permission is what matters.
+        assert_eq!(utimensat_permitted(None, &config, owner, 6), 0);
+        assert_eq!(utimensat_permitted(None, &config, owner, 4), EACCES);
+        // Not the owner, not root: no.
+        assert_eq!(utimensat_permitted(None, &config, (0o644, 7, 7), 6), EACCES);
+
+        // Explicit times (nsec 0), no UTIME_NOW: nothing is changed, no check.
+        let explicit = Some((0, 0, true, true));
+        assert_eq!(utimensat_permitted(explicit, &config, (0o644, 7, 7), 0), 0);
+        // One of them UTIME_NOW: checked.
+        let now = Some((0, UTIME_NOW, true, true));
+        assert_eq!(utimensat_permitted(now, &config, owner, 6), 0);
+        assert_eq!(utimensat_permitted(now, &config, owner, 4), EACCES);
+
+        // Root always passes the owner check.
+        let root = FakeId {
+            euid: 0,
+            ..FakeId::default()
+        };
+        assert_eq!(utimensat_permitted(None, &root, (0o644, 7, 7), 6), 0);
     }
 
     #[test]
