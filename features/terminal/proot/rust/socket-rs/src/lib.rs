@@ -36,6 +36,24 @@ pub const SYS_SENDTO: u64 = 11;
 pub const SYS_SENDMSG: u64 = 16;
 /// `SYS_SENDMMSG`: the sendmmsg(2) call number of socketcall(2).
 pub const SYS_SENDMMSG: u64 = 20;
+/// `SYS_SOCKET`: the socket(2) call number of socketcall(2) (`linux/net.h`).
+pub const SYS_SOCKET: u64 = 1;
+/// `SYS_ACCEPT`: the accept(2) call number of socketcall(2).
+pub const SYS_ACCEPT: u64 = 5;
+/// `SYS_GETSOCKNAME`: the getsockname(2) call number of socketcall(2).
+pub const SYS_GETSOCKNAME: u64 = 6;
+/// `SYS_GETPEERNAME`: the getpeername(2) call number of socketcall(2).
+pub const SYS_GETPEERNAME: u64 = 7;
+/// `SYS_RECV`: the recv(2) call number of socketcall(2).
+pub const SYS_RECV: u64 = 10;
+/// `SYS_RECVFROM`: the recvfrom(2) call number of socketcall(2).
+pub const SYS_RECVFROM: u64 = 12;
+/// `SYS_RECVMSG`: the recvmsg(2) call number of socketcall(2).
+pub const SYS_RECVMSG: u64 = 17;
+/// `SYS_ACCEPT4`: the accept4(2) call number of socketcall(2).
+pub const SYS_ACCEPT4: u64 = 18;
+/// `SYS_RECVMMSG`: the recvmmsg(2) call number of socketcall(2).
+pub const SYS_RECVMMSG: u64 = 19;
 /// The C `UIO_MAXIOV`.
 pub const UIO_MAXIOV: usize = 1024;
 
@@ -722,6 +740,41 @@ impl SocketTranslator {
         true
     }
 
+    /// Port of the `PR_accept`/`PR_accept4`/`PR_getsockname`/
+    /// `PR_getpeername` cases of `translate_syscall_exit()`: translate the
+    /// source address the kernel wrote for the socket `fd`, through
+    /// [`SocketTranslator::translate_socketcall_exit`]. Nothing is done when
+    /// no address was asked for (accept(2) with a NULL address) or when the
+    /// kernel reported an error. `sock_addr` is the address buffer,
+    /// `size_addr` the address of its size, `max_size` the size' argument
+    /// the enter stage registered.
+    ///
+    /// Returns the C's behaviour: whether the caller has to leave the
+    /// syscall result untouched (`Ok(true)`, the C's `goto end`) or to update
+    /// it with the returned status (`Ok(false)` with 0, or `Err` with
+    /// -errno, the C's `break`).
+    pub fn translate_socketcall_exit_address<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        sock_addr: u64,
+        size_addr: u64,
+        max_size: u64,
+        result: i32,
+    ) -> Result<bool, i32> {
+        if sock_addr == 0 {
+            return Ok(true);
+        }
+        if result < 0 {
+            return Ok(true);
+        }
+
+        let status = self.translate_socketcall_exit(memory, sock_addr, size_addr, max_size);
+        if status < 0 {
+            return Err(status);
+        }
+        Ok(true)
+    }
+
     /// Port of `translate_socketcall_send_enter()`: translate the destination
     /// of a sendto(2), sendmsg(2) or sendmmsg(2) made through socketcall(2),
     /// whose arguments are at `args_addr` (`*address` in the C). Returns the
@@ -892,9 +945,26 @@ impl SocketTranslator {
             return;
         };
 
+        self.translate_recvfrom_exit_with_sizes(memory, address, size_address, result, &sizes);
+    }
+
+    /// The body of [`SocketTranslator::translate_recvfrom_exit`], with the
+    /// name sizes noted at the enter stage (`tracee->recv_name_sizes`).
+    pub fn translate_recvfrom_exit_with_sizes<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        address: u64,
+        size_address: u64,
+        result: i32,
+        sizes: &[u32],
+    ) {
         if result >= 0 {
-            let _ =
-                self.translate_socketcall_exit(memory, address, size_address, u64::from(sizes[0]));
+            let _ = self.translate_socketcall_exit(
+                memory,
+                address,
+                size_address,
+                u64::from(sizes.first().copied().unwrap_or(0)),
+            );
         }
     }
 
@@ -911,6 +981,19 @@ impl SocketTranslator {
             return;
         };
 
+        self.translate_recvmsg_exit_with_sizes(memory, address, word_size, result, &sizes);
+    }
+
+    /// The body of [`SocketTranslator::translate_recvmsg_exit`], with the
+    /// name sizes noted at the enter stage.
+    pub fn translate_recvmsg_exit_with_sizes<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        address: u64,
+        word_size: usize,
+        result: i32,
+        sizes: &[u32],
+    ) {
         if result >= 0 {
             let mut name = [0u8; 8];
             if memory.read(address, &mut name[..word_size]).is_err() {
@@ -922,7 +1005,7 @@ impl SocketTranslator {
                     memory,
                     name,
                     address + word_size as u64,
-                    u64::from(sizes[0]),
+                    u64::from(sizes.first().copied().unwrap_or(0)),
                 );
             }
         }
@@ -938,10 +1021,24 @@ impl SocketTranslator {
         result: i32,
         word_size: usize,
     ) {
-        let size = 8 * word_size;
         let Some(sizes) = self.recv_name_sizes.take() else {
             return;
         };
+
+        self.translate_recvmmsg_exit_with_sizes(memory, address, result, word_size, &sizes);
+    }
+
+    /// The body of [`SocketTranslator::translate_recvmmsg_exit`], with the
+    /// name sizes noted at the enter stage.
+    pub fn translate_recvmmsg_exit_with_sizes<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        address: u64,
+        result: i32,
+        word_size: usize,
+        sizes: &[u32],
+    ) {
+        let size = 8 * word_size;
 
         for index in 0..result.max(0) as usize {
             if index >= sizes.len() {
@@ -1823,5 +1920,96 @@ mod exit_tests {
 
         let written = memory.get(name, SIZEOF_SOCKADDR_UN);
         assert_eq!(&written[OFFSETOF_PATH..OFFSETOF_PATH + 8], b"/tmp/msg");
+    }
+
+    #[test]
+    fn the_address_of_an_accept_is_detranslated_at_exit() {
+        let mut memory = FakeMemory::default();
+        let name = memory.put(&sockaddr("/host/tmp/accepted"));
+        let size = memory.put(&(SIZEOF_SOCKADDR_UN as u32).to_ne_bytes());
+
+        let mut translator = SocketTranslator::new();
+        // Nothing asked (a NULL address): the C's goto end.
+        assert_eq!(
+            translator.translate_socketcall_exit_address(
+                &mut memory,
+                0,
+                size,
+                SIZEOF_SOCKADDR_UN as u64,
+                4
+            ),
+            Ok(true)
+        );
+        // A failed accept(2): nothing to translate.
+        assert_eq!(
+            translator.translate_socketcall_exit_address(
+                &mut memory,
+                name,
+                size,
+                SIZEOF_SOCKADDR_UN as u64,
+                -11
+            ),
+            Ok(true)
+        );
+        // The kernel's address is host-side: it is detranslated.
+        assert_eq!(
+            translator.translate_socketcall_exit_address(
+                &mut memory,
+                name,
+                size,
+                SIZEOF_SOCKADDR_UN as u64,
+                4
+            ),
+            Ok(true)
+        );
+        let written = memory.get(name, SIZEOF_SOCKADDR_UN);
+        assert_eq!(
+            &written[OFFSETOF_PATH..OFFSETOF_PATH + 13],
+            b"/tmp/accepted"
+        );
+    }
+
+    #[test]
+    fn a_socketcall_exit_reads_its_arguments_from_the_vector() {
+        let mut memory = FakeMemory::default();
+        let name = memory.put(&sockaddr("/host/tmp/vec"));
+        let mut args = vec![0u8; 6 * 8];
+        args[..8].copy_from_slice(&3u64.to_ne_bytes()); // fd
+        args[8..16].copy_from_slice(&name.to_ne_bytes());
+        let size = memory.put(&(SIZEOF_SOCKADDR_UN as u32).to_ne_bytes());
+        args[16..24].copy_from_slice(&size.to_ne_bytes());
+        let args_addr = memory.put(&args);
+
+        let mut translator = SocketTranslator::new();
+        // What the C's SYS_ACCEPT case of the socketcall exit stage reads:
+        // SYSARG_ADDR(2) and SYSARG_ADDR(3).
+        let mut read = [0u8; 8];
+        memory.read(args_addr + 8, &mut read).unwrap();
+        let sock_addr = u64::from_ne_bytes(read);
+        memory.read(args_addr + 16, &mut read).unwrap();
+        let size_addr = u64::from_ne_bytes(read);
+        // max_size is the enter stage's SYSARG_6, the 6th argument.
+        assert_eq!(
+            translator.translate_socketcall_exit_address(&mut memory, sock_addr, size_addr, 0, 4),
+            Ok(true)
+        );
+        // A 0 maximum size leaves the address untouched: the kernel's host
+        // path is what the tracee would read.
+        let written = memory.get(name, SIZEOF_SOCKADDR_UN);
+        assert_eq!(&written[OFFSETOF_PATH..OFFSETOF_PATH + 8], b"/host/tm");
+
+        // With the size the kernel used, it is detranslated.
+        assert_eq!(
+            translator.translate_socketcall_exit_address(
+                &mut memory,
+                sock_addr,
+                size_addr,
+                SIZEOF_SOCKADDR_UN as u64,
+                4
+            ),
+            Ok(true)
+        );
+        let written = memory.get(name, SIZEOF_SOCKADDR_UN);
+        assert_eq!(&written[OFFSETOF_PATH..OFFSETOF_PATH + 8], b"/tmp/vec");
     }
 }

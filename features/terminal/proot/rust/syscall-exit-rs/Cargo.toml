@@ -1,0 +1,7 @@
+[package]
+name = "syscall-exit-rs"
+version = "0.1.0"
+edition = "2021"
+description = "The getcwd, statfs, pipe, ioctl and readlink exit stages of PRoot's translate_syscall_exit()."
+
+[dependencies]
