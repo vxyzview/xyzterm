@@ -158,6 +158,57 @@ pub trait Metadata {
     fn lstat(&mut self, path: &[u8]) -> Result<Stat, i32>;
 }
 
+/// Port of `int fake_id0_handle_statx_syscall(Tracee *tracee, Config *config,
+/// uintptr_t statx_state_raw)` (`extension/fake_id0/stat.c`), the part that
+/// does not touch the tracee's memory: what a meta file (or the host owner)
+/// makes of the statx buffer.
+///
+/// `meta` is `Some((mode, uid, gid))` when `belongs_to_guestfs()` and the
+/// meta file exists (its content, see `read_meta_file()`), `None`
+/// otherwise; `host_uid`/`host_gid` are `get_host_uid()`/`get_host_gid()`;
+/// `suid`/`sgid` are `config->suid`/`config->sgid`.
+///
+/// Returns whether the buffer was updated.
+pub fn fake_id0_handle_statx(
+    statx_buf: &mut Statx,
+    meta: Option<(u32, u32, u32)>,
+    host_uid: u32,
+    host_gid: u32,
+    suid: u32,
+    sgid: u32,
+) -> bool {
+    use statx_mask as m;
+
+    const S_IFMT: u16 = 0o170000;
+    const SET_ID_AND_STICKY: u16 = 0o7000;
+
+    let mut updated_stats = false;
+
+    // Report what the meta file says, as stat(2) does.
+    if let Some((mode, uid, gid)) = meta {
+        if statx_buf.stx_mask & m::MODE != 0 {
+            statx_buf.stx_mode = mode as u16 | (statx_buf.stx_mode & (S_IFMT | SET_ID_AND_STICKY));
+        }
+        if statx_buf.stx_mask & m::UID != 0 {
+            statx_buf.stx_uid = uid;
+        }
+        if statx_buf.stx_mask & m::GID != 0 {
+            statx_buf.stx_gid = gid;
+        }
+        return true;
+    }
+
+    if statx_buf.stx_mask & m::UID != 0 && statx_buf.stx_uid == host_uid {
+        statx_buf.stx_uid = suid;
+        updated_stats = true;
+    }
+    if statx_buf.stx_mask & m::GID != 0 && statx_buf.stx_gid == host_gid {
+        statx_buf.stx_gid = sgid;
+        updated_stats = true;
+    }
+    updated_stats
+}
+
 /// `major(dev)`.
 pub fn major(dev: u64) -> u32 {
     (((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff)) as u32
@@ -791,6 +842,64 @@ mod tests {
         // A block device 8:1.
         assert_eq!(major(8 << 8 | 1), 8);
         assert_eq!(minor(8 << 8 | 1), 1);
+    }
+
+    #[test]
+    fn the_meta_file_of_a_statx_is_reported() {
+        use statx_mask as m;
+
+        // A meta file with mode 0o644, owner 1, group 2: the mode keeps the
+        // file type and the set-id bits of the real file, the ids are the
+        // meta file's.
+        let mut statx = Statx {
+            stx_mask: m::MODE | m::UID | m::GID,
+            stx_mode: 0o100755,
+            stx_uid: 1000,
+            stx_gid: 1000,
+            ..Statx::default()
+        };
+        assert!(fake_id0_handle_statx(
+            &mut statx,
+            Some((0o644, 1, 2)),
+            1000,
+            1000,
+            5000,
+            500
+        ));
+        assert_eq!(statx.stx_mode, 0o100644);
+        assert_eq!(statx.stx_uid, 1);
+        assert_eq!(statx.stx_gid, 2);
+
+        // The set-id and sticky bits of the real file stay too.
+        let mut statx = Statx {
+            stx_mask: m::MODE,
+            stx_mode: 0o104755,
+            ..Statx::default()
+        };
+        assert!(fake_id0_handle_statx(
+            &mut statx,
+            Some((0o644, 1, 2)),
+            0,
+            0,
+            0,
+            0
+        ));
+        assert_eq!(statx.stx_mode, 0o104644);
+
+        // Without a meta file, only the host owner's ids are overridden,
+        // and only those the mask asks for.
+        let mut statx = Statx {
+            stx_mask: m::UID,
+            stx_uid: 1000,
+            stx_gid: 1000,
+            ..Statx::default()
+        };
+        assert!(fake_id0_handle_statx(
+            &mut statx, None, 1000, 1000, 5000, 500
+        ));
+        assert_eq!(statx.stx_uid, 5000);
+        assert_eq!(statx.stx_gid, 1000);
+        assert!(!fake_id0_handle_statx(&mut statx, None, 7, 7, 5000, 500));
     }
 
     #[test]
