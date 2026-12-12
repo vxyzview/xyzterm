@@ -518,6 +518,80 @@ where
     Ok(Some(translated_path))
 }
 
+/// Port of `deref_fd_link(Tracee *tracee, char guest_path[PATH_MAX], char
+/// host_path[PATH_MAX])`: when `guest_path` is "/proc/<pid>/fd/<fd>", the
+/// guest path it refers to is substituted in place (and the kernel's host
+/// path written to `host_path` when it is `Some`).
+///
+/// Returns 0 when the path is not such a link, 1 when it was dereferenced,
+/// or -errno. `substitute_binding` maps the guest path to a host path and
+/// `detranslate_path(referee, link_path)` maps it back to a guest path.
+pub fn deref_fd_link<Sub, Det>(
+    guest_path: &mut Vec<u8>,
+    mut host_path: Option<&mut Vec<u8>>,
+    substitute_binding: Sub,
+    detranslate_path: Det,
+) -> Result<i32, i32>
+where
+    Sub: FnOnce(&mut Vec<u8>) -> Result<(), i32>,
+    Det: FnOnce(&mut Vec<u8>, &[u8]) -> Result<(), i32>,
+{
+    // sscanf(guest_path, "/proc/%d/fd/%d%c", &pid, &fd, &extra) == 2: the
+    // literal "fd" in between is required, and no character may follow.
+    let is_fd_link = match String::from_utf8_lossy(guest_path).strip_prefix("/proc/") {
+        Some(rest) => match rest.split_once('/') {
+            Some((pid, rest)) => match rest.strip_prefix("fd/") {
+                Some(fd) => {
+                    let fd = fd.trim_end_matches('/');
+                    !pid.is_empty()
+                        && !fd.is_empty()
+                        && pid.parse::<i64>().is_ok()
+                        && fd.parse::<i64>().is_ok()
+                        && !rest["fd/".len()..].ends_with('/')
+                }
+                None => false,
+            },
+            None => false,
+        },
+        None => false,
+    };
+    if !is_fd_link {
+        return Ok(0);
+    }
+
+    // The C substitutes the binding in link_path itself: it is the host
+    // path that is read, and the referrer given to detranslate_path().
+    let mut link_path = guest_path.clone();
+    substitute_binding(&mut link_path)?;
+
+    let mut referee = match std::fs::read_link(std::path::Path::new(
+        std::str::from_utf8(&link_path).map_err(|_| -2)?,
+    )) {
+        Ok(target) => {
+            use std::os::unix::ffi::OsStrExt;
+            target.as_os_str().as_bytes().to_vec()
+        }
+        Err(error) => return Err(-error.raw_os_error().unwrap_or(2)),
+    };
+
+    // Pipes, sockets, ... don't belong to the file-system.
+    if referee.first() != Some(&b'/') {
+        return Err(-20); // -ENOTDIR
+    }
+
+    if let Some(host_path) = host_path.as_mut() {
+        **host_path = referee.clone();
+    }
+
+    // The descriptor may have been opened through another guest path than
+    // the one detranslation picks, see remember_fd_path().
+    detranslate_path(&mut referee, &link_path)?;
+
+    *guest_path = referee;
+
+    Ok(1)
+}
+
 /// Port of `get_fd_guest_path()`: the guest path of the file the descriptor
 /// `fd` of the process `pid` of `host` refers to, written in `guest_path`.
 ///
@@ -2261,5 +2335,111 @@ mod translate_path2_tests {
             Ok(None)
         );
         assert!(calls.borrow().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod deref_fd_link_tests {
+    use super::*;
+
+    #[test]
+    fn open_flag_dereferencing() {
+        // O_RDONLY, O_WRONLY...: followed.
+        assert!(open_derefs_final(0));
+        assert!(open_derefs_final(0o100)); // O_CREAT
+        // O_NOFOLLOW: not followed.
+        assert!(!open_derefs_final(0o400000));
+        // O_CREAT | O_EXCL: not followed.
+        assert!(!open_derefs_final(0o300));
+        // O_EXCL alone: followed.
+        assert!(open_derefs_final(0o200));
+    }
+
+    #[test]
+    fn a_non_fd_link_is_left_alone() {
+        let mut path = b"/etc/passwd".to_vec();
+        let status = deref_fd_link(
+            &mut path,
+            None,
+            |_| Ok(()),
+            |_, _| Ok(()),
+        );
+        assert_eq!(status, Ok(0));
+        assert_eq!(path, b"/etc/passwd");
+
+        // A trailing character after the fd makes sscanf read 3 items.
+        let mut path = b"/proc/42/fd/3x".to_vec();
+        let status = deref_fd_link(&mut path, None, |_| Ok(()), |_, _| Ok(()));
+        assert_eq!(status, Ok(0));
+    }
+
+    #[test]
+    fn an_fd_link_is_resolved_through_its_binding() {
+        let dir = std::env::temp_dir().join(format!("deref-fd-link-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let link = dir.join("fd-link");
+        let target = dir.join("data-file");
+        std::fs::write(&target, b"x").unwrap();
+        if link.exists() {
+            std::fs::remove_file(&link).unwrap();
+        }
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        let host_link = link.to_str().unwrap().as_bytes().to_vec();
+        let host_target = target.to_str().unwrap().as_bytes().to_vec();
+
+        let mut path = b"/proc/42/fd/3".to_vec();
+        let mut host_path = Vec::new();
+        let status = deref_fd_link(
+            &mut path,
+            Some(&mut host_path),
+            |referee| {
+                *referee = host_link.clone();
+                Ok(())
+            },
+            |referee, link_path| {
+                assert_eq!(link_path, host_link.as_slice());
+                // Back to the guest.
+                *referee = b"/data/file".to_vec();
+                Ok(())
+            },
+        );
+        assert_eq!(status, Ok(1));
+        assert_eq!(path, b"/data/file");
+        assert_eq!(host_path, host_target);
+
+        // A pipe is not in the file system.
+        let pipe = dir.join("pipe-link");
+        if pipe.exists() {
+            std::fs::remove_file(&pipe).unwrap();
+        }
+        std::os::unix::fs::symlink("pipe:[1234]", &pipe).unwrap();
+        let pipe_host = pipe.to_str().unwrap().as_bytes().to_vec();
+        let mut path = b"/proc/42/fd/4".to_vec();
+        let status = deref_fd_link(
+            &mut path,
+            None,
+            |referee| {
+                *referee = pipe_host.clone();
+                Ok(())
+            },
+            |_, _| Ok(()),
+        );
+        assert_eq!(status, Err(-20));
+
+        // A missing link: -ENOENT.
+        let mut path = b"/proc/42/fd/5".to_vec();
+        let status = deref_fd_link(
+            &mut path,
+            None,
+            |referee| {
+                *referee = b"/no/such/link".to_vec();
+                Ok(())
+            },
+            |_, _| Ok(()),
+        );
+        assert_eq!(status, Err(-2));
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
