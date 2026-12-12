@@ -7,6 +7,4 @@ description = "Rust port of proot's extension registry (extension.c)"
 
 [dependencies]
 note-rs = { path = "../note-rs" }
-proc-rs = { path = "../proc-rs" }
 tracee-registry-rs = { path = "../tracee-registry-rs" }
-proot-util-rs = { path = "../proot-util-rs" }

@@ -782,12 +782,11 @@ mod tests {
 
     /// A test extension: records what it is notified of.
     fn logger(
-        _extensions: &mut Extensions,
-        _extension: extension_rs::ExtensionId,
+        _extension: &mut extension_rs::Extension,
         event: ExtensionEvent,
         data1: i64,
         data2: i64,
-    ) -> extension_rs::Status {
+    ) -> i32 {
         LOGGED.with(|logged| logged.borrow_mut().push((event, data1, data2)));
         0
     }
@@ -907,12 +906,11 @@ mod tests {
         host.dir("/rootfs");
         host.dir("/rootfs/etc");
         host.file("/rootfs/etc/passwd");
-        host.extensions = Some(Extensions::new(1234));
+        host.extensions = Some(Extensions::new());
         host.extensions
             .as_mut()
             .unwrap()
-            .initialize(logger, "")
-            .unwrap();
+            .new_extension(logger);
         assert_eq!(
             canon(&mut host, "/etc/passwd", true).unwrap(),
             "/etc/passwd"
@@ -936,12 +934,11 @@ mod tests {
         let mut host = FakeHost::with("/rootfs");
         host.dir("/rootfs");
         host.glue = Some(S_IFDIR);
-        host.extensions = Some(Extensions::new(1234));
+        host.extensions = Some(Extensions::new());
         host.extensions
             .as_mut()
             .unwrap()
-            .initialize(logger, "")
-            .unwrap();
+            .new_extension(logger);
         assert_eq!(canon(&mut host, "/black", true).unwrap(), "/black");
         let logged = LOGGED.with(|logged| logged.borrow().clone());
         assert!(logged
@@ -959,12 +956,11 @@ mod tests {
         host.dir("/rootfs");
         host.dir("/rootfs/usr");
         host.link("/rootfs/link", "/usr");
-        host.extensions = Some(Extensions::new(1234));
+        host.extensions = Some(Extensions::new());
         host.extensions
             .as_mut()
             .unwrap()
-            .initialize(logger, "")
-            .unwrap();
+            .new_extension(logger);
         assert_eq!(canon(&mut host, "/link", true).unwrap(), "/usr");
         let logged = LOGGED.with(|logged| logged.borrow().clone());
         assert!(logged

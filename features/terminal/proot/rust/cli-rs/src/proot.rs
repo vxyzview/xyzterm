@@ -128,7 +128,7 @@ impl ProotState {
         Self {
             config: Config::new(tool_name),
             environment,
-            extensions: Extensions::new(0),
+            extensions: Extensions::new(),
         }
     }
 }
@@ -227,9 +227,8 @@ pub fn handle_option_k(state: &mut ProotState, value: ::core::option::Option<&st
             .config
             .extensions
             .retain(|extension| !matches!(extension, ExtensionRequest::Kompat(_)));
-        if let Some(extension) = state.extensions.get(extension_callback) {
-            state.extensions.remove(extension);
-        }
+        let index = state.extensions.len() - 1;
+        state.extensions.remove(index);
     }
     state
         .config
@@ -237,7 +236,7 @@ pub fn handle_option_k(state: &mut ProotState, value: ::core::option::Option<&st
         .push(ExtensionRequest::Kompat(value.to_string()));
     // initialize_extension(tracee, kompat_callback, value): a failure is
     // only a warning.
-    if let Err(_status) = state.extensions.initialize(extension_callback, value) {
+    if let Err(_status) = initialize(state, value) {
         state.config.note(
             Severity::Warning,
             crate::Origin::Internal,
@@ -245,6 +244,21 @@ pub fn handle_option_k(state: &mut ProotState, value: ::core::option::Option<&st
         );
     }
     0
+}
+
+/// `initialize_extension(tracee, callback, value)`: add the extension and
+/// send it INITIALIZATION; a negative status means it was removed again.
+fn initialize(state: &mut ProotState, value: &str) -> Result<(), i32> {
+    state.extensions.new_extension(extension_callback);
+    let handle = state.extensions.intern_string(value);
+    let status = state
+        .extensions
+        .notify_one(0, ExtensionEvent::Initialization, handle, 0);
+    if status < 0 {
+        state.extensions.remove(0);
+        return Err(status);
+    }
+    Ok(())
 }
 
 /// `handle_option_i()`: only the last `-i/-0/-S` is enabled.
@@ -270,15 +284,14 @@ pub fn handle_option_i(state: &mut ProotState, value: ::core::option::Option<&st
             .config
             .extensions
             .retain(|extension| !matches!(extension, ExtensionRequest::FakeId0(_)));
-        if let Some(extension) = state.extensions.get(extension_callback) {
-            state.extensions.remove(extension);
-        }
+        let index = state.extensions.len() - 1;
+        state.extensions.remove(index);
     }
     state
         .config
         .extensions
         .push(ExtensionRequest::FakeId0(value.to_string()));
-    let _ = state.extensions.initialize(extension_callback, value);
+    let _ = initialize(state, value);
     0
 }
 
@@ -377,7 +390,7 @@ pub fn handle_option_link2symlink(
     _value: ::core::option::Option<&str>,
 ) -> Status {
     state.config.extensions.push(ExtensionRequest::Link2Symlink);
-    let _ = state.extensions.initialize(extension_callback, "");
+    let _ = initialize(state, "");
     0
 }
 
@@ -387,7 +400,7 @@ pub fn handle_option_ashmem_memfd(
     _value: ::core::option::Option<&str>,
 ) -> Status {
     state.config.extensions.push(ExtensionRequest::AshmemMemfd);
-    let _ = state.extensions.initialize(extension_callback, "");
+    let _ = initialize(state, "");
     0
 }
 
@@ -397,7 +410,7 @@ pub fn handle_option_sysvipc(
     _value: ::core::option::Option<&str>,
 ) -> Status {
     state.config.extensions.push(ExtensionRequest::Sysvipc);
-    let _ = state.extensions.initialize(extension_callback, "");
+    let _ = initialize(state, "");
     0
 }
 
@@ -408,7 +421,7 @@ pub fn handle_option_L(state: &mut ProotState, _value: ::core::option::Option<&s
         .config
         .extensions
         .push(ExtensionRequest::FixSymlinkSize);
-    let _ = state.extensions.initialize(extension_callback, "");
+    let _ = initialize(state, "");
     0
 }
 
@@ -416,7 +429,7 @@ pub fn handle_option_L(state: &mut ProotState, _value: ::core::option::Option<&s
 #[allow(non_snake_case)] // the C name
 pub fn handle_option_H(state: &mut ProotState, _value: ::core::option::Option<&str>) -> Status {
     state.config.extensions.push(ExtensionRequest::HiddenFiles);
-    let _ = state.extensions.initialize(extension_callback, "");
+    let _ = initialize(state, "");
     0
 }
 
@@ -424,7 +437,7 @@ pub fn handle_option_H(state: &mut ProotState, _value: ::core::option::Option<&s
 #[allow(non_snake_case)] // the C name
 pub fn handle_option_p(state: &mut ProotState, _value: ::core::option::Option<&str>) -> Status {
     state.config.extensions.push(ExtensionRequest::PortSwitch);
-    let _ = state.extensions.initialize(extension_callback, "");
+    let _ = initialize(state, "");
     0
 }
 
@@ -638,18 +651,17 @@ const ARGUMENTS_S_ALIAS: &[Argument] =
     &[Argument::with_value("-S", ' ', "path"), Argument::flag("")];
 
 /// The callback the extension events go through (the C has one per
-/// extension, `kompat_callback`, `fake_id0_callback`, ...); which extension
-/// an event is for is its [`ExtensionId`](extension_rs::ExtensionId).
+/// extension, `kompat_callback`, `fake_id0_callback`, ...); an extension is
+/// one entry of the [`Extensions`] list with this callback.
 fn extension_callback(
-    extensions: &mut Extensions,
-    extension: extension_rs::ExtensionId,
+    _extension: &mut extension_rs::Extension,
     event: ExtensionEvent,
     data1: i64,
     data2: i64,
-) -> Status {
+) -> i32 {
     // The behavior of each extension lives in its own crate; this records
     // the event so the embedding program can dispatch it.
-    let _ = (extensions, extension, event, data1, data2);
+    let _ = (event, data1, data2);
     0
 }
 
@@ -1290,19 +1302,18 @@ mod extension_tests {
     fn the_kernel_release_initializes_the_kompat_extension() {
         let mut state = new_state();
         handle_option_k(&mut state, Some("4.19.0"));
-        assert_eq!(state.extensions.ids().len(), 1);
-        let extension = state.extensions.ids()[0];
+        assert_eq!(state.extensions.len(), 1);
         // The INITIALIZATION event carried the CLI argument.
         let log = state.extensions.log();
         assert_eq!(log[0].1, ExtensionEvent::Initialization);
         let handle = log[0].2;
         assert_eq!(state.extensions.string(handle), Some("4.19.0"));
         // The config chunk is the extension's own; it starts at 0 (none).
-        assert_eq!(state.extensions.config(extension), Some(0));
+        assert!(state.extensions.entries[0].config.borrow().is_none());
 
         // A second -k removes the first extension first.
         handle_option_k(&mut state, Some("6.1.0"));
-        assert_eq!(state.extensions.ids().len(), 1);
+        assert_eq!(state.extensions.len(), 1);
         assert_eq!(
             state.extensions.log().last().unwrap().1,
             ExtensionEvent::Initialization
@@ -1319,9 +1330,9 @@ mod extension_tests {
     fn the_id_option_initializes_the_fake_id0_extension() {
         let mut state = new_state();
         handle_option_0(&mut state, None);
-        assert_eq!(state.extensions.ids().len(), 1);
+        assert_eq!(state.extensions.len(), 1);
         handle_option_i(&mut state, Some("1000:1000"));
-        assert_eq!(state.extensions.ids().len(), 1);
+        assert_eq!(state.extensions.len(), 1);
         assert_eq!(
             state
                 .extensions
@@ -1338,7 +1349,7 @@ mod extension_tests {
         let mut state = new_state();
         handle_option_S(&mut state, Some("/guest"));
         // -0 (then -r) inside -S: one fake_id0, no duplicate warning.
-        assert_eq!(state.extensions.ids().len(), 1);
+        assert_eq!(state.extensions.len(), 1);
         assert!(!state
             .config
             .notes
@@ -1355,7 +1366,7 @@ mod extension_tests {
         handle_option_sysvipc(&mut state, None);
         handle_option_ashmem_memfd(&mut state, None);
         handle_option_link2symlink(&mut state, None);
-        assert_eq!(state.extensions.ids().len(), 6);
+        assert_eq!(state.extensions.len(), 6);
         assert_eq!(
             state
                 .extensions

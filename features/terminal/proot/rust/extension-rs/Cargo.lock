@@ -7,28 +7,11 @@ name = "extension-rs"
 version = "0.1.0"
 dependencies = [
  "note-rs",
- "proc-rs",
- "proot-util-rs",
  "tracee-registry-rs",
 ]
 
 [[package]]
 name = "note-rs"
-version = "0.1.0"
-
-[[package]]
-name = "path-rs"
-version = "0.1.0"
-
-[[package]]
-name = "proc-rs"
-version = "0.1.0"
-dependencies = [
- "path-rs",
-]
-
-[[package]]
-name = "proot-util-rs"
 version = "0.1.0"
 
 [[package]]

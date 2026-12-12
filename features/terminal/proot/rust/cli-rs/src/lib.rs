@@ -12,7 +12,7 @@
 
 pub mod proot;
 
-pub use extension_rs::{ExtensionEvent, ExtensionId, Extensions};
+pub use extension_rs::{ExtensionEvent, Extensions};
 
 /// The C's `int` status for the option handlers: 0 on success, negative
 /// to stop the parsing (or a positive index from the hooks).

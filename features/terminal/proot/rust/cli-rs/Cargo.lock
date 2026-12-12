@@ -16,6 +16,14 @@ dependencies = [
 [[package]]
 name = "extension-rs"
 version = "0.1.0"
+dependencies = [
+ "note-rs",
+ "tracee-registry-rs",
+]
+
+[[package]]
+name = "note-rs"
+version = "0.1.0"
 
 [[package]]
 name = "path-canon-rs"
@@ -23,6 +31,7 @@ version = "0.1.0"
 dependencies = [
  "extension-rs",
  "path-rs",
+ "path-string-rs",
 ]
 
 [[package]]
@@ -35,4 +44,8 @@ version = "0.1.0"
 
 [[package]]
 name = "replace-rs"
+version = "0.1.0"
+
+[[package]]
+name = "tracee-registry-rs"
 version = "0.1.0"

@@ -26,9 +26,10 @@ pub fn detranslate_sysnum(abi: std::ffi::c_int, sysnum: std::ffi::c_int) -> std:
     // reads as PR_void (0), so a lookup for PR_void must not find one of
     // those holes. (sysnums-arm.h has [ 222 ] = PR_void.)
 
-    // On AArch64, abi 1 is arm64 and abi 2 is the ARM 32-bit table. get_sysnums()
-    // asserts on any other abi; with NDEBUG it leaves the table unset, so treat
-    // it as no table and answer SYSCALL_AVOIDER.
+    // On AArch64, ABI_DEFAULT (0) is arm64 and ABI_2 (1) is the ARM 32-bit
+    // table (tracee/abi.h). get_sysnums() asserts on any other abi; with
+    // NDEBUG it leaves the table unset, so treat it as no table and answer
+    // SYSCALL_AVOIDER.
     let found = match abi {
         ABI_DEFAULT => find_in(&SYSNUMS_ARM64, sysnum),
         ABI_2 => find_in(&SYSNUMS_ARM, sysnum),

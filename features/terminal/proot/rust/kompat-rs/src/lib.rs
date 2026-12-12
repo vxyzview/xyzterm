@@ -1247,16 +1247,21 @@ mod tests {
             ..FakeTracee::default()
         };
         // Arguments: dirfd, path, flags, mode.
-        for (reg, value) in [(1, 7), (2, 300), (3, 0o100), (4, 0o644)] {
-            tracee.current.insert(reg, value);
+        for (reg, value) in [(SYSARG_1, 7), (SYSARG_2, 300), (SYSARG_3, 0o100), (SYSARG_4, 0o644)] {
+            tracee.current.insert(reg.0, value);
         }
+        // On AArch64, open(2) does not exist: the C keeps openat() then.
         let mut config = config(kernel_version(2, 6, 10), kernel_version(5, 10, 0));
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), 0);
+        if cfg!(target_arch = "aarch64") {
+            assert!(!tracee.modified_set);
+            return;
+        }
         // openat -> open, the 3 arguments shifted down by one.
         assert_eq!(tracee.sysnum_modified, sysnum_rs::sysnum::Sysnum::open as i32);
-        assert_eq!(tracee.current[&1], 300); // path
-        assert_eq!(tracee.current[&2], 0o100); // flags
-        assert_eq!(tracee.current[&3], 0o644); // mode
+        assert_eq!(tracee.current[&SYSARG_1.0], 300); // path
+        assert_eq!(tracee.current[&SYSARG_2.0], 0o100); // flags
+        assert_eq!(tracee.current[&SYSARG_3.0], 0o644); // mode
     }
 
     #[test]
@@ -1276,8 +1281,8 @@ mod tests {
             sysnum_original: sysnum_rs::sysnum::Sysnum::dup3 as i32,
             ..FakeTracee::default()
         };
-        tracee.current.insert(1, 5);
-        tracee.current.insert(2, 5);
+        tracee.current.insert(SYSARG_1.0, 5);
+        tracee.current.insert(SYSARG_2.0, 5);
         let mut config = config(0, kernel_version(2, 6, 10));
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), -EINVAL);
         assert!(!tracee.modified_set);
@@ -1289,9 +1294,12 @@ mod tests {
             sysnum_original: sysnum_rs::sysnum::Sysnum::eventfd2 as i32,
             ..FakeTracee::default()
         };
-        tracee.current.insert(2, EFD_SEMAPHORE);
+        tracee.current.insert(SYSARG_2.0, EFD_SEMAPHORE);
         let mut config = config(0, kernel_version(2, 6, 10));
-        assert_eq!(handle_sysenter_end(&mut tracee, &mut config), -EINVAL);
+        // eventfd(2) does not exist on AArch64: nothing is modified, so the
+        // flags are not checked.
+        let expected = if cfg!(target_arch = "aarch64") { 0 } else { -EINVAL };
+        assert_eq!(handle_sysenter_end(&mut tracee, &mut config), expected);
     }
 
     #[test]
@@ -1300,8 +1308,13 @@ mod tests {
             sysnum_original: sysnum_rs::sysnum::Sysnum::newfstatat as i32,
             ..FakeTracee::default()
         };
-        tracee.current.insert(4, 0x1); // AT_SYMLINK_NOFOLLOW is allowed
+        tracee.current.insert(SYSARG_4.0, 0x1); // AT_SYMLINK_NOFOLLOW is allowed
         let mut config = config(0, kernel_version(2, 6, 10));
+        // lstat(2) does not exist on AArch64: the C keeps newfstatat().
+        if cfg!(target_arch = "aarch64") {
+            assert_eq!(handle_sysenter_end(&mut tracee, &mut config), -EINVAL);
+            return;
+        }
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), 0);
         assert_eq!(tracee.sysnum_modified, sysnum_rs::sysnum::Sysnum::lstat as i32);
 
@@ -1309,7 +1322,7 @@ mod tests {
             sysnum_original: sysnum_rs::sysnum::Sysnum::newfstatat as i32,
             ..FakeTracee::default()
         };
-        tracee.current.insert(4, 0x8000); // unknown
+        tracee.current.insert(SYSARG_4.0, 0x8000); // unknown
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), -EINVAL);
     }
 
@@ -1319,7 +1332,7 @@ mod tests {
             sysnum_original: sysnum_rs::sysnum::Sysnum::linkat as i32,
             ..FakeTracee::default()
         };
-        tracee.current.insert(5, 0x8000);
+        tracee.current.insert(SYSARG_5.0, 0x8000);
         let mut config = config(0, kernel_version(2, 6, 10));
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), -EINVAL);
     }
@@ -1330,10 +1343,10 @@ mod tests {
             sysnum_original: sysnum_rs::sysnum::Sysnum::futex as i32,
             ..FakeTracee::default()
         };
-        tracee.current.insert(2, FUTEX_PRIVATE_FLAG | 0x2);
+        tracee.current.insert(SYSARG_2.0, FUTEX_PRIVATE_FLAG | 0x2);
         let mut config = config(kernel_version(2, 6, 10), kernel_version(2, 6, 25));
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), 0);
-        assert_eq!(tracee.current[&2], 0x2);
+        assert_eq!(tracee.current[&SYSARG_2.0], 0x2);
         assert_eq!(tracee.notes.len(), 1);
 
         // A second time: no new note.
@@ -1341,16 +1354,19 @@ mod tests {
             sysnum_original: sysnum_rs::sysnum::Sysnum::futex as i32,
             ..FakeTracee::default()
         };
-        tracee.current.insert(2, FUTEX_PRIVATE_FLAG);
+        tracee.current.insert(SYSARG_2.0, FUTEX_PRIVATE_FLAG);
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), 0);
         assert!(tracee.notes.is_empty());
     }
 
     #[test]
     fn uname_returns_the_virtual_utsname() {
-        let mut tracee = FakeTracee::default();
-        tracee.original.insert(1, 0x1000); // the buffer
-        tracee.original.insert(6, 0); // the result register: 0
+        let mut tracee = FakeTracee {
+            sysnum_original: sysnum_rs::sysnum::Sysnum::uname as i32,
+            ..FakeTracee::default()
+        };
+        tracee.original.insert(SYSARG_1.0, 0x1000); // the buffer
+        tracee.original.insert(SYSARG_6.0, 0); // the result register: 0
         let mut config = config(0, 0);
         config.utsname = Utsname {
             sysname: "Linux".to_string(),
@@ -1370,29 +1386,31 @@ mod tests {
     fn sethostname_updates_the_virtual_name() {
         let mut tracee = FakeTracee::default();
         tracee.sysnum_original = sysnum_rs::sysnum::Sysnum::sethostname as i32;
-        tracee.original.insert(1, 0x2000);
-        tracee.original.insert(2, 4);
+        tracee.original.insert(SYSARG_1.0, 0x2000);
+        tracee.original.insert(SYSARG_2.0, 4);
         tracee.memory.insert(0x2000, b"host".to_vec());
         let mut config = config(0, 0);
         assert_eq!(handle_sysexit_end(&mut tracee, &mut config), 0);
         assert_eq!(config.utsname.nodename, "host");
 
         // Too long: -EINVAL.
-        tracee.original.insert(2, 100);
+        tracee.original.insert(SYSARG_2.0, 100);
         assert_eq!(handle_sysexit_end(&mut tracee, &mut config), -EINVAL);
     }
 
     #[test]
     fn the_fd_flags_are_emulated_with_chained_fcntl() {
         let mut tracee = FakeTracee::default();
-        tracee.original.insert(3, O_CLOEXEC | O_NONBLOCK);
-        tracee.current.insert(6, 9); // the result
+        tracee.original.insert(SYSARG_3.0, O_CLOEXEC | O_NONBLOCK);
+        tracee.current.insert(SYSARG_6.0, 9); // the result
         emulate_fd_flags(&mut tracee, 12, SYSARG_3, O_CLOEXEC | O_NONBLOCK);
+        // emulate_fd_flags() reads the ORIGINAL registers: the result it
+        // forces is the ORIGINAL one (0 here), not the CURRENT one.
         assert_eq!(tracee.chained.len(), 2);
         assert_eq!(tracee.chained[0].0, sysnum_rs::sysnum::Sysnum::fcntl as i32);
         assert_eq!(tracee.chained[0].1[0..3], [12, F_SETFD, FD_CLOEXEC]);
         assert_eq!(tracee.chained[1].1[0..3], [12, F_SETFL, O_NONBLOCK]);
-        assert_eq!(tracee.forced, Some(9));
+        assert_eq!(tracee.forced, Some(0));
 
         // No flags: nothing.
         let mut tracee = FakeTracee::default();
@@ -1403,10 +1421,10 @@ mod tests {
     #[test]
     fn the_cloexec_flag_is_discarded_on_old_kernels() {
         let mut tracee = FakeTracee::default();
-        tracee.current.insert(2, 0o644 | O_CLOEXEC);
+        tracee.current.insert(SYSARG_2.0, 0o644 | O_CLOEXEC);
         let config = config(kernel_version(2, 6, 10), kernel_version(2, 6, 28));
         discard_fd_flags(&mut tracee, &config, O_CLOEXEC, kernel_version(2, 6, 23), SYSARG_2);
-        assert_eq!(tracee.current[&2], 0o644);
+        assert_eq!(tracee.current[&SYSARG_2.0], 0o644);
     }
 
     #[test]
@@ -1521,7 +1539,7 @@ mod tests {
         assert!(config.is_none());
 
         tracee.sysnum_original = sysnum_rs::sysnum::Sysnum::openat as i32;
-        tracee.original.insert(4, 0); // the flags
+        tracee.original.insert(SYSARG_4.0, 0); // the flags
         assert_eq!(kompat_callback(&mut config, KompatEvent::Initialization, 0, &mut tracee), 0);
         let initialized = config.as_ref().unwrap();
         // No -k string: the release is empty, the virtual release is 0.
@@ -1532,7 +1550,10 @@ mod tests {
         assert_eq!(kompat_callback(&mut config, KompatEvent::SyscallEnterEnd, -1, &mut tracee), 0);
         assert!(!tracee.modified_set);
         assert_eq!(kompat_callback(&mut config, KompatEvent::SyscallEnterEnd, 0, &mut tracee), 0);
-        assert_eq!(tracee.sysnum_modified, sysnum_rs::sysnum::Sysnum::open as i32);
+        // On AArch64, open(2) does not exist: the C keeps openat().
+        if !cfg!(target_arch = "aarch64") {
+            assert_eq!(tracee.sysnum_modified, sysnum_rs::sysnum::Sysnum::open as i32);
+        }
     }
 
     #[test]
