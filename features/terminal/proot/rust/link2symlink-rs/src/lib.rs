@@ -2679,6 +2679,29 @@ mod fd_cache_tests {
     }
 
     #[test]
+    fn a_removed_link_is_remembered_with_its_intermediate() {
+        let dir = Dir::new("remember-removed");
+        let mut lost = LostIntermediates::default();
+        let Some((link, intermediate, _)) = make_chain(&dir, &mut lost) else {
+            return;
+        };
+
+        let removed = remember_removed_link(&link, &mut lost).unwrap().unwrap();
+        assert_eq!(removed.removed_link, link);
+        assert_eq!(removed.removed_intermediate, intermediate);
+
+        // Not a faked hard link: nothing.
+        assert_eq!(
+            remember_removed_link(b"/nonexistent/file", &mut lost),
+            Ok(None)
+        );
+
+        // Too long for the C's PATH_MAX buffer.
+        let long = vec![b'a'; 4096];
+        assert_eq!(remember_removed_link(&long, &mut lost), Err(-36));
+    }
+
+    #[test]
     fn an_opened_link_is_remembered_for_the_exit_stage() {
         let dir = Dir::new("remember-opened");
         let mut lost = LostIntermediates::default();
@@ -3193,6 +3216,43 @@ pub fn decrement_removed_link_count(
     let status = decrement_intermediate_count(l2s, link, intermediate, lost);
     restore_permissions(directory, Some(mode));
     status
+}
+
+/// What [`remember_removed_link`] keeps in the extension's configuration.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct RemovedLink {
+    /// `config->removed_link`: the faked hard link to be removed.
+    pub removed_link: Vec<u8>,
+    /// `config->removed_intermediate`: its intermediate.
+    pub removed_intermediate: Vec<u8>,
+}
+
+/// Port of `remember_removed_link()`: remember `link`, the path a syscall is
+/// about to remove, as the name the syscall removes if it is a faked hard
+/// link.  Its count is decremented by [`forget_removed_link`] once the kernel
+/// has actually removed that name.
+///
+/// The C reads the link at the address of `sysarg`; the caller passes it. It
+/// returns -ENAMETOOLONG when `link` is too long, and `Ok(None)` when it is
+/// not a faked hard link (the C then returns 0 with nothing remembered).
+pub fn remember_removed_link(
+    link: &[u8],
+    lost: &mut LostIntermediates,
+) -> Result<Option<RemovedLink>, i32> {
+    // The C reads a PATH_MAX string: one too long has no NUL in the buffer.
+    const PATH_MAX: usize = 4096;
+    if link.len() >= PATH_MAX {
+        return Err(-36); // -ENAMETOOLONG
+    }
+
+    let Ok(intermediate) = read_faked_hard_link(link, lost) else {
+        return Ok(None);
+    };
+
+    Ok(Some(RemovedLink {
+        removed_link: link.to_vec(),
+        removed_intermediate: intermediate,
+    }))
 }
 
 /// Port of `forget_removed_link()`: decrement the count of the faked hard
