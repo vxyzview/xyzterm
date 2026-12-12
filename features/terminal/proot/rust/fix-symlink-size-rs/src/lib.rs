@@ -240,6 +240,43 @@ pub fn poke_mem_id(id: u32, sixteen_bits: bool) -> Vec<u8> {
     }
 }
 
+/// The mode bits of `sys/stat.h` (S_IRUSR, ...).
+pub mod stat_mode {
+    pub const S_IRUSR: u32 = 0o400;
+    pub const S_IWUSR: u32 = 0o200;
+    pub const S_IXUSR: u32 = 0o100;
+    pub const S_IXGRP: u32 = 0o010;
+    pub const S_IXOTH: u32 = 0o001;
+    pub const S_IFMT: u32 = 0o170000;
+    pub const S_IFDIR: u32 = 0o040000;
+    pub const S_ISUID: u32 = 0o4000;
+    pub const S_ISGID: u32 = 0o2000;
+}
+
+/// Port of `static mode_t get_real_mode(mode_t mode, char path[PATH_MAX])`
+/// (`extension/fake_id0/chmod.c`): the mode to give the real file at `path`
+/// when its meta file records `mode`. The kernel still checks the real mode,
+/// execute permission in particular, so it follows the recorded one, except
+/// that its owner, which every emulated user really is, keeps read and write
+/// access (and search access to directories), and that set-id bits stay in
+/// the meta file.
+pub fn get_real_mode(mode: u32, path: &[u8]) -> u32 {
+    use stat_mode::*;
+
+    let mut real_mode = (mode & 0o1777) | S_IRUSR | S_IWUSR;
+    let is_directory = {
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::MetadataExt;
+        std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(path))
+            .map(|metadata| (metadata.mode() & S_IFMT) == S_IFDIR)
+            .unwrap_or(false)
+    };
+    if (mode & (S_IXUSR | S_IXGRP | S_IXOTH)) != 0 || is_directory {
+        real_mode |= S_IXUSR;
+    }
+    real_mode
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1016,6 +1053,43 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn the_real_mode_keeps_the_owner_access_and_follows_the_recorded_one() {
+        use stat_mode::*;
+        let dir = std::env::temp_dir().join(format!(
+            "real-mode-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("file");
+        std::fs::write(&file, b"").unwrap();
+        let file = file.to_string_lossy().as_bytes().to_vec();
+        let dir_bytes = dir.to_string_lossy().as_bytes().to_vec();
+
+        // A plain file: the recorded bits of 0o1777 at most, plus read and
+        // write for the owner.
+        let mode = get_real_mode(0o644, &file);
+        assert_eq!(mode & 0o7777, 0o644 | S_IRUSR | S_IWUSR);
+        assert_eq!(mode & S_IXUSR, 0);
+        // Set-id bits stay in the meta file.
+        assert_eq!(get_real_mode(0o4755, &file) & 0o6000, 0);
+
+        // Any execute bit gives the owner search access.
+        assert_eq!(get_real_mode(0o400, &file) & S_IXUSR, 0);
+        assert_eq!(get_real_mode(0o401, &file) & S_IXUSR, S_IXUSR);
+
+        // A directory always gets it.
+        assert_eq!(get_real_mode(0o600, &dir_bytes) & S_IXUSR, S_IXUSR);
+
+        // A path that doesn't exist is no directory.
+        let gone = dir.join("gone").to_string_lossy().as_bytes().to_vec();
+        assert_eq!(get_real_mode(0o600, &gone) & S_IXUSR, 0);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
