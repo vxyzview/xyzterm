@@ -198,17 +198,202 @@ pub fn set_resxid(real: u32, effective: u32, saved: u32, config: &mut FakeId) ->
 /// but the previous one is answered either way: the C pokes it in
 /// SYSARG_RESULT and always returns 0.
 pub fn set_fsxid(fs_id: u32, config: &mut FakeId) -> u32 {
-    let old_fs_id = config.fsuid;
+    set_fsxid_of(fs_id, false, config)
+}
+
+/// [`set_fsxid`], for the group: `SETFSXID(g)`, which sets `fsgid`.
+pub fn set_fsgid(fs_id: u32, config: &mut FakeId) -> u32 {
+    set_fsxid_of(fs_id, true, config)
+}
+
+/// `SETFSXID()`: the file system id is set if the tracee may, and the
+/// previous one is always answered (man setfsuid).
+fn set_fsxid_of(fs_id: u32, group: bool, config: &mut FakeId) -> u32 {
+    let (old_fs_id, current_fs_id, real_id, saved_id) = if group {
+        (config.fsgid, config.fsgid, config.rgid, config.sgid)
+    } else {
+        (config.fsuid, config.fsuid, config.ruid, config.suid)
+    };
     let allowed = config.euid == 0
         || config.caps_active
-        || fs_id == config.fsuid
-        || fs_id == config.ruid
+        || fs_id == current_fs_id
+        || fs_id == real_id
         || fs_id == config.euid
-        || fs_id == config.suid;
+        || fs_id == saved_id;
     if allowed {
-        config.fsuid = fs_id;
+        if group {
+            config.fsgid = fs_id;
+        } else {
+            config.fsuid = fs_id;
+        }
     }
     old_fs_id
+}
+
+/// The vector types `adjust_elf_auxv()` knows of the ELF auxiliary vector.
+pub mod at_vector {
+    pub const AT_NULL: u64 = 0;
+    pub const AT_UID: u64 = 11;
+    pub const AT_EUID: u64 = 12;
+    pub const AT_GID: u64 = 13;
+    pub const AT_EGID: u64 = 14;
+}
+
+/// Port of `static int adjust_elf_auxv(Tracee *tracee, Config *config)`
+/// (`extension/fake_id0/fake_id0.c`), once the vectors are known: the ids
+/// the kernel put in the auxiliary vector (AT_UID, AT_EUID, AT_GID, AT_EGID)
+/// are replaced by the emulated ones, so that a program doesn't see the real
+/// ids through them.
+///
+/// `vectors` are the (type, value) pairs up to and including AT_NULL, `config`
+/// the emulated ids.
+pub fn adjust_elf_auxv(vectors: &mut [(u64, u64)], config: &FakeId) {
+    for (vector_type, value) in vectors.iter_mut() {
+        match *vector_type {
+            at_vector::AT_NULL => break,
+            at_vector::AT_UID => *value = config.ruid as u64,
+            at_vector::AT_EUID => *value = config.euid as u64,
+            at_vector::AT_GID => *value = config.rgid as u64,
+            at_vector::AT_EGID => *value = config.egid as u64,
+            _ => {}
+        }
+    }
+}
+
+/// Port of the enter stage of the id getters (`answer_at_enter()` in
+/// `extension/fake_id0/fake_id0.c`): the syscall doesn't depend on the kernel,
+/// so it is set to PR_void and its result poked right away.
+///
+/// Returns (the syscall to set, the result to poke).
+pub fn answer_at_enter(result: u32, void_sysnum: i32) -> (i32, u64) {
+    (void_sysnum, result as u64)
+}
+
+/// Port of the file-mode part of `handle_stat_enter_end(Tracee *tracee, Reg
+/// fd_sysarg)` (`extension/fake_id0/stat.c`): fstat(2) is turned into
+/// readlinkat(AT_FDCWD, "/proc/<pid>/fd/<fd>", path, PATH_MAX), so that the
+/// path of the file the descriptor is open on is known at the exit stage.
+///
+/// `tracee_pid` is `tracee->pid`, `fd` the descriptor argument (of the
+/// CURRENT registers), `link_address` and `path_address` the buffers
+/// allocated in the tracee for the link and the path; the link path (NUL
+/// terminated, as `snprintf()` writes it) is put in `link`.
+///
+/// Returns the (syscall argument, value) pairs to poke, SYSARG_1 first.
+pub fn handle_stat_enter_end(
+    tracee_pid: u32,
+    fd: i32,
+    link_address: u64,
+    path_address: u64,
+    link: &mut Vec<u8>,
+) -> Vec<(u32, u64)> {
+    // snprintf(link_path, sizeof(link_path), "/proc/%d/fd/%d", ...).
+    *link = format!("/proc/{}/fd/{}\0", tracee_pid, fd).into_bytes();
+    vec![
+        (SYSARG_1, AT_FDCWD as i64 as u64),
+        (SYSARG_2, link_address),
+        (SYSARG_3, path_address),
+        (SYSARG_4, PATH_MAX as u64),
+    ]
+}
+
+/// `AT_EMPTY_PATH` (`fcntl.h`): fstatat(2) acts on the descriptor itself
+/// when the path is empty.
+pub const AT_EMPTY_PATH: u64 = 0x1000;
+
+/// Which syscall a `stat` argument belongs to, as `handle_stat_exit_end()`
+/// sorts them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StatSyscall {
+    /// fstat, fstat64: the path is SYSARG_2 of the CURRENT registers.
+    Fstat,
+    /// fstatat64, newfstatat: the path is SYSARG_2 of the MODIFIED registers.
+    Fstatat,
+    /// stat, lstat and their 64-bit versions: SYSARG_1 of the MODIFIED
+    /// registers.
+    Other,
+}
+
+/// What [`handle_stat_exit_end`] does with the stat buffer.
+pub enum StatExit {
+    /// Nothing (the syscall failed, or the path isn't in the guestfs).
+    Nothing,
+    /// Overwrite the mode, uid and gid of the buffer with these (mode, uid,
+    /// gid), from the meta file.
+    Meta((u32, u32, u32)),
+    /// Override the owner with [`override_stat_owner`].
+    OverrideOwner,
+}
+
+/// Port of the path part of `int handle_stat_exit_end(Tracee *tracee, Config
+/// *config, word_t sysnum)` (`extension/fake_id0/stat.c`): where the stat
+/// buffer is and what to do with it.
+///
+/// `path` is the path to stat, read like the C does (`read_sysarg_path()`:
+/// `read_path` gives the status and the path, SYSARG_1, SYSARG_2 or MODIFIED
+/// as `sysnum` wants); `fd_path` is `get_fd_path(tracee, fd_path, SYSARG_1,
+/// MODIFIED)` for fstatat(2) with an empty path and AT_EMPTY_PATH (its status
+/// and path, which replaces the empty one when it is in the guestfs);
+/// `meta` is `get_meta_path(path)` then `path_exists(meta_path) == 0`, with
+/// the meta file's content when it does: it is asked the final path, once
+/// the AT_EMPTY_PATH substitution is done.
+///
+/// Returns what to write, and the argument the stat buffer is at (for the
+/// ORIGINAL registers).
+pub fn handle_stat_exit_end(
+    sysnum: StatSyscall,
+    result: i32,
+    read_path: (i32, Vec<u8>),
+    flags: u64,
+    fd_path: (i32, Vec<u8>),
+    meta: impl FnOnce(&[u8]) -> Option<(u32, u32, u32)>,
+) -> (StatExit, u32) {
+    // Override only if it succeeded.
+    if result != 0 {
+        return (StatExit::Nothing, 0);
+    }
+
+    let (mut status, mut path) = read_path;
+
+    // fstatat(fd, "", buf, AT_EMPTY_PATH) stats the descriptor itself: use
+    // the path of the file it is open on if that is in the guestfs. Other
+    // descriptors (pipes, sockets, ...) keep the empty path, which gets the
+    // uid/gid mapping below.
+    if sysnum == StatSyscall::Fstatat
+        && status == 0
+        && path.is_empty()
+        && (flags & AT_EMPTY_PATH) != 0
+    {
+        let (fd_status, fd_path) = fd_path;
+        if fd_status == 0 {
+            path = fd_path;
+        }
+        status = 0;
+    }
+
+    if status < 0 {
+        return (StatExit::Nothing, 0);
+    }
+    if status == 1 {
+        return (StatExit::Nothing, 0);
+    }
+
+    // Get the address of the 'stat' structure: SYSARG_3 of the *at syscalls
+    // (fstat included, whose second argument is the buffer), SYSARG_2 of the
+    // others.
+    let sysarg = match sysnum {
+        StatSyscall::Fstatat => SYSARG_3,
+        StatSyscall::Fstat => SYSARG_2,
+        StatSyscall::Other => SYSARG_2,
+    };
+
+    // If the meta file exists, its data replaces the relevant fields of
+    // the stat structure.
+    if let Some(meta) = meta(&path) {
+        return (StatExit::Meta(meta), sysarg);
+    }
+
+    (StatExit::OverrideOwner, sysarg)
 }
 
 /// Port of `bool is_16bit_id_syscall(const Tracee *tracee, Sysnum sysnum)`:
@@ -5470,6 +5655,137 @@ mod tests {
         assert_eq!(get_real_mode(0o600, &gone) & S_IXUSR, 0);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_elf_aux_vector_reports_the_emulated_ids() {
+        let config = FakeId {
+            ruid: 1000,
+            euid: 1001,
+            rgid: 100,
+            egid: 101,
+            ..FakeId::default()
+        };
+        let mut vectors = [
+            (at_vector::AT_UID, 0),
+            (at_vector::AT_EUID, 0),
+            (at_vector::AT_GID, 0),
+            (at_vector::AT_EGID, 0),
+            (6, 4096), // AT_PAGESZ: untouched.
+            (at_vector::AT_NULL, 7),
+            (at_vector::AT_UID, 8), // Past AT_NULL: untouched.
+        ];
+        adjust_elf_auxv(&mut vectors, &config);
+        assert_eq!(
+            vectors,
+            [
+                (at_vector::AT_UID, 1000),
+                (at_vector::AT_EUID, 1001),
+                (at_vector::AT_GID, 100),
+                (at_vector::AT_EGID, 101),
+                (6, 4096),
+                (at_vector::AT_NULL, 7),
+                (at_vector::AT_UID, 8),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stat_turns_fstat_into_a_readlink_of_the_descriptor() {
+        let mut link = Vec::new();
+        assert_eq!(
+            handle_stat_enter_end(100, 3, 0x5000, 0x6000, &mut link),
+            vec![
+                (SYSARG_1, AT_FDCWD as i64 as u64),
+                (SYSARG_2, 0x5000),
+                (SYSARG_3, 0x6000),
+                (SYSARG_4, PATH_MAX as u64),
+            ]
+        );
+        assert_eq!(link, b"/proc/100/fd/3\0");
+    }
+
+    #[test]
+    fn the_stat_exit_reports_the_meta_file_or_the_owner() {
+        // Failed: nothing, whatever the path.
+        assert!(matches!(
+            handle_stat_exit_end(
+                StatSyscall::Fstat,
+                EACCES,
+                (0, b"/work/file".to_vec()),
+                0,
+                (-1, Vec::new()),
+                |_| Some((0o644, 1000, 100)),
+            ),
+            (StatExit::Nothing, 0)
+        ));
+
+        // The meta file: its mode, uid and gid, in the buffer at SYSARG_2
+        // for fstat (the path is SYSARG_2 there too).
+        let (what, sysarg) = handle_stat_exit_end(
+            StatSyscall::Fstat,
+            0,
+            (0, b"/work/file".to_vec()),
+            0,
+            (-1, Vec::new()),
+            |_| Some((0o644, 1000, 100)),
+        );
+        assert!(matches!(what, StatExit::Meta((0o644, 1000, 100))));
+        assert_eq!(sysarg, SYSARG_2);
+
+        // No meta file: the owner is overridden.
+        let (what, sysarg) = handle_stat_exit_end(
+            StatSyscall::Other,
+            0,
+            (0, b"/work/file".to_vec()),
+            0,
+            (-1, Vec::new()),
+            |_| None,
+        );
+        assert!(matches!(what, StatExit::OverrideOwner));
+        assert_eq!(sysarg, SYSARG_2);
+
+        // fstatat with an empty path and AT_EMPTY_PATH: the path of the
+        // descriptor stands in, and is in the guestfs; the buffer is
+        // SYSARG_3.
+        let (what, sysarg) = handle_stat_exit_end(
+            StatSyscall::Fstatat,
+            0,
+            (0, Vec::new()),
+            AT_EMPTY_PATH,
+            (0, b"/work/file".to_vec()),
+            |_| Some((0o600, 1000, 100)),
+        );
+        assert!(matches!(what, StatExit::Meta((0o600, 1000, 100))));
+        assert_eq!(sysarg, SYSARG_3);
+
+        // The descriptor isn't in the guestfs: the empty path is kept, and
+        // the owner overridden anyway -- unless a meta file exists for the
+        // empty path, which is the root's directory (get_meta_path("")).
+        let (what, _) = handle_stat_exit_end(
+            StatSyscall::Fstatat,
+            0,
+            (0, Vec::new()),
+            AT_EMPTY_PATH,
+            (1, Vec::new()),
+            |path| {
+                // The empty path stays: no meta file for it.
+                assert_eq!(path, b"");
+                None
+            },
+        );
+        assert!(matches!(what, StatExit::OverrideOwner));
+
+        // Without AT_EMPTY_PATH: the empty path stays.
+        let (what, _) = handle_stat_exit_end(
+            StatSyscall::Fstatat,
+            0,
+            (0, Vec::new()),
+            0,
+            (0, b"/work/file".to_vec()),
+            |_| Some((0o600, 1000, 100)),
+        );
+        assert!(matches!(what, StatExit::Meta((0o600, 1000, 100))));
     }
 
     #[test]
