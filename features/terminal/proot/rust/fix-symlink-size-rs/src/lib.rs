@@ -69,6 +69,66 @@ pub fn get_permissions(mode: u32, config: &FakeId, uses_real: bool) -> i32 {
     get_permissions_of(mode, config.euid, config.egid, emulated_uid, emulated_gid)
 }
 
+/// What `read_meta_file()` answers: the mode, owner and group of a meta file.
+pub type MetaEntry = (u32, u32, u32);
+
+/// Port of `int check_dir_perms(Tracee *tracee, char type, char path[PATH_MAX],
+/// char rel_path[PATH_MAX], Config *config)` (`extension/fake_id0/helper_functions.c`):
+/// check the permissions of every directory of `path`, up to `rel_path`:
+/// 'w' also needs write permission on the parent of the file, 'r' only
+/// execute permission on each. A meta file is looked up for each directory;
+/// `read_meta` answers its mode, owner and group (as `read_meta_file()` does,
+/// 0o755 for a missing one), and `belongs_to_guestfs` stops the walk at the
+/// guest rootfs.
+///
+/// Returns -EACCES when a permission is missing, -ENAMETOOLONG from the meta
+/// path, or 0.
+pub fn check_dir_perms(
+    r#type: u8,
+    path: &[u8],
+    rel_path: &[u8],
+    config: &FakeId,
+    read_meta: &mut dyn FnMut(&[u8]) -> MetaEntry,
+    belongs_to_guestfs: &mut dyn FnMut(&[u8]) -> bool,
+) -> i32 {
+    const X: i32 = 1;
+    const W: i32 = 2;
+
+    let mut shorten_path = get_dir_path(path);
+    let meta_path = match get_meta_path(&shorten_path) {
+        Ok(meta_path) => meta_path,
+        Err(status) => return status,
+    };
+    let (mode, owner, group) = read_meta(&meta_path);
+    let perms = get_permissions_of(mode, owner, group, config.euid, config.egid);
+
+    if r#type == b'w' && (perms & W) != W {
+        return EACCES;
+    }
+    if r#type == b'r' && (perms & X) != X {
+        return EACCES;
+    }
+
+    while shorten_path != rel_path && rel_path.len() < shorten_path.len() {
+        shorten_path = get_dir_path(&shorten_path);
+        if !belongs_to_guestfs(&shorten_path) {
+            break;
+        }
+
+        let meta_path = match get_meta_path(&shorten_path) {
+            Ok(meta_path) => meta_path,
+            Err(status) => return status,
+        };
+        let (mode, owner, group) = read_meta(&meta_path);
+        let perms = get_permissions_of(mode, owner, group, config.euid, config.egid);
+        if (perms & X) != X {
+            return EACCES;
+        }
+    }
+
+    0
+}
+
 /// [`get_permissions`] with the meta file's owner and group spelled out
 /// (`read_meta_file()`'s other two answers).
 pub fn get_permissions_of(
@@ -583,5 +643,82 @@ mod tests {
             ..FakeId::default()
         };
         assert_eq!(get_permissions(0o644, &config, true), 6);
+    }
+
+    #[test]
+    fn every_directory_up_to_the_relative_one_is_checked() {
+        let config = FakeId {
+            euid: 1000,
+            egid: 1000,
+            ..FakeId::default()
+        };
+        // /a is 0o700 (owner), /a/b is 0o750 (group), /a/b/c 0o704 (other).
+        let meta = |path: &[u8]| -> MetaEntry {
+            match path {
+                b"/a/.proot-meta-file.b" => (0o700, 1000, 1000),
+                b"/a/b/.proot-meta-file.c" => (0o750, 0, 1000),
+                b"/a/b/c/.proot-meta-file.d" => (0o704, 0, 0),
+                _ => (0o755, 1000, 1000),
+            }
+        };
+        let guest = |_path: &[u8]| true;
+        let mut read_meta = meta;
+        let mut belongs = guest;
+
+        // The parent of /a/b/c/d is /a/b/c, which needs write: 0o704 has none.
+        assert_eq!(
+            check_dir_perms(
+                b'w',
+                b"/a/b/c/d",
+                b"/",
+                &config,
+                &mut read_meta,
+                &mut belongs
+            ),
+            EACCES
+        );
+        // Reading needs execute only: the other's bit is there.
+        assert_eq!(
+            check_dir_perms(
+                b'r',
+                b"/a/b/c/d",
+                b"/",
+                &config,
+                &mut read_meta,
+                &mut belongs
+            ),
+            0
+        );
+
+        // Walking up stops at the relative path: from /a/b/c/d up to /a/b,
+        // /a/b is 0o750 (group executes) and /a is 0o700 (not walked).
+        let mut read_meta = meta;
+        let mut belongs = guest;
+        assert_eq!(
+            check_dir_perms(
+                b'r',
+                b"/a/b/c/d",
+                b"/a/b",
+                &config,
+                &mut read_meta,
+                &mut belongs
+            ),
+            0
+        );
+
+        // A directory out of the guestfs ends the walk.
+        let mut read_meta = meta;
+        let mut belongs = |path: &[u8]| path != b"/a";
+        assert_eq!(
+            check_dir_perms(
+                b'r',
+                b"/a/b/c/d",
+                b"/",
+                &config,
+                &mut read_meta,
+                &mut belongs
+            ),
+            0
+        );
     }
 }
