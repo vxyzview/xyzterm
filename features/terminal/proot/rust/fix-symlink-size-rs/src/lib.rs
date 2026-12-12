@@ -554,6 +554,43 @@ pub fn override_stat_owner(
     None
 }
 
+/// `F_OK`, `R_OK`, `W_OK`, `X_OK` (`unistd.h`).
+pub const F_OK: i32 = 0;
+pub const R_OK: i32 = 4;
+pub const W_OK: i32 = 2;
+pub const X_OK: i32 = 1;
+
+/// Port of `int handle_access_enter_end(Tracee *tracee, Reg path_sysarg,
+/// Reg mode_sysarg, Reg dirfd_sysarg, Config *config)`
+/// (`extension/fake_id0/access.c`), once the path is read and its
+/// directories checked: the permission check against the meta file.
+///
+/// `mode` is the access(2) mode, `perms` the permission digit
+/// `get_permissions(meta_path, config, 1)` gives (the real ids are used).
+/// Returns -EACCES when one of the asked permissions is missing, 0
+/// otherwise.
+pub fn access_permitted(mode: i32, perms: i32) -> i32 {
+    // Only care about calls checking permissions: the C's
+    // `if (mode & F_OK) return 0;` never fires, F_OK being 0, and a
+    // mode of F_OK asks nothing, which the mask below already answers.
+
+    let mut mask = 0;
+    if mode & R_OK == R_OK {
+        mask += 4;
+    }
+    if mode & W_OK == W_OK {
+        mask += 2;
+    }
+    if mode & X_OK == X_OK {
+        mask += 1;
+    }
+
+    if perms & mask != mask {
+        return EACCES;
+    }
+    0
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1330,6 +1367,18 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn access_asks_for_the_permissions_of_its_mode() {
+        // 0o754: owner 7, group 5, other 4. Read as the owner: 7.
+        assert_eq!(access_permitted(R_OK | W_OK | X_OK, 7), 0);
+        // As another user: 4, which has no write nor execute.
+        assert_eq!(access_permitted(R_OK, 4), 0);
+        assert_eq!(access_permitted(R_OK | W_OK, 4), EACCES);
+        assert_eq!(access_permitted(X_OK, 4), EACCES);
+        // F_OK asks nothing.
+        assert_eq!(access_permitted(F_OK, 0), 0);
     }
 
     #[test]
