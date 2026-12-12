@@ -1194,6 +1194,25 @@ impl L2sDirectory {
         &self.path
     }
 
+    /// Port of `my_readlink()`: the content of the symbolic link `path` --
+    /// read from the l2s directory's descriptor when it lies directly in it
+    /// -- or -errno.
+    pub fn read_link(&self, path: &[u8]) -> Result<Vec<u8>, i32> {
+        use std::os::unix::ffi::OsStrExt;
+
+        match self.entry(path) {
+            Some(name) if name.as_ptr() == path.as_ptr() => {
+                let target = std::fs::read_link(std::ffi::OsStr::from_bytes(path))
+                    .map_err(|error| -error_code(&error))?;
+                Ok(target.as_os_str().as_bytes().to_vec())
+            }
+            Some(name) => rustix::fs::readlinkat(&self.fd, std::ffi::OsStr::from_bytes(name), Vec::new())
+                .map(|content| content.as_bytes().to_vec())
+                .map_err(|error| -(error.raw_os_error().unsigned_abs() as i32)),
+            None => unreachable!("entry always answers"),
+        }
+    }
+
     /// Port of `l2s_entry()`: the entry's name when the path lies directly in
     /// the l2s directory (`Some`), or the path itself when it doesn't (`None`).
     /// `Err(errno)` when it lies there but the directory can't be used.
