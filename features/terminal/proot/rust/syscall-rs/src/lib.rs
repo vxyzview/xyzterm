@@ -406,6 +406,43 @@ pub fn request_sysexit<H: SyscallHost>(host: &mut H) {
     host.set_restart_how(PTRACE_SYSCALL);
 }
 
+/// `msghdr_first_iovec()` of `syscall/enter.c`: fetch the base address and
+/// length of the first iovec of the struct msghdr at `msghdr_addr` in the
+/// tracee's memory, which is where the netlink callers we care about put
+/// their (single) message. Returns `None` if there's no such segment.
+///
+/// struct msghdr layout (Linux, both ABIs):
+///   word  msg_name
+///   u32   msg_namelen  (followed by pad to word align)
+///   word  msg_iov
+///   word  msg_iovlen
+///
+/// `peek_word(address)` is the C's peek_word(), which fails for unreadable
+/// memory.
+pub fn msghdr_first_iovec(
+    msghdr_addr: u64,
+    word_size: usize,
+    mut peek_word: impl FnMut(u64) -> Result<u64, i32>,
+) -> Option<(u64, u64)> {
+    let w = word_size as u64;
+
+    if msghdr_addr == 0 {
+        return None;
+    }
+
+    let iov_ptr = peek_word(msghdr_addr + 2 * w).ok()?;
+    let iov_count = peek_word(msghdr_addr + 3 * w).unwrap_or(0);
+
+    if iov_ptr == 0 || iov_count == 0 {
+        return None;
+    }
+
+    let base = peek_word(iov_ptr).ok()?;
+    let len = peek_word(iov_ptr + w).unwrap_or(0);
+
+    Some((base, len))
+}
+
 /// `is_voided_syscall()`: whether the syscall number `version` holds is the
 /// avoider, ie. whether PRoot replaced the syscall the tracee asked for with
 /// a no-op in order to answer it itself.
@@ -816,6 +853,34 @@ mod tests {
         assert!(host.restore_original_regs);
         assert_eq!(host.status, 0);
         assert_eq!(host.prints.last().unwrap().1, "sysexit end");
+    }
+
+    #[test]
+    fn the_first_iovec_of_a_msghdr_is_read() {
+        // A 64-bit msghdr at 0x100: msg_iov at 0x110, msg_iovlen at 0x118;
+        // the iovec at 0x200: base 0x3000, length 16.
+        let memory: std::collections::BTreeMap<u64, u64> =
+            [(0x110, 0x200), (0x118, 1), (0x200, 0x3000), (0x208, 16)]
+                .into_iter()
+                .collect();
+        let mut peek = |address: u64| memory.get(&address).copied().ok_or(-14);
+        assert_eq!(msghdr_first_iovec(0x100, 8, &mut peek), Some((0x3000, 16)));
+
+        // A NULL msghdr, no iovec, no segment: none.
+        assert_eq!(msghdr_first_iovec(0, 8, &mut peek), None);
+        assert_eq!(msghdr_first_iovec(0x1000, 8, &mut peek), None);
+        let empty: std::collections::BTreeMap<u64, u64> =
+            [(0x110, 0x200), (0x118, 0)].into_iter().collect();
+        let mut peek = |address: u64| empty.get(&address).copied().ok_or(-14);
+        assert_eq!(msghdr_first_iovec(0x100, 8, &mut peek), None);
+
+        // A 32-bit msghdr: the same layout with 4-byte words.
+        let memory32: std::collections::BTreeMap<u64, u64> =
+            [(0x108, 0x200), (0x10c, 1), (0x200, 0x3000), (0x204, 16)]
+                .into_iter()
+                .collect();
+        let mut peek = |address: u64| memory32.get(&address).copied().ok_or(-14);
+        assert_eq!(msghdr_first_iovec(0x100, 4, &mut peek), Some((0x3000, 16)));
     }
 
     #[test]
