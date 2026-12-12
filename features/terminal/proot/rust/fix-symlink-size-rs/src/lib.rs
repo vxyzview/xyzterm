@@ -1266,18 +1266,18 @@ pub fn handle_perm_err_exit_end(
 /// What the C's `deref_fd_link()` calls out to.
 pub struct DerefOperations<'a> {
     /// `substitute_binding(tracee, GUEST, link_path)`.
-    pub substitute_binding: &'a mut PathOperation,
+    pub substitute_binding: &'a mut PathOperation<'a>,
     /// `readlink(link_path, referee, sizeof(referee) - 1)`.
-    pub readlink: &'a mut PathOperation,
+    pub readlink: &'a mut PathOperation<'a>,
     /// `detranslate_path(tracee, referee, link_path)`.
-    pub detranslate_path: &'a mut DetranslateOperation,
+    pub detranslate_path: &'a mut DetranslateOperation<'a>,
 }
 
 /// A path in, a path or -errno out.
-pub type PathOperation = dyn FnMut(&[u8]) -> Result<Vec<u8>, i32>;
+pub type PathOperation<'a> = dyn FnMut(&[u8]) -> Result<Vec<u8>, i32> + 'a;
 
 /// A path and the link it came from in, a path or -errno out.
-pub type DetranslateOperation = dyn FnMut(&[u8], &[u8]) -> Result<Vec<u8>, i32>;
+pub type DetranslateOperation<'a> = dyn FnMut(&[u8], &[u8]) -> Result<Vec<u8>, i32> + 'a;
 
 /// What [`deref_fd_link`] answers: the C's return value, and the paths it
 /// rewrote.
@@ -1449,6 +1449,134 @@ pub fn cover_cwd(
     }
 
     Some(host_path)
+}
+
+/// `MS_REMOUNT` and `MS_BIND` (`sys/mount.h`).
+pub const MS_REMOUNT: u64 = 32;
+pub const MS_BIND: u64 = 4096;
+
+/// The arguments of mount(2).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Mount<'a> {
+    pub src_user: &'a [u8],
+    pub target_user: &'a [u8],
+    pub fstype: &'a [u8],
+    pub flags: u64,
+}
+
+/// What the C's `emulate_mount()` calls out to.
+pub struct MountOperations<'a> {
+    /// `guest_canonicalize(tracee, src_user, guest_path)`.
+    pub guest_canonicalize: &'a mut PathOperation<'a>,
+    /// `deref_fd_link(tracee, guest_path, host_path)`: the C's status, with
+    /// the host path written in the second argument.
+    pub deref_source: &'a mut (dyn FnMut(&[u8], &mut Vec<u8>) -> i32 + 'a),
+    /// `translate_path(tracee, host_path, AT_FDCWD, src_user, true)`.
+    pub translate_source: &'a mut PathOperation<'a>,
+    /// `canonicalize_mount_target(tracee, target_user, guest_path)`.
+    pub canonicalize_target: &'a mut PathOperation<'a>,
+}
+
+/// What [`emulate_mount`] asks the caller to do: the C's early returns,
+/// spelled out.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum MountEmulation {
+    /// Nothing to emulate.
+    Ignored,
+    /// Add a binding from the host path to the guest path, and remember
+    /// that the guest made a bind mount if this is one.
+    Bind {
+        host_path: Vec<u8>,
+        guest_path: Vec<u8>,
+        is_bind: bool,
+    },
+    /// Add a fresh empty directory binding for a tmpfs (see
+    /// insort_tmpfs_binding()).
+    Tmpfs { guest_path: Vec<u8> },
+}
+
+/// Port of `static void emulate_mount(Tracee *tracee, const char *src_user,
+/// const char *target_user, const char *fstype, unsigned long flags)`
+/// (`syscall/enter.c`): emulate mount(src_user, target_user, fstype, flags)
+/// by adding a PRoot binding from a host directory to the canonicalized
+/// target. Bind mounts use the translated source;
+/// "proc"/"sysfs"/"devtmpfs"/"devpts" use the matching host file-system;
+/// "tmpfs" gets a fresh empty directory (see insort_tmpfs_binding()). The
+/// source and the target may be descriptors, see [`deref_fd_link`]. Any
+/// other case is silently ignored: the caller still sees the syscall
+/// succeed (it is always voided).
+///
+/// `guest_canonicalize` canonicalizes a path in the guest, `deref_source`
+/// is [`deref_fd_link`] on it (the host path out), `translate_source` the C's
+/// `translate_path(..., true)`, and `canonicalize_target` the C's
+/// `canonicalize_mount_target()` (the guest path out).
+pub fn emulate_mount(mount: &Mount, operations: &mut MountOperations) -> MountEmulation {
+    let Mount {
+        src_user,
+        target_user,
+        fstype,
+        flags,
+    } = *mount;
+    if (flags & MS_REMOUNT) != 0 {
+        return MountEmulation::Ignored;
+    }
+
+    let mut host_path = Vec::new();
+    let mut tmpfs = false;
+    if (flags & MS_BIND) != 0 {
+        let guest_path = match (operations.guest_canonicalize)(src_user) {
+            Ok(path) => path,
+            Err(_) => return MountEmulation::Ignored,
+        };
+        let status = (operations.deref_source)(&guest_path, &mut host_path);
+        if status < 0 {
+            return MountEmulation::Ignored;
+        }
+        if status == 0 {
+            host_path = match (operations.translate_source)(src_user) {
+                Ok(path) => path,
+                Err(_) => return MountEmulation::Ignored,
+            };
+        }
+    } else if fstype == b"proc" {
+        host_path = b"/proc".to_vec();
+    } else if fstype == b"sysfs" {
+        host_path = b"/sys".to_vec();
+    } else if fstype == b"devtmpfs" {
+        host_path = b"/dev".to_vec();
+    } else if fstype == b"devpts" {
+        host_path = b"/dev/pts".to_vec();
+    } else if fstype == b"tmpfs" {
+        tmpfs = true;
+    } else {
+        return MountEmulation::Ignored;
+    }
+
+    let guest_path = match (operations.canonicalize_target)(target_user) {
+        Ok(path) => path,
+        Err(_) => return MountEmulation::Ignored,
+    };
+
+    if tmpfs {
+        return MountEmulation::Tmpfs { guest_path };
+    }
+
+    // chop_finality(host_path): "/x/." and "/x/" name "/x".
+    let length = host_path.len();
+    let host_path = if length >= 2 && host_path[length - 2] == b'/' && host_path[length - 1] == b'.'
+    {
+        host_path[..if length > 2 { length - 2 } else { 1 }].to_vec()
+    } else if length > 1 && host_path[length - 1] == b'/' {
+        host_path[..length - 1].to_vec()
+    } else {
+        host_path
+    };
+
+    MountEmulation::Bind {
+        host_path,
+        guest_path,
+        is_bind: (flags & MS_BIND) != 0,
+    }
 }
 
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
@@ -2226,6 +2354,171 @@ mod tests {
                 &mut belongs
             ),
             0
+        );
+    }
+
+    #[test]
+    fn a_mount_becomes_a_binding() {
+        // Runs emulate_mount with the operations of a mount whose source
+        // canonicalizes to /src (or `canonical_src`), whose dereference
+        // answers `deref` (the host path /host/fd), whose translation gives
+        // `host_src`, and whose target canonicalizes to `canonical_target`.
+        fn run(
+            mount: Mount,
+            canonical_src: Vec<u8>,
+            deref: i32,
+            host_src: Vec<u8>,
+            canonical_target: Vec<u8>,
+        ) -> MountEmulation {
+            let mut translated = false;
+            let mut guest_canonicalize = |_path: &[u8]| Ok(canonical_src.clone());
+            let mut deref_source = |_path: &[u8], host: &mut Vec<u8>| {
+                *host = b"/host/fd".to_vec();
+                deref
+            };
+            let mut translate_source = |_path: &[u8]| {
+                translated = true;
+                Ok(host_src.clone())
+            };
+            let mut canonicalize_target = |_path: &[u8]| Ok(canonical_target.clone());
+            let result = {
+                let mut operations = MountOperations {
+                    guest_canonicalize: &mut guest_canonicalize,
+                    deref_source: &mut deref_source,
+                    translate_source: &mut translate_source,
+                    canonicalize_target: &mut canonicalize_target,
+                };
+                emulate_mount(&mount, &mut operations)
+            };
+            // The source is translated only when it wasn't a descriptor.
+            let expect_translated = mount.flags & MS_BIND != 0
+                && deref == 0
+                && matches!(result, MountEmulation::Bind { .. });
+            assert_eq!(translated, expect_translated, "{mount:?} -> {result:?}");
+            result
+        }
+
+        // A bind mount of a plain path: translated, finality chopped.
+        let mount = Mount {
+            src_user: b"/src",
+            target_user: b"/target",
+            fstype: b"none",
+            flags: MS_BIND,
+        };
+        assert_eq!(
+            run(
+                mount,
+                b"/src".to_vec(),
+                0,
+                b"/host/src/".to_vec(),
+                b"/guest/target".to_vec()
+            ),
+            MountEmulation::Bind {
+                host_path: b"/host/src".to_vec(),
+                guest_path: b"/guest/target".to_vec(),
+                is_bind: true
+            }
+        );
+
+        // A bind mount of a descriptor: the host path is the referee.
+        assert_eq!(
+            run(
+                mount,
+                b"/src".to_vec(),
+                1,
+                b"/host/src".to_vec(),
+                b"/guest/target".to_vec()
+            ),
+            MountEmulation::Bind {
+                host_path: b"/host/fd".to_vec(),
+                guest_path: b"/guest/target".to_vec(),
+                is_bind: true
+            }
+        );
+
+        // A failed dereference: ignored.
+        assert_eq!(
+            run(
+                mount,
+                b"/src".to_vec(),
+                -2,
+                b"/host/src".to_vec(),
+                b"/guest/target".to_vec()
+            ),
+            MountEmulation::Ignored
+        );
+
+        // A proc mount: the host /proc.
+        let mount = Mount {
+            src_user: b"proc",
+            target_user: b"/target",
+            fstype: b"proc",
+            flags: 0,
+        };
+        assert_eq!(
+            run(
+                mount,
+                b"/src".to_vec(),
+                0,
+                b"/host/src".to_vec(),
+                b"/guest/proc".to_vec()
+            ),
+            MountEmulation::Bind {
+                host_path: b"/proc".to_vec(),
+                guest_path: b"/guest/proc".to_vec(),
+                is_bind: false
+            }
+        );
+
+        // A tmpfs: a fresh binding.
+        let mount = Mount {
+            src_user: b"tmpfs",
+            target_user: b"/target",
+            fstype: b"tmpfs",
+            flags: 0,
+        };
+        assert_eq!(
+            run(
+                mount,
+                b"/src".to_vec(),
+                0,
+                b"/host/src".to_vec(),
+                b"/guest/tmp".to_vec()
+            ),
+            MountEmulation::Tmpfs {
+                guest_path: b"/guest/tmp".to_vec()
+            }
+        );
+
+        // A remount, or another file-system: ignored.
+        let mount = Mount {
+            flags: MS_REMOUNT | MS_BIND,
+            ..mount
+        };
+        assert_eq!(
+            run(
+                mount,
+                b"/src".to_vec(),
+                0,
+                b"/host/src".to_vec(),
+                b"/guest/tmp".to_vec()
+            ),
+            MountEmulation::Ignored
+        );
+        let mount = Mount {
+            fstype: b"ext4",
+            flags: 0,
+            ..mount
+        };
+        assert_eq!(
+            run(
+                mount,
+                b"/src".to_vec(),
+                0,
+                b"/host/src".to_vec(),
+                b"/guest/tmp".to_vec()
+            ),
+            MountEmulation::Ignored
         );
     }
 
