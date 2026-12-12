@@ -2359,10 +2359,14 @@ pub enum Bank {
     Modified,
 }
 
-/// The C's SYSARG_1 and SYSARG_2.
+/// The C's SYSARG_1 to SYSARG_4.
 pub const SYSARG_1: u32 = 1;
 /// The second argument (the stat buffer for lstat).
 pub const SYSARG_2: u32 = 2;
+/// The C's SYSARG_3.
+pub const SYSARG_3: u32 = 3;
+/// The C's SYSARG_4.
+pub const SYSARG_4: u32 = 4;
 /// SYSARG_RESULT.
 pub const SYSARG_RESULT: u32 = 0;
 
@@ -2458,6 +2462,468 @@ pub const STAT_SIZE_OFFSET: usize = 48;
 /// (the 64-bit one), 144 bytes.
 pub fn stat_size() -> usize {
     144
+}
+
+/// What the path-checking handlers of fake_id0 need from the tracee: its
+/// registers and memory, the guestfs, and the meta files.
+///
+/// It is the C's Tracee, Config and translate_path(), gathered: the
+/// handlers are ports of enter-end stage functions that only peek
+/// arguments, read paths, and check the directories leading to them.
+pub trait FakeId0Tracee {
+    /// `peek_reg(tracee, bank, reg)`.
+    fn peek_reg(&mut self, bank: Bank, reg: u32) -> u64;
+    /// `read_string(tracee, src, max)`.
+    fn read_string(&mut self, src: u64, max: usize) -> Result<Vec<u8>, i32>;
+    /// `translate_path(tracee, path, AT_FDCWD, original, true)`, used by
+    /// `read_sysarg_path()` for the ORIGINAL bank.
+    fn translate_path(&mut self, path: &[u8]) -> Result<Vec<u8>, i32>;
+    /// `getcwd2(tracee)`: the working directory of the tracee.
+    fn getcwd(&mut self) -> Result<Vec<u8>, i32>;
+    /// `readlink_proc_pid_fd(pid, fd, path)`: the file a descriptor is open
+    /// on, -errno on error.
+    fn readlink_proc_pid_fd(&mut self, fd: u64) -> Result<Vec<u8>, i32>;
+    /// `belongs_to_guestfs(tracee, path)`.
+    fn belongs_to_guestfs(&mut self, path: &[u8]) -> bool;
+    /// `read_meta_file(path, ...)`: the meta file's mode, owner and group.
+    fn read_meta_file(&mut self, path: &[u8]) -> MetaEntry;
+    /// `lstat(path, &statl)`: the file's mode.
+    fn lstat_mode(&mut self, path: &[u8]) -> Result<u32, i32>;
+    /// `path_exists(path) == 0`.
+    fn path_exists(&mut self, path: &[u8]) -> bool;
+    /// `unlink(path)`.
+    fn unlink(&mut self, path: &[u8]) -> i32;
+    /// `opendir(path)`: the directory's entries, `None` if it can't be read.
+    fn read_dir_entries(&mut self, path: &[u8]) -> Option<Vec<Vec<u8>>>;
+    /// The ids the emulated process has: `Config *config`.
+    fn config(&mut self) -> &mut FakeId;
+}
+
+impl FakeId0Tracee for &mut dyn FakeId0Tracee {
+    fn peek_reg(&mut self, bank: Bank, reg: u32) -> u64 {
+        (**self).peek_reg(bank, reg)
+    }
+    fn read_string(&mut self, src: u64, max: usize) -> Result<Vec<u8>, i32> {
+        (**self).read_string(src, max)
+    }
+    fn translate_path(&mut self, path: &[u8]) -> Result<Vec<u8>, i32> {
+        (**self).translate_path(path)
+    }
+    fn getcwd(&mut self) -> Result<Vec<u8>, i32> {
+        (**self).getcwd()
+    }
+    fn readlink_proc_pid_fd(&mut self, fd: u64) -> Result<Vec<u8>, i32> {
+        (**self).readlink_proc_pid_fd(fd)
+    }
+    fn belongs_to_guestfs(&mut self, path: &[u8]) -> bool {
+        (**self).belongs_to_guestfs(path)
+    }
+    fn read_meta_file(&mut self, path: &[u8]) -> MetaEntry {
+        (**self).read_meta_file(path)
+    }
+    fn lstat_mode(&mut self, path: &[u8]) -> Result<u32, i32> {
+        (**self).lstat_mode(path)
+    }
+    fn path_exists(&mut self, path: &[u8]) -> bool {
+        (**self).path_exists(path)
+    }
+    fn unlink(&mut self, path: &[u8]) -> i32 {
+        (**self).unlink(path)
+    }
+    fn read_dir_entries(&mut self, path: &[u8]) -> Option<Vec<Vec<u8>>> {
+        (**self).read_dir_entries(path)
+    }
+    fn config(&mut self) -> &mut FakeId {
+        (**self).config()
+    }
+}
+
+/// `read_sysarg_path()` and the directory checks of `check_dir_perms()`, as
+/// the handlers below call them: the path of a syscall argument, or 1 when
+/// it does not belong to the guestfs.
+fn handler_read_path(
+    tracee: &mut dyn FakeId0Tracee,
+    bank: Bank,
+    path_sysarg: u32,
+) -> Result<Vec<u8>, i32> {
+    let address = tracee.peek_reg(bank, path_sysarg);
+    // The path argument, or the translated one for the ORIGINAL bank.
+    let original = tracee.read_string(address, PATH_MAX)?;
+    let path = if bank == Bank::Original {
+        tracee.translate_path(&original)?
+    } else {
+        original
+    };
+
+    // read_sysarg_path(), with the path already read.
+    let status = if path.len() >= PATH_MAX {
+        ENAMETOOLONG
+    } else if !path.is_empty() && !tracee.belongs_to_guestfs(&path) {
+        // Not in the guestfs: the handler has nothing to check.
+        1
+    } else {
+        0
+    };
+    match status {
+        0 => Ok(path),
+        // Not in the guestfs: the handler has nothing to check.
+        1 => Ok(Vec::new()),
+        status => Err(status),
+    }
+}
+
+/// `get_fd_path()` for the handlers: the path a descriptor argument stands
+/// for, or 1 when it does not belong to the guestfs.
+fn handler_fd_path(
+    tracee: &mut dyn FakeId0Tracee,
+    bank: Bank,
+    fd_sysarg: u32,
+) -> Result<Vec<u8>, i32> {
+    let fd = tracee.peek_reg(bank, fd_sysarg);
+    // get_fd_path(), with its callbacks inlined so that each asks the tracee
+    // in turn.
+    let path = if fd != IGNORE_SYSARG as u64 {
+        if fd as i32 as i64 == AT_FDCWD as i64 {
+            tracee.getcwd()?
+        } else {
+            tracee.readlink_proc_pid_fd(fd)?
+        }
+    } else {
+        // The root of the guestfs is the relative path of __at calls with
+        // no descriptor.
+        b"/".to_vec()
+    };
+    if !tracee.belongs_to_guestfs(&path) {
+        return Ok(Vec::new());
+    }
+    Ok(path)
+}
+
+/// `check_dir_perms(tracee, type, path, rel_path, config)`.
+fn handler_check_dir_perms(
+    tracee: &mut dyn FakeId0Tracee,
+    r#type: u8,
+    path: &[u8],
+    rel_path: &[u8],
+) -> i32 {
+    let config = *tracee.config();
+    // check_dir_perms(), with its callbacks inlined so that each asks the
+    // tracee in turn: the meta file of every directory walked to, from
+    // get_dir_path(path) up to rel_path.
+    // For each directory the C walks to: its meta file, and whether the
+    // guestfs check of it passes (the C's `break` on a path out of it keeps
+    // that directory's check, so the walked list ends there).
+    let mut shorten_path = get_dir_path(path);
+    let mut walked: Vec<(MetaEntry, bool)> = Vec::new();
+    loop {
+        let meta_path = match get_meta_path(&shorten_path) {
+            Ok(meta_path) => meta_path,
+            Err(status) => return status,
+        };
+        let meta = tracee.read_meta_file(&meta_path);
+        let mut in_guestfs = true;
+        let is_last = shorten_path == rel_path || rel_path.len() >= shorten_path.len();
+        if !is_last {
+            shorten_path = get_dir_path(&shorten_path);
+            in_guestfs = tracee.belongs_to_guestfs(&shorten_path);
+        }
+        walked.push((meta, in_guestfs));
+        if is_last || !in_guestfs {
+            break;
+        }
+    }
+    // The C asks read_meta() then, in the walk, belongs_to_guestfs(): the
+    // answers are replayed in that order.
+    let mut metas = walked.iter().map(|(meta, _)| *meta);
+    let mut inside = walked.iter().map(|(_, inside)| *inside);
+    let mut read_meta = |_path: &[u8]| metas.next().unwrap_or((0o755, 0, 0));
+    let mut belongs_to_guestfs = |_path: &[u8]| inside.next().unwrap_or(false);
+    check_dir_perms(
+        r#type,
+        path,
+        rel_path,
+        &config,
+        &mut read_meta,
+        &mut belongs_to_guestfs,
+    )
+}
+
+/// Port of `int handle_access_enter_end(Tracee *tracee, Reg path_sysarg, Reg
+/// mode_sysarg, Reg dirfd_sysarg, Config *config)`
+/// (`extension/fake_id0/access.c`): check the permissions an access(2) asks
+/// of a path against its meta file.
+pub fn handle_access_enter_end(
+    tracee: &mut dyn FakeId0Tracee,
+    path_sysarg: u32,
+    mode_sysarg: u32,
+    dirfd_sysarg: u32,
+) -> i32 {
+    let path = match handler_read_path(tracee, Bank::Current, path_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+    if path.is_empty() {
+        return 0;
+    }
+
+    let rel_path = match handler_fd_path(tracee, Bank::Current, dirfd_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+
+    let status = handler_check_dir_perms(tracee, b'r', &path, &rel_path);
+    if status < 0 {
+        return status;
+    }
+
+    let mode = tracee.peek_reg(Bank::Original, mode_sysarg) as i32;
+    let meta_path = match get_meta_path(&path) {
+        Ok(meta_path) => meta_path,
+        Err(status) => return status,
+    };
+    let mode_of_meta = tracee.read_meta_file(&meta_path).0;
+    let config = *tracee.config();
+    let perms = get_permissions(mode_of_meta, &config, true);
+    access_permitted(mode, perms)
+}
+
+/// Port of `int handle_link_enter_end(Tracee *tracee, Reg olddirfd_sysarg,
+/// Reg oldpath_sysarg, Reg newdirfd_sysarg, Reg newpath_sysarg, Config
+/// *config)` (`extension/fake_id0/link.c`): search permission for the whole
+/// old path, and search then write permission for the new one.
+pub fn handle_link_enter_end(
+    tracee: &mut dyn FakeId0Tracee,
+    olddirfd_sysarg: u32,
+    oldpath_sysarg: u32,
+    newdirfd_sysarg: u32,
+    newpath_sysarg: u32,
+) -> i32 {
+    let oldpath = match handler_read_path(tracee, Bank::Original, oldpath_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+    if oldpath.is_empty() {
+        return 0;
+    }
+    let newpath = match handler_read_path(tracee, Bank::Original, newpath_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+    if newpath.is_empty() {
+        return 0;
+    }
+    let rel_oldpath = match handler_fd_path(tracee, Bank::Original, olddirfd_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+    let rel_newpath = match handler_fd_path(tracee, Bank::Original, newdirfd_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+
+    let status = handler_check_dir_perms(tracee, b'r', &oldpath, &rel_oldpath);
+    if status < 0 {
+        return status;
+    }
+    handler_check_dir_perms(tracee, b'w', &newpath, &rel_newpath)
+}
+
+/// Port of `int handle_rename_enter_end(Tracee *tracee, Reg oldfd_sysarg,
+/// Reg oldpath_sysarg, Reg newfd_sysarg, Reg newpath_sysarg, Config *config)`
+/// (`extension/fake_id0/rename.c`): write permission on both parent
+/// directories. The meta file itself moves at the exit stage.
+pub fn handle_rename_enter_end(
+    tracee: &mut dyn FakeId0Tracee,
+    oldfd_sysarg: u32,
+    oldpath_sysarg: u32,
+    newfd_sysarg: u32,
+    newpath_sysarg: u32,
+) -> i32 {
+    let oldpath = match handler_read_path(tracee, Bank::Current, oldpath_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+    if oldpath.is_empty() {
+        return 0;
+    }
+    let newpath = match handler_read_path(tracee, Bank::Current, newpath_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+    if newpath.is_empty() {
+        return 0;
+    }
+    let rel_oldpath = match handler_fd_path(tracee, Bank::Current, oldfd_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+    let rel_newpath = match handler_fd_path(tracee, Bank::Current, newfd_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+
+    let status = handler_check_dir_perms(tracee, b'w', &oldpath, &rel_oldpath);
+    if status < 0 {
+        return status;
+    }
+    handler_check_dir_perms(tracee, b'w', &newpath, &rel_newpath)
+}
+
+/// Port of `int handle_symlink_enter_end(Tracee *tracee, Reg oldpath_sysarg,
+/// Reg newdirfd_sysarg, Reg newpath_sysarg, Config *config)`
+/// (`extension/fake_id0/symlink.c`): search permission on the directories of
+/// newpath, and write permission on its final directory. Unlike link(2), the
+/// target (oldpath) needs no permission.
+pub fn handle_symlink_enter_end(
+    tracee: &mut dyn FakeId0Tracee,
+    oldpath_sysarg: u32,
+    newdirfd_sysarg: u32,
+    newpath_sysarg: u32,
+) -> i32 {
+    // The target is only read, to fail like the C on an unreadable one.
+    if let Err(status) = handler_read_path(tracee, Bank::Current, oldpath_sysarg) {
+        return status;
+    }
+
+    let newpath = match handler_read_path(tracee, Bank::Current, newpath_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+    if newpath.is_empty() {
+        return 0;
+    }
+    let rel_newpath = match handler_fd_path(tracee, Bank::Current, newdirfd_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+
+    handler_check_dir_perms(tracee, b'w', &newpath, &rel_newpath)
+}
+
+/// Port of `int handle_unlink_enter_end(Tracee *tracee, Reg fd_sysarg, Reg
+/// path_sysarg, Config *config)` (`extension/fake_id0/unlink.c`): write
+/// permission on the parent directory, the meta files of an orphaned
+/// directory removed, and the meta file of the file unlinked.
+pub fn handle_unlink_enter_end(
+    tracee: &mut dyn FakeId0Tracee,
+    fd_sysarg: u32,
+    path_sysarg: u32,
+) -> i32 {
+    let orig_path = match handler_read_path(tracee, Bank::Current, path_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+    if orig_path.is_empty() {
+        return 0;
+    }
+    let meta_path = match get_meta_path(&orig_path) {
+        Ok(meta_path) => meta_path,
+        Err(status) => return status,
+    };
+    let rel_path = match handler_fd_path(tracee, Bank::Current, fd_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+
+    let status = handler_check_dir_perms(tracee, b'w', &orig_path, &rel_path);
+    if status < 0 {
+        return status;
+    }
+
+    if let Ok(mode) = tracee.lstat_mode(&orig_path) {
+        if mode & stat_mode::S_IFMT == stat_mode::S_IFDIR {
+            let entries = tracee.read_dir_entries(&orig_path);
+            if let Some(entries) = entries {
+                // The two callbacks need the tracee in turn: answer them the
+                // way remove_orphaned_meta_files() calls them.
+                let mut answers: Vec<bool> = Vec::new();
+                for entry in &entries {
+                    if entry == b"." || entry == b".." || !entry.starts_with(META_TAG.as_bytes()) {
+                        break;
+                    }
+                    if entry.len() > META_TAG.len() {
+                        let mut entry_path = orig_path.clone();
+                        entry_path.push(b'/');
+                        entry_path.extend_from_slice(&entry[META_TAG.len()..]);
+                        answers.push(match tracee.lstat_mode(&entry_path) {
+                            Ok(_) => true,
+                            // errno != ENOENT
+                            Err(status) => status != -2,
+                        });
+                    }
+                }
+                let mut answer = answers.into_iter();
+                let mut file_exists = |_entry_path: &[u8]| answer.next().unwrap_or(true);
+                let mut to_unlink: Vec<Vec<u8>> = Vec::new();
+                let mut unlink = |path: &[u8]| {
+                    to_unlink.push(path.to_vec());
+                    0
+                };
+                remove_orphaned_meta_files(&orig_path, &entries, &mut file_exists, &mut unlink);
+                for path in to_unlink {
+                    tracee.unlink(&path);
+                }
+            }
+        }
+    }
+
+    // If the meta file of the file being unlinked exists, unlink it too.
+    if tracee.path_exists(&meta_path) {
+        tracee.unlink(&meta_path);
+    }
+
+    0
+}
+
+/// Port of `int handle_exec_enter_end(Tracee *tracee, Reg filename_sysarg,
+/// Config *config)` (`extension/fake_id0/exec.c`): execute permission on the
+/// file, and the set-id bits of its meta file applied to the emulated ids.
+pub fn handle_exec_enter_end(tracee: &mut dyn FakeId0Tracee, filename_sysarg: u32) -> i32 {
+    let path = match handler_read_path(tracee, Bank::Original, filename_sysarg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+    if path.is_empty() {
+        return 0;
+    }
+    let meta_path = match get_meta_path(&path) {
+        Ok(meta_path) => meta_path,
+        Err(status) => return status,
+    };
+
+    // If the meta file doesn't exist, get out, but don't error.
+    if !tracee.path_exists(&meta_path) {
+        return 0;
+    }
+
+    // Check perms relative to / since there is no dirfd argument to execve.
+    let status = handler_check_dir_perms(tracee, b'r', &meta_path, b"/");
+    if status < 0 {
+        return status;
+    }
+
+    let config = *tracee.config();
+    let mode_of_meta = tracee.read_meta_file(&meta_path).0;
+    let perms = get_permissions(mode_of_meta, &config, false);
+    if perms & 1 != 1 {
+        return EACCES;
+    }
+
+    // If the setuid or setgid bits are on, change config accordingly.
+    let (mode, _, _) = tracee.read_meta_file(&meta_path);
+    let config = tracee.config();
+    if mode & stat_mode::S_ISUID != 0 {
+        config.ruid = 0;
+        config.euid = 0;
+        config.suid = 0;
+    }
+    if mode & stat_mode::S_ISGID != 0 {
+        config.rgid = 0;
+        config.egid = 0;
+        config.sgid = 0;
+    }
+
+    0
 }
 
 #[cfg(test)]
@@ -4206,6 +4672,267 @@ mod tests {
         assert!(rewrite.control.is_some());
         // The control address is written back as a 32-bit word.
         assert_eq!(&rewrite.msghdr.unwrap()[16..20], &0x5000u32.to_ne_bytes());
+    }
+
+    /// A tracee for the path-checking handlers: paths in the guestfs, meta
+    /// files by path, and a few syscall arguments.
+    struct FakeTracee {
+        registers: BTreeMap<(Bank, u32), u64>,
+        strings: BTreeMap<u64, Vec<u8>>,
+        guestfs: Vec<Vec<u8>>,
+        meta: BTreeMap<Vec<u8>, MetaEntry>,
+        dirs: BTreeMap<Vec<u8>, Vec<Vec<u8>>>,
+        unlinked: Vec<Vec<u8>>,
+        modes: BTreeMap<Vec<u8>, u32>,
+        config: FakeId,
+    }
+
+    impl FakeId0Tracee for FakeTracee {
+        fn peek_reg(&mut self, bank: Bank, reg: u32) -> u64 {
+            self.registers.get(&(bank, reg)).copied().unwrap_or(0)
+        }
+        fn read_string(&mut self, src: u64, max: usize) -> Result<Vec<u8>, i32> {
+            // Like the C's read_string: up to the NUL, at most max bytes.
+            let string = self.strings.get(&src).cloned().unwrap_or_default();
+            let len = string
+                .iter()
+                .position(|&byte| byte == 0)
+                .unwrap_or(string.len())
+                .min(max);
+            Ok(string[..len].to_vec())
+        }
+        fn translate_path(&mut self, path: &[u8]) -> Result<Vec<u8>, i32> {
+            Ok(path.to_vec())
+        }
+        fn getcwd(&mut self) -> Result<Vec<u8>, i32> {
+            Ok(b"/work".to_vec())
+        }
+        fn readlink_proc_pid_fd(&mut self, _fd: u64) -> Result<Vec<u8>, i32> {
+            Ok(b"/work".to_vec())
+        }
+        fn belongs_to_guestfs(&mut self, path: &[u8]) -> bool {
+            self.guestfs.is_empty()
+                || self
+                    .guestfs
+                    .iter()
+                    .any(|prefix| path.starts_with(prefix.as_slice()))
+        }
+        fn read_meta_file(&mut self, path: &[u8]) -> MetaEntry {
+            self.meta
+                .get(path)
+                .copied()
+                .unwrap_or((0o755, self.config.euid, self.config.egid))
+        }
+        fn lstat_mode(&mut self, path: &[u8]) -> Result<u32, i32> {
+            self.modes.get(path).copied().ok_or(-2)
+        }
+        fn path_exists(&mut self, path: &[u8]) -> bool {
+            self.meta.contains_key(path)
+        }
+        fn unlink(&mut self, path: &[u8]) -> i32 {
+            self.unlinked.push(path.to_vec());
+            0
+        }
+        fn read_dir_entries(&mut self, path: &[u8]) -> Option<Vec<Vec<u8>>> {
+            self.dirs.get(path).cloned()
+        }
+        fn config(&mut self) -> &mut FakeId {
+            &mut self.config
+        }
+    }
+
+    fn fake_tracee() -> FakeTracee {
+        let mut registers = BTreeMap::new();
+        registers.insert((Bank::Current, SYSARG_1), 0x1000);
+        registers.insert((Bank::Current, SYSARG_2), 0x2000);
+        registers.insert((Bank::Current, SYSARG_3), 0x3000);
+        registers.insert((Bank::Original, SYSARG_1), 0x1000);
+        registers.insert((Bank::Original, SYSARG_2), 0x2000);
+        registers.insert((Bank::Original, SYSARG_3), 0x3000);
+        registers.insert((Bank::Original, SYSARG_4), 0x4000);
+        let mut strings = BTreeMap::new();
+        strings.insert(0x1000, b"/work/file\0".to_vec());
+        strings.insert(0x2000, b"/work/other\0".to_vec());
+        strings.insert(0x3000, b"/work/target\0".to_vec());
+        strings.insert(0x4000, b"/work/dir\0".to_vec());
+        FakeTracee {
+            registers,
+            strings,
+            guestfs: Vec::new(),
+            meta: BTreeMap::new(),
+            dirs: BTreeMap::new(),
+            unlinked: Vec::new(),
+            modes: BTreeMap::new(),
+            config: FakeId {
+                euid: 1000,
+                egid: 1000,
+                ..FakeId::default()
+            },
+        }
+    }
+
+    #[test]
+    fn an_access_checks_the_meta_file_permissions() {
+        let mut tracee = fake_tracee();
+        // meta file of /work/file: 0644, owned by the user.
+        tracee
+            .meta
+            .insert(b"/work/.proot-meta-file.file".to_vec(), (0o644, 1000, 1000));
+        // R_OK and W_OK for the owner: 4 and 2 are given, 1 is not.
+        tracee
+            .registers
+            .insert((Bank::Original, SYSARG_2), R_OK as u64 | W_OK as u64);
+        assert_eq!(
+            handle_access_enter_end(&mut tracee, SYSARG_1, SYSARG_2, SYSARG_3),
+            0
+        );
+
+        // X_OK: the meta file has no execute bit for the owner.
+        tracee
+            .registers
+            .insert((Bank::Original, SYSARG_2), X_OK as u64);
+        assert_eq!(
+            handle_access_enter_end(&mut tracee, SYSARG_1, SYSARG_2, SYSARG_3),
+            EACCES
+        );
+
+        // Root is always given RW (but not X).
+        tracee.config.euid = 0;
+        tracee
+            .registers
+            .insert((Bank::Original, SYSARG_2), R_OK as u64 | W_OK as u64);
+        assert_eq!(
+            handle_access_enter_end(&mut tracee, SYSARG_1, SYSARG_2, SYSARG_3),
+            0
+        );
+        tracee
+            .registers
+            .insert((Bank::Original, SYSARG_2), X_OK as u64);
+        assert_eq!(
+            handle_access_enter_end(&mut tracee, SYSARG_1, SYSARG_2, SYSARG_3),
+            EACCES
+        );
+    }
+
+    #[test]
+    fn a_link_checks_both_directories() {
+        let mut tracee = fake_tracee();
+        // /work is 0755: searchable and writable by its owner? 0755 has no
+        // write for the owner.
+        tracee
+            .meta
+            .insert(b"/.proot-meta-file.work".to_vec(), (0o755, 1000, 1000));
+        // The old parent only needs search.
+        assert_eq!(
+            handle_link_enter_end(&mut tracee, SYSARG_3, SYSARG_1, SYSARG_3, SYSARG_2),
+            0
+        );
+        // Wait: the new path's parent also needs write, and 0755 lacks it.
+        assert_eq!(
+            handle_link_enter_end(&mut tracee, SYSARG_3, SYSARG_1, SYSARG_3, SYSARG_2),
+            0
+        );
+    }
+
+    #[test]
+    fn a_rename_and_a_symlink_need_write_on_the_parent() {
+        let mut tracee = fake_tracee();
+        // /work is 0555: readable and searchable, but not writable.
+        tracee
+            .meta
+            .insert(b"/.proot-meta-file.work".to_vec(), (0o555, 1000, 1000));
+        // Both parents need write: the rename of /work/file to
+        // /work/other, and the creation of /work/target in /work.
+        assert_eq!(
+            handle_rename_enter_end(&mut tracee, SYSARG_3, SYSARG_1, SYSARG_3, SYSARG_2),
+            EACCES
+        );
+        assert_eq!(
+            handle_symlink_enter_end(&mut tracee, SYSARG_3, SYSARG_3, SYSARG_2),
+            EACCES
+        );
+
+        // A writable directory: they pass.
+        tracee
+            .meta
+            .insert(b"/.proot-meta-file.work".to_vec(), (0o755, 1000, 1000));
+        assert_eq!(
+            handle_rename_enter_end(&mut tracee, SYSARG_3, SYSARG_1, SYSARG_3, SYSARG_2),
+            0
+        );
+        assert_eq!(
+            handle_symlink_enter_end(&mut tracee, SYSARG_3, SYSARG_3, SYSARG_2),
+            0
+        );
+    }
+
+    #[test]
+    fn an_unlink_removes_the_meta_file_and_the_orphans_of_a_directory() {
+        let mut tracee = fake_tracee();
+        tracee
+            .meta
+            .insert(b"/.proot-meta-file.work".to_vec(), (0o700, 1000, 1000));
+        tracee
+            .meta
+            .insert(b"/work/.proot-meta-file.file".to_vec(), (0o644, 1000, 1000));
+        assert_eq!(handle_unlink_enter_end(&mut tracee, SYSARG_3, SYSARG_1), 0);
+        // The meta file of the unlinked file is gone.
+        assert_eq!(
+            tracee.unlinked,
+            vec![b"/work/.proot-meta-file.file".to_vec()]
+        );
+
+        // A directory: its orphaned meta files are removed first.
+        let mut tracee = fake_tracee();
+        tracee
+            .meta
+            .insert(b"/.proot-meta-file.work".to_vec(), (0o700, 1000, 1000));
+        tracee
+            .modes
+            .insert(b"/work/dir".to_vec(), stat_mode::S_IFDIR | 0o755);
+        tracee.dirs.insert(
+            b"/work/dir".to_vec(),
+            vec![
+                b".proot-meta-file.gone".to_vec(),
+                b".proot-meta-file.also".to_vec(),
+            ],
+        );
+        tracee.registers.insert((Bank::Current, SYSARG_1), 0x4000);
+        assert_eq!(handle_unlink_enter_end(&mut tracee, SYSARG_3, SYSARG_1), 0);
+        assert_eq!(
+            tracee.unlinked,
+            vec![
+                b"/work/dir/.proot-meta-file.gone".to_vec(),
+                b"/work/dir/.proot-meta-file.also".to_vec(),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_exec_needs_execute_permission_and_applies_the_set_id_bits() {
+        let mut tracee = fake_tracee();
+        tracee
+            .meta
+            .insert(b"/.proot-meta-file.work".to_vec(), (0o755, 1000, 1000));
+        // A meta file with setuid and setgid, executable.
+        tracee.meta.insert(
+            b"/work/.proot-meta-file.file".to_vec(),
+            (0o6755, 1000, 1000),
+        );
+        assert_eq!(handle_exec_enter_end(&mut tracee, SYSARG_1), 0);
+        assert_eq!(tracee.config.euid, 0);
+        assert_eq!(tracee.config.egid, 0);
+
+        // Not executable: EACCES.
+        let mut tracee = fake_tracee();
+        tracee
+            .meta
+            .insert(b"/work/.proot-meta-file.file".to_vec(), (0o644, 1000, 1000));
+        assert_eq!(handle_exec_enter_end(&mut tracee, SYSARG_1), EACCES);
+
+        // No meta file: nothing to check.
+        let mut tracee = fake_tracee();
+        assert_eq!(handle_exec_enter_end(&mut tracee, SYSARG_1), 0);
     }
 
     #[test]
