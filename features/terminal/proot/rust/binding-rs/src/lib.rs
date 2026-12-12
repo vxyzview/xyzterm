@@ -15,12 +15,17 @@
 //! directory helpers.
 
 use path_rs::port::compare_paths2;
+use path_rs::port::join_paths_bytes;
+use path_rs::port::realpath2;
 use path_rs::port::Comparison;
 use path_string_rs::belongs_to_guestfs;
 use path_string_rs::substitute_path_prefix;
 
 /// The size of the C `PATH_MAX` buffers.
 pub const PATH_MAX: usize = 4096;
+
+/// The C's `ENAMETOOLONG`, negated when returned as an error.
+const ENAMETOOLONG: i32 = 36;
 
 /// Which list of bindings a path is looked up in, as `Side` in
 /// `path/path.h`.
@@ -262,6 +267,66 @@ impl Bindings {
     pub fn free_binding(&mut self, index: usize) {
         self.remove_from_all_lists(index);
         self.freed[index] = true;
+    }
+
+    /// Port of `new_binding()`: make a binding from the user's host and
+    /// guest paths (the guest part defaults to the host one; a relative
+    /// guest path is taken from the working directory) and insert it in the
+    /// pending list.
+    ///
+    /// `/proc/self/...` host paths are kept as they are: "self" has to be
+    /// resolved by the kernel at syscall time, relative to the tracee, not by
+    /// realpath(3) now, relative to proot. `cwd` is the tracee's working
+    /// directory, read only for a relative guest path.
+    ///
+    /// Returns `Err(-errno)` when the binding can't be made (a host path that
+    /// doesn't resolve, a guest path too long...), which the caller notes
+    /// unless `PROOT_IGNORE_MISSING_BINDINGS` is set and `must_exist` is.
+    pub fn new_binding(
+        &mut self,
+        host: &[u8],
+        guest: Option<&[u8]>,
+        cwd: impl FnOnce() -> Result<Vec<u8>, i32>,
+        must_exist: bool,
+    ) -> Result<usize, i32> {
+        const PROC_SELF: &[u8] = b"/proc/self";
+
+        let host_path = if host.starts_with(PROC_SELF)
+            && (host.len() == PROC_SELF.len() || host[PROC_SELF.len()] == b'/')
+        {
+            if host.len() >= PATH_MAX {
+                return Err(-ENAMETOOLONG);
+            }
+            host.to_vec()
+        } else {
+            realpath2(host, true)?
+        };
+
+        // Symmetric binding?
+        let guest = guest.unwrap_or(host);
+
+        // When not absolute, assume the guest path is relative to the
+        // working directory, as with `-b .` for instance.
+        let base: Vec<u8> = if guest.first() == Some(&b'/') {
+            b"/".to_vec()
+        } else {
+            cwd()?
+        };
+
+        let guest_path = join_paths_bytes(&base, guest).map_err(|_| -ENAMETOOLONG)?;
+
+        let index = self.bindings.len();
+        self.bindings.push(Binding {
+            host: Path::new(&host_path),
+            guest: Path::new(&guest_path),
+            need_substitution: false,
+            must_exist,
+        });
+        self.freed.push(false);
+        // Keep the list of bindings specified by the user ordered, for the
+        // sake of consistency: binding to "/" has to be last.
+        self.insort_binding(Side::Pending, index);
+        Ok(index)
     }
 
     /// Port of `insort_binding3()` followed by `insort_binding2()`: create
@@ -747,6 +812,57 @@ mod tests {
         bindings.insort_binding3(b"/rootfs", b"/");
         bindings.insort_binding3(b"/usr", b"/usr");
         assert_eq!(bindings.root(), Some(b"/rootfs".as_slice()));
+    }
+
+    #[test]
+    fn new_bindings_go_to_the_pending_list() {
+        let mut bindings = Bindings::new();
+
+        // A symmetric binding of an existing host path, sorted by length:
+        // "/" last.
+        assert!(bindings
+            .new_binding(b"/", None, || unreachable!(), true)
+            .is_ok());
+        assert!(bindings
+            .new_binding(b"/etc", None, || unreachable!(), false)
+            .is_ok());
+        let paths: Vec<&[u8]> = paths(&bindings, Side::Pending);
+        assert_eq!(paths, [b"/etc".as_slice(), b"/".as_slice()]);
+
+        // A relative guest path is taken from the working directory.
+        let index = bindings
+            .new_binding(b"/", Some(b"work"), || Ok(b"/home/user".to_vec()), false)
+            .unwrap();
+        assert_eq!(
+            bindings.bindings[index].guest.path.as_slice(),
+            b"/home/user/work"
+        );
+
+        // A host path that doesn't exist fails with its -errno, and the
+        // working directory is only read for a relative guest path.
+        assert_eq!(
+            bindings.new_binding(b"/does/not/exist", None, || unreachable!(), false),
+            Err(-2)
+        );
+        assert_eq!(
+            bindings.new_binding(b"/", Some(b"rel"), || Err(-13), false),
+            Err(-13)
+        );
+
+        // /proc/self is kept as it is (the kernel resolves it, not
+        // realpath), but a longer path fails.
+        let index = bindings
+            .new_binding(b"/proc/self/fd/0", None, || unreachable!(), false)
+            .unwrap();
+        assert_eq!(
+            bindings.bindings[index].host.path.as_slice(),
+            b"/proc/self/fd/0"
+        );
+        let long = format!("/proc/self/{}", "a".repeat(PATH_MAX));
+        assert_eq!(
+            bindings.new_binding(long.as_bytes(), None, || unreachable!(), false),
+            Err(-ENAMETOOLONG)
+        );
     }
 
     #[test]
