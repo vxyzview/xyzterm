@@ -1,5 +1,6 @@
 //! Path string helpers from proot's `path/path.c`, reproduced byte for byte
-//! (`detranslate_path()` is here too, over a [`DetranslateHost`]):
+//! (`detranslate_path()` is here too, over a [`DetranslateHost`], with the
+//! `fd_paths[]` table it consults, [`FdPaths`]):
 //! (including their corners: `/bin` with the old prefix `/` becomes `bin`).
 
 /// The size of the C `PATH_MAX` buffers.
@@ -210,6 +211,167 @@ pub fn belongs_to_guestfs(root: &[u8], host_path: &[u8]) -> bool {
     )
 }
 
+/// The C `FD_PATHS_SIZE`: the number of descriptors whose guest path is
+/// remembered.
+pub const FD_PATHS_SIZE: usize = 64;
+
+/// One entry of the C `fd_paths[]`: the guest path the descriptor `fd` of
+/// the process `pid` was opened through, where the bindings lead it, and the
+/// host path the kernel reports for it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FdPathEntry {
+    pub pid: i32,
+    pub fd: i32,
+    /// The path the tracee opened, canonicalized.
+    pub guest: Vec<u8>,
+    /// Where the bindings lead `guest`.
+    pub translated: Vec<u8>,
+    /// The host path the kernel reports.
+    pub host: Vec<u8>,
+}
+
+/// The C `fd_paths[]` and its `fd_paths_next` / `fd_paths_count` statics:
+/// a ring of the last [`FD_PATHS_SIZE`] remembered descriptors.
+///
+/// Entries live as long as PRoot does: descriptors outlive the process that
+/// opened them. A closed descriptor number comes to refer to a file again,
+/// so an entry is only used for the very descriptor of the very process that
+/// opened it, as long as it refers to the same host path and its guest path
+/// still leads there (see [`PathFdHost::recall_fd_path`]).
+#[derive(Default)]
+pub struct FdPaths {
+    entries: Vec<Option<FdPathEntry>>,
+    next: usize,
+    /// Entries in use.
+    count: usize,
+}
+
+impl FdPaths {
+    pub fn new() -> FdPaths {
+        FdPaths {
+            entries: (0..FD_PATHS_SIZE).map(|_| None).collect(),
+            next: 0,
+            count: 0,
+        }
+    }
+
+    /// The entries in use, as the C's `fd_paths_count`.
+    pub fn count(&self) -> usize {
+        self.count
+    }
+
+    /// The entry at `index`, if any.
+    pub fn get(&self, index: usize) -> Option<&FdPathEntry> {
+        self.entries.get(index).and_then(|entry| entry.as_ref())
+    }
+
+    /// Empty the `index`-th entry, as `clear_fd_path()`.
+    fn clear(&mut self, index: usize) {
+        if self.entries[index].take().is_some() {
+            self.count -= 1;
+        }
+    }
+
+    /// Port of `remember_fd_path()`: remember that the descriptor `fd` of the
+    /// process `pid` was opened through `guest_path`, a canonicalized guest
+    /// path, with the bindings of `host`.
+    ///
+    /// `substitute_binding_guest` is `substitute_binding(tracee, GUEST,
+    /// path)`, the C's status (0 for a symmetric binding, 1 when changed,
+    /// -errno when no binding matches); `readlink_proc_pid_fd` is the kernel's
+    /// host path for the descriptor. An entry is only remembered when both
+    /// succeed and the host path is absolute.
+    pub fn remember<H: FdPathHost>(&mut self, host: &H, pid: i32, fd: i32, guest_path: &[u8]) {
+        let mut translated_path = guest_path.to_vec();
+        let mut real_path = Vec::new();
+
+        // Reuse the entry of this very descriptor, if any: it's stale.
+        let existing = self.entries.iter().position(|entry| {
+            entry
+                .as_ref()
+                .is_some_and(|entry| entry.pid == pid && entry.fd == fd)
+        });
+        let slot = match existing {
+            Some(slot) => slot,
+            None => {
+                let slot = self.next;
+                self.next = (self.next + 1) % FD_PATHS_SIZE;
+                slot
+            }
+        };
+
+        let remembered = host.substitute_binding_guest(&mut translated_path).is_ok()
+            && host.readlink_proc_pid_fd(pid, fd, &mut real_path).is_ok()
+            && real_path.first() == Some(&b'/');
+
+        self.clear(slot);
+
+        self.entries[slot] = if remembered {
+            self.count += 1;
+            Some(FdPathEntry {
+                pid,
+                fd,
+                guest: guest_path.to_vec(),
+                translated: translated_path,
+                host: real_path,
+            })
+        } else {
+            None
+        };
+    }
+}
+
+/// What [`FdPaths::remember`] and [`PathFdHost::recall_fd_path`] need from
+/// the C `tracee`: its bindings and the kernel's view of a descriptor.
+pub trait FdPathHost {
+    /// `substitute_binding(tracee, GUEST, path)`: `Ok(0)` for a symmetric
+    /// binding (no substitution), `Ok(1)` when the path changed, `Err(-errno)`
+    /// when no binding matches.
+    fn substitute_binding_guest(&self, path: &mut Vec<u8>) -> Result<i32, i32>;
+
+    /// `readlink_proc_pid_fd(pid, fd, path)`: the host path the descriptor
+    /// refers to, or `-errno`.
+    fn readlink_proc_pid_fd(&self, pid: i32, fd: i32, path: &mut Vec<u8>) -> Result<(), i32>;
+}
+
+/// `recall_fd_path(tracee, pid, fd, path)`: whether a descriptor's guest path
+/// replaced the host `path`, which is then set to that guest path.
+///
+/// The entry has to be the one of this descriptor, to have been made for the
+/// same host path, and its guest path, once translated with the current
+/// bindings, has to still lead there.
+pub fn recall_fd_path<H: FdPathHost>(
+    fd_paths: &FdPaths,
+    host: &H,
+    pid: i32,
+    fd: i32,
+    path: &mut Vec<u8>,
+) -> bool {
+    for index in 0..FD_PATHS_SIZE {
+        let Some(entry) = fd_paths.get(index) else {
+            continue;
+        };
+        if entry.pid != pid || entry.fd != fd {
+            continue;
+        }
+
+        if entry.host != *path {
+            return false;
+        }
+
+        let mut translated = entry.guest.clone();
+        if host.substitute_binding_guest(&mut translated).is_err() || translated != entry.translated
+        {
+            return false;
+        }
+
+        *path = entry.guest.clone();
+        return true;
+    }
+
+    false
+}
+
 /// What `detranslate_path()` needs from its environment besides the root:
 /// the host bindings and the emulated "/proc" links.
 ///
@@ -234,6 +396,19 @@ pub trait DetranslateHost {
     /// path replaced the host path (see `remember_fd_path()` in the C).
     fn recall_fd_path(&mut self, _pid: i32, _fd: i32, _path: &mut Vec<u8>) -> bool {
         false
+    }
+
+    /// `substitute_binding_guest(path)`: `substitute_binding(tracee, GUEST,
+    /// path)`, for `remember_fd_path()`: the C's status.
+    fn substitute_binding_guest(&self, _path: &mut Vec<u8>) -> Result<i32, i32> {
+        Err(-2) // -ENOENT
+    }
+
+    /// `readlink_proc_pid_fd(pid, fd, path)`: the kernel's host path for the
+    /// descriptor, or `-errno`. A host that can't look descriptors up leaves
+    /// the default, which remembers nothing.
+    fn readlink_proc_pid_fd(&self, _pid: i32, _fd: i32, _path: &mut Vec<u8>) -> Result<(), i32> {
+        Err(-9) // -EBADF
     }
 }
 
@@ -530,6 +705,129 @@ mod detranslate_tests {
         assert_eq!(
             detranslate_path(&mut host, b"/root", &mut bytes, None),
             Err(-36)
+        );
+    }
+}
+
+#[cfg(test)]
+mod fd_paths_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// A host whose binding maps "/data" to "/host/data", and whose kernel
+    /// reports the host path of a few descriptors.
+    #[derive(Default)]
+    struct FakeHost {
+        links: BTreeMap<(i32, i32), Vec<u8>>,
+    }
+
+    impl FdPathHost for FakeHost {
+        fn substitute_binding_guest(&self, path: &mut Vec<u8>) -> Result<i32, i32> {
+            if let Some(rest) = path.strip_prefix(b"/data".as_slice()) {
+                *path = [b"/host/data".as_slice(), rest].concat();
+                return Ok(1);
+            }
+            Ok(0)
+        }
+
+        fn readlink_proc_pid_fd(&self, pid: i32, fd: i32, path: &mut Vec<u8>) -> Result<(), i32> {
+            match self.links.get(&(pid, fd)) {
+                Some(link) => {
+                    *path = link.clone();
+                    Ok(())
+                }
+                None => Err(-9), // -EBADF
+            }
+        }
+    }
+
+    #[test]
+    fn a_remembered_descriptor_is_recalled() {
+        let mut host = FakeHost::default();
+        host.links.insert((42, 3), b"/host/data/file".to_vec());
+
+        let mut fd_paths = FdPaths::new();
+        fd_paths.remember(&host, 42, 3, b"/data/file");
+        assert_eq!(fd_paths.count(), 1);
+        assert_eq!(
+            fd_paths.get(0),
+            Some(&FdPathEntry {
+                pid: 42,
+                fd: 3,
+                guest: b"/data/file".to_vec(),
+                translated: b"/host/data/file".to_vec(),
+                host: b"/host/data/file".to_vec(),
+            })
+        );
+
+        let mut path = b"/host/data/file".to_vec();
+        assert!(recall_fd_path(&fd_paths, &host, 42, 3, &mut path));
+        assert_eq!(path, b"/data/file");
+    }
+
+    #[test]
+    fn a_descriptor_of_another_process_or_file_is_not_recalled() {
+        let mut host = FakeHost::default();
+        host.links.insert((42, 3), b"/host/data/file".to_vec());
+
+        let mut fd_paths = FdPaths::new();
+        fd_paths.remember(&host, 42, 3, b"/data/file");
+
+        let mut path = b"/host/data/file".to_vec();
+        assert!(!recall_fd_path(&fd_paths, &host, 43, 3, &mut path));
+        assert_eq!(path, b"/host/data/file");
+
+        // The descriptor now refers to another file.
+        let mut path = b"/host/data/other".to_vec();
+        assert!(!recall_fd_path(&fd_paths, &host, 42, 3, &mut path));
+        assert_eq!(path, b"/host/data/other");
+    }
+
+    #[test]
+    fn a_descriptor_without_a_host_path_is_not_remembered() {
+        let host = FakeHost::default();
+        let mut fd_paths = FdPaths::new();
+        fd_paths.remember(&host, 42, 3, b"/data/file");
+        assert_eq!(fd_paths.count(), 0);
+        assert_eq!(fd_paths.get(0), None);
+    }
+
+    #[test]
+    fn the_ring_reuses_the_entry_of_a_descriptor() {
+        let mut host = FakeHost::default();
+        host.links.insert((1, 5), b"/host/data/one".to_vec());
+        host.links.insert((1, 6), b"/host/data/two".to_vec());
+
+        let mut fd_paths = FdPaths::new();
+        fd_paths.remember(&host, 1, 5, b"/data/one");
+        fd_paths.remember(&host, 1, 6, b"/data/two");
+        assert_eq!(fd_paths.count(), 2);
+
+        // Re-remembering the first descriptor reuses its slot.
+        fd_paths.remember(&host, 1, 5, b"/data/one");
+        assert_eq!(fd_paths.count(), 2);
+        assert_eq!(fd_paths.get(0).map(|entry| entry.fd), Some(5));
+        assert_eq!(fd_paths.get(1).map(|entry| entry.fd), Some(6));
+    }
+
+    #[test]
+    fn the_ring_wraps_around() {
+        let mut host = FakeHost::default();
+        let mut fd_paths = FdPaths::new();
+
+        for fd in 0..(FD_PATHS_SIZE as i32 + 1) {
+            host.links.insert(
+                (7, fd),
+                [b"/host/data/".as_slice(), &[b'a' + fd as u8]].concat(),
+            );
+            fd_paths.remember(&host, 7, fd, b"/data/x");
+        }
+
+        assert_eq!(fd_paths.count(), FD_PATHS_SIZE);
+        // The first entry was overwritten by the last descriptor.
+        assert_eq!(
+            fd_paths.get(0).map(|entry| entry.fd),
+            Some(FD_PATHS_SIZE as i32)
         );
     }
 }

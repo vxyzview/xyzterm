@@ -30,6 +30,12 @@ pub const SIZEOF_PATH: usize = 108;
 pub const SIZEOF_SOCKADDR_UN: usize = OFFSETOF_PATH + SIZEOF_PATH;
 /// `AF_UNIX`.
 pub const AF_UNIX: u16 = 1;
+/// `SYS_SENDTO`: the sendto(2) call number of socketcall(2) (`linux/net.h`).
+pub const SYS_SENDTO: u64 = 11;
+/// `SYS_SENDMSG`: the sendmsg(2) call number of socketcall(2).
+pub const SYS_SENDMSG: u64 = 16;
+/// `SYS_SENDMMSG`: the sendmmsg(2) call number of socketcall(2).
+pub const SYS_SENDMMSG: u64 = 20;
 /// The C `UIO_MAXIOV`.
 pub const UIO_MAXIOV: usize = 1024;
 
@@ -101,6 +107,9 @@ pub struct SocketTranslator {
     alias_count: u64,
     /// The number of the next `.proot-XXXXXX` of a temporary socket name.
     temporary_count: u64,
+    /// `tracee->recv_name_sizes`: the sizes of the name buffers of the
+    /// messages being received, noted at the enter stage for the exit one.
+    recv_name_sizes: Option<Vec<u32>>,
 }
 
 /// The result of the `translate_*` functions: the C's 0, 1 and -errno.
@@ -518,6 +527,445 @@ impl SocketTranslator {
         Ok(Some(address))
     }
 
+    /// Detranslate the pathname of the struct sockaddr_un stored in the
+    /// tracee memory at `sock_addr`, with the size at `size_addr` (a 32-bit
+    /// int) and at most `max_size` bytes of address: see `read_sockaddr_un()`.
+    /// Returns the C's status: 0 when nothing was done, -errno on error.
+    pub fn translate_socketcall_exit<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        sock_addr: u64,
+        size_addr: u64,
+        max_size: u64,
+    ) -> i32 {
+        if sock_addr == 0 {
+            return 0;
+        }
+
+        let mut size_bytes = [0u8; 4];
+        if let Err(code) = memory.read(size_addr, &mut size_bytes) {
+            return code;
+        }
+        let mut size = i32::from_ne_bytes(size_bytes);
+
+        let max_size = max_size.min(SIZEOF_SOCKADDR_UN as u64) as usize;
+
+        // Nothing to do if the sockaddr has an unexpected size.
+        if size <= OFFSETOF_PATH as i32 || size as u64 > max_size as u64 {
+            return 0;
+        }
+
+        // Nothing to do if it's not a named Unix domain socket: the path of
+        // an abstract one starts with a null byte.
+        let Ok(Some((mut sockaddr, mut path))) = read_sockaddr_un(memory, sock_addr, size as usize)
+        else {
+            return 0;
+        };
+        let _ = &mut size;
+
+        // The socket was bound through an alias, see shorten_socket_path().
+        // The address is left as is when it can't be expressed in the guest
+        // namespace: it names a host path, as the address of a socket a
+        // process of the host bound where the guest can't go. A message sent
+        // there still reaches it, see translate_send_address().
+        if self.expand_socket_alias(&mut path).is_err() {
+            return 0;
+        }
+
+        let Ok(Some(path)) = memory.detranslate_path(&path) else {
+            return 0;
+        };
+
+        // Be careful: sun_path doesn't have to be null-terminated.
+        size = (OFFSETOF_PATH + path.len() + 1) as i32;
+        let mut is_truncated = false;
+        if size < 0 || size as u64 > max_size as u64 {
+            size = max_size as i32;
+            is_truncated = true;
+        }
+        let bytes = path.as_bytes();
+        let length = bytes.len().min(SIZEOF_PATH);
+        sockaddr[OFFSETOF_PATH..OFFSETOF_PATH + length].copy_from_slice(&bytes[..length]);
+
+        // Overwrite the sockaddr and socklen parameters.
+        if let Err(code) = memory.write(sock_addr, &sockaddr[..size as usize]) {
+            return code;
+        }
+
+        // If sockaddr is truncated (because the buffer provided is too small),
+        // addrlen will return a value greater than was supplied to the call.
+        // See man 2 accept.
+        if is_truncated {
+            size = max_size as i32 + 1;
+        }
+
+        if let Err(code) = memory.write(size_addr, &size.to_ne_bytes()) {
+            return code;
+        }
+
+        0
+    }
+
+    /// Port of `prepare_recvfrom_exit()`: note the size of the source name
+    /// buffer of the message `fd` is about to receive through recvfrom(2), at
+    /// `address`, whose size is at `size_address`, so that the exit stage can
+    /// translate it. Returns whether the exit stage has to translate it.
+    ///
+    /// `may_be_unix_socket` is the C's `may_be_unix_socket(tracee, fd)`: the
+    /// host knows whether the descriptor may be a Unix domain socket.
+    pub fn prepare_recvfrom_exit<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        fd: i32,
+        address: u64,
+        size_address: u64,
+        may_be_unix_socket: impl FnOnce(i32) -> bool,
+    ) -> bool {
+        self.recv_name_sizes = None;
+
+        if address == 0 || size_address == 0 || !may_be_unix_socket(fd) {
+            return false;
+        }
+
+        // Let the kernel report a bad address.
+        let mut size = [0u8; 4];
+        if memory.read(size_address, &mut size).is_err() {
+            return false;
+        }
+
+        self.recv_name_sizes = Some(vec![u32::from_ne_bytes(size)]);
+        true
+    }
+
+    /// Port of `prepare_recvmsg_exit()`: the same for recvmsg(2), whose struct
+    /// msghdr is at `address` in the tracee memory: its name buffer size is
+    /// noted when the message has a name.
+    pub fn prepare_recvmsg_exit<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        fd: i32,
+        address: u64,
+        word_size: usize,
+        may_be_unix_socket: impl FnOnce(i32) -> bool,
+    ) -> bool {
+        self.recv_name_sizes = None;
+
+        if address == 0 {
+            return false;
+        }
+
+        // Let the kernel report a bad address.
+        let mut msghdr = vec![0u8; 7 * word_size];
+        if memory.read(address, &mut msghdr).is_err() {
+            return false;
+        }
+
+        if get_word(word_size, &msghdr) == 0 || !may_be_unix_socket(fd) {
+            return false;
+        }
+
+        let size = u32::from_ne_bytes(
+            msghdr[word_size..word_size + 4]
+                .try_into()
+                .expect("four bytes"),
+        );
+        self.recv_name_sizes = Some(vec![size]);
+        true
+    }
+
+    /// Port of `prepare_recvmmsg_exit()`: the same for recvmmsg(2), whose
+    /// vector of `vlen` struct mmsghdr is at `address`: a name size is noted
+    /// for each message that has a name.
+    pub fn prepare_recvmmsg_exit<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        fd: i32,
+        address: u64,
+        vlen: u64,
+        word_size: usize,
+        may_be_unix_socket: impl FnOnce(i32) -> bool,
+    ) -> bool {
+        self.recv_name_sizes = None;
+
+        if address == 0 || vlen == 0 {
+            return false;
+        }
+
+        // The kernel doesn't receive more messages at once.
+        let count = (vlen as usize).min(UIO_MAXIOV);
+        let size = 8 * word_size;
+
+        // Let the kernel report a bad address.
+        let mut vector = vec![0u8; count * size];
+        if memory.read(address, &mut vector).is_err() {
+            return false;
+        }
+
+        let mut named = false;
+        let mut sizes = Vec::with_capacity(count);
+        for message in vector.chunks_exact(size) {
+            if get_word(word_size, message) != 0 {
+                named = true;
+            }
+            sizes.push(u32::from_ne_bytes(
+                message[word_size..word_size + 4]
+                    .try_into()
+                    .expect("four bytes"),
+            ));
+        }
+
+        if !named || !may_be_unix_socket(fd) {
+            return false;
+        }
+
+        self.recv_name_sizes = Some(sizes);
+        true
+    }
+
+    /// Port of `translate_socketcall_send_enter()`: translate the destination
+    /// of a sendto(2), sendmsg(2) or sendmmsg(2) made through socketcall(2),
+    /// whose arguments are at `args_addr` (`*address` in the C). Returns the
+    /// C's status: 0 when nothing was done, 1 when the arguments were pushed
+    /// and `args_addr` updated (the caller then has to give it to the
+    /// socketcall, and keep the pushed arguments with
+    /// `keep_pushed_args()`), -errno on error.
+    pub fn translate_socketcall_send_enter<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        call: u64,
+        args_addr: &mut u64,
+        word_size: usize,
+        temp_directory: &str,
+    ) -> i32 {
+        let nb_args = match call {
+            SYS_SENDTO => 6,
+            SYS_SENDMSG => 3,
+            SYS_SENDMMSG => 4,
+            _ => return 0,
+        };
+
+        // Let the kernel report a bad address.
+        let mut args = vec![0u8; nb_args * word_size];
+        if memory.read(*args_addr, &mut args).is_err() {
+            return 0;
+        }
+
+        match call {
+            SYS_SENDTO => {
+                // int sendto(int, const void *, size_t, int,
+                //            const struct sockaddr *, socklen_t)
+                let value1 = get_word(word_size, &args[4 * word_size..]);
+                let size = get_word(word_size, &args[5 * word_size..]) as i32;
+                let address = match self.translate_send_address(
+                    memory,
+                    value1,
+                    size as usize,
+                    temp_directory,
+                ) {
+                    Ok(None) => return 0,
+                    Ok(Some(address)) => address,
+                    Err(code) => return code,
+                };
+                set_word(word_size, &mut args[4 * word_size..], address);
+                set_word(
+                    word_size,
+                    &mut args[5 * word_size..],
+                    SIZEOF_SOCKADDR_UN as u64,
+                );
+            }
+            SYS_SENDMSG => {
+                // ssize_t sendmsg(int, const struct msghdr *, int)
+                let value1 = get_word(word_size, &args[word_size..]);
+                let address =
+                    match self.translate_sendmsg_enter(memory, value1, word_size, temp_directory) {
+                        Ok(None) => return 0,
+                        Ok(Some(address)) => address,
+                        Err(code) => return code,
+                    };
+                set_word(word_size, &mut args[word_size..], address);
+            }
+            SYS_SENDMMSG => {
+                // int sendmmsg(int, struct mmsghdr *, unsigned int, int)
+                let value1 = get_word(word_size, &args[word_size..]);
+                let value2 = get_word(word_size, &args[2 * word_size..]) as u32;
+                match self.translate_sendmmsg_enter(
+                    memory,
+                    value1,
+                    value2 as usize,
+                    word_size,
+                    temp_directory,
+                ) {
+                    Ok((None, _)) => return 0,
+                    Ok((Some(address), count)) => {
+                        set_word(word_size, &mut args[word_size..], address);
+                        set_word(
+                            word_size,
+                            &mut args[2 * word_size..],
+                            u64::from(count as u32),
+                        );
+                    }
+                    Err(code) => return code,
+                }
+            }
+            _ => unreachable!("the call was checked above"),
+        }
+
+        // push_data(tracee, args, nb_args * word_size, address)
+        let pushed = memory.alloc(args.len());
+        if pushed == 0 {
+            return -14; // -EFAULT
+        }
+        if let Err(code) = memory.write(pushed, &args) {
+            return code;
+        }
+        *args_addr = pushed;
+
+        1
+    }
+
+    /// Port of `peek_socketcall_args()`: read the first `nb_args` arguments
+    /// of the socketcall(2) at `args_addr`, words of the guest ABI, into
+    /// `args`. Returns the C's status: 0, or -errno.
+    pub fn peek_socketcall_args<M: Memory>(
+        memory: &mut M,
+        args_addr: u64,
+        args: &mut [u64],
+        word_size: usize,
+    ) -> i32 {
+        for (index, arg) in args.iter_mut().enumerate() {
+            let mut word = [0u8; 8];
+            if let Err(code) = memory.read(
+                args_addr + (index * word_size) as u64,
+                &mut word[..word_size],
+            ) {
+                return code;
+            }
+            *arg = get_word(word_size, &word);
+        }
+
+        0
+    }
+
+    /// Port of `push_socketcall_args()`: make the socketcall(2) use the
+    /// `args` pushed in a newly allocated memory instead of the array its
+    /// caller passed, which stays as it is. Returns the C's status: 0, or
+    /// -errno.
+    pub fn push_socketcall_args<M: Memory>(
+        memory: &mut M,
+        args: &[u64],
+        word_size: usize,
+        arg2: &mut u64,
+    ) -> i32 {
+        let address = memory.alloc(args.len() * word_size);
+        if address == 0 {
+            return -14; // -EFAULT
+        }
+
+        for (index, arg) in args.iter().enumerate() {
+            let word = if word_size == 4 {
+                (*arg as u32).to_ne_bytes().to_vec()
+            } else {
+                arg.to_ne_bytes().to_vec()
+            };
+            if let Err(code) = memory.write(address + (index * word_size) as u64, &word) {
+                return code;
+            }
+        }
+
+        // poke_reg(tracee, SYSARG_2, address)
+        *arg2 = address;
+        0
+    }
+
+    /// Port of `translate_recvfrom_exit()`: translate the source of the
+    /// message received through recvfrom(2) now that the kernel returned
+    /// `result`, so that the guest can reply to it (see
+    /// [`SocketTranslator::translate_send_address`]).
+    pub fn translate_recvfrom_exit<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        address: u64,
+        size_address: u64,
+        result: i32,
+    ) {
+        let Some(sizes) = self.recv_name_sizes.take() else {
+            return;
+        };
+
+        if result >= 0 {
+            let _ =
+                self.translate_socketcall_exit(memory, address, size_address, u64::from(sizes[0]));
+        }
+    }
+
+    /// Port of `translate_recvmsg_exit()`: the same for recvmsg(2), whose
+    /// struct msghdr is at `address`.
+    pub fn translate_recvmsg_exit<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        address: u64,
+        word_size: usize,
+        result: i32,
+    ) {
+        let Some(sizes) = self.recv_name_sizes.take() else {
+            return;
+        };
+
+        if result >= 0 {
+            let mut name = [0u8; 8];
+            if memory.read(address, &mut name[..word_size]).is_err() {
+                return;
+            }
+            let name = get_word(word_size, &name);
+            if name != 0 {
+                let _ = self.translate_socketcall_exit(
+                    memory,
+                    name,
+                    address + word_size as u64,
+                    u64::from(sizes[0]),
+                );
+            }
+        }
+    }
+
+    /// Port of `translate_recvmmsg_exit()`: the same for recvmmsg(2), which
+    /// received `result` messages, see
+    /// [`SocketTranslator::prepare_recvmmsg_exit`].
+    pub fn translate_recvmmsg_exit<M: Memory>(
+        &mut self,
+        memory: &mut M,
+        address: u64,
+        result: i32,
+        word_size: usize,
+    ) {
+        let size = 8 * word_size;
+        let Some(sizes) = self.recv_name_sizes.take() else {
+            return;
+        };
+
+        for index in 0..result.max(0) as usize {
+            if index >= sizes.len() {
+                break;
+            }
+            let message = address + (index * size) as u64;
+
+            let mut name = [0u8; 8];
+            if memory.read(message, &mut name[..word_size]).is_err() {
+                break;
+            }
+            let name = get_word(word_size, &name);
+
+            if name != 0 {
+                let _ = self.translate_socketcall_exit(
+                    memory,
+                    name,
+                    message + word_size as u64,
+                    u64::from(sizes[index]),
+                );
+            }
+        }
+    }
+
     /// Translate the destination of the struct msghdr whose copy is at
     /// `msghdr`, see [`SocketTranslator::translate_send_address`].
     fn translate_msg_name<M: Memory>(
@@ -793,21 +1241,21 @@ pub fn rename_noreplace(old: &str, new: &str) -> Result<(), i32> {
 }
 
 #[cfg(test)]
-mod tests {
+mod tests_support {
     use super::*;
 
     /// A memory with a flat address space, for the tests.
     #[derive(Default)]
-    struct FakeMemory {
+    pub(super) struct FakeMemory {
         bytes: std::collections::BTreeMap<u64, u8>,
         next: u64,
-        paths: std::collections::BTreeMap<String, String>,
+        pub(super) paths: std::collections::BTreeMap<String, String>,
         bindings: Vec<(String, String)>,
         allocs: Vec<(u64, usize)>,
     }
 
     impl FakeMemory {
-        fn put(&mut self, data: &[u8]) -> u64 {
+        pub(super) fn put(&mut self, data: &[u8]) -> u64 {
             // Address 0 is NULL in the C: the tracee memory never starts there.
             if self.next == 0 {
                 self.next = 0x1000;
@@ -821,7 +1269,7 @@ mod tests {
             address
         }
 
-        fn get(&self, address: u64, size: usize) -> Vec<u8> {
+        pub(super) fn get(&self, address: u64, size: usize) -> Vec<u8> {
             // An allocated range is readable, the rest of the address space
             // is not (the C would get -EFAULT).
             let allocated = self.allocs.iter().any(|(start, length)| {
@@ -849,6 +1297,10 @@ mod tests {
             Ok(())
         }
         fn alloc(&mut self, size: usize) -> u64 {
+            // Address 0 is NULL in the C: the tracee memory never starts there.
+            if self.next == 0 {
+                self.next = 0x1000;
+            }
             let address = self.next;
             self.next += size as u64 + 8;
             self.allocs.push((address, size));
@@ -874,7 +1326,7 @@ mod tests {
         }
     }
 
-    fn sockaddr(path: &str) -> Vec<u8> {
+    pub(super) fn sockaddr(path: &str) -> Vec<u8> {
         // The kernel's own layout: `size` is what the caller gives, it may be
         // shorter than the path (the C copies at most sizeof_path bytes).
         let mut bytes = vec![0u8; SIZEOF_SOCKADDR_UN];
@@ -1066,5 +1518,310 @@ mod tests {
         // The path is short enough: it is not prepared, the kernel decides.
         assert_eq!(result, Ok(Some(result.unwrap().unwrap())));
         assert!(translator.pending_bind().is_none());
+    }
+}
+
+#[cfg(test)]
+mod send_tests {
+    use super::*;
+    use crate::tests_support::*;
+
+    #[test]
+    fn the_destination_of_a_sendto_is_translated() {
+        let mut memory = FakeMemory::default();
+        let word_size = 8;
+
+        // The host path has to exist for an absolute guest path: give the
+        // fake memory a binding of it to a directory that does.
+        let destination = memory.put(&sockaddr("/destination"));
+        memory
+            .paths
+            .insert("/destination".to_string(), "/tmp".to_string());
+        let mut args = vec![0u8; 6 * word_size];
+        args[4 * word_size..5 * word_size].copy_from_slice(&destination.to_ne_bytes());
+        args[5 * word_size..5 * word_size + 8].copy_from_slice(&14u64.to_ne_bytes());
+        let args_addr = memory.put(&args);
+
+        let mut translator = SocketTranslator::new();
+        let mut address = args_addr;
+        assert_eq!(
+            translator.translate_socketcall_send_enter(
+                &mut memory,
+                SYS_SENDTO,
+                &mut address,
+                word_size,
+                "/tmp"
+            ),
+            1
+        );
+        assert_ne!(address, args_addr);
+
+        let mut updated = vec![0u8; 6 * word_size];
+        memory.read(address, &mut updated).unwrap();
+        let new_destination =
+            u64::from_ne_bytes(updated[4 * word_size..5 * word_size].try_into().unwrap());
+        assert_ne!(new_destination, destination);
+        assert_eq!(
+            u64::from_ne_bytes(
+                updated[5 * word_size..5 * word_size + 8]
+                    .try_into()
+                    .unwrap()
+            ),
+            SIZEOF_SOCKADDR_UN as u64
+        );
+
+        let mut path = vec![0u8; SIZEOF_SOCKADDR_UN];
+        memory.read(new_destination, &mut path).unwrap();
+        assert_eq!(&path[OFFSETOF_PATH..OFFSETOF_PATH + 4], b"/tmp");
+    }
+
+    #[test]
+    fn a_socketcall_without_destination_is_not_translated() {
+        let mut memory = FakeMemory::default();
+        let word_size = 8;
+
+        // sendmsg(2) whose msghdr has no name.
+        let msghdr = memory.put(&vec![0u8; 7 * word_size]);
+        let mut args = vec![0u8; 3 * word_size];
+        args[word_size..2 * word_size].copy_from_slice(&msghdr.to_ne_bytes());
+        let args_addr = memory.put(&args);
+
+        let mut translator = SocketTranslator::new();
+        let mut address = args_addr;
+        assert_eq!(
+            translator.translate_socketcall_send_enter(
+                &mut memory,
+                SYS_SENDMSG,
+                &mut address,
+                word_size,
+                "/tmp"
+            ),
+            0
+        );
+        assert_eq!(address, args_addr);
+    }
+
+    #[test]
+    fn another_socketcall_is_ignored() {
+        let mut memory = FakeMemory::default();
+        let mut translator = SocketTranslator::new();
+        let mut address = 0x1000;
+        // SYS_SOCKET is not a send.
+        assert_eq!(
+            translator.translate_socketcall_send_enter(&mut memory, 1, &mut address, 8, "/tmp"),
+            0
+        );
+        assert_eq!(address, 0x1000);
+    }
+}
+
+#[cfg(test)]
+mod socketcall_tests {
+    use super::*;
+    use crate::tests_support::*;
+
+    #[test]
+    fn the_arguments_are_read_in_the_guest_word_size() {
+        for word_size in [4usize, 8] {
+            let mut memory = FakeMemory::default();
+            let mut bytes = Vec::new();
+            for value in [1u64, 2, 0xdead_beef] {
+                if word_size == 4 {
+                    bytes.extend_from_slice(&(value as u32).to_ne_bytes());
+                } else {
+                    bytes.extend_from_slice(&value.to_ne_bytes());
+                }
+            }
+            let args_addr = memory.put(&bytes);
+
+            let mut args = [0u64; 3];
+            assert_eq!(
+                SocketTranslator::peek_socketcall_args(
+                    &mut memory,
+                    args_addr,
+                    &mut args,
+                    word_size
+                ),
+                0
+            );
+            assert_eq!(args, [1, 2, 0xdead_beef]);
+        }
+    }
+
+    #[test]
+    fn the_arguments_are_pushed_back() {
+        let mut memory = FakeMemory::default();
+        let args = [7u64, 8, 9];
+        let mut arg2 = 0;
+
+        assert_eq!(
+            SocketTranslator::push_socketcall_args(&mut memory, &args, 8, &mut arg2),
+            0
+        );
+        assert_ne!(arg2, 0);
+
+        let mut read = [0u64; 3];
+        assert_eq!(
+            SocketTranslator::peek_socketcall_args(&mut memory, arg2, &mut read, 8),
+            0
+        );
+        assert_eq!(read, args);
+        // The array the caller passed is untouched, its address moved instead.
+        assert_eq!(arg2, 0x1000);
+    }
+}
+
+#[cfg(test)]
+mod exit_tests {
+    use super::*;
+    use crate::tests_support::*;
+
+    #[test]
+    fn the_bound_name_is_detranslated() {
+        let mut memory = FakeMemory::default();
+        let sock = sockaddr("/host/tmp/socket");
+        let sock_addr = memory.put(&sock);
+        let size_addr = memory.put(&(sock.len() as i32).to_ne_bytes());
+
+        let mut translator = SocketTranslator::new();
+        assert_eq!(
+            translator.translate_socketcall_exit(
+                &mut memory,
+                sock_addr,
+                size_addr,
+                SIZEOF_SOCKADDR_UN as u64
+            ),
+            0
+        );
+
+        let written = memory.get(sock_addr, SIZEOF_SOCKADDR_UN);
+        assert_eq!(&written[OFFSETOF_PATH..OFFSETOF_PATH + 10], b"/tmp/socke");
+        let size = i32::from_ne_bytes(memory.get(size_addr, 4).try_into().unwrap());
+        assert_eq!(size, (OFFSETOF_PATH + "/tmp/socket".len() + 1) as i32);
+    }
+
+    #[test]
+    fn a_truncated_name_reports_the_needed_size() {
+        let mut memory = FakeMemory::default();
+        let sock = sockaddr("/abcdefghijklmnop");
+        let sock_addr = memory.put(&sock);
+        // The caller gave 10 bytes for the address: sun_path is cut there.
+        let size_addr = memory.put(&10i32.to_ne_bytes());
+        let max_size = 10u64;
+
+        let mut translator = SocketTranslator::new();
+        assert_eq!(
+            translator.translate_socketcall_exit(&mut memory, sock_addr, size_addr, max_size),
+            0
+        );
+        let size = i32::from_ne_bytes(memory.get(size_addr, 4).try_into().unwrap());
+        // The name didn't fit the 10 bytes: the caller is told 11, one more
+        // than the buffer it gave (see man 2 accept).
+        assert_eq!(size, max_size as i32 + 1);
+        let written = memory.get(sock_addr, max_size as usize);
+        assert_eq!(&written[OFFSETOF_PATH..], b"/abcdefg");
+    }
+
+    #[test]
+    fn an_abstract_name_is_left_alone() {
+        let mut memory = FakeMemory::default();
+        let mut sock = vec![0u8; SIZEOF_SOCKADDR_UN];
+        sock[..2].copy_from_slice(&AF_UNIX.to_ne_bytes());
+        sock[OFFSETOF_PATH] = 0;
+        sock[OFFSETOF_PATH + 1] = b'x';
+        let sock_addr = memory.put(&sock);
+        let size_addr = memory.put(&(sock.len() as i32).to_ne_bytes());
+
+        let mut translator = SocketTranslator::new();
+        assert_eq!(
+            translator.translate_socketcall_exit(
+                &mut memory,
+                sock_addr,
+                size_addr,
+                SIZEOF_SOCKADDR_UN as u64
+            ),
+            0
+        );
+        let size = i32::from_ne_bytes(memory.get(size_addr, 4).try_into().unwrap());
+        assert_eq!(size, sock.len() as i32);
+    }
+
+    #[test]
+    fn the_source_of_a_received_message_is_detranslated() {
+        let mut memory = FakeMemory::default();
+        // recvfrom(2) wrote the sender's address in the buffer.
+        let sock = sockaddr("/host/tmp/sender");
+        let sock_addr = memory.put(&sock);
+        let size_addr = memory.put(&(SIZEOF_SOCKADDR_UN as u32).to_ne_bytes());
+
+        let mut translator = SocketTranslator::new();
+        assert!(translator.prepare_recvfrom_exit(&mut memory, 3, sock_addr, size_addr, |_| true));
+        translator.translate_recvfrom_exit(&mut memory, sock_addr, size_addr, 12);
+
+        let written = memory.get(sock_addr, SIZEOF_SOCKADDR_UN);
+        assert_eq!(&written[OFFSETOF_PATH..OFFSETOF_PATH + 10], b"/tmp/sende");
+    }
+
+    #[test]
+    fn a_receive_without_a_name_is_not_prepared() {
+        let mut memory = FakeMemory::default();
+        let size_addr = memory.put(&(SIZEOF_SOCKADDR_UN as u32).to_ne_bytes());
+
+        let mut translator = SocketTranslator::new();
+        // No address: nothing to translate.
+        assert!(!translator.prepare_recvfrom_exit(&mut memory, 3, 0, size_addr, |_| true));
+        // Not a Unix domain socket.
+        let sock_addr = memory.put(&sockaddr("/host/tmp/sender"));
+        assert!(!translator.prepare_recvfrom_exit(&mut memory, 3, sock_addr, size_addr, |_| false));
+        // The exit stage has nothing noted: it does nothing.
+        translator.translate_recvfrom_exit(&mut memory, sock_addr, size_addr, 12);
+    }
+
+    #[test]
+    fn the_names_of_received_messages_are_detranslated() {
+        let mut memory = FakeMemory::default();
+        let word_size = 8;
+
+        // Two struct mmsghdr: the first message has a name, the second none.
+        let name1 = memory.put(&sockaddr("/host/tmp/one"));
+        let name2 = memory.put(&sockaddr("/host/tmp/two"));
+        let mut vector = vec![0u8; 2 * 8 * word_size];
+        vector[..8].copy_from_slice(&name1.to_ne_bytes());
+        vector[8..12].copy_from_slice(&(SIZEOF_SOCKADDR_UN as u32).to_ne_bytes());
+        vector[8 * word_size..8 * word_size + 8].copy_from_slice(&name2.to_ne_bytes());
+        vector[8 * word_size + 8..8 * word_size + 12]
+            .copy_from_slice(&(SIZEOF_SOCKADDR_UN as u32).to_ne_bytes());
+        let address = memory.put(&vector);
+
+        let mut translator = SocketTranslator::new();
+        assert!(
+            translator.prepare_recvmmsg_exit(&mut memory, 3, address, 2, word_size, |_| { true })
+        );
+        translator.translate_recvmmsg_exit(&mut memory, address, 1, word_size);
+
+        // Only the first message was received: only its name is translated.
+        let written = memory.get(name1, SIZEOF_SOCKADDR_UN);
+        assert_eq!(&written[OFFSETOF_PATH..OFFSETOF_PATH + 8], b"/tmp/one");
+        let written = memory.get(name2, SIZEOF_SOCKADDR_UN);
+        assert_eq!(&written[OFFSETOF_PATH..OFFSETOF_PATH + 8], b"/host/tm");
+    }
+
+    #[test]
+    fn the_name_of_a_recvmsg_is_detranslated() {
+        let mut memory = FakeMemory::default();
+        let word_size = 8;
+
+        let name = memory.put(&sockaddr("/host/tmp/msg"));
+        let mut msghdr = vec![0u8; 7 * word_size];
+        msghdr[..8].copy_from_slice(&name.to_ne_bytes());
+        msghdr[8..12].copy_from_slice(&(SIZEOF_SOCKADDR_UN as u32).to_ne_bytes());
+        let address = memory.put(&msghdr);
+
+        let mut translator = SocketTranslator::new();
+        assert!(translator.prepare_recvmsg_exit(&mut memory, 3, address, word_size, |_| true));
+        translator.translate_recvmsg_exit(&mut memory, address, word_size, 1);
+
+        let written = memory.get(name, SIZEOF_SOCKADDR_UN);
+        assert_eq!(&written[OFFSETOF_PATH..OFFSETOF_PATH + 8], b"/tmp/msg");
     }
 }

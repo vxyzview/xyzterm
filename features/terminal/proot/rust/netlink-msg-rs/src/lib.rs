@@ -317,6 +317,681 @@ pub fn nl_request_is_loopback(req: &[u8]) -> bool {
     }
 }
 
+/// Port of `nl_request_link_target()`: the interface a single (non-dump)
+/// RTM_GETLINK asks for, as its `ifi_index` plus the `IFLA_IFNAME` it may
+/// carry (empty when there is none).
+pub fn nl_request_link_target(req: &[u8]) -> (i32, Vec<u8>) {
+    // struct ifinfomsg: 16 bytes, after the header.
+    const IFINFOMSG_LEN: usize = 16;
+    let mut name = Vec::new();
+    let mut off = NLMSG_HDRLEN;
+    if req.len() < off + IFINFOMSG_LEN {
+        return (0, name);
+    }
+
+    let ifi = &req[off..off + IFINFOMSG_LEN];
+    let ifindex = i32::from_ne_bytes(ifi[4..8].try_into().unwrap());
+
+    off += nlmsg_align(IFINFOMSG_LEN);
+    while off + 4 <= req.len() {
+        let rlen = u16::from_ne_bytes(req[off..off + 2].try_into().unwrap()) as usize;
+        let rtype = u16::from_ne_bytes(req[off + 2..off + 4].try_into().unwrap());
+        if rlen < rta_length(0) || off + rlen > req.len() {
+            break;
+        }
+        if rtype == IFLA_IFNAME {
+            let dlen = rlen - rta_length(0);
+            let cpy = dlen.min(IFNAMSIZ - 1);
+            name = req[off + rta_length(0)..off + rta_length(0) + cpy].to_vec();
+            name.push(0);
+        }
+        off += rta_align(rlen);
+    }
+
+    (ifindex, name)
+}
+
+/// One interface as `getifaddrs(3)` reports it, gathered by the host.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct HostLink {
+    pub name: Vec<u8>,
+    pub ifindex: i32,
+    /// `ARPHRD_*`.
+    pub iftype: u16,
+    pub ifflags: u32,
+    pub mtu: u32,
+    pub hwaddr: Vec<u8>,
+}
+
+/// Port of `build_host_links()`: build RTM_NEWLINK messages for the
+/// `links` the host exposes, into `out` from `off`.  A `dump` emits every
+/// interface; a single get only the one matching `want_name` (when given)
+/// or `want_index`.  Returns the new offset and the number built.
+#[allow(clippy::too_many_arguments)]
+pub fn build_host_links(
+    out: &mut [u8],
+    off: usize,
+    max: usize,
+    seq: u32,
+    pid: u32,
+    links: &[HostLink],
+    want_name: Option<&[u8]>,
+    want_index: i32,
+    dump: bool,
+) -> (usize, usize) {
+    let mut off = off;
+    let mut built = 0;
+
+    for link in links {
+        if !dump {
+            match want_name {
+                Some(name) if !name.is_empty() => {
+                    // strcmp: equal up to and including the final NUL.
+                    if name != link.name.as_slice() {
+                        continue;
+                    }
+                }
+                _ => {
+                    if want_index > 0 && link.ifindex != want_index {
+                        continue;
+                    }
+                }
+            }
+        }
+
+        if off + 256 > max {
+            break;
+        }
+        let name = String::from_utf8_lossy(&link.name)
+            .trim_end_matches('\0')
+            .to_string();
+        off = nl_build_link(
+            out,
+            off,
+            max,
+            seq,
+            pid,
+            if dump { NLM_F_MULTI } else { 0 },
+            link.ifindex,
+            link.iftype,
+            link.ifflags,
+            link.mtu,
+            &name,
+            &link.hwaddr,
+        );
+        built += 1;
+        if !dump {
+            break;
+        }
+    }
+
+    (off, built)
+}
+
+/// One address as `getifaddrs(3)` reports it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct HostAddr {
+    pub name: Vec<u8>,
+    pub ifindex: i32,
+    pub family: u8,
+    pub addr: Vec<u8>,
+    /// The network mask, when there is one.
+    pub mask: Option<Vec<u8>>,
+}
+
+/// Port of `build_host_addrs()`: build RTM_NEWADDR messages for the
+/// `addrs` the host exposes (filtered to `want_family` unless `AF_UNSPEC`),
+/// into `out` from `off`.  Returns the new offset and the number built.
+#[allow(clippy::too_many_arguments)]
+pub fn build_host_addrs(
+    out: &mut [u8],
+    off: usize,
+    max: usize,
+    seq: u32,
+    pid: u32,
+    addrs: &[HostAddr],
+    want_family: u8,
+    dump: bool,
+) -> (usize, usize) {
+    let mut off = off;
+    let mut built = 0;
+
+    for addr in addrs {
+        if addr.family != AF_INET && addr.family != AF_INET6 {
+            continue;
+        }
+        if want_family != AF_UNSPEC && addr.family != want_family {
+            continue;
+        }
+
+        let addrlen = addr.addr.len();
+        let prefixlen = match &addr.mask {
+            Some(mask) => nl_prefixlen(mask),
+            None => {
+                if addr.family == AF_INET {
+                    32
+                } else {
+                    128
+                }
+            }
+        };
+        let scope = nl_addr_scope(addr.family, &addr.addr);
+        let name = String::from_utf8_lossy(&addr.name)
+            .trim_end_matches('\0')
+            .to_string();
+
+        if off + 256 > max {
+            break;
+        }
+        off = nl_build_addr(
+            out,
+            off,
+            max,
+            seq,
+            pid,
+            if dump { NLM_F_MULTI } else { 0 },
+            addr.family,
+            addr.ifindex,
+            &addr.addr[..addrlen.min(if addr.family == AF_INET { 4 } else { 16 })],
+            prefixlen,
+            scope,
+            Some(&name),
+        );
+        built += 1;
+    }
+
+    (off, built)
+}
+
+/// The size of the C `MAX_FAKE_NETLINK_REPLY` buffer.
+pub const MAX_FAKE_NETLINK_REPLY: usize = 8192;
+
+/// The size of the C `MAX_FAKE_NETLINK_DATAGRAMS` queue of pending replies.
+pub const MAX_FAKE_NETLINK_DATAGRAMS: usize = 16;
+
+/// Port of `relay_route_dump()`: relay a routing-table dump from the host
+/// kernel, rewriting `nlmsg_seq` / `nlmsg_pid` so the tracee's iproute2
+/// accepts the messages, appending an NLMSG_DONE terminator when the
+/// kernel's did not make it.  `dump_fd` is the socket the caller opened
+/// (a `None` when it could not), `send` the dump request to the host and
+/// `recv` reads one datagram (0 on timeout or error).  Returns 0 when the
+/// host won't cooperate, so the caller falls back to an empty NLMSG_DONE.
+#[allow(clippy::too_many_arguments)]
+pub fn relay_route_dump<F, G>(
+    req: &[u8],
+    out: &mut [u8],
+    max: usize,
+    seq: u32,
+    pid: u32,
+    dump_fd: Option<i32>,
+    mut send: F,
+    mut recv: G,
+) -> usize
+where
+    F: FnMut(i32, &[u8]) -> bool,
+    G: FnMut(i32) -> Vec<u8>,
+{
+    let family = if req.len() > NLMSG_HDRLEN {
+        req[NLMSG_HDRLEN]
+    } else {
+        0
+    };
+    let Some(fd) = dump_fd else {
+        return 0;
+    };
+
+    // struct { struct nlmsghdr nlh; struct rtmsg rtm; }, zeroed but for the
+    // fields below: RTM_GETROUTE, NLM_F_REQUEST | NLM_F_DUMP, the family.
+    const RTMSG_LEN: usize = 12;
+    const NLM_F_REQUEST: u16 = 0x1;
+    const NLM_F_DUMP: u16 = 0x300;
+    const RTM_GETROUTE: u16 = 26;
+    let mut dreq = vec![0u8; NLMSG_HDRLEN + RTMSG_LEN];
+    let len = NLMSG_HDRLEN + RTMSG_LEN;
+    dreq[0..4].copy_from_slice(&(len as u32).to_ne_bytes());
+    dreq[4..6].copy_from_slice(&RTM_GETROUTE.to_ne_bytes());
+    dreq[6..8].copy_from_slice(&(NLM_F_REQUEST | NLM_F_DUMP).to_ne_bytes());
+    dreq[8..12].copy_from_slice(&seq.to_ne_bytes());
+    dreq[NLMSG_HDRLEN] = family;
+
+    if !send(fd, &dreq) {
+        return 0;
+    }
+
+    let mut off = 0;
+    let mut done = false;
+    let mut saw_done = false;
+    for _ in 0..64 {
+        if done {
+            break;
+        }
+        let buf = recv(fd);
+        if buf.is_empty() {
+            break;
+        }
+        let mut len = buf.len();
+        let mut pos = 0;
+        while pos + NLMSG_HDRLEN <= len {
+            let mlen = u32::from_ne_bytes(buf[pos..pos + 4].try_into().unwrap()) as usize;
+            if mlen < NLMSG_HDRLEN || mlen > len - pos {
+                break;
+            }
+            let aligned = nlmsg_align(mlen);
+
+            // Keep 64 bytes spare so the NLMSG_DONE terminator below always
+            // fits, even on a truncated dump.
+            if off + aligned + 64 > max {
+                done = true;
+                break;
+            }
+            let mut msg = buf[pos..pos + mlen].to_vec();
+            msg[8..12].copy_from_slice(&seq.to_ne_bytes());
+            msg[12..16].copy_from_slice(&pid.to_ne_bytes());
+            out[off..off + mlen].copy_from_slice(&msg);
+            for byte in &mut out[off + mlen..off + aligned] {
+                *byte = 0;
+            }
+            off += aligned;
+            let mtype = u16::from_ne_bytes(msg[4..6].try_into().unwrap());
+            if mtype == NLMSG_DONE {
+                saw_done = true;
+                done = true;
+                break;
+            }
+            pos += nlmsg_align(mlen);
+            len -= nlmsg_align(mlen);
+        }
+    }
+
+    if off == 0 {
+        return 0;
+    }
+    // Always hand the tracee a terminator: if the kernel's own NLMSG_DONE
+    // didn't make it (timeout, truncation), append one so iproute2 doesn't
+    // read past the reply and report "EOF on netlink".
+    if !saw_done {
+        off = nl_build_done(out, off, max, seq, pid);
+    }
+    off
+}
+
+/// Port of `answer_fake_netlink_request()`: parse the netlink request the
+/// tracee sent and build the reply the kernel would have produced into
+/// `out`, starting at 0.  RTM_GETLINK / RTM_GETADDR are answered with the
+/// host's interfaces and addresses (`host_links` / `host_addrs`, gathered
+/// by the caller), falling back to a synthetic loopback when none can be
+/// gathered; other dumps get an empty NLMSG_DONE; everything else gets an
+/// error==0 ack.  Replies carry the request's `nlmsg_seq` and the socket's
+/// `port_id`.  Returns the length of the reply (the C sets
+/// `sock->reply_len`).
+pub fn answer_fake_netlink_request(
+    req: &[u8],
+    out: &mut [u8],
+    max: usize,
+    port_id: u32,
+    host_links: &[HostLink],
+    host_addrs: &[HostAddr],
+    route_dump: Option<usize>,
+) -> usize {
+    let mut seq = 0;
+    let mut off = 0;
+
+    if req.len() < NLMSG_HDRLEN {
+        // No request to answer: an invalid-argument error.
+        return nl_build_error(out, 0, max, seq, port_id, -22);
+    }
+
+    let mtype = u16::from_ne_bytes(req[4..6].try_into().unwrap());
+    let flags = u16::from_ne_bytes(req[6..8].try_into().unwrap());
+    seq = u32::from_ne_bytes(req[8..12].try_into().unwrap());
+    const NLM_F_DUMP: u16 = 0x300;
+    let dump = (flags & NLM_F_DUMP) == NLM_F_DUMP;
+
+    const RTM_GETLINK: u16 = 18;
+    const RTM_GETADDR: u16 = 22;
+    const RTM_GETROUTE: u16 = 26;
+    match mtype {
+        RTM_GETLINK => {
+            let (want_index, want_name) = nl_request_link_target(req);
+            let (want_name, want_index) = if dump {
+                (None, 0)
+            } else {
+                (Some(want_name), want_index)
+            };
+            let (new_off, n) = build_host_links(
+                out,
+                0,
+                max,
+                seq,
+                port_id,
+                host_links,
+                want_name.as_deref(),
+                want_index,
+                dump,
+            );
+            off = new_off;
+            if n == 0 {
+                // Host enumeration unavailable: present loopback only.
+                off = 0;
+                if dump {
+                    off = nl_build_loopback_link(out, off, max, seq, port_id, NLM_F_MULTI);
+                } else if nl_request_is_loopback(req) {
+                    off = nl_build_loopback_link(out, off, max, seq, port_id, 0);
+                } else {
+                    off = nl_build_error(out, off, max, seq, port_id, -19); // -ENODEV
+                }
+            }
+            if dump {
+                off = nl_build_done(out, off, max, seq, port_id);
+            }
+        }
+
+        RTM_GETADDR => {
+            let family = if req.len() > NLMSG_HDRLEN {
+                req[NLMSG_HDRLEN]
+            } else {
+                0
+            };
+            let want_family = if family == AF_INET || family == AF_INET6 {
+                family
+            } else {
+                AF_UNSPEC
+            };
+
+            let (new_off, n) =
+                build_host_addrs(out, 0, max, seq, port_id, host_addrs, want_family, dump);
+            off = new_off;
+            if n == 0 {
+                // Host enumeration unavailable: present loopback only.
+                off = 0;
+                if family == 0 || family == AF_INET {
+                    off = nl_build_loopback_addr(
+                        out,
+                        off,
+                        max,
+                        seq,
+                        port_id,
+                        AF_INET,
+                        if dump { NLM_F_MULTI } else { 0 },
+                    );
+                }
+                if family == 0 || family == AF_INET6 {
+                    off = nl_build_loopback_addr(
+                        out,
+                        off,
+                        max,
+                        seq,
+                        port_id,
+                        AF_INET6,
+                        if dump { NLM_F_MULTI } else { 0 },
+                    );
+                }
+            }
+            if dump {
+                off = nl_build_done(out, off, max, seq, port_id);
+            }
+        }
+
+        RTM_GETROUTE => {
+            if dump {
+                off = route_dump.unwrap_or(0);
+                if off == 0 {
+                    off = nl_build_done(out, off, max, seq, port_id);
+                }
+            } else {
+                off = nl_build_error(out, off, max, seq, port_id, 0);
+            }
+        }
+
+        _ => {
+            if dump {
+                off = nl_build_done(out, off, max, seq, port_id);
+            } else {
+                off = nl_build_error(out, off, max, seq, port_id, 0);
+            }
+        }
+    }
+
+    // Never leave a request unanswered: rtnetlink always has something to
+    // say, and the read that follows waits on our substitute socket rather
+    // than being handed a zero-length message.
+    if off == 0 {
+        off = nl_build_error(out, off, max, seq, port_id, -22); // -EINVAL
+    }
+    off
+}
+
+/// Port of `fake_netlink_datagram_len()`: the length of the next datagram
+/// to hand to the tracee out of the `len` bytes of reply at the start of
+/// `reply`.
+///
+/// A dump doesn't reach a netlink socket as one blob: the kernel fills a
+/// socket buffer, sends it, and closes the sequence with an NLMSG_DONE of
+/// its own.  Callers count on that framing -- fastfetch's default-route
+/// lookup stops walking a datagram as soon as it has the route it was
+/// after, then reads again to reach the NLMSG_DONE that ends the loop.
+/// Concatenating everything into a single datagram leaves such a caller
+/// blocked on a substitute socket that will never receive anything, so
+/// the terminator is kept in a datagram of its own.
+pub fn fake_netlink_datagram_len(reply: &[u8]) -> usize {
+    let len = reply.len();
+    let mut off = 0;
+
+    while off + NLMSG_HDRLEN <= len {
+        let mlen = u32::from_ne_bytes(reply[off..off + 4].try_into().unwrap()) as usize;
+        let mtype = u16::from_ne_bytes(reply[off + 4..off + 6].try_into().unwrap());
+
+        if mlen < NLMSG_HDRLEN || off + mlen > len {
+            break;
+        }
+        if mtype == NLMSG_DONE {
+            break;
+        }
+        off += nlmsg_align(mlen);
+    }
+
+    // No terminator in sight (a plain ack, or a truncated dump): the whole
+    // remainder is one datagram.  Reaching it at off == 0 means the
+    // terminator is what's left, and it goes out on its own.
+    if off == 0 || off > len {
+        len
+    } else {
+        off
+    }
+}
+
+/// The pending reply of a fake netlink socket, as the C `NetlinkSocket`'s
+/// `reply` / `reply_len` / `reply_off` fields: one buffer, delivered as
+/// [`fake_netlink_datagram_len`]'s datagrams.
+#[derive(Default)]
+pub struct FakeNetlinkReply {
+    reply: Vec<u8>,
+    reply_off: usize,
+}
+
+impl FakeNetlinkReply {
+    /// Replace the pending reply with `bytes`, as `answer_fake_netlink_request()`
+    /// does (`reply_len = 0; reply_off = 0;` then `reply_len = off`).
+    pub fn set(&mut self, bytes: &[u8]) {
+        self.reply.clear();
+        self.reply.extend_from_slice(bytes);
+        self.reply_off = 0;
+    }
+
+    /// Port of `pending_fake_netlink_datagram()`: the datagram about to be
+    /// delivered, or an empty slice when nothing is pending.
+    pub fn pending(&self) -> &[u8] {
+        let reply = &self.reply[self.reply_off..];
+        if reply.is_empty() {
+            return &[];
+        }
+        let len = fake_netlink_datagram_len(reply);
+        &reply[..len]
+    }
+
+    /// Port of `consume_fake_netlink_datagram()`: drop the datagram just
+    /// delivered; a datagram socket discards whatever didn't fit in the
+    /// caller's buffer, so it is consumed whole.
+    pub fn consume(&mut self, datagram: usize) {
+        self.reply_off += datagram;
+        if self.reply_off >= self.reply.len() {
+            self.reply.clear();
+            self.reply_off = 0;
+        }
+    }
+}
+
+/// Port of `scatter_fake_netlink_reply()`: copy `reply` into the tracee's
+/// recvmsg iovec array (`iovs`: base, len pairs), walking the segments
+/// until the datagram is exhausted.  Returns the number of bytes actually
+/// scattered (which may be less than the datagram when the caller's
+/// buffers are too small, or when `write` fails on a segment).
+pub fn scatter_fake_netlink_reply<F>(iovs: &[(u64, u64)], reply: &[u8], mut write: F) -> usize
+where
+    F: FnMut(u64, &[u8]) -> bool,
+{
+    let mut done = 0;
+
+    for &(base, len) in iovs {
+        if done >= reply.len() {
+            break;
+        }
+        let chunk = (reply.len() - done).min(len as usize);
+        if base != 0 && chunk > 0 && !write(base, &reply[done..done + chunk]) {
+            break;
+        }
+        done += chunk;
+    }
+
+    done
+}
+
+/// Port of `nl_type_reconfigures()`: rtnetlink message types come in
+/// groups of four -- NEW, DEL, GET, SET -- and everything but the GET
+/// reconfigures the network.
+pub fn nl_type_reconfigures(mtype: u16) -> bool {
+    const RTM_BASE: u16 = 16;
+    const RTM_MAX: u16 = 87;
+    if !(RTM_BASE..=RTM_MAX).contains(&mtype) {
+        return false;
+    }
+    ((mtype - RTM_BASE) & 3) != 2 // RTM_GET*
+}
+
+/// Port of `note_netns_netlink_request()`: whether `tracee` just asked the
+/// kernel to reconfigure the network namespace it thinks it owns on a real
+/// netlink socket (`fake_netns`, `is_fake`), so the error the kernel is
+/// about to reply with can be turned into an ack.  `req` is the message it
+/// sent.  Returns the sequence number to note (`ack_seq`), if any.
+pub fn note_netns_netlink_request(fake_netns: bool, is_fake: bool, req: &[u8]) -> Option<u32> {
+    if !fake_netns || is_fake {
+        return None;
+    }
+    if req.len() < NLMSG_HDRLEN {
+        return None;
+    }
+
+    let mtype = u16::from_ne_bytes(req[4..6].try_into().unwrap());
+    let seq = u32::from_ne_bytes(req[8..12].try_into().unwrap());
+
+    if !nl_type_reconfigures(mtype) {
+        return None;
+    }
+
+    Some(seq)
+}
+
+/// Port of `handle_netlink_reply_exit()`: turn the NLMSG_ERROR the kernel
+/// sent in reply to such a request into a successful ack.  `reply` is the
+/// bytes the tracee read into `buf_addr` (`len` of them, as the syscall
+/// reported), `ack_seq` the sequence number noted, `flags` the recv flags.
+/// Only the error field of the message whose sequence number was noted is
+/// touched, and only when it is the permission error the tracee was bound
+/// to get.  Returns the offset of the acked error, if any, and whether the
+/// reply was a real error (left as is).
+pub fn handle_netlink_reply_exit(reply: &[u8], ack_seq: u32) -> AckResult {
+    let error_size = 4;
+
+    if reply.len() < NLMSG_HDRLEN + error_size {
+        return AckResult::None;
+    }
+
+    let mut off = 0;
+    while off + NLMSG_HDRLEN + error_size <= reply.len() {
+        let mlen = u32::from_ne_bytes(reply[off..off + 4].try_into().unwrap()) as usize;
+        let mtype = u16::from_ne_bytes(reply[off + 4..off + 6].try_into().unwrap());
+        let seq = u32::from_ne_bytes(reply[off + 8..off + 12].try_into().unwrap());
+        if mlen < NLMSG_HDRLEN {
+            break;
+        }
+
+        if mtype == NLMSG_ERROR && seq == ack_seq {
+            let error = i32::from_ne_bytes(
+                reply[off + NLMSG_HDRLEN..off + NLMSG_HDRLEN + error_size]
+                    .try_into()
+                    .unwrap(),
+            );
+            if error != -EPERM && error != -EACCES {
+                // A real error: report it as is.
+                return AckResult::RealError(error);
+            }
+            return AckResult::Acked(off + NLMSG_HDRLEN);
+        }
+
+        off += nlmsg_align(mlen);
+    }
+
+    AckResult::None
+}
+
+/// What [`handle_netlink_reply_exit`] found.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AckResult {
+    /// No message with the noted sequence number was read.
+    None,
+    /// The permission error at `offset` (from the buffer start) is to be
+    /// turned into 0.
+    Acked(usize),
+    /// The message carried a real error, left as is.
+    RealError(i32),
+}
+
+pub const EPERM: i32 = 1;
+pub const EACCES: i32 = 13;
+
+/// Port of `maybe_fake_siocgifindex()`: if `cmd` is SIOCGIFINDEX, answer
+/// it from the host's own interface table (`ifindex_of`: `if_nametoindex`,
+/// which keeps working under Android's netlink restrictions) instead of
+/// letting the tracee's ioctl reach the kernel.  `name` is the `ifr_name`
+/// read from the tracee's `ifreq`.  Returns the index to write at
+/// `ifr_ifindex`, or `None` when the real ioctl should run.
+pub fn maybe_fake_siocgifindex<F>(cmd: u64, name: &[u8], ifindex_of: F) -> Option<i32>
+where
+    F: Fn(&[u8]) -> i32,
+{
+    const SIOCGIFINDEX: u64 = 0x8933;
+    if cmd != SIOCGIFINDEX || name.is_empty() {
+        return None;
+    }
+
+    // The C keeps IFNAMSIZ bytes and forces the last to NUL.
+    let mut name = name.to_vec();
+    name.resize(IFNAMSIZ, 0);
+    name[IFNAMSIZ - 1] = 0;
+    let name = &name[..name.iter().position(|&b| b == 0).unwrap_or(IFNAMSIZ)];
+
+    let mut ifindex = ifindex_of(name);
+    if ifindex <= 0 {
+        if name != b"lo" {
+            return None;
+        }
+        // Loopback is index 1 on every Linux kernel.
+        ifindex = 1;
+    }
+
+    Some(ifindex)
+}
+
 /// Port of `nl_prefixlen()`: the prefix length (CIDR) of a contiguous
 /// network mask of `len` bytes.
 pub fn nl_prefixlen(mask: &[u8]) -> u8 {
@@ -712,6 +1387,350 @@ mod tests {
         assert!(off4 > NLMSG_HDRLEN);
         let off6 = nl_build_loopback_addr(&mut buf, 0, 512, 1, 1, AF_INET6, 0);
         assert!(off6 > NLMSG_HDRLEN);
+    }
+
+    #[test]
+    fn a_link_request_names_its_interface() {
+        // RTM_GETLINK for ifindex 3 with IFLA_IFNAME "eth0".
+        let mut req = vec![0u8; NLMSG_HDRLEN + 16];
+        req[4..6].copy_from_slice(&16u16.to_ne_bytes()); // nlmsg_type
+        req[16 + 4..16 + 8].copy_from_slice(&3i32.to_ne_bytes()); // ifi_index
+        req.extend_from_slice(&8u16.to_ne_bytes()); // rta_len
+        req.extend_from_slice(&IFLA_IFNAME.to_ne_bytes());
+        req.extend_from_slice(b"eth0");
+        req.extend_from_slice(&[0, 0]);
+
+        let (ifindex, name) = nl_request_link_target(&req);
+        assert_eq!(ifindex, 3);
+        assert_eq!(name, b"eth0\0");
+
+        // A request with no interface name keeps an empty one.
+        let short = vec![0u8; NLMSG_HDRLEN + 8];
+        assert_eq!(nl_request_link_target(&short), (0, Vec::new()));
+    }
+
+    #[test]
+    fn the_host_links_are_built_and_filtered() {
+        let links = [
+            HostLink {
+                name: b"lo\0".to_vec(),
+                ifindex: 1,
+                iftype: ARPHRD_LOOPBACK,
+                ifflags: IFF_UP | IFF_LOOPBACK | IFF_RUNNING,
+                mtu: 65536,
+                hwaddr: vec![0; 6],
+            },
+            HostLink {
+                name: b"eth0\0".to_vec(),
+                ifindex: 2,
+                iftype: 1,
+                ifflags: IFF_UP | IFF_RUNNING,
+                mtu: 1500,
+                hwaddr: vec![2, 0, 0, 0, 0, 1],
+            },
+        ];
+        let mut buf = [0u8; 4096];
+
+        let (off, built) = build_host_links(&mut buf, 0, 4096, 7, 9, &links, None, 0, true);
+        assert_eq!(built, 2);
+        let (off_single, built_single) =
+            build_host_links(&mut buf, off, 4096, 7, 9, &links, Some(b"eth0\0"), 0, false);
+        assert!(off_single > off);
+        assert_eq!(built_single, 1);
+        let (off_none, built_none) =
+            build_host_links(&mut buf, 0, 4096, 7, 9, &links, None, 99, false);
+        assert_eq!(off_none, 0);
+        assert_eq!(built_none, 0);
+    }
+
+    #[test]
+    fn the_host_addresses_are_built_for_a_family() {
+        let addrs = [
+            HostAddr {
+                name: b"lo\0".to_vec(),
+                ifindex: 1,
+                family: AF_INET,
+                addr: vec![127, 0, 0, 1],
+                mask: Some(vec![255, 0, 0, 0]),
+            },
+            HostAddr {
+                name: b"eth0\0".to_vec(),
+                ifindex: 2,
+                family: AF_INET6,
+                addr: vec![0; 15].into_iter().chain([1]).collect(),
+                mask: None,
+            },
+        ];
+        let mut buf = [0u8; 4096];
+
+        let (off, built) = build_host_addrs(&mut buf, 0, 4096, 1, 1, &addrs, AF_UNSPEC, true);
+        assert_eq!(built, 2);
+        assert!(off > 0);
+
+        let (_, built_v4) = build_host_addrs(&mut buf, 0, 4096, 1, 1, &addrs, AF_INET, true);
+        assert_eq!(built_v4, 1);
+    }
+
+    #[test]
+    fn a_request_is_answered_by_type() {
+        let links = [HostLink {
+            name: b"lo\0".to_vec(),
+            ifindex: 1,
+            iftype: ARPHRD_LOOPBACK,
+            ifflags: IFF_UP | IFF_LOOPBACK | IFF_RUNNING,
+            mtu: 65536,
+            hwaddr: vec![0; 6],
+        }];
+        let addrs = [HostAddr {
+            name: b"lo\0".to_vec(),
+            ifindex: 1,
+            family: AF_INET,
+            addr: vec![127, 0, 0, 1],
+            mask: Some(vec![255, 0, 0, 0]),
+        }];
+        let mut out = [0u8; MAX_FAKE_NETLINK_REPLY];
+
+        // A RTM_GETLINK dump: the link, then NLMSG_DONE.
+        let mut req = vec![0u8; NLMSG_HDRLEN];
+        req[4..6].copy_from_slice(&18u16.to_ne_bytes());
+        req[6..8].copy_from_slice(&0x300u16.to_ne_bytes());
+        req[8..12].copy_from_slice(&5u32.to_ne_bytes());
+        let len = answer_fake_netlink_request(
+            &req,
+            &mut out,
+            MAX_FAKE_NETLINK_REPLY,
+            9,
+            &links,
+            &addrs,
+            None,
+        );
+        assert!(len > 0);
+        // The link message carries the request's seq.
+        assert_eq!(u32::from_ne_bytes(out[8..12].try_into().unwrap()), 5);
+
+        // A RTM_GETADDR dump with no host addresses gathered: the loopback
+        // addresses are presented instead.
+        let mut req = vec![0u8; NLMSG_HDRLEN];
+        req[4..6].copy_from_slice(&22u16.to_ne_bytes());
+        req[6..8].copy_from_slice(&0x300u16.to_ne_bytes());
+        let len = answer_fake_netlink_request(
+            &req,
+            &mut out,
+            MAX_FAKE_NETLINK_REPLY,
+            9,
+            &links,
+            &[],
+            None,
+        );
+        assert!(len > 0);
+
+        // An unknown single request gets an error==0 ack.
+        let mut req = vec![0u8; NLMSG_HDRLEN];
+        req[4..6].copy_from_slice(&99u16.to_ne_bytes());
+        let len = answer_fake_netlink_request(
+            &req,
+            &mut out,
+            MAX_FAKE_NETLINK_REPLY,
+            9,
+            &links,
+            &addrs,
+            None,
+        );
+        let error = i32::from_ne_bytes(out[NLMSG_HDRLEN..NLMSG_HDRLEN + 4].try_into().unwrap());
+        assert_eq!(error, 0);
+        assert!(len > 0);
+
+        // A too-short request still gets an answer: -EINVAL.
+        let len = answer_fake_netlink_request(
+            b"short",
+            &mut out,
+            MAX_FAKE_NETLINK_REPLY,
+            9,
+            &links,
+            &addrs,
+            None,
+        );
+        let error = i32::from_ne_bytes(out[NLMSG_HDRLEN..NLMSG_HDRLEN + 4].try_into().unwrap());
+        assert_eq!(error, -22);
+        assert!(len > 0);
+    }
+
+    #[test]
+    fn a_route_dump_is_relayed_and_terminated() {
+        // The host kernel answers the dump with one route, without a
+        // NLMSG_DONE: the terminator is appended.
+        let route = {
+            let mut msg = vec![0u8; NLMSG_HDRLEN + 12];
+            msg[0..4].copy_from_slice(&((NLMSG_HDRLEN + 12) as u32).to_ne_bytes());
+            msg[4..6].copy_from_slice(&24u16.to_ne_bytes()); // RTM_NEWROUTE
+            msg
+        };
+        let mut sent = Vec::new();
+        let mut replies = vec![route.clone()];
+        let mut out = [0u8; 4096];
+        let off = relay_route_dump(
+            &[0u8; NLMSG_HDRLEN + 12],
+            &mut out,
+            4096,
+            3,
+            4,
+            Some(7),
+            |_fd, req| {
+                sent = req.to_vec();
+                true
+            },
+            |_fd| {
+                if replies.is_empty() {
+                    Vec::new()
+                } else {
+                    replies.remove(0)
+                }
+            },
+        );
+        assert!(!sent.is_empty());
+        assert_eq!(u16::from_ne_bytes(sent[4..6].try_into().unwrap()), 26); // RTM_GETROUTE
+        assert_eq!(u32::from_ne_bytes(out[8..12].try_into().unwrap()), 3); // rewritten seq
+                                                                           // The relayed route, then the appended NLMSG_DONE.
+        let done = u16::from_ne_bytes(
+            out[nlmsg_align(route.len()) + 4..nlmsg_align(route.len()) + 6]
+                .try_into()
+                .unwrap(),
+        );
+        assert_eq!(done, NLMSG_DONE);
+        assert_eq!(
+            off,
+            nlmsg_align(route.len()) + nlmsg_align(NLMSG_HDRLEN + 4)
+        );
+
+        // No socket, or nothing relayed: 0, for the caller to fall back.
+        assert_eq!(
+            relay_route_dump(&[], &mut out, 4096, 3, 4, None, |_, _| true, |_| Vec::new()),
+            0
+        );
+        assert_eq!(
+            relay_route_dump(
+                &[],
+                &mut out,
+                4096,
+                3,
+                4,
+                Some(7),
+                |_, _| true,
+                |_| Vec::new()
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn the_reply_is_delivered_as_datagrams() {
+        // A link message, then the terminator: the terminator is a
+        // datagram of its own.
+        let mut buf = [0u8; 512];
+        let off = nl_build_link(
+            &mut buf,
+            0,
+            512,
+            1,
+            1,
+            NLM_F_MULTI,
+            1,
+            772,
+            1,
+            65536,
+            "lo",
+            &[0; 6],
+        );
+        let off = nl_build_done(&mut buf, off, 512, 1, 1);
+
+        let mut reply = FakeNetlinkReply::default();
+        reply.set(&buf[..off]);
+
+        let first = reply.pending().len();
+        // The first datagram is the link message alone.
+        assert_eq!(
+            u16::from_ne_bytes(reply.pending()[4..6].try_into().unwrap()),
+            RTM_NEWLINK
+        );
+        assert_eq!(first, nlmsg_align(first));
+        reply.consume(first);
+        let second = reply.pending().to_vec();
+        assert_eq!(
+            u16::from_ne_bytes(second[4..6].try_into().unwrap()),
+            NLMSG_DONE
+        );
+        reply.consume(second.len());
+        assert!(reply.pending().is_empty());
+
+        // A plain ack is one datagram.
+        let mut buf = [0u8; 128];
+        let off = nl_build_error(&mut buf, 0, 128, 1, 1, 0);
+        reply.set(&buf[..off]);
+        assert_eq!(reply.pending().len(), off);
+    }
+
+    #[test]
+    fn the_reply_is_scattered_over_the_iovecs() {
+        let reply = [1u8, 2, 3, 4, 5];
+        let mut written = Vec::new();
+        let done = scatter_fake_netlink_reply(&[(0x100, 2), (0x200, 10)], &reply, |base, data| {
+            written.push((base, data.to_vec()));
+            true
+        });
+        assert_eq!(done, 5);
+        assert_eq!(written, vec![(0x100, vec![1, 2]), (0x200, vec![3, 4, 5])]);
+
+        // A segment that can't be written stops the walk.
+        let done = scatter_fake_netlink_reply(&[(0x100, 2), (0x200, 10)], &reply, |_, _| false);
+        assert_eq!(done, 0);
+    }
+
+    #[test]
+    fn only_a_reconfigured_namespace_is_acked() {
+        // RTM_NEWLINK (16) reconfigures, RTM_GETLINK (18) doesn't.
+        assert!(nl_type_reconfigures(16));
+        assert!(!nl_type_reconfigures(18));
+
+        let mut req = vec![0u8; NLMSG_HDRLEN];
+        req[4..6].copy_from_slice(&16u16.to_ne_bytes());
+        req[8..12].copy_from_slice(&5u32.to_ne_bytes());
+        assert_eq!(note_netns_netlink_request(true, false, &req), Some(5));
+        assert_eq!(note_netns_netlink_request(false, false, &req), None);
+        assert_eq!(note_netns_netlink_request(true, true, &req), None);
+
+        // The kernel's refusal, with the noted seq, is turned into an ack.
+        let mut buf = [0u8; 128];
+        let off = nl_build_error(&mut buf, 0, 128, 5, 1, -EPERM);
+        assert_eq!(
+            handle_netlink_reply_exit(&buf[..off], 5),
+            AckResult::Acked(NLMSG_HDRLEN)
+        );
+        assert_eq!(handle_netlink_reply_exit(&buf[..off], 6), AckResult::None);
+
+        // Another error is reported as is.
+        let off = nl_build_error(&mut buf, 0, 128, 5, 1, -22);
+        assert_eq!(
+            handle_netlink_reply_exit(&buf[..off], 5),
+            AckResult::RealError(-22)
+        );
+    }
+
+    #[test]
+    fn the_interface_index_of_a_name_is_resolved() {
+        // SIOCGIFINDEX of "eth0": the host's index.
+        assert_eq!(
+            maybe_fake_siocgifindex(0x8933, b"eth0\0", |name| if name == b"eth0" {
+                3
+            } else {
+                0
+            }),
+            Some(3)
+        );
+        // Loopback is answered even when the host enumeration fails.
+        assert_eq!(maybe_fake_siocgifindex(0x8933, b"lo\0", |_| 0), Some(1));
+        // An unknown name leaves the ioctl to the kernel, as does another cmd.
+        assert_eq!(maybe_fake_siocgifindex(0x8933, b"xyz0\0", |_| 0), None);
+        assert_eq!(maybe_fake_siocgifindex(0x8913, b"eth0\0", |_| 3), None);
     }
 
     #[test]
