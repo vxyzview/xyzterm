@@ -507,6 +507,137 @@ fn parse_proc_fd(referrer: &[u8]) -> Option<(i32, i32)> {
     Some((pid, fd))
 }
 
+/// Port of `empty_path_at_cwd()`: with AT_EMPTY_PATH in `flags`, an empty
+/// `path` makes the kernel act on `dir_fd` itself, that is on the current
+/// working directory when it is AT_FDCWD.  The tracee's actual cwd is
+/// still the host directory PRoot was launched from (the guest one is
+/// only emulated), so `path` becomes "." in that case: it is then
+/// translated against the guest cwd like any other relative path.  A NULL
+/// pointer, which `get_sysarg_path()` also reports as an empty `path`, is
+/// left as is for the kernel to reject.
+///
+/// `arg_is_null` is whether the syscall argument was a NULL pointer.
+pub fn empty_path_at_cwd(path: &mut Vec<u8>, dir_fd: i32, arg_is_null: bool, flags: u64) {
+    const AT_FDCWD: i32 = -100;
+    const AT_EMPTY_PATH: u64 = 0x1000;
+    if path.is_empty() && dir_fd == AT_FDCWD && (flags & AT_EMPTY_PATH) != 0 && !arg_is_null {
+        *path = b".".to_vec();
+    }
+}
+
+/// Port of `translate_path2_parent()`: translate `path` without touching
+/// its final component.  This is needed for creation-style destination
+/// arguments such as link(2)'s newpath: the final name must be looked up
+/// by the kernel as part of the operation, and probing it from PRoot first
+/// can perturb old Android kernels/filesystems.
+///
+/// `translate(dir_fd, path, deref)` is `translate_path()`: it returns the
+/// translated path or `-errno`.  An empty path is returned as is.
+pub fn translate_path2_parent<T: Fn(i32, &[u8], bool) -> Result<Vec<u8>, i32>>(
+    path: &[u8],
+    dir_fd: i32,
+    translate: T,
+) -> Result<Vec<u8>, i32> {
+    if path.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    if path.last() == Some(&b'/') {
+        return translate(dir_fd, path, false);
+    }
+
+    let (parent, leaf): (&[u8], &[u8]) = match path.iter().rposition(|&b| b == b'/') {
+        None => (b".", path),
+        Some(0) => (b"/", &path[1..]),
+        Some(last_slash) => {
+            if last_slash >= PATH_MAX {
+                return Err(-36); // -ENAMETOOLONG
+            }
+            (&path[..last_slash], &path[last_slash + 1..])
+        }
+    };
+
+    if leaf.is_empty() || leaf == b"." || leaf == b".." {
+        return translate(dir_fd, path, false);
+    }
+
+    let translated_parent = translate(dir_fd, parent, true)?;
+    let parent = String::from_utf8_lossy(&translated_parent).into_owned();
+    let leaf = String::from_utf8_lossy(leaf).into_owned();
+    join_paths(&[Some(&parent), Some(&leaf)]).map(|joined| joined.into_bytes())
+}
+
+#[cfg(test)]
+mod translate_tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_path_at_the_cwd_is_dot() {
+        let mut path = Vec::new();
+        empty_path_at_cwd(&mut path, -100, false, 0x1000);
+        assert_eq!(path, b".");
+
+        // Another descriptor, another flag, or a NULL pointer: unchanged.
+        let mut path = Vec::new();
+        empty_path_at_cwd(&mut path, 3, false, 0x1000);
+        assert!(path.is_empty());
+        let mut path = Vec::new();
+        empty_path_at_cwd(&mut path, -100, false, 0);
+        assert!(path.is_empty());
+        let mut path = Vec::new();
+        empty_path_at_cwd(&mut path, -100, true, 0x1000);
+        assert!(path.is_empty());
+
+        // A non-empty path is never touched.
+        let mut path = b"file".to_vec();
+        empty_path_at_cwd(&mut path, -100, false, 0x1000);
+        assert_eq!(path, b"file");
+    }
+
+    #[test]
+    fn the_parent_of_a_creation_path_is_translated() {
+        // The fake translation prefixes the host root and dereferences
+        // all but the final component.
+        let translate = |dir_fd: i32, path: &[u8], deref: bool| -> Result<Vec<u8>, i32> {
+            assert_eq!(dir_fd, -100);
+            let mut out = b"/host".to_vec();
+            out.extend_from_slice(path);
+            if deref {
+                out.extend_from_slice(b"!");
+            }
+            Ok(out)
+        };
+
+        // The final component is kept as is, the parent translated.
+        assert_eq!(
+            translate_path2_parent(b"/a/b/new", -100, translate),
+            Ok(b"/host/a/b!/new".to_vec())
+        );
+        // A trailing slash, or a final "." / "..": the whole path is
+        // translated without dereferencing.
+        assert_eq!(
+            translate_path2_parent(b"/a/new/", -100, translate),
+            Ok(b"/host/a/new/".to_vec())
+        );
+        assert_eq!(
+            translate_path2_parent(b"/a/..", -100, translate),
+            Ok(b"/host/a/..".to_vec())
+        );
+        // A bare name has "." for parent.
+        assert_eq!(
+            translate_path2_parent(b"new", -100, translate),
+            Ok(b"/host.!/new".to_vec())
+        );
+        // An empty path is left alone.
+        assert_eq!(translate_path2_parent(b"", -100, translate), Ok(Vec::new()));
+        // A failed translation is reported.
+        assert_eq!(
+            translate_path2_parent(b"/a/new", -100, |_, _, _| Err(-2)),
+            Err(-2)
+        );
+    }
+}
+
 #[cfg(test)]
 mod detranslate_tests {
     use super::*;
