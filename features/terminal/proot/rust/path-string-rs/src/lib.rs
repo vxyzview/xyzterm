@@ -272,6 +272,55 @@ impl FdPaths {
         }
     }
 
+    /// Port of `forget_fd_path()`: forget the guest path the descriptor `fd`
+    /// of the process `pid` was opened through, as it's closed, or the ones
+    /// of all its descriptors if `fd` is negative.
+    pub fn forget(&mut self, pid: i32, fd: i32) {
+        for index in 0..self.entries.len() {
+            if self.entries[index]
+                .as_ref()
+                .is_some_and(|entry| entry.pid == pid && (fd < 0 || entry.fd == fd))
+            {
+                self.clear(index);
+            }
+        }
+    }
+
+    /// Port of `forget_closed_fd_paths()`: forget the guest paths of the
+    /// descriptors of the process `pid` that aren't open anymore, or that
+    /// refer to another host path now. This has to be done before this
+    /// process opens a file: the new descriptor may get the number of one it
+    /// closed meanwhile, and close(2) isn't traced.
+    ///
+    /// `readlink_proc_pid_fd` is the kernel's host path for a descriptor,
+    /// `Err(-errno)` when it can't be read.
+    pub fn forget_closed<H: FdPathHost>(&mut self, host: &H, pid: i32) {
+        if self.count == 0 {
+            return;
+        }
+
+        let mut real_path = Vec::new();
+        for index in 0..self.entries.len() {
+            let Some(entry) = &self.entries[index] else {
+                continue;
+            };
+            if entry.pid != pid {
+                continue;
+            }
+
+            real_path.clear();
+            if host
+                .readlink_proc_pid_fd(pid, entry.fd, &mut real_path)
+                .is_ok()
+                && real_path == entry.host
+            {
+                continue;
+            }
+
+            self.clear(index);
+        }
+    }
+
     /// Port of `remember_fd_path()`: remember that the descriptor `fd` of the
     /// process `pid` was opened through `guest_path`, a canonicalized guest
     /// path, with the bindings of `host`.
@@ -1154,6 +1203,58 @@ mod fd_paths_tests {
         fd_paths.remember(&host, 42, 3, b"/data/file");
         assert_eq!(fd_paths.count(), 0);
         assert_eq!(fd_paths.get(0), None);
+    }
+
+    #[test]
+    fn forgetting_a_descriptor_or_a_process_empties_its_entries() {
+        let mut host = FakeHost::default();
+        host.links.insert((1, 5), b"/host/data/one".to_vec());
+        host.links.insert((1, 6), b"/host/data/two".to_vec());
+        host.links.insert((2, 5), b"/host/data/three".to_vec());
+
+        let mut fd_paths = FdPaths::new();
+        fd_paths.remember(&host, 1, 5, b"/data/one");
+        fd_paths.remember(&host, 1, 6, b"/data/two");
+        fd_paths.remember(&host, 2, 5, b"/data/three");
+        assert_eq!(fd_paths.count(), 3);
+
+        // One descriptor of one process.
+        fd_paths.forget(1, 5);
+        assert_eq!(fd_paths.count(), 2);
+        assert_eq!(fd_paths.get(0), None);
+        assert_eq!(fd_paths.get(1).map(|entry| entry.fd), Some(6));
+
+        // All the descriptors of a process.
+        fd_paths.forget(1, -1);
+        assert_eq!(fd_paths.count(), 1);
+        assert_eq!(fd_paths.get(2).map(|entry| entry.pid), Some(2));
+
+        // Nothing left: no host path is read.
+        fd_paths.forget(2, -1);
+        assert_eq!(fd_paths.count(), 0);
+        fd_paths.forget_closed(&host, 2);
+        assert_eq!(fd_paths.count(), 0);
+    }
+
+    #[test]
+    fn closed_or_reopened_descriptors_are_forgotten() {
+        let mut host = FakeHost::default();
+        host.links.insert((1, 5), b"/host/data/one".to_vec());
+        host.links.insert((1, 6), b"/host/data/two".to_vec());
+        host.links.insert((2, 5), b"/host/data/three".to_vec());
+
+        let mut fd_paths = FdPaths::new();
+        fd_paths.remember(&host, 1, 5, b"/data/one");
+        fd_paths.remember(&host, 1, 6, b"/data/two");
+        fd_paths.remember(&host, 2, 5, b"/data/three");
+
+        // fd 6 is closed, fd 5 now refers to another file.
+        host.links.remove(&(1, 6));
+        host.links.insert((1, 5), b"/host/other".to_vec());
+
+        fd_paths.forget_closed(&host, 1);
+        assert_eq!(fd_paths.count(), 1);
+        assert_eq!(fd_paths.get(2).map(|entry| entry.pid), Some(2));
     }
 
     #[test]
