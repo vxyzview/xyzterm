@@ -861,6 +861,75 @@ pub fn handle_chown_enter_end(
     ChownEnter::Deny(EPERM)
 }
 
+/// `O_*` flags of open(2) (`fcntl.h`), as the C uses them.
+pub const O_ACCMODE: u64 = 0o3;
+pub const O_RDONLY: u64 = 0;
+pub const O_WRONLY: u64 = 0o1;
+pub const O_RDWR: u64 = 0o2;
+pub const O_CREAT: u64 = 0o100;
+
+/// Port of `int handle_open_enter_end(Tracee *tracee, Reg fd_sysarg, Reg
+/// path_sysarg, Reg flags_sysarg, Reg mode_sysarg, Config *config)`
+/// (`extension/fake_id0/open.c`), once the path is known: what an open(2)
+/// does to the meta file.
+///
+/// `flags` is the flags argument (or O_CREAT for creat(2), whose flags
+/// argument is IGNORE_SYSARG), `orig_exists`/`meta_exists` say whether the
+/// file and its meta file exist, `mode` is the mode argument, and `perms`
+/// the permission digit of the meta file (`get_permissions()`). The
+/// directory checks the C makes before are [`check_dir_perms`]'s.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OpenEnter {
+    /// Nothing to do.
+    Nothing,
+    /// Write a meta file with these owner and group (the mode is the
+    /// masked one), then continue.
+    WriteMeta { mode: u32, owner: u32, group: u32 },
+    /// Fail with this error.
+    Deny(i32),
+}
+
+/// [`handle_open_enter_end`]: the C's decisions.
+pub fn handle_open_enter_end(
+    flags: u64,
+    orig_exists: bool,
+    meta_exists: bool,
+    mode: u32,
+    config: &FakeId,
+    perms: i32,
+) -> OpenEnter {
+    // If the meta file doesn't exist and we aren't creating a new file, get
+    // out.
+    if !meta_exists && (flags & O_CREAT) != O_CREAT {
+        return OpenEnter::Nothing;
+    }
+
+    if (flags & O_CREAT) == O_CREAT {
+        // Many open calls include O_CREAT even if the file exists: its
+        // permissions still need to be checked.
+        if !orig_exists {
+            // The meta file records the mode the file will have, umask
+            // applied, and is created with at least 0700 for the owner.
+            let mode = mode | 0o700;
+            return OpenEnter::WriteMeta {
+                mode,
+                owner: config.euid,
+                group: config.egid,
+            };
+        }
+    }
+
+    let access_mode = flags & O_ACCMODE;
+    if (access_mode == O_WRONLY && (perms & 2) != 2)
+        || (access_mode == O_RDONLY && (perms & 4) != 4)
+        || (access_mode == O_RDWR && (perms & 6) != 6)
+    {
+        return OpenEnter::Deny(EACCES);
+    }
+
+    OpenEnter::Nothing
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1636,6 +1705,59 @@ mod tests {
                 &mut belongs
             ),
             0
+        );
+    }
+
+    #[test]
+    fn an_open_checks_or_creates_the_meta_file() {
+        let config = FakeId {
+            euid: 1000,
+            egid: 100,
+            ..FakeId::default()
+        };
+
+        // No meta file, not creating: nothing.
+        assert_eq!(
+            handle_open_enter_end(O_RDONLY, true, false, 0o644, &config, 7),
+            OpenEnter::Nothing
+        );
+
+        // Creating a file that doesn't exist: the meta file is written.
+        assert_eq!(
+            handle_open_enter_end(O_CREAT | O_WRONLY, false, false, 0o644, &config, 7),
+            OpenEnter::WriteMeta {
+                mode: 0o644 | 0o700,
+                owner: 1000,
+                group: 100
+            }
+        );
+
+        // O_CREAT on an existing file: its permissions are checked.
+        assert_eq!(
+            handle_open_enter_end(O_CREAT | O_WRONLY, true, true, 0o644, &config, 6),
+            OpenEnter::Nothing
+        );
+        assert_eq!(
+            handle_open_enter_end(O_CREAT | O_WRONLY, true, true, 0o644, &config, 4),
+            OpenEnter::Deny(EACCES)
+        );
+
+        // The access mode is what is asked.
+        assert_eq!(
+            handle_open_enter_end(O_RDONLY, true, true, 0, &config, 4),
+            OpenEnter::Nothing
+        );
+        assert_eq!(
+            handle_open_enter_end(O_RDONLY, true, true, 0, &config, 2),
+            OpenEnter::Deny(EACCES)
+        );
+        assert_eq!(
+            handle_open_enter_end(O_RDWR, true, true, 0, &config, 6),
+            OpenEnter::Nothing
+        );
+        assert_eq!(
+            handle_open_enter_end(O_RDWR, true, true, 0, &config, 4),
+            OpenEnter::Deny(EACCES)
         );
     }
 
