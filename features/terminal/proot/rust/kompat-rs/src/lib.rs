@@ -1259,10 +1259,13 @@ mod tests {
         ] {
             tracee.current.insert(reg.0, value);
         }
-        // On AArch64, open(2) does not exist: the C keeps openat() then.
+        // Where open(2) does not exist (AArch64), the C keeps openat().
         let mut config = config(kernel_version(2, 6, 10), kernel_version(5, 10, 0));
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), 0);
-        if cfg!(target_arch = "aarch64") {
+        if !sysnum_rs::port::has_arch_sysnum(
+            abi_index(tracee.get_abi()) as i32,
+            sysnum_rs::sysnum::Sysnum::open,
+        ) {
             assert!(!tracee.modified_set);
             return;
         }
@@ -1308,12 +1311,15 @@ mod tests {
         };
         tracee.current.insert(SYSARG_2.0, EFD_SEMAPHORE);
         let mut config = config(0, kernel_version(2, 6, 10));
-        // eventfd(2) does not exist on AArch64: nothing is modified, so the
-        // flags are not checked.
-        let expected = if cfg!(target_arch = "aarch64") {
-            0
-        } else {
+        // Where eventfd(2) does not exist (AArch64), nothing is modified,
+        // so the flags are not checked.
+        let expected = if sysnum_rs::port::has_arch_sysnum(
+            abi_index(tracee.get_abi()) as i32,
+            sysnum_rs::sysnum::Sysnum::eventfd,
+        ) {
             -EINVAL
+        } else {
+            0
         };
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), expected);
     }
@@ -1326,8 +1332,11 @@ mod tests {
         };
         tracee.current.insert(SYSARG_4.0, 0x1); // AT_SYMLINK_NOFOLLOW is allowed
         let mut config = config(0, kernel_version(2, 6, 10));
-        // lstat(2) does not exist on AArch64: the C keeps newfstatat().
-        if cfg!(target_arch = "aarch64") {
+        // Where lstat(2) does not exist (AArch64), the C keeps newfstatat().
+        if !sysnum_rs::port::has_arch_sysnum(
+            abi_index(tracee.get_abi()) as i32,
+            sysnum_rs::sysnum::Sysnum::lstat,
+        ) {
             assert_eq!(handle_sysenter_end(&mut tracee, &mut config), -EINVAL);
             return;
         }
@@ -1598,8 +1607,11 @@ mod tests {
             kompat_callback(&mut config, KompatEvent::SyscallEnterEnd, 0, &mut tracee),
             0
         );
-        // On AArch64, open(2) does not exist: the C keeps openat().
-        if !cfg!(target_arch = "aarch64") {
+        // Where open(2) does not exist (AArch64), the C keeps openat().
+        if sysnum_rs::port::has_arch_sysnum(
+            abi_index(tracee.get_abi()) as i32,
+            sysnum_rs::sysnum::Sysnum::open,
+        ) {
             assert_eq!(
                 tracee.sysnum_modified,
                 sysnum_rs::sysnum::Sysnum::open as i32

@@ -59,6 +59,12 @@ pub fn stringify_sysnum(sysnum: sysnum::Sysnum) -> &'static str {
     sysnum.name()
 }
 
+/// Whether the architecture of `abi` has a number for `sysnum`: the C's
+/// `detranslate_sysnum` finds it in the table.
+pub fn has_arch_sysnum(abi: std::ffi::c_int, sysnum: sysnum::Sysnum) -> bool {
+    detranslate_sysnum(abi, sysnum as std::ffi::c_int) != std::ffi::c_ulong::MAX
+}
+
 /// Port of `translate_sysnum()` (`syscall/sysnum.c:82`): the neutral
 /// `Sysnum` of the architecture number `sysnum` for `abi`, or `PR_void`.
 ///

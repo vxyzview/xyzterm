@@ -26,6 +26,12 @@ pub extern "C" fn rust_anything_detranslate_sysnum(
     port::detranslate_sysnum(abi, sysnum)
 }
 
+/// Whether the architecture of `abi` has a number for `sysnum`: a helper of
+/// the port (`detranslate_sysnum` answering SYSCALL_AVOIDER).
+pub fn has_arch_sysnum(abi: std::ffi::c_int, sysnum: sysnum::Sysnum) -> bool {
+    port::has_arch_sysnum(abi, sysnum)
+}
+
 /// `translate_sysnum` as `rust_anything_translate_sysnum`, for shadow builds beside the
 /// original.
 #[cfg(feature = "shadow")]

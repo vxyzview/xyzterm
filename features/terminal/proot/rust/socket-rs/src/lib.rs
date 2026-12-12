@@ -975,9 +975,13 @@ mod tests {
     fn a_pending_bind_is_renamed_at_exit() {
         let mut memory = FakeMemory::default();
         // The final component is too long for an alias of its directory.
-        let final_path = format!("/host/{}/{}", "d".repeat(20), "s".repeat(100));
-        // /host does not exist, the prefix of the alias target does.
-        std::fs::create_dir_all(format!("/host/{}", "d".repeat(20))).unwrap();
+        // The base is writable without privileges: the tests run as a
+        // normal user on CI.
+        let base = std::env::temp_dir().join("proot-socket-test-pending");
+        let base = base.to_str().unwrap();
+        let final_path = format!("{base}/{}/{}", "d".repeat(20), "s".repeat(100));
+        // base does not exist, the prefix of the alias target does.
+        std::fs::create_dir_all(format!("{base}/{}", "d".repeat(20))).unwrap();
         memory
             .paths
             .insert("/s/x.sock".to_string(), final_path.clone());
@@ -1027,8 +1031,8 @@ mod tests {
         assert_eq!(path, final_path);
 
         std::fs::remove_file(&final_path).unwrap();
-        std::fs::remove_dir_all(format!("/host/{}", "d".repeat(20))).unwrap();
-        std::fs::remove_dir("/host").ok();
+        std::fs::remove_dir_all(format!("{base}/{}", "d".repeat(20))).unwrap();
+        std::fs::remove_dir(base).ok();
         for alias in translator.aliases().cloned().collect::<Vec<_>>() {
             std::fs::remove_file(&alias.path).unwrap();
         }

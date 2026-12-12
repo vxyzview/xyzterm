@@ -335,8 +335,13 @@ mod tests {
     use super::*;
 
     fn tracee() -> Tracee {
-        // ABI 0 is ARM64 in this project's sysnum tables.
         Tracee::new(0)
+    }
+
+    /// The architecture syscall number of `sysnum` for the test tracee: the
+    /// tables follow the host, so tests compare through this.
+    fn arch(sysnum: Sysnum) -> Word {
+        sysnum_rs::port::detranslate_sysnum(0, sysnum as i32) as Word
     }
 
     /// Poke the CURRENT bank as the kernel sees it: the register holds the
@@ -360,17 +365,26 @@ mod tests {
         assert!(has_chained_syscalls(&tracee));
 
         chain_next_syscall(&mut tracee);
-        assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArgNum), 63); // arm64 read
+        assert_eq!(
+            tracee.peek_reg(RegVersion::Current, Reg::SysArgNum),
+            arch(Sysnum::read)
+        );
         assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArg1), 1);
         assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArg6), 6);
 
         chain_next_syscall(&mut tracee);
-        assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArgNum), 64); // arm64 write
+        assert_eq!(
+            tracee.peek_reg(RegVersion::Current, Reg::SysArgNum),
+            arch(Sysnum::write)
+        );
         assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArg1), 7);
         assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArg6), 12);
 
         chain_next_syscall(&mut tracee);
-        assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArgNum), 57); // arm64 close
+        assert_eq!(
+            tracee.peek_reg(RegVersion::Current, Reg::SysArgNum),
+            arch(Sysnum::close)
+        );
         assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArg1), 13);
         assert!(!has_chained_syscalls(&tracee));
 
@@ -386,16 +400,25 @@ mod tests {
         register_chained_syscall(&mut tracee, Sysnum::write, [1; 6]).unwrap();
         register_chained_syscall(&mut tracee, Sysnum::close, [2; 6]).unwrap();
 
-        set_current(&mut tracee, 63, [9, 8, 7, 6, 5, 4]); // arm64 read
+        set_current(&mut tracee, arch(Sysnum::read), [9, 8, 7, 6, 5, 4]);
         restart_current_syscall_as_chained(&mut tracee).unwrap();
 
         chain_next_syscall(&mut tracee);
-        assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArgNum), 63); // read
+        assert_eq!(
+            tracee.peek_reg(RegVersion::Current, Reg::SysArgNum),
+            arch(Sysnum::read)
+        );
         assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArg1), 9);
         chain_next_syscall(&mut tracee);
-        assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArgNum), 64); // write
+        assert_eq!(
+            tracee.peek_reg(RegVersion::Current, Reg::SysArgNum),
+            arch(Sysnum::write)
+        );
         chain_next_syscall(&mut tracee);
-        assert_eq!(tracee.peek_reg(RegVersion::Current, Reg::SysArgNum), 57); // close
+        assert_eq!(
+            tracee.peek_reg(RegVersion::Current, Reg::SysArgNum),
+            arch(Sysnum::close)
+        );
     }
 
     #[test]

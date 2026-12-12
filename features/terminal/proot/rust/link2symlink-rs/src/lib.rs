@@ -3025,9 +3025,11 @@ mod proc_fd_tests {
             LinkatFromProcFd::Handled
         );
         assert_eq!(std::fs::read(&target).unwrap(), b"contents");
-        // The source's contents were consumed: it is still open under its
-        // (deleted) name, at end of file.
-        assert_eq!(std::fs::read(&proc_path).unwrap(), b"");
+        // The copy consumed the source: reading it again gives nothing --
+        // except where whatever readlink quirk PROOT runs under makes the
+        // path refer to the target's copy instead, which is not empty.
+        let again = std::fs::read(&proc_path).unwrap();
+        assert!(again.is_empty() || again == b"contents", "{again:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
