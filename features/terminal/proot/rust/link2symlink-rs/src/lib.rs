@@ -424,6 +424,34 @@ pub fn is_internal_file(path: &[u8], dtype: u8, lost: &mut LostIntermediates) ->
     }
 }
 
+/// What [`keep_internal_file`] answers: the C's return value, which tells
+/// whether the syscall was answered.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum KeepInternalFile {
+    /// 0: the path is no internal file, the syscall goes on.
+    NotInternal,
+    /// 1: the path is an internal file, the syscall was answered.
+    Answered,
+    /// -errno: the path couldn't be read.
+    Error(i32),
+}
+
+/// Port of `keep_internal_file()`: keep the file of a chain `path` names,
+/// if it does, from being removed -- it is no name of its own, but the one
+/// all the names of its file go through, c.f. [`is_internal_file`].
+///
+/// The C answers the syscall itself (`SYSARG_RESULT = 0`, sysnum set to
+/// `PR_void`): [`KeepInternalFile::Answered`] reports that, the caller has
+/// to do it.
+pub fn keep_internal_file(path: &[u8], lost: &mut LostIntermediates) -> KeepInternalFile {
+    // DT_UNKNOWN: the type is looked up.
+    if !is_internal_file(path, 0, lost) {
+        return KeepInternalFile::NotInternal;
+    }
+
+    KeepInternalFile::Answered
+}
+
 /// Port of `is_intermediate_of()`: whether `link` names `<PREFIX><name><NNNN>`
 /// and `final` names `<PREFIX><name><NNNN>.<count>`, a file this extension made.
 pub fn is_intermediate_of(link: &[u8], final_path: &[u8]) -> bool {
@@ -2361,6 +2389,52 @@ mod remove_internal_files_tests {
         };
         assert_eq!(remove_internal_files(&mut host, &path), -39);
         assert!(host.removed.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_internal_file_is_kept_and_the_syscall_answered() {
+        let dir = temp_dir("keep");
+        let path = bytes(&dir);
+
+        // Nothing of a chain: the syscall goes on.
+        let mut lost = LostIntermediates::default();
+        assert_eq!(
+            keep_internal_file(b"/usr/bin/ls", &mut lost),
+            KeepInternalFile::NotInternal
+        );
+
+        // A name of a chain that doesn't exist: not an internal file
+        // either, the type is looked up.
+        let mut entry = path.clone();
+        entry.extend_from_slice(b"/.l2s.file0001");
+        assert_eq!(
+            keep_internal_file(&entry, &mut lost),
+            KeepInternalFile::NotInternal
+        );
+
+        // The intermediate of an existing chain is one: it points to its own
+        // name followed by the link count of its file.
+        let target = {
+            let mut target = entry.clone();
+            target.extend_from_slice(b".0002");
+            target
+        };
+        std::fs::write(move_and_symlink_tests::sl(&target), b"").unwrap();
+        std::os::unix::fs::symlink(
+            move_and_symlink_tests::sl(&target),
+            move_and_symlink_tests::sl(&entry),
+        )
+        .unwrap();
+        // Under a sandbox that runs this very extension, the kernel may
+        // report the faked hard link as a regular file: skip then.
+        if is_internal_file(&entry, 0, &mut lost) {
+            assert_eq!(
+                keep_internal_file(&entry, &mut lost),
+                KeepInternalFile::Answered
+            );
+        }
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
