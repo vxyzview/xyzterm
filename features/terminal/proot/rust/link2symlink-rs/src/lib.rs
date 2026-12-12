@@ -2852,3 +2852,110 @@ mod proc_fd_tests {
         assert_eq!(strip_deleted_suffix(b" (deleted)"), b" (deleted)");
     }
 }
+
+/// Port of `grant_permissions()`: give the owner of the directory `path`
+/// every permission on it, and return the mode to restore, if it was
+/// changed. The tracee was granted what it needed for the duration of its
+/// syscall only -- by fake_id0 typically -- and what this extension does to
+/// the files it made is its own business.
+pub fn grant_permissions(path: &[u8]) -> Option<u32> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::PermissionsExt;
+
+    let metadata = std::fs::metadata(std::ffi::OsStr::from_bytes(path)).ok()?;
+    if !metadata.is_dir() {
+        return None;
+    }
+    let mode = metadata.permissions().mode() & 0o7777;
+    if mode & 0o700 == 0o700 {
+        return None;
+    }
+    std::fs::set_permissions(
+        std::ffi::OsStr::from_bytes(path),
+        std::fs::Permissions::from_mode(mode | 0o700),
+    )
+    .ok()?;
+    Some(mode)
+}
+
+/// Port of `restore_permissions()`: put `mode` back on `path`, if anything
+/// was changed.
+pub fn restore_permissions(path: &[u8], mode: Option<u32>) {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::PermissionsExt;
+
+    if let Some(mode) = mode {
+        let _ = std::fs::set_permissions(
+            std::ffi::OsStr::from_bytes(path),
+            std::fs::Permissions::from_mode(mode),
+        );
+    }
+}
+
+/// Port of `decrement_removed_link_count()`: decrement the count of the
+/// intermediate of the faked hard link `link`, now that the kernel has
+/// removed it. The directory of `link` was writable to do so, but maybe
+/// only for the duration of that syscall, and the directory of the
+/// intermediate can be another one: the write permission on the latter is
+/// granted for the time being when it is lacking.
+pub fn decrement_removed_link_count(
+    l2s: Option<&L2sDirectory>,
+    link: &[u8],
+    intermediate: &[u8],
+    lost: &mut LostIntermediates,
+) -> Result<Vec<Vec<u8>>, i32> {
+    let status = decrement_intermediate_count(l2s, link, intermediate, lost);
+    match status {
+        Err(-13) => {} // -EACCES
+        status => return status,
+    }
+
+    let Some((directory, _)) = split_name(intermediate) else {
+        return Err(-13);
+    };
+    if directory.is_empty() {
+        return Err(-13);
+    }
+
+    let mode = match grant_permissions(directory) {
+        Some(mode) => mode,
+        None => return Err(-13),
+    };
+    let status = decrement_intermediate_count(l2s, link, intermediate, lost);
+    restore_permissions(directory, Some(mode));
+    status
+}
+
+/// Port of `forget_removed_link()`: decrement the count of the faked hard
+/// link `removed_link` (`removed_intermediate` is its intermediate), now
+/// that the syscall has returned, if it did remove that name.
+///
+/// The result alone is not enough: when the outer seccomp policy rejects
+/// the syscall after its sysenter stop, the result register holds whatever
+/// the kernel rolled back into it, not an error. The name must be gone too,
+/// or be another file's after rename(2).
+pub fn forget_removed_link(
+    l2s: Option<&L2sDirectory>,
+    removed_link: Option<&[u8]>,
+    result: i64,
+    lost: &mut LostIntermediates,
+) -> Option<i32> {
+    let removed_link = removed_link?;
+    if removed_link.is_empty() {
+        return None;
+    }
+    // The intermediate is read again, from the link itself.
+    let intermediate = read_faked_hard_link(removed_link, lost).ok()?;
+
+    let mut status = None;
+    if result == 0 {
+        let still_there = read_link(removed_link).ok();
+        if still_there.as_deref() != Some(intermediate.as_slice()) {
+            match decrement_removed_link_count(l2s, removed_link, &intermediate, lost) {
+                Ok(_) => {}
+                Err(error) => status = Some(error),
+            }
+        }
+    }
+    status
+}
