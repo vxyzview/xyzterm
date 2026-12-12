@@ -1609,6 +1609,70 @@ pub fn rewrite_getdents<H: GetdentsHost>(
     }
 }
 
+/// Port of `remember_dereferenced_link()`: the faked hard link `link`, whose
+/// content is `referee`, is the name to report for `referee` if it is one of
+/// this extension's -- unless `link` is itself the intermediate of `referee`:
+/// both a faked hard link and its intermediate point to a name that starts
+/// with [`PREFIX`], but only the intermediate points to its own name followed
+/// by the link count, `<name>.<NNNN>`, with more digits from 10000 links on.
+///
+/// Returns the link to remember, if any: the C keeps it in the extension's
+/// configuration, which the caller owns.
+pub fn remember_dereferenced_link(link: &[u8], referee: &[u8]) -> Option<Vec<u8>> {
+    let (_, name) = match split_name(referee) {
+        Some((directory, name)) => (directory, name),
+        None => (&referee[..0], referee),
+    };
+
+    if !name.starts_with(PREFIX) {
+        return None;
+    }
+
+    let link_name = match split_name(link) {
+        Some((_, link_name)) => link_name,
+        None => link,
+    };
+    let length = link_name.len();
+
+    if name.len() >= length + 5
+        && name.starts_with(link_name)
+        && name[length] == b'.'
+    {
+        let mut i = length + 1;
+        while i < name.len() && is_digit(name[i]) {
+            i += 1;
+        }
+        if i == name.len() {
+            return None;
+        }
+    }
+
+    Some(link.to_vec())
+}
+
+/// Port of `l2s_link_to_host_path()`: the faked hard link the path being
+/// translated went through to reach `host_path` -- a file of the l2s
+/// directory --, or `None` if there's none. `dereferenced_link` is the link
+/// `remember_dereferenced_link()` kept for this translation.
+pub fn l2s_link_to_host_path(
+    host_path: &[u8],
+    dereferenced_link: Option<&[u8]>,
+    lost: &mut LostIntermediates,
+) -> Option<Vec<u8>> {
+    if !is_l2s_file(host_path) {
+        return None;
+    }
+
+    let dereferenced_link = dereferenced_link?;
+
+    // Ensure this link is indeed a faked hard link to this very file: the
+    // tracee may have named the l2s file directly.
+    match resolve_faked_hard_link(dereferenced_link, lost) {
+        Ok(final_path) if final_path == host_path => Some(dereferenced_link.to_vec()),
+        _ => None,
+    }
+}
+
 /// Port of `get_faked_hard_link_type()`: the d_type of what lstat(2)
 /// reports to the tracee for `path`, if it is a faked hard link, or -errno.
 ///
@@ -2213,3 +2277,51 @@ mod fd_cache_tests {
     }
 }
 
+#[cfg(test)]
+mod dereferenced_link_tests {
+    use super::*;
+
+    #[test]
+    fn a_faked_hard_link_is_remembered_but_its_intermediate_is_not() {
+        // A faked hard link points to the intermediate of its file.
+        assert_eq!(
+            remember_dereferenced_link(b"/d/.l2s.link1234", b"/d/.l2s.file1234"),
+            Some(b"/d/.l2s.link1234".to_vec())
+        );
+        // The intermediate points to its own name and count: nothing to
+        // remember.
+        assert_eq!(
+            remember_dereferenced_link(b"/d/.l2s.file1234", b"/d/.l2s.file1234.0002"),
+            None
+        );
+        // The referee is not one of this extension's names.
+        assert_eq!(remember_dereferenced_link(b"/d/link", b"/d/file"), None);
+        // No slash: the whole path is the name.
+        assert_eq!(
+            remember_dereferenced_link(b".l2s.link1234", b".l2s.file1234"),
+            Some(b".l2s.link1234".to_vec())
+        );
+    }
+
+    #[test]
+    fn only_a_link_that_leads_to_the_file_is_reported() {
+        let mut lost = LostIntermediates::default();
+
+        // Neither an l2s file...
+        assert_eq!(l2s_link_to_host_path(b"/usr/bin/ls", None, &mut lost), None);
+        // ...nor a remembered link.
+        assert_eq!(
+            l2s_link_to_host_path(b"/d/.l2s.file0001.0002", None, &mut lost),
+            None
+        );
+        // A remembered link that does not lead there (it doesn't exist).
+        assert_eq!(
+            l2s_link_to_host_path(
+                b"/d/.l2s.file0001.0002",
+                Some(b"/d/.l2s.link"),
+                &mut lost
+            ),
+            None
+        );
+    }
+}
