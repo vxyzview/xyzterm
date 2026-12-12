@@ -99,10 +99,15 @@ pub fn read_link(symlink: &[u8]) -> Result<Vec<u8>, i32> {
 /// intermediate). A chain whose intermediate was looked for in vain is
 /// remembered in `lost`, so it is not looked for again at each use.
 ///
-/// The C also consults the l2s directory descriptor (`PROOT_L2S_DIR`) to leave
-/// chains kept there alone; that check is not ported, so pass `lost` from the
-/// same table for the whole run, or a moved chain gets re-searched each time.
-pub fn repair_chain_link(path: &[u8], target: &[u8], lost: &mut LostIntermediates) -> Vec<u8> {
+/// `l2s` is the l2s directory (`PROOT_L2S_DIR`), or `None` when it is not
+/// set: a chain kept there is left alone whatever its spelling, as the C
+/// compares the directory with the one of that descriptor.
+pub fn repair_chain_link(
+    path: &[u8],
+    target: &[u8],
+    l2s: Option<&L2sDirectory>,
+    lost: &mut LostIntermediates,
+) -> Vec<u8> {
     use std::os::unix::ffi::OsStrExt;
 
     let Some((_, name)) = split_name(target) else {
@@ -110,6 +115,13 @@ pub fn repair_chain_link(path: &[u8], target: &[u8], lost: &mut LostIntermediate
     };
     if !name.starts_with(PREFIX) {
         return target.to_vec();
+    }
+
+    if let Some(l2s) = l2s {
+        let in_l2s = |p: &[u8]| p.starts_with(l2s.path());
+        if in_l2s(path) || in_l2s(target) {
+            return target.to_vec();
+        }
     }
 
     // Nothing to check for the usual chains -- next to the link, and the
@@ -158,7 +170,7 @@ pub fn repair_chain_link(path: &[u8], target: &[u8], lost: &mut LostIntermediate
 /// it is repaired if needed, see `repair_chain_link()`, or -errno.
 pub fn read_chain_link(path: &[u8], lost: &mut LostIntermediates) -> Result<Vec<u8>, i32> {
     let target = read_link(path)?;
-    Ok(repair_chain_link(path, &target, lost))
+    Ok(repair_chain_link(path, &target, None, lost))
 }
 
 /// Port of `read_faked_hard_link()`: the intermediate the faked hard link
@@ -1163,6 +1175,383 @@ pub fn is_open_syscall(sysnum: sysnum_rs::sysnum::Sysnum) -> bool {
         sysnum,
         Sysnum::creat | Sysnum::open | Sysnum::openat | Sysnum::openat2
     )
+}
+
+/// One record of a getdents(2)/getdents64(2) buffer, as
+/// [`rewrite_getdents`] sees it.
+#[derive(Clone, Copy, Debug)]
+struct DirentLayout {
+    /// 64-bit records (getdents64) or the ABI's word ones (getdents).
+    dirent64: bool,
+    /// The offset of d_reclen.
+    reclen_offset: usize,
+    /// The offset of d_name.
+    name_offset: usize,
+    /// The offset of d_type.
+    type_offset: usize,
+}
+
+impl DirentLayout {
+    fn for_syscall(dirent64: bool, word_size: usize) -> Self {
+        if dirent64 {
+            // struct linux_dirent64: 64-bit d_ino and d_off whatever the ABI,
+            // d_reclen, d_type, then d_name.
+            Self {
+                dirent64,
+                reclen_offset: 16,
+                name_offset: 19,
+                type_offset: 18,
+            }
+        } else {
+            // struct linux_dirent: d_ino and d_off of a word each,
+            // d_reclen, d_name, then d_type in the last byte of the record.
+            let reclen_offset = 2 * word_size;
+            Self {
+                dirent64,
+                reclen_offset,
+                name_offset: reclen_offset + 2,
+                type_offset: 0, // computed per record: reclen - 1
+            }
+        }
+    }
+}
+
+/// `DT_LNK`.
+const DT_LNK: u8 = 10;
+
+/// What the C's `handle_getdents_exit()` needs from the tracee and the
+/// host for one listing.
+pub trait GetdentsHost {
+    /// The directory the descriptor `fd` lists (`readlink_proc_pid_fd`),
+    /// a host path, or -errno.
+    fn directory_of_fd(&mut self, fd: i32) -> Result<Vec<u8>, i32>;
+    /// As [`is_internal_file`], for a host path and the kernel's d_type.
+    fn is_internal_file(&mut self, path: &[u8], dtype: u8) -> bool;
+    /// As [`get_faked_hard_link_type`].
+    fn faked_hard_link_type(&mut self, path: &[u8]) -> Result<u8, i32>;
+}
+
+/// The result of [`rewrite_getdents`]: what to do with the buffer.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct GetdentsRewrite {
+    /// The records kept, rewritten in place.
+    pub buffer: Vec<u8>,
+    /// The first byte that differs from what the kernel wrote, or the
+    /// length when nothing changed.
+    pub first_modified: usize,
+    /// How many bytes of the original listing were parsed.
+    pub parsed: usize,
+    /// How many bytes of records were kept: the syscall's new result (the
+    /// C's poke of SYSARG_RESULT happens only when it differs from the
+    /// original length).
+    pub kept: usize,
+    /// Whether every record was left out: the syscall must be made again.
+    pub all_left_out: bool,
+}
+
+/// Port of the buffer rewriting of `handle_getdents_exit()`:
+///
+/// - the intermediates and final files of the chains this extension made
+///   are left out, so a program copying a directory does not copy them
+///   (they would collide with the copy's own chains) and `rm -rf` does not
+///   remove them by names that rename them;
+/// - the faked hard links get the d_type lstat(2) reports for them instead
+///   of DT_LNK, so `find -type f`, ripgrep and friends see what lstat sees.
+///
+/// Nothing is ever failed: an entry that can't be checked is left as the
+/// kernel reported it. `buffer` is the listing, `length` its size (the
+/// syscall's result), `fd` the descriptor it listed and `word_size` the
+/// ABI's word size.
+pub fn rewrite_getdents<H: GetdentsHost>(
+    host: &mut H,
+    buffer: &[u8],
+    fd: i32,
+    dirent64: bool,
+    word_size: usize,
+) -> GetdentsRewrite {
+    let length = buffer.len();
+    let layout = DirentLayout::for_syscall(dirent64, word_size);
+    let mut buffer = buffer.to_vec();
+
+    let mut directory: Vec<u8> = Vec::new();
+    let mut directory_known = false;
+    let mut first_modified = length;
+    let mut kept = 0;
+    let mut offset = 0;
+
+    while offset + layout.name_offset < length {
+        let reclen = u16::from_ne_bytes(
+            buffer[offset + layout.reclen_offset..offset + layout.reclen_offset + 2]
+                .try_into()
+                .expect("two bytes"),
+        ) as usize;
+
+        // Room for an empty name at least, plus d_type at the end for
+        // struct linux_dirent.
+        if reclen < layout.name_offset + 2 || reclen > length - offset {
+            break;
+        }
+
+        let type_offset = if layout.dirent64 {
+            layout.type_offset
+        } else {
+            reclen - 1
+        };
+        let dtype = buffer[offset + type_offset];
+
+        let name_start = offset + layout.name_offset;
+        let name_len = match buffer[name_start..offset + reclen]
+            .iter()
+            .position(|&c| c == 0)
+        {
+            Some(len) => len,
+            None => break,
+        };
+        let name = &buffer[name_start..name_start + name_len];
+
+        // Only names of this extension, and symbolic links: most entries
+        // are neither, and need no syscall at all.
+        let mut left_out = false;
+        let mut new_type: Option<u8> = None;
+        if dtype == DT_LNK || name.starts_with(PREFIX) {
+            if !directory_known {
+                match host.directory_of_fd(fd) {
+                    Ok(dir) if dir.first() == Some(&b'/') => {
+                        directory = if dir == b"/" { Vec::new() } else { dir };
+                        directory_known = true;
+                    }
+                    _ => break,
+                }
+            }
+
+            let mut path = directory.clone();
+            path.push(b'/');
+            path.extend_from_slice(name);
+            if path.len() < 4096 {
+                if host.is_internal_file(&path, dtype) {
+                    left_out = true;
+                } else if dtype == DT_LNK {
+                    if let Ok(found) = host.faked_hard_link_type(&path) {
+                        if found != DT_LNK {
+                            new_type = Some(found);
+                        }
+                    }
+                }
+            }
+        }
+
+        if left_out {
+            if first_modified == length {
+                first_modified = kept;
+            }
+            offset += reclen;
+            continue;
+        }
+
+        if kept != offset {
+            buffer.copy_within(offset..offset + reclen, kept);
+            if first_modified == length {
+                first_modified = kept;
+            }
+        }
+
+        if let Some(new_type) = new_type {
+            buffer[kept + type_offset] = new_type;
+            if first_modified == length {
+                first_modified = kept + type_offset;
+            }
+        }
+
+        kept += reclen;
+        offset += reclen;
+    }
+
+    // Whatever couldn't be parsed is left as is, after the records that were.
+    if offset < length {
+        if kept != offset {
+            buffer.copy_within(offset..length, kept);
+        }
+        kept += length - offset;
+    }
+
+    GetdentsRewrite {
+        buffer,
+        first_modified,
+        parsed: offset,
+        kept,
+        all_left_out: first_modified != length && kept == 0,
+    }
+}
+
+/// Port of `get_faked_hard_link_type()`: the d_type of what lstat(2)
+/// reports to the tracee for `path`, if it is a faked hard link, or -errno.
+pub fn get_faked_hard_link_type(
+    path: &[u8],
+    lost: &mut LostIntermediates,
+) -> Result<u8, i32> {
+    use std::os::unix::fs::MetadataExt;
+
+    let final_path = resolve_faked_hard_link(path, lost)?;
+
+    // The paths this extension records are absolute; a relative one would
+    // be resolved against the directory of the program.
+    if final_path.first() != Some(&b'/') {
+        return Err(-22); // -EINVAL
+    }
+
+    let metadata = std::fs::symlink_metadata(sl_path(&final_path))
+        .map_err(|error| -error_code(&error))?;
+    // IFTODT(mode).
+    Ok(u8::try_from((metadata.mode() & 0o170000) >> 12).unwrap_or(0))
+}
+
+/// A byte path as an OsStr.
+fn sl_path(path: &[u8]) -> &std::path::Path {
+    use std::os::unix::ffi::OsStrExt;
+    std::path::Path::new(std::ffi::OsStr::from_bytes(path))
+}
+
+#[cfg(test)]
+mod getdents_tests {
+    use super::*;
+
+    struct FakeGetdents {
+        directory: Vec<u8>,
+        internal: Vec<Vec<u8>>,
+        faked: std::collections::HashMap<Vec<u8>, u8>,
+    }
+
+    impl GetdentsHost for FakeGetdents {
+        fn directory_of_fd(&mut self, _fd: i32) -> Result<Vec<u8>, i32> {
+            Ok(self.directory.clone())
+        }
+        fn is_internal_file(&mut self, path: &[u8], _dtype: u8) -> bool {
+            self.internal.iter().any(|internal| internal == path)
+        }
+        fn faked_hard_link_type(&mut self, path: &[u8]) -> Result<u8, i32> {
+            self.faked.get(path).copied().ok_or(-22)
+        }
+    }
+
+    /// A getdents64 record: ino, off, reclen, type, name, NUL padding.
+    fn dirent64(ino: u64, name: &str, dtype: u8) -> Vec<u8> {
+        let mut record = Vec::new();
+        record.extend_from_slice(&ino.to_ne_bytes());
+        record.extend_from_slice(&0u64.to_ne_bytes());
+        let reclen = (19 + name.len() + 1 + 7) & !7;
+        record.extend_from_slice(&(reclen as u16).to_ne_bytes());
+        record.push(dtype);
+        record.extend_from_slice(name.as_bytes());
+        record.resize(reclen, 0);
+        record
+    }
+
+    #[test]
+    fn the_internal_files_are_left_out() {
+        let mut host = FakeGetdents {
+            directory: b"/dir".to_vec(),
+            internal: vec![b"/dir/.l2s.file0001".to_vec()],
+            faked: std::collections::HashMap::new(),
+        };
+        let mut buffer = dirent64(1, ".", 4);
+        buffer.extend(dirent64(2, "..", 4));
+        buffer.extend(dirent64(3, "file", 8));
+        buffer.extend(dirent64(4, ".l2s.file0001", 10));
+        buffer.extend(dirent64(5, "other", 8));
+
+        let rewritten = rewrite_getdents(&mut host, &buffer, 4, true, 8);
+        assert!(!rewritten.all_left_out);
+        // Three records kept: ".", ".." and "file", then "other".
+        let mut expected = dirent64(1, ".", 4);
+        expected.extend(dirent64(2, "..", 4));
+        expected.extend(dirent64(3, "file", 8));
+        expected.extend(dirent64(5, "other", 8));
+        // Only the kept records are meaningful: the rest of the buffer is
+        // stale (the C only writes back what changed, and the result says how
+        // many bytes are kept).
+        assert_eq!(rewritten.kept, expected.len());
+        assert_eq!(rewritten.buffer[..rewritten.kept], expected[..]);
+        assert_eq!(rewritten.parsed, buffer.len());
+        assert_eq!(rewritten.first_modified, dirent64(1, ".", 4).len() + dirent64(2, "..", 4).len() + dirent64(3, "file", 8).len());
+    }
+
+    #[test]
+    fn a_faked_hard_link_gets_the_type_of_its_file() {
+        let mut host = FakeGetdents {
+            directory: b"/dir".to_vec(),
+            internal: Vec::new(),
+            faked: [(b"/dir/link".to_vec(), 8u8)].into_iter().collect(),
+        };
+        let buffer = dirent64(1, "link", DT_LNK);
+        let rewritten = rewrite_getdents(&mut host, &buffer, 4, true, 8);
+        assert_eq!(rewritten.buffer[..rewritten.kept], dirent64(1, "link", 8)[..]);
+        assert_eq!(rewritten.first_modified, 18);
+    }
+
+    #[test]
+    fn everything_left_out_asks_for_the_syscall_again() {
+        let mut host = FakeGetdents {
+            directory: b"/dir".to_vec(),
+            internal: vec![
+                b"/dir/.l2s.file0001".to_vec(),
+                b"/dir/.l2s.file0001.0002".to_vec(),
+            ],
+            faked: std::collections::HashMap::new(),
+        };
+        let mut buffer = dirent64(1, ".l2s.file0001", 10);
+        buffer.extend(dirent64(2, ".l2s.file0001.0002", 8));
+        let rewritten = rewrite_getdents(&mut host, &buffer, 4, true, 8);
+        assert!(rewritten.all_left_out);
+        assert_eq!(rewritten.first_modified, 0);
+    }
+
+    #[test]
+    fn an_unparsable_tail_is_kept() {
+        let mut host = FakeGetdents {
+            directory: b"/dir".to_vec(),
+            internal: Vec::new(),
+            faked: std::collections::HashMap::new(),
+        };
+        let mut buffer = dirent64(1, "file", 8);
+        let kept_length = buffer.len();
+        // A truncated record at the end: its reclen overruns the buffer.
+        buffer.extend_from_slice(&7u64.to_ne_bytes());
+        buffer.extend_from_slice(&0u64.to_ne_bytes());
+        buffer.extend_from_slice(&100u16.to_ne_bytes());
+        buffer.extend_from_slice(b"trunc");
+        let length = buffer.len();
+
+        let rewritten = rewrite_getdents(&mut host, &buffer, 4, true, 8);
+        // Nothing changed: the first record is fine and the tail is copied.
+        assert_eq!(rewritten.parsed, kept_length);
+        assert_eq!(rewritten.kept, length);
+        assert_eq!(&rewritten.buffer[..kept_length], &buffer[..kept_length]);
+        assert_eq!(rewritten.first_modified, length);
+    }
+
+    #[test]
+    fn the_non_dirent64_layout_is_the_abi_word_one() {
+        // struct linux_dirent on a 64-bit ABI: d_ino, d_off (8 bytes each),
+        // d_reclen, d_name, ..., d_type in the last byte.
+        let mut host = FakeGetdents {
+            directory: b"/dir".to_vec(),
+            internal: Vec::new(),
+            faked: [(b"/dir/link".to_vec(), 8u8)].into_iter().collect(),
+        };
+        let name = b"link ";
+        let reclen = (8 + 8 + 2 + name.len() + 7) & !7;
+        let mut record = Vec::new();
+        record.extend_from_slice(&1u64.to_ne_bytes());
+        record.extend_from_slice(&0u64.to_ne_bytes());
+        record.extend_from_slice(&(reclen as u16).to_ne_bytes());
+        record.extend_from_slice(name);
+        record.resize(reclen, 0);
+        record[reclen - 1] = DT_LNK;
+
+        let rewritten = rewrite_getdents(&mut host, &record, 4, false, 8);
+        assert_eq!(rewritten.buffer[reclen - 1], 8);
+        assert_eq!(rewritten.first_modified, reclen - 1);
+    }
 }
 
 #[cfg(test)]
