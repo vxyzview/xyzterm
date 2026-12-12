@@ -1391,6 +1391,66 @@ fn is_proc_fd_link(path: &[u8]) -> bool {
     pid.parse::<i32>().is_ok() && !rest.is_empty() && rest.parse::<i32>().is_ok()
 }
 
+/// Whether `prefix` is `path` or one of its ancestors, as the C's
+/// `compare_paths()` says (PATHS_ARE_EQUAL or PATH1_IS_PREFIX).
+fn covers(prefix: &[u8], path: &[u8]) -> bool {
+    fn trim(path: &[u8]) -> &[u8] {
+        match path.split_last() {
+            Some((&b'/', rest)) => rest,
+            _ => path,
+        }
+    }
+    if prefix.is_empty() || path.is_empty() {
+        return false;
+    }
+    let (prefix, path) = (trim(prefix), trim(path));
+    let length_min = prefix.len().min(path.len());
+    let sentinel = if prefix.len() < path.len() {
+        path.get(length_min).copied().unwrap_or(0)
+    } else {
+        prefix.get(length_min).copied().unwrap_or(0)
+    };
+    (sentinel == b'/' || sentinel == 0) && prefix[..length_min] == path[..length_min]
+}
+
+/// Port of `static void cover_cwd(Tracee *tracee, const char *guest_path)`
+/// (`syscall/enter.c`): remember where the working directory of the tracee
+/// is on the host if the mount about to be emulated at `guest_path` covers
+/// it. bubblewrap mounts a tmpfs on "/tmp", then asks for the working
+/// directory, to go back there from inside the sandbox if it can; started
+/// from below "/tmp", it got none.
+///
+/// `cwd` is the guest working directory, `covered_cwd` what was remembered
+/// before (nothing more is done once something is), and `translate_dot`
+/// translates "." (returning the host path, or -errno), `is_dir` says
+/// whether a host path is a directory.
+///
+/// Returns the host path to remember, if any.
+pub fn cover_cwd(
+    guest_path: &[u8],
+    cwd: &[u8],
+    covered_cwd: Option<&[u8]>,
+    translate_dot: impl FnOnce() -> Result<Vec<u8>, i32>,
+    is_dir: impl FnOnce(&[u8]) -> bool,
+) -> Option<Vec<u8>> {
+    if covered_cwd.is_some() {
+        return None;
+    }
+
+    // compare_paths(): both paths canonical, the trailing slash ignored,
+    // compared up to the shorter one, which must then be followed by a '/'.
+    if !covers(guest_path, cwd) {
+        return None;
+    }
+
+    let host_path = translate_dot().ok()?;
+    if !is_dir(&host_path) {
+        return None;
+    }
+
+    Some(host_path)
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -2170,9 +2230,84 @@ mod tests {
     }
 
     #[test]
+    fn the_cwd_is_covered_by_a_mount_above_it() {
+        // No mount above the cwd: nothing.
+        assert_eq!(
+            cover_cwd(
+                b"/usr",
+                b"/home/me",
+                None,
+                || panic!("not translated"),
+                |_| true
+            ),
+            None
+        );
+        // A mount on an ancestor of the cwd: the host cwd is remembered, if
+        // it is a directory.
+        assert_eq!(
+            cover_cwd(
+                b"/home",
+                b"/home/me",
+                None,
+                || Ok(b"/host/home".to_vec()),
+                |path| {
+                    assert_eq!(path, b"/host/home");
+                    true
+                }
+            ),
+            Some(b"/host/home".to_vec())
+        );
+        // Not a directory: nothing.
+        assert_eq!(
+            cover_cwd(
+                b"/home",
+                b"/home/me",
+                None,
+                || Ok(b"/host/home".to_vec()),
+                |_| false
+            ),
+            None
+        );
+        // Already covered: nothing more.
+        assert_eq!(
+            cover_cwd(
+                b"/home",
+                b"/home/me",
+                Some(b"/host/home"),
+                || panic!("not translated"),
+                |_| true
+            ),
+            None
+        );
+        // Exactly the cwd: covered.
+        assert_eq!(
+            cover_cwd(
+                b"/home/me/",
+                b"/home/me",
+                None,
+                || Ok(b"/host/me".to_vec()),
+                |_| true
+            ),
+            Some(b"/host/me".to_vec())
+        );
+        // A path sharing the cwd's characters but not a component: not
+        // covered.
+        assert_eq!(
+            cover_cwd(
+                b"/home/med",
+                b"/home/me",
+                None,
+                || panic!("not translated"),
+                |_| true
+            ),
+            None
+        );
+    }
+
+    #[test]
     fn a_descriptor_link_is_dereferenced() {
         // /proc/7/fd/3 is a link to /tmp/file.
-        let mut guest = b"/proc/7/fd/3".to_vec();
+        let guest = b"/proc/7/fd/3".to_vec();
         let mut substitute = |path: &[u8]| Ok([path, b" (host)"].concat());
         let mut readlink = |path: &[u8]| {
             assert_eq!(path, b"/proc/7/fd/3 (host)");
@@ -2189,7 +2324,7 @@ mod tests {
             detranslate_path: &mut detranslate,
         };
         assert_eq!(
-            deref_fd_link(&mut guest, true, &mut operations),
+            deref_fd_link(&guest, true, &mut operations),
             DerefFdLink {
                 status: 1,
                 guest_path: b"/guest/file".to_vec(),
@@ -2198,14 +2333,14 @@ mod tests {
         );
 
         // Not a descriptor link: 0, the path is kept.
-        let mut guest = b"/tmp/file".to_vec();
+        let guest = b"/tmp/file".to_vec();
         let mut operations = DerefOperations {
             substitute_binding: &mut substitute,
             readlink: &mut readlink,
             detranslate_path: &mut detranslate,
         };
         assert_eq!(
-            deref_fd_link(&mut guest, false, &mut operations),
+            deref_fd_link(&guest, false, &mut operations),
             DerefFdLink {
                 status: 0,
                 guest_path: b"/tmp/file".to_vec(),
@@ -2214,7 +2349,7 @@ mod tests {
         );
 
         // A pipe: the referee isn't a path, -ENOTDIR.
-        let mut guest = b"/proc/7/fd/3".to_vec();
+        let guest = b"/proc/7/fd/3".to_vec();
         let mut pipe = |_path: &[u8]| Ok(b"pipe:[123]".to_vec());
         let mut operations = DerefOperations {
             substitute_binding: &mut substitute,
@@ -2222,7 +2357,7 @@ mod tests {
             detranslate_path: &mut detranslate,
         };
         assert_eq!(
-            deref_fd_link(&mut guest, false, &mut operations),
+            deref_fd_link(&guest, false, &mut operations),
             DerefFdLink {
                 status: -20,
                 guest_path: b"/proc/7/fd/3".to_vec(),
@@ -2238,7 +2373,7 @@ mod tests {
             detranslate_path: &mut detranslate,
         };
         assert_eq!(
-            deref_fd_link(&mut guest, false, &mut operations),
+            deref_fd_link(&guest, false, &mut operations),
             DerefFdLink {
                 status: -2,
                 guest_path: b"/proc/7/fd/3".to_vec(),
@@ -2248,21 +2383,21 @@ mod tests {
 
         // "/proc/self/fd/3" is no pid: not a link (the C's sscanf needs an
         // int).
-        let mut guest = b"/proc/self/fd/3".to_vec();
+        let guest = b"/proc/self/fd/3".to_vec();
         let mut operations = DerefOperations {
             substitute_binding: &mut substitute,
             readlink: &mut readlink,
             detranslate_path: &mut detranslate,
         };
-        assert_eq!(deref_fd_link(&mut guest, false, &mut operations).status, 0);
+        assert_eq!(deref_fd_link(&guest, false, &mut operations).status, 0);
         // Neither is a path with something after the number.
-        let mut guest = b"/proc/7/fd/3x".to_vec();
+        let guest = b"/proc/7/fd/3x".to_vec();
         let mut operations = DerefOperations {
             substitute_binding: &mut substitute,
             readlink: &mut readlink,
             detranslate_path: &mut detranslate,
         };
-        assert_eq!(deref_fd_link(&mut guest, false, &mut operations).status, 0);
+        assert_eq!(deref_fd_link(&guest, false, &mut operations).status, 0);
     }
 
     #[test]
