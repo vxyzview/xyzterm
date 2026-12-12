@@ -1199,6 +1199,22 @@ pub fn override_permissions(
     })
 }
 
+/// Port of `static void empty_path_at_cwd(const Tracee *tracee, int dir_fd,
+/// char path[PATH_MAX], Reg reg, word_t flags)` (`syscall/enter.c`): with
+/// AT_EMPTY_PATH in `flags`, an empty `path` makes the kernel act on
+/// `dir_fd` itself, that is on the current working directory when it is
+/// AT_FDCWD. The tracee's actual cwd is still the host directory PRoot was
+/// launched from (the guest one is only emulated), so `path` is replaced
+/// with "." in that case: it is then translated against the guest cwd like
+/// any other relative path. A NULL pointer, which `get_sysarg_path()` also
+/// reports as an empty path, is left as is for the kernel to reject.
+pub fn empty_path_at_cwd(dir_fd: i32, path: &mut Vec<u8>, reg_value: u64, flags: u64) {
+    const AT_EMPTY_PATH: u64 = 0x1000;
+    if path.is_empty() && dir_fd == AT_FDCWD && (flags & AT_EMPTY_PATH) != 0 && reg_value != 0 {
+        *path = b".".to_vec();
+    }
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1975,6 +1991,30 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn an_empty_path_of_the_cwd_becomes_dot() {
+        const AT_EMPTY_PATH: u64 = 0x1000;
+        let mut path = Vec::new();
+        // The empty path of AT_FDCWD with AT_EMPTY_PATH: the cwd.
+        empty_path_at_cwd(AT_FDCWD, &mut path, 0x1234, AT_EMPTY_PATH);
+        assert_eq!(path, b".");
+        // A NULL pointer stays empty (the kernel rejects it).
+        let mut path = Vec::new();
+        empty_path_at_cwd(AT_FDCWD, &mut path, 0, AT_EMPTY_PATH);
+        assert!(path.is_empty());
+        // Another descriptor, or without the flag: unchanged.
+        let mut path = Vec::new();
+        empty_path_at_cwd(3, &mut path, 0x1234, AT_EMPTY_PATH);
+        assert!(path.is_empty());
+        let mut path = Vec::new();
+        empty_path_at_cwd(AT_FDCWD, &mut path, 0x1234, 0);
+        assert!(path.is_empty());
+        // A non-empty path: unchanged.
+        let mut path = b"/x".to_vec();
+        empty_path_at_cwd(AT_FDCWD, &mut path, 0x1234, AT_EMPTY_PATH);
+        assert_eq!(path, b"/x");
     }
 
     #[test]
