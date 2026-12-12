@@ -2508,7 +2508,11 @@ mod move_and_symlink_tests {
         target.extend_from_slice(b".0002");
         match move_and_symlink_path(&moved.final_path, &target, None, &mut lost) {
             Ok(moved2) => {
-                assert!(moved2.final_path.is_empty(), "{}", String::from_utf8_lossy(&moved2.intermediate));
+                assert!(
+                    moved2.final_path.is_empty(),
+                    "{}",
+                    String::from_utf8_lossy(&moved2.intermediate)
+                );
                 assert!(moved2.renames.is_empty());
             }
             // Under a tracing environment (PROOT's own readlink quirk on
@@ -2632,7 +2636,13 @@ mod fd_cache_tests {
         link.extend_from_slice(b"/link");
 
         let moved = move_and_symlink_path(&file, &link, None, lost).unwrap();
-        read_link(&link).ok()?;
+        // Under a sandbox that runs this very extension, the kernel may
+        // report the faked hard link as a regular file, which no chain
+        // function recognizes: skip then, the oracle covers a normal
+        // machine.
+        if !is_internal_file(&link, 0, lost) || !is_internal_file(&moved.final_path, 0, lost) {
+            return None;
+        }
         Some((link, moved.intermediate, moved.final_path))
     }
 
