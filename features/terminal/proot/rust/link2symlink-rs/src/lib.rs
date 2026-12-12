@@ -1464,12 +1464,15 @@ pub fn rewrite_getdents<H: GetdentsHost>(
 
 /// Port of `get_faked_hard_link_type()`: the d_type of what lstat(2)
 /// reports to the tracee for `path`, if it is a faked hard link, or -errno.
+///
+/// `l2s` is the l2s directory (`PROOT_L2S_DIR`), or `None` when it is not
+/// set: the file is then looked up by its plain path, as the C's `l2s_lstat()`
+/// does.
 pub fn get_faked_hard_link_type(
     path: &[u8],
+    l2s: Option<&L2sDirectory>,
     lost: &mut LostIntermediates,
 ) -> Result<u8, i32> {
-    use std::os::unix::fs::MetadataExt;
-
     let final_path = resolve_faked_hard_link(path, lost)?;
 
     // The paths this extension records are absolute; a relative one would
@@ -1478,10 +1481,17 @@ pub fn get_faked_hard_link_type(
         return Err(-22); // -EINVAL
     }
 
-    let metadata = std::fs::symlink_metadata(sl_path(&final_path))
-        .map_err(|error| -error_code(&error))?;
+    let mode = match l2s {
+        Some(l2s) => l2s.lstat(&final_path)?.2,
+        None => {
+            let metadata = std::fs::symlink_metadata(sl_path(&final_path))
+                .map_err(|error| -error_code(&error))?;
+            use std::os::unix::fs::MetadataExt;
+            metadata.mode()
+        }
+    };
     // IFTODT(mode).
-    Ok(u8::try_from((metadata.mode() & 0o170000) >> 12).unwrap_or(0))
+    Ok(u8::try_from((mode & 0o170000) >> 12).unwrap_or(0))
 }
 
 /// A byte path as an OsStr.
