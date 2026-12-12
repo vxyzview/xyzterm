@@ -1832,6 +1832,51 @@ fn path_covers(prefix: &[u8], path: &[u8]) -> bool {
     ((sentinel == b'/') || sentinel == 0) && prefix[..length_min] == path[..length_min]
 }
 
+/// What [`emulate_umount`] plans.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum UmountPlan {
+    /// The target is "/": drop the host-only bindings the stacked old root
+    /// left (never the root binding).
+    FreeHostOnlyBindings,
+    /// Drop this binding.
+    FreeBinding { guest_path: Vec<u8> },
+    /// Nothing to do.
+    Nothing,
+}
+
+/// Port of `static void emulate_umount(Tracee *tracee, const char
+/// *target_user)` (`syscall/enter.c`): emulate umount(target_user) by
+/// removing the matching binding (if any) so that a subsequent access to
+/// target_user no longer goes through the now-unmounted location. This is
+/// the inverse of [`emulate_mount`]. Only a binding whose guest path is
+/// exactly target_user is dropped, be it put in place at PRoot startup or by
+/// [`emulate_mount`], and never the root one.
+///
+/// `guest_path` is the canonicalized target (the C's
+/// `canonicalize_mount_target()`), `bindings` the bindings.
+pub fn emulate_umount(guest_path: &[u8], bindings: &[Binding]) -> UmountPlan {
+    // Never drop the root binding, but the old root pivot_root(".", ".")
+    // stacked over it (see emulate_pivot_root()).
+    if guest_path == b"/" {
+        return UmountPlan::FreeHostOnlyBindings;
+    }
+
+    let Some(binding) = bindings.iter().find(|b| b.guest_path == guest_path) else {
+        return UmountPlan::Nothing;
+    };
+
+    // Only drop the binding if its guest path is exactly the unmount
+    // target; otherwise we'd unbind something the tracee didn't ask to
+    // unmount (e.g. its containing rootfs).
+    if binding.guest_path != guest_path {
+        return UmountPlan::Nothing;
+    }
+
+    UmountPlan::FreeBinding {
+        guest_path: binding.guest_path.clone(),
+    }
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -2608,6 +2653,37 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn an_umount_drops_the_exact_binding() {
+        let bindings = vec![
+            Binding {
+                host_path: b"/host/root".to_vec(),
+                guest_path: b"/".to_vec(),
+            },
+            Binding {
+                host_path: b"/host/mnt".to_vec(),
+                guest_path: b"/mnt".to_vec(),
+            },
+        ];
+
+        // The root: the host-only bindings are dropped, not the root one.
+        assert_eq!(
+            emulate_umount(b"/", &bindings),
+            UmountPlan::FreeHostOnlyBindings
+        );
+        // A binding: dropped.
+        assert_eq!(
+            emulate_umount(b"/mnt", &bindings),
+            UmountPlan::FreeBinding {
+                guest_path: b"/mnt".to_vec()
+            }
+        );
+        // Nothing there: nothing.
+        assert_eq!(emulate_umount(b"/gone", &bindings), UmountPlan::Nothing);
+        // A target inside a binding is not the binding: nothing.
+        assert_eq!(emulate_umount(b"/mnt/sub", &bindings), UmountPlan::Nothing);
     }
 
     #[test]
