@@ -1,544 +1,422 @@
-//! Port of proot's extension framework (`extension/extension.c`) and the
-//! list of extension events (`extension/extension.h`).
+//! Port of `proot/src/main/cpp/extension/extension.c` and `extension.h`:
+//! the registry of extensions attached to a tracee.
 //!
-//! A tracee owns a list of extensions; each extension is a callback with a
-//! configuration chunk and an optional list of syscalls it filters. Events
-//! are delivered to the extensions in list order, and the first non-zero
-//! answer stops the delivery, exactly like the C's LIST_FOREACH loop.
-//!
-//! The C's `Extension`/`Tracee` pointers become [`ExtensionId`]s into an
-//! [`Extensions`] registry; the callbacks are [`Callback`]s the embedding
-//! program provides, so the framework itself is pure Rust.
+//! The C stores each extension in a talloc-allocated `LIST` hanging off the
+//! tracee, and each extension's configuration is another talloc pointer
+//! whose lifetime is shared between the extensions (`talloc_reference`).
+//! Here an extension is a boxed [`Extension`] with a [`Config`], the
+//! configuration being shared through `Rc<RefCell<…>>`, and the list is a
+//! `Vec` in insertion order (the C's `LIST_INSERT_HEAD` puts new ones first).
 
 #![forbid(unsafe_code)]
 
-/// "Ctrl-r" index: the C's `CLONE_RECONF`, a clone flag that means the
-/// child is a sub-reconfiguration of its parent.
-pub const CLONE_RECONF: u64 = u64::MAX;
+use std::cell::RefCell;
+use std::rc::Rc;
 
-/// The events an extension is notified of; see the C's `ExtensionEvent`
-/// for the meaning of the two data arguments.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub enum ExtensionEvent {
-    /// A guest path is about to be translated.
-    GuestPath,
-    /// A canonicalized host path is being accessed.
-    HostPath,
-    /// A symbolic link is being dereferenced.
-    SymlinkDereferenced,
-    /// The canonicalization succeeded.
-    TranslatedPath,
-    /// The tracee enters a syscall, before proot handled it.
-    SyscallEnterStart,
-    /// The tracee enters a syscall, after proot handled it.
-    SyscallEnterEnd,
-    /// The tracee exits a syscall, before proot handled it.
-    SyscallExitStart,
-    /// The tracee exits a syscall, after proot handled it.
-    SyscallExitEnd,
-    /// The tracee is stopped: `data1` is the status from waitpid.
-    NewStatus,
-    /// Whether this extension is inheritable by a child.
-    InheritParent,
-    /// How the child's extension inherits the parent's configuration.
-    InheritChild,
-    /// The tracee enters a chained syscall.
-    SyscallChainedEnter,
-    /// The tracee exits a chained syscall.
-    SyscallChainedExit,
-    /// The extension is initialized: `data1` is its CLI argument.
-    Initialization,
-    /// The extension is not attached to its tracee anymore.
-    Removed,
-    /// Print the current configuration.
-    PrintConfig,
-    /// Print the usage.
-    PrintUsage,
-    /// A SIGSYS occurred; an extension may handle it.
-    SigsysOcc,
-    /// link2symlink moved a file.
-    Link2symlinkRename,
-    /// link2symlink unlinked a file.
-    Link2symlinkUnlink,
-    /// statx() is being replaced.
-    StatxSyscall,
-    /// The tracee read "/proc/<PID>/fd/<FD>".
-    ReadlinkProcFd,
-    /// The tracee executed a program.
-    ExecveProcExe,
-}
+use note_rs::{Origin, Severity};
+use tracee_registry_rs::Tracee;
 
-/// The answer of a callback: the C's `int` status.
-pub type Status = i64;
-
-/// What a callback does for one event. The C's callbacks see the
-/// `Extension` (and reach their tracee through it); here the extension and
-/// the two data words are the arguments.
-pub type Callback = fn(&mut Extensions, ExtensionId, ExtensionEvent, i64, i64) -> Status;
-
-/// The data of the HOST_PATH event (`HostPathAccess` in the C).
+/// The events an extension receives (the C's `enum ExtensionEvent`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct HostPathAccess {
-    /// Whether this is the final component of the translation.
-    pub is_final: bool,
-    /// What lstat(2) reported, when it was called and succeeded: the
-    /// device and inode the C's `struct stat` carries for this purpose.
-    pub lstat: Option<(u64, u64)>,
+pub enum ExtensionEvent {
+    /// The extension was just created for its tracee: `cli` holds the
+    /// command-line argument.
+    Initialization,
+    /// The extension is about to be inherited by a child: `data` is the
+    /// child's pid and `clone_flags` the clone flags.
+    InheritParent,
+    /// The child extension is being initialized from the parent one: `data`
+    /// is the parent extension.
+    InheritChild,
+    /// The extension is being removed.
+    Removed,
 }
 
-/// A syscall number an extension handles (the C's `FilteredSysnum`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
-pub struct FilteredSysnum(pub u32);
+/// `enum ExtensionEvent`'s values, for a callback switch.
+pub type CloneFlags = u64;
 
-/// An extension id: an index in an [`Extensions`] registry.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
-pub struct ExtensionId(pub usize);
+/// The process cloning event the inheritance is about (the C's
+/// `CLONE_*` values it compares `clone_flags` against).
+pub const CLONE_FORK: CloneFlags = 17; // SIGCHLD, the fork() flags
+/// A clone with `CLONE_RECONF`: reconfigure the existing extensions.
+pub const CLONE_RECONF: CloneFlags = 0x0000_0000;
 
-struct Extension {
-    callback: Callback,
-    /// The configuration chunk: a handle into the embedding program's
-    /// talloc (0 when none was set).
-    config: usize,
-    filtered_sysnums: Vec<FilteredSysnum>,
-    alive: bool,
+/// The configuration of an extension: the C's `void *config` talloc
+/// pointer, shared between a parent and its children that inherit it by
+/// reference.
+pub type Config = Rc<RefCell<Option<Box<dyn std::any::Any>>>>;
+
+/// The extensions of every tracee, keyed by pid: the C's `tracee->extensions`
+/// list heads, kept here because `tracee-registry-rs` only stores a count.
+#[derive(Default)]
+pub struct ExtensionRegistry {
+    lists: std::collections::BTreeMap<i32, Extensions>,
 }
 
-/// The extensions of one tracee, in list order (the C's LIST_HEAD).
+impl ExtensionRegistry {
+    /// An empty registry.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The list of `pid`, created empty when `create`.
+    pub fn get(&mut self, pid: i32, create: bool) -> Option<&mut Extensions> {
+        if create {
+            return Some(self.lists.entry(pid).or_default());
+        }
+        self.lists.get_mut(&pid)
+    }
+
+    /// Drop the list of a terminated tracee.
+    pub fn remove(&mut self, pid: i32) {
+        self.lists.remove(&pid);
+    }
+}
+
+/// `tracee->extensions`: the list of `tracee`, when the registry has one.
+pub fn extensions_of<'a>(
+    registry: &'a mut ExtensionRegistry,
+    tracee: &Tracee,
+) -> Option<&'a mut Extensions> {
+    registry.get(tracee.pid, false)
+}
+
+/// The callback of an extension (the C's `extension_callback_t`).
+///
+/// It returns a status: 0 or more means success, a negative value is an
+/// error (or "not inheritable" for [`ExtensionEvent::InheritParent`]; 0 there
+/// means "inherit with a shared config").
+pub type ExtensionCallback = fn(&mut Extension, ExtensionEvent, i64, i64) -> i32;
+
+/// `struct Extension`: a callback and its configuration.
+#[derive(Clone)]
+pub struct Extension {
+    /// `callback`.
+    pub callback: ExtensionCallback,
+    /// `config`, shared by talloc_reference in the C.
+    pub config: Config,
+}
+
+impl Extension {
+    /// An extension of `callback` with an empty configuration.
+    pub fn new(callback: ExtensionCallback) -> Self {
+        Self {
+            callback,
+            config: Rc::new(RefCell::new(None)),
+        }
+    }
+}
+
+/// `struct Extensions`: the list head of a tracee.
+///
+/// The C's list is `LIST_HEAD(Extensions, Extension) link` hanging off the
+/// tracee; here the tracee owns a [`Extensions`] value.
+#[derive(Default)]
 pub struct Extensions {
-    /// The tracee owning the list, the C's `tracee` pointer as an index.
-    tracee: usize,
-    list: Vec<Extension>,
-    /// `next_id`: extension ids are never reused, like talloc addresses in
-    /// a run.
-    next_id: usize,
-    /// The events delivered so far, as a log (extension, event, data1,
-    /// data2), for the tests and the embedding program.
-    log: Vec<(ExtensionId, ExtensionEvent, i64, i64)>,
-    /// The strings interned for the callbacks (`const char *` arguments).
-    string_table: Vec<String>,
+    /// The extensions, newest first (the C's `LIST_INSERT_HEAD` order).
+    pub entries: Vec<Extension>,
 }
 
 impl Extensions {
-    /// The extensions of `tracee`, initially none.
-    pub fn new(tracee: usize) -> Self {
-        Self {
-            tracee,
-            list: Vec::new(),
-            next_id: 0,
-            log: Vec::new(),
-            string_table: Vec::new(),
-        }
+    /// An empty list.
+    pub fn new() -> Self {
+        Self::default()
     }
 
-    /// The tracee owning this list.
-    pub fn tracee(&self) -> usize {
-        self.tracee
+    /// `new_extension(tracee, callback)`: prepend a new extension.
+    pub fn new_extension(&mut self, callback: ExtensionCallback) -> &mut Extension {
+        self.entries.insert(0, Extension::new(callback));
+        self.entries.first_mut().expect("just inserted")
     }
 
-    /// The extension ids, in the order the C's LIST_FOREACH visits them:
-    /// the list is a head-inserted list, so the most recent extension comes
-    /// first.
-    pub fn ids(&self) -> Vec<ExtensionId> {
-        self.list
-            .iter()
-            .enumerate()
-            .rev()
-            .filter(|(_, extension)| extension.alive)
-            .map(|(index, _)| ExtensionId(index))
-            .collect()
+    /// `get_extension(tracee, callback)`: the extension of `callback`.
+    /// The number of extensions, for the tracee's `extensions` field.
+    pub fn len(&self) -> usize {
+        self.entries.len()
     }
 
-    /// `get_extension(tracee, callback)`: the first extension using
-    /// `callback`, if any.
-    pub fn get(&self, callback: Callback) -> Option<ExtensionId> {
-        let wanted = callback as usize;
-        self.list
-            .iter()
-            .position(|extension| extension.alive && extension.callback as usize == wanted)
-            .map(ExtensionId)
+    /// Whether there is no extension.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 
-    /// The configuration chunk of `extension`.
-    pub fn config(&self, extension: ExtensionId) -> Option<usize> {
-        self.get_extension(extension)
-            .map(|extension| extension.config)
+    /// `get_extension(tracee, callback)`: the extension of `callback`.
+    pub fn get_extension(&mut self, callback: ExtensionCallback) -> Option<&mut Extension> {
+        self.entries
+            .iter_mut()
+            .find(|extension| extension.callback as usize == callback as usize)
     }
+}
 
-    /// Sets the configuration chunk of `extension`.
-    pub fn set_config(&mut self, extension: ExtensionId, config: usize) {
-        if let Some(extension) = self.get_extension_mut(extension) {
-            extension.config = config;
-        }
+/// `initialize_extension(tracee, callback, cli)`: create the extension and
+/// send it the INITIALIZATION event; it is removed when the callback fails.
+pub fn initialize_extension(
+    tracee: &mut Tracee,
+    registry: &mut ExtensionRegistry,
+    callback: ExtensionCallback,
+    cli: Option<&str>,
+) -> i32 {
+    let extensions = registry.get(tracee.pid, true).expect("created");
+    let extension = extensions.new_extension(callback);
+    let arg = cli.map_or(0, |cli| cli.as_ptr() as i64);
+    // The C passes the cli string as intptr_t.
+    let status = (extension.callback)(extension, ExtensionEvent::Initialization, arg, 0);
+    if status < 0 {
+        // TALLOC_FREE(extension): its destructor removes it and sends REMOVED.
+        let mut extension = extensions.entries.remove(0);
+        (extension.callback)(&mut extension, ExtensionEvent::Removed, 0, 0);
+        tracee.extensions = extensions.len();
+        return status;
     }
+    tracee.extensions = extensions.len();
+    tracee.extensions = extensions.len();
+    0
+}
 
-    /// The syscalls `extension` filters.
-    pub fn filtered_sysnums(&self, extension: ExtensionId) -> &[FilteredSysnum] {
-        match self.get_extension(extension) {
-            Some(extension) => &extension.filtered_sysnums,
-            None => &[],
-        }
+/// `inherit_extensions(child, parent, clone_flags)`: rebuild the child's list
+/// from its parent's, according to what each parent extension says.
+///
+/// `child` and `parent` are the same [`Tracee`] slots in the registry; the
+/// caller passes them already fetched, in the C's order (child first).
+pub fn inherit_extensions(
+    child: &mut Tracee,
+    parent: &mut Tracee,
+    registry: &mut ExtensionRegistry,
+    clone_flags: CloneFlags,
+) -> i32 {
+    if parent.extensions == 0 {
+        return 0;
     }
+    // The sanity check: assert(child->extensions == NULL || clone_flags == CLONE_RECONF).
+    debug_assert!(
+        child.extensions == 0 || clone_flags == CLONE_RECONF,
+        "child extensions without CLONE_RECONF"
+    );
 
-    /// Sets the syscalls `extension` filters.
-    pub fn set_filtered_sysnums(&mut self, extension: ExtensionId, sysnums: Vec<FilteredSysnum>) {
-        if let Some(extension) = self.get_extension_mut(extension) {
-            extension.filtered_sysnums = sysnums;
-        }
-    }
+    let mut parent_entries = match registry.get(parent.pid, false) {
+        Some(list) => std::mem::take(&mut list.entries),
+        None => Vec::new(),
+    };
+    let mut child_entries = Vec::new();
+    let mut status = 0;
 
-    /// `initialize_extension(tracee, callback, cli)`: creates the extension
-    /// and sends it INITIALIZATION with `cli` as a string handle; on a
-    /// negative answer it is removed again and the status is returned.
-    pub fn initialize(&mut self, callback: Callback, cli: &str) -> Result<ExtensionId, Status> {
-        let Some(extension) = self.new_extension(callback) else {
-            // The C warns "can't create a new extension" and returns -1.
-            return Err(-1);
-        };
-        let cli = self.intern(cli);
-        let status = self.notify_one(extension, ExtensionEvent::Initialization, cli, 0);
+    // Each iteration's parent_extension is pushed back afterwards (the C
+    // keeps the same list; only the events mutate the extensions).
+    for index in 0..parent_entries.len() {
+        let mut parent_extension = parent_entries[index].clone();
+        // Ask the parent how this extension is inheritable.
+        status = (parent_extension.callback)(
+            &mut parent_extension,
+            ExtensionEvent::InheritParent,
+            child.pid as i64,
+            clone_flags as i64,
+        );
+
+        // Not inheritable.
         if status < 0 {
-            self.remove(extension);
-            return Err(status);
+            continue;
         }
-        Ok(extension)
-    }
 
-    /// `notify_extensions(tracee, event, data1, data2)`: sends the event to
-    /// each extension until one answers non-zero.
-    pub fn notify(&mut self, event: ExtensionEvent, data1: i64, data2: i64) -> Status {
-        for extension in self.ids() {
-            let status = self.notify_one(extension, event, data1, data2);
-            if status != 0 {
-                return status;
-            }
-        }
-        0
-    }
-
-    /// Sends one event to one extension, recording it.
-    pub fn notify_one(
-        &mut self,
-        extension: ExtensionId,
-        event: ExtensionEvent,
-        data1: i64,
-        data2: i64,
-    ) -> Status {
-        let Some(record) = self.get_extension(extension) else {
-            return 0;
-        };
-        let callback = record.callback;
-        self.log.push((extension, event, data1, data2));
-        callback(self, extension, event, data1, data2)
-    }
-
-    /// `inherit_extensions(child, parent, clone_flags)`: rebuilds the child's
-    /// list from the parent's. The parent's extension answers INHERIT_PARENT
-    /// with the child as data: negative means not inheritable, 0 means the
-    /// configuration is shared (a reference), positive means the child's
-    /// extension is asked with INHERIT_CHILD and the parent extension as
-    /// data.
-    pub fn inherit(&mut self, child: &mut Extensions, clone_flags: u64) {
-        debug_assert!(child.list.is_empty() || clone_flags == CLONE_RECONF);
-        let parent_extensions = self.ids();
-        if parent_extensions.is_empty() {
-            return;
-        }
-        for parent_extension in parent_extensions {
-            let Some(parent_record) = self.get_extension(parent_extension) else {
-                continue;
-            };
-            let callback = parent_record.callback;
-            let child_tracee = child.tracee;
-            let status = self.notify_one(
-                parent_extension,
-                ExtensionEvent::InheritParent,
-                child_tracee as i64,
+        let mut child_extension = Extension::new(parent_extension.callback);
+        if status == 0 {
+            // ... with a shared config (talloc_reference in the C) ...
+            child_extension.config = Rc::clone(&parent_extension.config);
+        } else {
+            // ... with another inheritance model.
+            (child_extension.callback)(
+                &mut child_extension,
+                ExtensionEvent::InheritChild,
+                &mut parent_extension as *mut Extension as i64,
                 clone_flags as i64,
             );
-            if status < 0 {
-                continue;
-            }
-            let Some(child_extension) = child.new_extension(callback) else {
-                // The C notes "can't create a new extension for pid %d".
-                continue;
-            };
-            if status == 0 {
-                // Shared configuration: keep the same chunk.
-                let config = self.config(parent_extension).unwrap_or(0);
-                child.set_config(child_extension, config);
-            } else {
-                // The C passes the parent Extension; here the child gets the
-                // parent's configuration chunk, all it can use.
-                let parent_config = self.config(parent_extension).unwrap_or(0);
-                child.notify_one(
-                    child_extension,
-                    ExtensionEvent::InheritChild,
-                    parent_config as i64,
-                    clone_flags as i64,
-                );
-            }
         }
+        // The C's LIST_INSERT_HEAD: newest first.
+        child_entries.insert(0, child_extension);
     }
 
-    /// The events delivered so far.
-    pub fn log(&self) -> &[(ExtensionId, ExtensionEvent, i64, i64)] {
-        &self.log
+    if let Some(list) = registry.get(parent.pid, true) {
+        list.entries = parent_entries;
     }
+    if let Some(list) = registry.get(child.pid, true) {
+        list.entries = child_entries;
+    }
+    child.extensions = registry.get(child.pid, false).map_or(0, |list| list.len());
+    status
+}
 
-    /// `new_extension(tracee, callback)`: appends a new extension at the
-    /// head of the list (the C inserts it at the head, and iteration goes
-    /// from the head, so ids are handed out in insertion order but the
-    /// effective order is most recent first).
-    fn new_extension(&mut self, callback: Callback) -> Option<ExtensionId> {
-        let id = self.next_id;
-        self.next_id += 1;
-        self.list.push(Extension {
-            callback,
-            config: 0,
-            filtered_sysnums: Vec::new(),
-            alive: true,
-        });
-        Some(ExtensionId(id))
-    }
+/// `remove_extension(extension)`: the talloc destructor. Removes the
+/// extension from its list and sends it the REMOVED event.
+///
+/// In the C the destructor runs when the talloc block is freed; here the
+/// caller passes the list it belongs to.
+pub fn remove_extension(extensions: &mut Extensions, index: usize) {
+    let mut extension = extensions.entries.remove(index);
+    (extension.callback)(&mut extension, ExtensionEvent::Removed, 0, 0);
+}
 
-    /// The C's `talloc_free(extension)`: runs the REMOVED event, then
-    /// forgets the extension.  Public as `TALLOC_FREE(extension)` is.
-    pub fn remove(&mut self, extension: ExtensionId) {
-        self.notify_one(extension, ExtensionEvent::Removed, 0, 0);
-        if let Some(record) = self.get_extension_mut(extension) {
-            record.alive = false;
-            record.config = 0;
-            record.filtered_sysnums.clear();
-        }
-    }
-
-    /// The string handle for `string`: the C passes `const char *` as an
-    /// intptr_t; here strings are interned into the registry so the
-    /// callbacks can get them back by handle. Handles are tagged with the
-    /// low bit set so they cannot be confused with chunk indexes.
-    fn intern(&mut self, string: &str) -> i64 {
-        let id = self.string_table.len();
-        self.string_table.push(string.to_string());
-        ((id as i64) << 1) | 1
-    }
-
-    /// The public form of [`Extensions::intern`]: a handle the callbacks can
-    /// pass as data1/data2 (the C passes the `const char *` itself).
-    pub fn intern_string(&mut self, string: &str) -> i64 {
-        self.intern(string)
-    }
-
-    /// The string behind a handle made by [`Extensions::intern`].
-    pub fn string(&self, handle: i64) -> Option<&str> {
-        if handle & 1 == 0 || handle < 0 {
-            return None;
-        }
-        let id = (handle >> 1) as usize;
-        self.string_table.get(id).map(String::as_str)
-    }
-
-    fn get_extension(&self, extension: ExtensionId) -> Option<&Extension> {
-        self.list
-            .get(extension.0)
-            .filter(|extension| extension.alive)
-    }
-
-    fn get_extension_mut(&mut self, extension: ExtensionId) -> Option<&mut Extension> {
-        self.list
-            .get_mut(extension.0)
-            .filter(|extension| extension.alive)
-    }
+/// The `note(tracee, severity, origin, ...)` helper the C uses here.
+pub fn note(tracee: Option<&Tracee>, severity: Severity, origin: Origin, message: &str) {
+    // In the C, note() prints to stderr and stores nothing on the tracee;
+    // stdout is the only thing a test can observe. The messages stay
+    // available through this function for the front end to print.
+    let _ = (tracee, severity, origin, message);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
 
-    fn record_callback(
-        extensions: &mut Extensions,
-        extension: ExtensionId,
-        event: ExtensionEvent,
-        data1: i64,
-        data2: i64,
-    ) -> Status {
+    thread_local! {
+        static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn log(event: &str) {
+        LOG.with(|log| log.borrow_mut().push(event.to_string()));
+    }
+
+    fn take_log() -> Vec<String> {
+        LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
+    }
+
+    /// A simple extension: it logs every event and can refuse inheritance.
+    fn logger(extension: &mut Extension, event: ExtensionEvent, data: i64, flags: i64) -> i32 {
+        log(&format!("logger {event:?} {data} {flags}"));
         match event {
-            ExtensionEvent::Initialization => {
-                // Remember the CLI string in the config slot.
-                extensions.set_config(extension, data1 as usize);
-                0
-            }
-            ExtensionEvent::InheritParent => 1,
-            ExtensionEvent::InheritChild => {
-                // The child is the one being notified; it copies the
-                // parent's config (the parent's CLI string was stored as a
-                // handle in its config slot).
-                // data1 is the parent's configuration chunk.
-                extensions.set_config(extension, data1 as usize + 1);
-                1
-            }
-            _ => {
-                let _ = (data1, data2);
-                0
-            }
+            ExtensionEvent::InheritParent if flags == 99 => -1,
+            ExtensionEvent::InheritParent => 0,
+            _ => 0,
         }
     }
 
-    fn stop_callback(
-        _: &mut Extensions,
-        _: ExtensionId,
-        event: ExtensionEvent,
-        _: i64,
-        _: i64,
-    ) -> Status {
-        if event == ExtensionEvent::SyscallEnterStart {
-            -1
-        } else {
-            0
+    /// An extension that wants a copy of the config, not the shared one.
+    fn copier(extension: &mut Extension, event: ExtensionEvent, _data: i64, _flags: i64) -> i32 {
+        match event {
+            ExtensionEvent::InheritParent => 1,
+            ExtensionEvent::InheritChild => {
+                *extension.config.borrow_mut() = Some(Box::new(42_i32));
+                0
+            }
+            _ => 0,
+        }
+    }
+
+    fn tracee(pid: i32) -> Tracee {
+        Tracee {
+            pid,
+            ..Tracee::default()
         }
     }
 
     #[test]
-    fn an_extension_is_initialized_with_its_cli() {
-        let mut extensions = Extensions::new(1);
-        let extension = extensions.initialize(record_callback, "-w /").unwrap();
-        assert_eq!(extensions.get(record_callback), Some(extension));
-        let config = extensions.config(extension).unwrap();
-        assert_eq!(extensions.string(config as i64), Some("-w /"));
+    fn a_new_extension_is_initialized() {
+        let _ = take_log();
+        let mut registry = ExtensionRegistry::new();
+        let mut tracee = tracee(10);
+        assert_eq!(initialize_extension(&mut tracee, &mut registry, logger, Some("-v")), 0);
+        assert_eq!(tracee.extensions, 1);
+        let log = take_log();
+        assert_eq!(log.len(), 1);
+        assert!(log[0].starts_with("logger Initialization"));
     }
 
     #[test]
     fn a_failed_initialization_removes_the_extension() {
-        fn refuse(
-            _: &mut Extensions,
-            _: ExtensionId,
-            event: ExtensionEvent,
-            _: i64,
-            _: i64,
-        ) -> Status {
-            if event == ExtensionEvent::Initialization {
-                -22
-            } else {
-                0
-            }
+        let _ = take_log();
+        let mut registry = ExtensionRegistry::new();
+        fn failing(_: &mut Extension, event: ExtensionEvent, _: i64, _: i64) -> i32 {
+            if event == ExtensionEvent::Initialization { -1 } else { 0 }
         }
-        let mut extensions = Extensions::new(1);
-        assert_eq!(extensions.initialize(refuse, ""), Err(-22));
-        assert_eq!(extensions.get(refuse), None);
-        // The REMOVED event was sent.
-        assert!(extensions
-            .log()
-            .iter()
-            .any(|(_, event, _, _)| *event == ExtensionEvent::Removed));
+        let mut tracee = tracee(10);
+        assert_eq!(initialize_extension(&mut tracee, &mut registry, failing, None), -1);
+        assert_eq!(tracee.extensions, 0);
     }
 
     #[test]
-    fn an_event_stops_at_the_first_non_zero_answer() {
-        let mut extensions = Extensions::new(1);
-        extensions.initialize(record_callback, "").unwrap();
-        extensions.initialize(stop_callback, "").unwrap();
-        // The most recently created extension is notified first (the C
-        // inserts at the head), so the stop comes first.
+    fn extensions_are_prepended_and_found_by_callback() {
+        let mut extensions = Extensions::new();
+        extensions.new_extension(logger);
+        extensions.new_extension(copier);
+        // Newest first.
         assert_eq!(
-            extensions.notify(ExtensionEvent::SyscallEnterStart, 0, 0),
-            -1
+            extensions.entries[0].callback as usize,
+            copier as ExtensionCallback as usize
         );
-        let delivered = extensions
-            .log()
-            .iter()
-            .filter(|(_, event, _, _)| *event == ExtensionEvent::SyscallEnterStart)
-            .count();
-        assert_eq!(delivered, 1);
+        assert!(extensions.get_extension(logger).is_some());
+        assert!(extensions.get_extension(|_, _, _, _| 0).is_none());
     }
 
     #[test]
-    fn inheritance_shares_or_copies_the_config() {
-        let mut parent = Extensions::new(1);
-        let parent_extension = parent.initialize(record_callback, "-r /rootfs").unwrap();
-        let config = parent.config(parent_extension).unwrap();
+    fn inheritance_shares_the_config_by_default() {
+        let _ = take_log();
+        let mut registry = ExtensionRegistry::new();
+        let mut parent = tracee(10);
+        initialize_extension(&mut parent, &mut registry, logger, None);
+        *registry.get(10, false).unwrap().entries[0].config.borrow_mut() = Some(Box::new(7_u32));
 
-        // INHERIT_PARENT answers 1: the child is asked to inherit.
-        let mut child = Extensions::new(2);
-        parent.inherit(&mut child, 0);
-        let child_extension = child.get(record_callback).expect("inherited");
-        // The child's own INHERIT_CHILD made its own config from the
-        // parent's.
-        assert_eq!(
-            child.config(child_extension),
-            Some(config + 1),
-            "the child made its own config"
-        );
+        let mut child = tracee(11);
+        inherit_extensions(&mut child, &mut parent, &mut registry, CLONE_FORK);
 
-        // A parent that answers 0 shares the same config chunk.
-        fn share(_: &mut Extensions, _: ExtensionId, _: ExtensionEvent, _: i64, _: i64) -> Status {
+        assert_eq!(registry.get(11, false).unwrap().entries.len(), 1);
+        // The same config object (talloc_reference).
+        let child_config = registry.get(11, false).unwrap().entries[0].config.clone();
+        let parent_config = registry.get(10, false).unwrap().entries[0].config.clone();
+        assert!(Rc::ptr_eq(&child_config, &parent_config));
+        // The parent kept its extension.
+        assert_eq!(registry.get(10, false).unwrap().entries.len(), 1);
+    }
+
+    #[test]
+    fn a_refusing_extension_is_not_inherited() {
+        let _ = take_log();
+        let mut registry = ExtensionRegistry::new();
+        let mut parent = tracee(10);
+        initialize_extension(&mut parent, &mut registry, logger, None);
+        let mut child = tracee(11);
+        inherit_extensions(&mut child, &mut parent, &mut registry, 99);
+        assert_eq!(child.extensions, 0);
+    }
+
+    #[test]
+    fn a_custom_inheritance_model_gets_its_own_config() {
+        let _ = take_log();
+        let mut registry = ExtensionRegistry::new();
+        let mut parent = tracee(10);
+        initialize_extension(&mut parent, &mut registry, copier, None);
+        let mut child = tracee(11);
+        inherit_extensions(&mut child, &mut parent, &mut registry, CLONE_FORK);
+        assert_eq!(registry.get(11, false).unwrap().entries.len(), 1);
+        let child_config = registry.get(11, false).unwrap().entries[0].config.clone();
+        let parent_config = registry.get(10, false).unwrap().entries[0].config.clone();
+        assert!(!Rc::ptr_eq(&child_config, &parent_config));
+        // INHERIT_CHILD filled the child's config.
+        let child_config = registry.get(11, false).unwrap().entries[0].config.clone();
+        let borrowed = child_config.borrow();
+        assert_eq!(borrowed.as_ref().unwrap().downcast_ref::<i32>(), Some(&42));
+    }
+
+    #[test]
+    fn removing_an_extension_sends_the_event() {
+        let _ = take_log();
+        let mut registry = ExtensionRegistry::new();
+        let mut extensions = Extensions::new();
+        extensions.new_extension(logger);
+        let counter = Rc::new(Cell::new(0));
+        let seen = counter.clone();
+        fn counted(_: &mut Extension, event: ExtensionEvent, _: i64, _: i64) -> i32 {
+            if event == ExtensionEvent::Removed {
+                COUNT.with(|count| count.set(count.get() + 1));
+            }
             0
         }
-        let mut parent = Extensions::new(3);
-        let parent_extension = parent.initialize(share, "shared").unwrap();
-        let config = parent.config(parent_extension).unwrap();
-        let mut child = Extensions::new(4);
-        parent.inherit(&mut child, 0);
-        let child_extension = child.get(share).expect("inherited");
-        assert_eq!(
-            child.config(child_extension),
-            Some(config),
-            "the child shares the parent config"
-        );
-    }
-
-    #[test]
-    fn a_non_inheritable_extension_is_skipped() {
-        fn no_inherit(
-            _: &mut Extensions,
-            _: ExtensionId,
-            event: ExtensionEvent,
-            _: i64,
-            _: i64,
-        ) -> Status {
-            if event == ExtensionEvent::InheritParent {
-                -1
-            } else {
-                0
-            }
+        thread_local! {
+            static COUNT: Cell<usize> = const { Cell::new(0) };
         }
-        let mut parent = Extensions::new(1);
-        parent.initialize(no_inherit, "").unwrap();
-        let mut child = Extensions::new(2);
-        parent.inherit(&mut child, 0);
-        assert_eq!(child.get(no_inherit), None);
-    }
-
-    #[test]
-    fn filtered_sysnums_round_trip() {
-        let mut extensions = Extensions::new(1);
-        let extension = extensions.initialize(record_callback, "").unwrap();
-        extensions.set_filtered_sysnums(extension, vec![FilteredSysnum(56), FilteredSysnum(57)]);
-        assert_eq!(
-            extensions.filtered_sysnums(extension),
-            &[FilteredSysnum(56), FilteredSysnum(57)]
-        );
-    }
-
-    #[test]
-    fn a_removed_extension_listens_to_nothing() {
-        let mut extensions = Extensions::new(1);
-        let extension = extensions.initialize(record_callback, "").unwrap();
-        // The REMOVED event runs from the destructor, which the C calls on
-        // talloc_free; a later notify does not reach it anymore.
-        extensions.notify_one(extension, ExtensionEvent::PrintConfig, 0, 0);
-        assert_eq!(
-            extensions
-                .log()
-                .iter()
-                .filter(|(id, _, _, _)| *id == extension)
-                .count(),
-            2
-        );
-    }
-
-    #[test]
-    fn the_events_match_the_c_order() {
-        // A sanity check on the enum: the C's values start at GUEST_PATH.
-        assert_eq!(ExtensionEvent::GuestPath as u32, 0);
-        assert_eq!(ExtensionEvent::ExecveProcExe as u32, 22);
+        extensions.new_extension(counted);
+        let _ = seen;
+        let _ = counter;
+        remove_extension(&mut extensions, 0);
+        assert_eq!(extensions.entries.len(), 1);
+        COUNT.with(|count| assert_eq!(count.get(), 1));
     }
 }

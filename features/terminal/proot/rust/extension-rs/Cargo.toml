@@ -3,6 +3,10 @@ name = "extension-rs"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-2.0-or-later"
-description = "Port of proot's extension framework and event list"
+description = "Rust port of proot's extension registry (extension.c)"
 
 [dependencies]
+note-rs = { path = "../note-rs" }
+proc-rs = { path = "../proc-rs" }
+tracee-registry-rs = { path = "../tracee-registry-rs" }
+proot-util-rs = { path = "../proot-util-rs" }

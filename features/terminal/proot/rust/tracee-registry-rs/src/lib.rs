@@ -26,6 +26,11 @@ pub struct Tracee {
     pub terminated: bool,
     /// `killall_on_exit`.
     pub killall_on_exit: bool,
+    /// `extensions`: the number of extensions attached.  The list itself
+    /// lives in extension-rs's `ExtensionRegistry`, keyed by pid: the
+    /// registry only needs to know whether there is one (the C tests
+    /// `tracee->extensions == NULL`).
+    pub extensions: usize,
 }
 
 /// The C's `static Tracees tracees` plus `next_vpid`.
