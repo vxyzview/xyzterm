@@ -1,0 +1,9 @@
+[package]
+name = "port-switch-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Rust port of proot's port_switch extension (map reserved ports to port+2000)"
+
+[dependencies]
+sysnum-rs = { path = "../sysnum-rs" }
