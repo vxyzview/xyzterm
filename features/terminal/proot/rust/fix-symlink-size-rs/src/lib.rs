@@ -591,6 +591,118 @@ pub fn access_permitted(mode: i32, perms: i32) -> i32 {
     0
 }
 
+/// Port of `int get_fd_path(Tracee *tracee, char path[PATH_MAX], Reg
+/// fd_sysarg, RegVersion version)` (`extension/fake_id0/helper_functions.c`):
+/// the path a descriptor argument stands for. `IGNORE_SYSARG` is the guest
+/// root, `AT_FDCWD` the working directory, and another descriptor the file
+/// it is open on. If the path does not belong to the guestfs, returns 1.
+///
+/// `fd` is `peek_reg(tracee, version, fd_sysarg)`, `getcwd` the C's
+/// `getcwd2()`, `readlink_proc_pid_fd` the C's of that name and
+/// `in_guestfs` the C's `belongs_to_guestfs()`. `path` is put in `path`.
+pub fn get_fd_path(
+    fd: u64,
+    path: &mut Vec<u8>,
+    getcwd: &mut dyn FnMut() -> Result<Vec<u8>, i32>,
+    readlink_proc_pid_fd: &mut dyn FnMut(u64, &mut Vec<u8>) -> i32,
+    in_guestfs: &mut dyn FnMut(&[u8]) -> bool,
+) -> i32 {
+    if fd != IGNORE_SYSARG as u64 {
+        if fd as i32 as i64 == AT_FDCWD as i64 {
+            // AT_CWD translates to -100, so replace it with a
+            // canonicalized version.
+            match getcwd() {
+                Ok(cwd) => *path = cwd,
+                Err(status) => return status,
+            }
+        } else if readlink_proc_pid_fd(fd, path) < 0 {
+            return -1;
+        }
+    } else {
+        // The root of the guestfs is the relative path of __at calls with
+        // no descriptor.
+        *path = b"/".to_vec();
+    }
+
+    if !in_guestfs(path) {
+        return 1;
+    }
+    0
+}
+
+/// `translate_path(tracee, path, AT_FDCWD, original, true)`: the guest path
+/// translated to a host one.
+pub type TranslatePath = dyn FnMut(&[u8]) -> Result<Vec<u8>, i32>;
+
+/// Port of `int read_sysarg_path(Tracee *tracee, char path[PATH_MAX], Reg
+/// path_sysarg, RegVersion version)` (`extension/fake_id0/helper_functions.c`):
+/// the path a syscall argument points to, or 1 if it does not belong to the
+/// guestfs. `path` is put in `path`.
+///
+/// `address` is `peek_reg(tracee, bank, path_sysarg)`, `read_string` reads
+/// the tracee's string at an address, `translate_path` the C's
+/// `translate_path(tracee, path, AT_FDCWD, original, true)` and
+/// `in_guestfs` the C's `belongs_to_guestfs()`.
+pub fn read_sysarg_path(
+    bank: Bank,
+    address: u64,
+    path: &mut Vec<u8>,
+    read_string: &mut dyn FnMut(u64, usize) -> Result<Vec<u8>, i32>,
+    translate_path: &mut TranslatePath,
+    in_guestfs: &mut dyn FnMut(&[u8]) -> bool,
+) -> i32 {
+    // CURRENT is already canonicalized. MODIFIED is used for exit calls
+    // because on ARM architectures the result to a system call is placed in
+    // SYSARG_1: using MODIFIED allows the original path to be read. ORIGINAL
+    // is necessary for execve(2) because of the modifications PRoot makes to
+    // the path of the executable.
+    let size = match bank {
+        Bank::Modified => match read_string(address, PATH_MAX) {
+            Ok(string) => {
+                *path = string;
+                path.len() as i32
+            }
+            Err(status) => return status,
+        },
+        Bank::Current => match read_string(address, PATH_MAX) {
+            Ok(string) => {
+                *path = string;
+                path.len() as i32
+            }
+            Err(status) => return status,
+        },
+        Bank::Original => {
+            let original = match read_string(address, PATH_MAX) {
+                Ok(string) => string,
+                Err(status) => return status,
+            };
+            match translate_path(&original) {
+                Ok(translated) => {
+                    *path = translated;
+                    path.len() as i32
+                }
+                Err(status) => return status,
+            }
+        }
+    };
+
+    if size < 0 {
+        return size;
+    }
+    if size as usize >= PATH_MAX {
+        return ENAMETOOLONG;
+    }
+
+    // If a path does not belong to the guestfs, a handler either exits with
+    // 0 or sets the syscall to void (chmod and chown). Checking only needs
+    // to happen if the path actually exists: some package installations
+    // fail otherwise, as they try to create symlinks with null targets.
+    if !path.is_empty() && !in_guestfs(path) {
+        return 1;
+    }
+    0
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1364,6 +1476,166 @@ mod tests {
                 &config,
                 &mut read_meta,
                 &mut belongs
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn a_fd_path_is_the_root_the_cwd_or_the_file_of_the_descriptor() {
+        let mut path = Vec::new();
+        let mut getcwd = || Ok(b"/work".to_vec());
+        let mut readlink = |fd: u64, path: &mut Vec<u8>| {
+            *path = format!("/tmp/fd{fd}").into_bytes();
+            0
+        };
+        let mut guest = |_path: &[u8]| true;
+
+        // IGNORE_SYSARG: the guest root.
+        assert_eq!(
+            get_fd_path(
+                IGNORE_SYSARG as u64,
+                &mut path,
+                &mut getcwd,
+                &mut readlink,
+                &mut guest
+            ),
+            0
+        );
+        assert_eq!(path, b"/");
+
+        // AT_FDCWD: the cwd.
+        assert_eq!(
+            get_fd_path(
+                AT_FDCWD as i64 as u64,
+                &mut path,
+                &mut getcwd,
+                &mut readlink,
+                &mut guest
+            ),
+            0
+        );
+        assert_eq!(path, b"/work");
+
+        // A descriptor: the file it is open on.
+        assert_eq!(
+            get_fd_path(7, &mut path, &mut getcwd, &mut readlink, &mut guest),
+            0
+        );
+        assert_eq!(path, b"/tmp/fd7");
+
+        // Out of the guestfs: 1.
+        let mut outside = |_path: &[u8]| false;
+        assert_eq!(
+            get_fd_path(7, &mut path, &mut getcwd, &mut readlink, &mut outside),
+            1
+        );
+
+        // A cwd that can't be read: its error.
+        let mut failing = || Err(-2);
+        assert_eq!(
+            get_fd_path(
+                AT_FDCWD as i64 as u64,
+                &mut path,
+                &mut failing,
+                &mut readlink,
+                &mut guest
+            ),
+            -2
+        );
+    }
+
+    #[test]
+    fn a_sysarg_path_is_read_from_the_bank_it_asks() {
+        let mut path = Vec::new();
+        let mut read_string = |address: u64, max: usize| {
+            assert_eq!(max, PATH_MAX);
+            match address {
+                0x1000 => Ok(b"/guest\0".to_vec()),
+                0x2000 => Ok(b"/original\0".to_vec()),
+                _ => Err(-14),
+            }
+        };
+        let mut translate = |original: &[u8]| {
+            assert_eq!(original, b"/original\0");
+            Ok(b"/host/original".to_vec())
+        };
+        let mut guest = |_path: &[u8]| true;
+
+        // CURRENT and MODIFIED are read as they are.
+        assert_eq!(
+            read_sysarg_path(
+                Bank::Current,
+                0x1000,
+                &mut path,
+                &mut read_string,
+                &mut translate,
+                &mut guest
+            ),
+            0
+        );
+        assert_eq!(path, b"/guest\0");
+        assert_eq!(
+            read_sysarg_path(
+                Bank::Modified,
+                0x1000,
+                &mut path,
+                &mut read_string,
+                &mut translate,
+                &mut guest
+            ),
+            0
+        );
+
+        // ORIGINAL is translated.
+        assert_eq!(
+            read_sysarg_path(
+                Bank::Original,
+                0x2000,
+                &mut path,
+                &mut read_string,
+                &mut translate,
+                &mut guest
+            ),
+            0
+        );
+        assert_eq!(path, b"/host/original");
+
+        // A read error is the C's.
+        assert_eq!(
+            read_sysarg_path(
+                Bank::Current,
+                0x3000,
+                &mut path,
+                &mut read_string,
+                &mut translate,
+                &mut guest
+            ),
+            -14
+        );
+
+        // Out of the guestfs: 1, unless the path is empty.
+        let mut outside = |_path: &[u8]| false;
+        assert_eq!(
+            read_sysarg_path(
+                Bank::Current,
+                0x1000,
+                &mut path,
+                &mut read_string,
+                &mut translate,
+                &mut outside
+            ),
+            1
+        );
+        let mut empty = |_address: u64, _max: usize| Ok(Vec::new());
+        assert_eq!(
+            read_sysarg_path(
+                Bank::Current,
+                0x1000,
+                &mut path,
+                &mut empty,
+                &mut translate,
+                &mut outside
             ),
             0
         );
