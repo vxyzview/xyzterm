@@ -507,6 +507,50 @@ fn parse_proc_fd(referrer: &[u8]) -> Option<(i32, i32)> {
     Some((pid, fd))
 }
 
+/// Port of `is_proc_userns_file()`: whether `path` is one of
+/// `/proc/<pid|self>/{uid_map,gid_map,setgroups}`, which sandbox helpers
+/// like bubblewrap write to during user-namespace setup.
+pub fn is_proc_userns_file(path: &[u8]) -> bool {
+    if !path.starts_with(b"/proc/") {
+        return false;
+    }
+    let mut p = &path[6..];
+
+    if p.starts_with(b"self/") {
+        p = &p[5..];
+    } else {
+        let digits = p;
+        while p.first().is_some_and(|b| b.is_ascii_digit()) {
+            p = &p[1..];
+        }
+        if p.len() == digits.len() || p.first() != Some(&b'/') {
+            return false;
+        }
+        p = &p[1..];
+    }
+
+    // strcmp: the remainder must be exactly the name.
+    p == b"uid_map" || p == b"gid_map" || p == b"setgroups"
+}
+
+/// Port of `maybe_redirect_userns_file()`: redirect the open of
+/// /proc/.../uid_map etc. to /dev/null so that writes appear to succeed.
+/// Read-only opens go to the kernel: an empty uid_map tells readers they
+/// are in a user namespace without a mapping, so tools that verify file or
+/// socket ownership refuse to run.  `host_path` is the already translated
+/// path argument.  Returns the path to open instead, if any.
+pub fn maybe_redirect_userns_file(host_path: &[u8], flags: u64) -> Option<&'static [u8]> {
+    const O_ACCMODE: u64 = 0o3;
+    const O_RDONLY: u64 = 0o0;
+    if (flags & O_ACCMODE) == O_RDONLY {
+        return None;
+    }
+    if !is_proc_userns_file(host_path) {
+        return None;
+    }
+    Some(b"/dev/null")
+}
+
 /// Port of `empty_path_at_cwd()`: with AT_EMPTY_PATH in `flags`, an empty
 /// `path` makes the kernel act on `dir_fd` itself, that is on the current
 /// working directory when it is AT_FDCWD.  The tracee's actual cwd is
@@ -570,6 +614,25 @@ pub fn translate_path2_parent<T: Fn(i32, &[u8], bool) -> Result<Vec<u8>, i32>>(
 #[cfg(test)]
 mod translate_tests {
     use super::*;
+
+    #[test]
+    fn a_userns_file_is_only_redirected_for_writes() {
+        assert!(is_proc_userns_file(b"/proc/self/uid_map"));
+        assert!(is_proc_userns_file(b"/proc/1234/gid_map"));
+        assert!(is_proc_userns_file(b"/proc/1234/setgroups"));
+        assert!(!is_proc_userns_file(b"/proc/self/status"));
+        assert!(!is_proc_userns_file(b"/proc/x/uid_map"));
+        assert!(!is_proc_userns_file(b"/proc/self/uid_map/x"));
+        assert!(!is_proc_userns_file(b"/sys/self/uid_map"));
+
+        // A write is redirected to /dev/null, a read goes to the kernel.
+        assert_eq!(
+            maybe_redirect_userns_file(b"/proc/self/uid_map", 1),
+            Some(b"/dev/null".as_slice())
+        );
+        assert_eq!(maybe_redirect_userns_file(b"/proc/self/uid_map", 0), None);
+        assert_eq!(maybe_redirect_userns_file(b"/proc/self/status", 1), None);
+    }
 
     #[test]
     fn an_empty_path_at_the_cwd_is_dot() {
