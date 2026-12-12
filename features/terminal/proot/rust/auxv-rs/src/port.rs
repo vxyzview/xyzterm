@@ -225,6 +225,36 @@ pub fn push_elf_aux_vectors(vectors: &[ElfAuxVector], word_size: usize) -> Resul
     Ok(data)
 }
 
+/// `fill_file_with_auxv(ptracee, path, vectors)`: writes `vectors`, the
+/// sentinel included, to the file `path` as words of the tracee's ABI.
+/// Returns -1 on error, 0 otherwise.
+pub fn fill_file_with_auxv(path: &[u8], vectors: &[ElfAuxVector], word_size: usize) -> i32 {
+    use std::io::Write;
+    use std::os::unix::ffi::OsStrExt;
+
+    let Ok(mut file) = std::fs::File::create(std::ffi::OsStr::from_bytes(path)) else {
+        return -1;
+    };
+
+    let mut i = 0;
+    loop {
+        let mut entry = [0u8; 16];
+        entry[..word_size].copy_from_slice(&vectors[i].r#type.to_ne_bytes()[..word_size]);
+        entry[word_size..2 * word_size]
+            .copy_from_slice(&vectors[i].value.to_ne_bytes()[..word_size]);
+        if file.write_all(&entry[..2 * word_size]).is_err() {
+            return -1;
+        }
+        let last = vectors[i].r#type == AT_NULL;
+        i += 1;
+        if last {
+            break;
+        }
+    }
+
+    0
+}
+
 /// A tracee's memory a test can control: a flat byte space.
 #[derive(Debug, Clone)]
 pub struct MemoryImage {
@@ -467,6 +497,38 @@ mod tests {
                 value: 4096
             }
         );
+    }
+
+    #[test]
+    fn vectors_are_written_to_a_file_in_the_tracee_abi() {
+        let vectors = [
+            ElfAuxVector {
+                r#type: 6,
+                value: 4096,
+            },
+            ElfAuxVector {
+                r#type: AT_NULL,
+                value: 0,
+            },
+        ];
+        let path = std::env::temp_dir().join("auxv-rs-fill-file");
+        let path_bytes = path.as_os_str().as_encoded_bytes();
+
+        assert_eq!(fill_file_with_auxv(path_bytes, &vectors, 8), 0);
+        let content = std::fs::read(&path).unwrap();
+        assert_eq!(content.len(), 4 * 8);
+        assert_eq!(u64::from_ne_bytes(content[0..8].try_into().unwrap()), 6);
+        assert_eq!(u64::from_ne_bytes(content[8..16].try_into().unwrap()), 4096);
+
+        assert_eq!(fill_file_with_auxv(path_bytes, &vectors, 4), 0);
+        let content = std::fs::read(&path).unwrap();
+        assert_eq!(content.len(), 4 * 4);
+        assert_eq!(u32::from_ne_bytes(content[0..4].try_into().unwrap()), 6);
+        assert_eq!(u32::from_ne_bytes(content[4..8].try_into().unwrap()), 4096);
+
+        // A path that cannot be opened.
+        assert_eq!(fill_file_with_auxv(b"/nonexistent-dir/x", &vectors, 8), -1);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
