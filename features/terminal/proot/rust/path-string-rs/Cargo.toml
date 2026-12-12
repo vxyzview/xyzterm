@@ -6,3 +6,4 @@ license = "GPL-2.0-or-later"
 description = "Rust port of proot path string helpers (path/path.c)"
 
 [dependencies]
+note-rs = { path = "../note-rs" }

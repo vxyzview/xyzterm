@@ -1445,3 +1445,189 @@ mod fd_guest_path_tests {
         assert_eq!(path, b"/data/other");
     }
 }
+
+/// Port of `foreach_fd()`: calls `callback` for every file descriptor of
+/// `pid` that refers to a path (not a socket or the like), with the kernel's
+/// host path. Returns -errno when the callback fails, 0 otherwise (a
+/// "/proc/<pid>/fd" that can't be listed is not an error, as `opendir` is
+/// silently skipped there).
+///
+/// `read_dir` is `opendir("/proc/<pid>/fd")` -- it returns the entry names
+/// (`dirent->d_name`), `None` on failure -- and `read_link` is
+/// `readlink("/proc/<pid>/fd/<name>")`.
+pub fn foreach_fd<R, L>(
+    pid: i32,
+    mut read_dir: R,
+    mut read_link: L,
+    mut callback: impl FnMut(i32, &[u8]) -> Result<(), i32>,
+) -> Result<(), i32>
+where
+    R: FnMut() -> Option<Vec<Vec<u8>>>,
+    L: FnMut(&[u8]) -> Option<Vec<u8>>,
+{
+    let _ = pid; // the paths are made by read_dir/read_link
+    let Some(names) = read_dir() else {
+        return Ok(());
+    };
+
+    for name in names {
+        let Some(path) = read_link(&name) else {
+            continue;
+        };
+
+        // Ensure it points to a path (not a socket or something like that).
+        if path.first() != Some(&b'/') {
+            continue;
+        }
+
+        // atoi(dirent->d_name).
+        let Ok(fd) = String::from_utf8_lossy(&name).parse::<i32>() else {
+            continue;
+        };
+
+        callback(fd, &path)?;
+    }
+
+    Ok(())
+}
+
+/// Port of `list_open_fd_callback()`: the warning for one open descriptor.
+pub fn list_open_fd_callback(pid: i32, fd: i32, path: &[u8]) -> note_rs::Note<'static> {
+    let mut note = note_rs::Note::new(
+        note_rs::Severity::Warning,
+        note_rs::Origin::User,
+        format!(
+            "pid {pid}: access to \"{}\" (fd {fd}) won't be translated until closed",
+            String::from_utf8_lossy(path)
+        ),
+    );
+    // VERBOSE(tracee, 1, ...).
+    note.verbose_level = 1;
+    note
+}
+
+/// Port of `list_open_fd()`: warns for every file that is open, useful right
+/// after PRoot attached a process. The notes are appended to `notes`.
+pub fn list_open_fd<R, L>(
+    pid: i32,
+    read_dir: R,
+    read_link: L,
+    notes: &mut Vec<note_rs::Note<'static>>,
+) -> Result<(), i32>
+where
+    R: FnMut() -> Option<Vec<Vec<u8>>>,
+    L: FnMut(&[u8]) -> Option<Vec<u8>>,
+{
+    foreach_fd(pid, read_dir, read_link, |fd, path| {
+        notes.push(list_open_fd_callback(pid, fd, path));
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+mod foreach_fd_tests {
+    use super::*;
+
+    /// The entries of a "/proc/42/fd": (name, kernel link).
+    type FakeProc = (Vec<Vec<u8>>, Vec<(Vec<u8>, Vec<u8>)>);
+
+    /// "/proc/42/fd" with a regular file, a socket, a directory and a
+    /// non-numeric entry.
+    fn fake_proc() -> FakeProc {
+        let names: Vec<Vec<u8>> = ["0", "1", "2", "3", "not-a-fd"]
+            .iter()
+            .map(|name| name.as_bytes().to_vec())
+            .collect();
+        let links = vec![
+            (b"0".to_vec(), b"/dev/null".to_vec()),
+            (b"1".to_vec(), b"pipe:[1234]".to_vec()),
+            (b"2".to_vec(), b"/root/tmp".to_vec()),
+            (b"3".to_vec(), b"/root/etc/passwd".to_vec()),
+        ];
+        (names, links)
+    }
+
+    #[test]
+    fn only_paths_are_listed_with_their_descriptor() {
+        let (names, links) = fake_proc();
+        let mut seen = Vec::new();
+        let status = foreach_fd(
+            42,
+            || Some(names.clone()),
+            |name| {
+                links
+                    .iter()
+                    .find(|(link, _)| link == name)
+                    .map(|(_, path)| path.clone())
+            },
+            |fd, path| {
+                seen.push((fd, path.to_vec()));
+                Ok(())
+            },
+        );
+        assert_eq!(status, Ok(()));
+        // The pipe and the entries without a link are skipped.
+        assert_eq!(
+            seen,
+            [
+                (0, b"/dev/null".to_vec()),
+                (2, b"/root/tmp".to_vec()),
+                (3, b"/root/etc/passwd".to_vec()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_callback_failure_stops_the_listing() {
+        let (names, links) = fake_proc();
+        let mut count = 0;
+        let status = foreach_fd(
+            42,
+            || Some(names.clone()),
+            |name| {
+                links
+                    .iter()
+                    .find(|(link, _)| link == name)
+                    .map(|(_, path)| path.clone())
+            },
+            |_fd, _path| {
+                count += 1;
+                if count == 2 {
+                    Err(-5) // -EIO
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        assert_eq!(status, Err(-5));
+        assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn an_unlistable_proc_directory_is_not_an_error() {
+        let status = foreach_fd(42, || None, |_| None, |_, _| Ok(()));
+        assert_eq!(status, Ok(()));
+    }
+
+    #[test]
+    fn the_open_descriptors_are_warned_about() {
+        let (names, links) = fake_proc();
+        let mut notes = Vec::new();
+        let status = list_open_fd(
+            42,
+            || Some(names.clone()),
+            |name| {
+                links
+                    .iter()
+                    .find(|(link, _)| link == name)
+                    .map(|(_, path)| path.clone())
+            },
+            &mut notes,
+        );
+        assert_eq!(status, Ok(()));
+        assert_eq!(notes.len(), 3);
+        let message = notes[2].render(None).unwrap();
+        assert!(message.contains("pid 42: access to \"/root/etc/passwd\" (fd 3)"));
+        assert_eq!(notes[0].severity, note_rs::Severity::Warning);
+    }
+}
