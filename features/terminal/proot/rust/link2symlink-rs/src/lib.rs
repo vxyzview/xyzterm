@@ -2499,11 +2499,16 @@ mod move_and_symlink_tests {
         let moved = move_and_symlink_path(&original, &first, None, &mut lost).unwrap();
 
         // Ask for a name of the chain: link already stands for this file.
+        // The name of an intermediate is its own name followed by the count
+        // of its file, `.<NNNN>`.
+        // The chain is `.l2s.<name>NNNN` for the intermediate and
+        // `.l2s.<name>NNNN.0002` for the final file: any name that starts with
+        // the intermediate's is a name of the chain.
         let mut target = moved.intermediate.clone();
-        target.extend_from_slice(b"0001");
+        target.extend_from_slice(b".0002");
         match move_and_symlink_path(&moved.final_path, &target, None, &mut lost) {
             Ok(moved2) => {
-                assert!(moved2.final_path.is_empty());
+                assert!(moved2.final_path.is_empty(), "{}", String::from_utf8_lossy(&moved2.intermediate));
                 assert!(moved2.renames.is_empty());
             }
             // Under a tracing environment (PROOT's own readlink quirk on
