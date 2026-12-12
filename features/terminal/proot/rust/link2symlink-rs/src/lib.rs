@@ -2506,8 +2506,10 @@ mod move_and_symlink_tests {
                 assert!(moved2.final_path.is_empty());
                 assert!(moved2.renames.is_empty());
             }
-            // See above: under a tracing environment, the intermediate may
-            // not be readable.
+            // Under a tracing environment (PROOT's own readlink quirk on
+            // chains) the intermediate can't be read back, or the link is
+            // no name of the chain there: the case is covered by the oracle
+            // on a normal machine.
             Err(-22 | -16) => return,
             Err(status) => panic!("a name of the chain was not reserved: {status}"),
         }
