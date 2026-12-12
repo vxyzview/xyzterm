@@ -1679,6 +1679,145 @@ pub fn l2s_link_to_host_path(
     }
 }
 
+/// The `final_host_path` of the C: what the canonicalization of the guest
+/// path being translated found out about its final host path -- whether it is
+/// a symlink, according to the lstat(2) made for its HOST_PATH event. This
+/// spares `translated_path()` a readlink(2) that can't succeed, it's made for
+/// nearly every path. Not attached to a tracee: a translation is done at once,
+/// from its GUEST_PATH event to its TRANSLATED_PATH event.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct FinalHostPath {
+    /// Whether a translation is in progress.
+    pub translating: bool,
+    /// Whether the fields below describe the final host path of the
+    /// translation in progress.
+    pub known: bool,
+    pub is_symlink: bool,
+    pub path: Vec<u8>,
+}
+
+impl FinalHostPath {
+    /// Port of `remember_final_host_path()`: remember what lstat(2) reported
+    /// for `host_path`, the final component of the translation in progress.
+    /// `is_final` tells whether it is that component (the last one reported
+    /// is the one the translation ends with: the target of the symlinks it
+    /// follows comes after them), and `lstat_is_symlink` what lstat(2)
+    /// reported, `None` when it failed -- readlink(2) would fail the same way.
+    pub fn remember(&mut self, host_path: &[u8], is_final: bool, lstat_is_symlink: Option<bool>) {
+        if !self.translating || !is_final {
+            return;
+        }
+
+        if host_path.len() >= 4096 {
+            self.known = false;
+            return;
+        }
+
+        self.path = host_path.to_vec();
+        self.is_symlink = lstat_is_symlink == Some(true);
+        self.known = true;
+    }
+
+    /// Port of `translated_path_may_be_symlink()`: whether `translated_path`,
+    /// the result of the translation that is ending, may be a symlink, then
+    /// forget about this translation. It is known not to be one when the
+    /// canonicalization made lstat(2) on this very path and it didn't report a
+    /// symlink -- the paths that end with "/" or "/." for instance aren't the
+    /// ones it lstat()ed.
+    pub fn translated_path_may_be_symlink(&mut self, translated_path: &[u8]) -> bool {
+        let may_be_symlink = !self.known
+            || self.is_symlink
+            || self.path != translated_path;
+
+        self.translating = false;
+        self.known = false;
+
+        may_be_symlink
+    }
+}
+
+/// The syscalls `translated_path()` leaves alone: (un)link and rename, which
+/// name the files of a chain themselves.
+fn is_chain_syscall(sysnum: sysnum_rs::sysnum::Sysnum) -> bool {
+    use sysnum_rs::sysnum::Sysnum;
+
+    matches!(
+        sysnum,
+        Sysnum::unlink
+            | Sysnum::unlinkat
+            | Sysnum::link
+            | Sysnum::linkat
+            | Sysnum::rename
+            | Sysnum::renameat
+            | Sysnum::renameat2
+    )
+}
+
+/// What [`translated_path`] found.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Translated {
+    /// The path to use, maybe the file the faked hard link points to.
+    pub path: Vec<u8>,
+    /// The faked hard link the path was, if any: the C keeps it as the
+    /// extension's `dereferenced_link`.
+    pub dereferenced_link: Option<Vec<u8>>,
+    /// Whether the syscall opens a file: its descriptor is to be remembered
+    /// at the exit stage, c.f. [`FdCache::remember`].
+    pub opened: bool,
+}
+
+/// Port of `translated_path()`: when `translated_path` is a faked hard link,
+/// replace it with the point it (internally) points to.
+///
+/// The canonicalization dereferenced the faked hard links this path was made
+/// of, except its last component when it was asked not to -- lstat(2),
+/// open(O_NOFOLLOW), ... -- in which case that is done here. The name of that
+/// link is remembered the same way, a faked hard link is a regular file to the
+/// tracee.
+///
+/// `sysnum` is the syscall being processed, `skip_due_to_f2fs_bug` the answer
+/// of `should_skip_file_access_due_to_f2fs_bug()` for the path.
+pub fn translated_path(
+    final_host_path: &mut FinalHostPath,
+    translated_path: &[u8],
+    sysnum: sysnum_rs::sysnum::Sysnum,
+    skip_due_to_f2fs_bug: bool,
+    lost: &mut LostIntermediates,
+) -> Translated {
+    let may_be_symlink = final_host_path.translated_path_may_be_symlink(translated_path);
+
+    if is_chain_syscall(sysnum) {
+        return Translated {
+            path: translated_path.to_vec(),
+            dereferenced_link: None,
+            opened: false,
+        };
+    }
+
+    if skip_due_to_f2fs_bug {
+        return Translated {
+            path: translated_path.to_vec(),
+            dereferenced_link: None,
+            opened: false,
+        };
+    }
+
+    let mut path = translated_path.to_vec();
+    let mut dereferenced_link = None;
+    if may_be_symlink {
+        if let Ok(final_path) = resolve_faked_hard_link(translated_path, lost) {
+            dereferenced_link = Some(translated_path.to_vec());
+            path = final_path;
+        }
+    }
+
+    Translated {
+        opened: is_open_syscall(sysnum),
+        path,
+        dereferenced_link,
+    }
+}
+
 /// The suffix the kernel appends to the names of deleted files.
 pub const DELETED_SUFFIX: &[u8] = b" (deleted)";
 
@@ -2483,6 +2622,119 @@ mod dereferenced_link_tests {
             ),
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod translated_path_tests {
+    use super::*;
+    use sysnum_rs::sysnum::Sysnum;
+
+    #[test]
+    fn only_the_final_component_is_remembered() {
+        let mut final_host_path = FinalHostPath {
+            translating: true,
+            ..Default::default()
+        };
+        final_host_path.remember(b"/usr/bin", false, Some(true));
+        assert!(!final_host_path.known);
+        final_host_path.remember(b"/usr/bin/ls", true, Some(false));
+        assert!(final_host_path.known);
+        assert!(!final_host_path.is_symlink);
+        assert_eq!(final_host_path.path, b"/usr/bin/ls");
+        // Nothing is remembered outside a translation.
+        let mut idle = FinalHostPath::default();
+        idle.remember(b"/x", true, Some(true));
+        assert!(!idle.known);
+    }
+
+    #[test]
+    fn a_failed_lstat_means_no_symlink() {
+        let mut final_host_path = FinalHostPath {
+            translating: true,
+            ..Default::default()
+        };
+        final_host_path.remember(b"/gone", true, None);
+        assert!(final_host_path.known);
+        assert!(!final_host_path.is_symlink);
+    }
+
+    #[test]
+    fn the_may_be_symlink_answer_ends_the_translation() {
+        let mut final_host_path = FinalHostPath {
+            translating: true,
+            ..Default::default()
+        };
+        // Unknown: it may be one.
+        assert!(final_host_path.translated_path_may_be_symlink(b"/x"));
+        assert!(!final_host_path.translating);
+        assert!(!final_host_path.known);
+
+        // lstat()ed as a non-symlink on this very path: it is none.
+        final_host_path.translating = true;
+        final_host_path.remember(b"/x", true, Some(false));
+        assert!(!final_host_path.translated_path_may_be_symlink(b"/x"));
+
+        // lstat()ed another path: this one may be.
+        final_host_path.translating = true;
+        final_host_path.remember(b"/x", true, Some(false));
+        assert!(final_host_path.translated_path_may_be_symlink(b"/x/"));
+
+        // lstat()ed as a symlink: it may be.
+        final_host_path.translating = true;
+        final_host_path.remember(b"/x", true, Some(true));
+        assert!(final_host_path.translated_path_may_be_symlink(b"/x"));
+    }
+
+    #[test]
+    fn chain_syscalls_and_f2fs_skipped_paths_are_left_alone() {
+        let mut lost = LostIntermediates::default();
+        let mut final_host_path = FinalHostPath::default();
+        for sysnum in [
+            Sysnum::unlink,
+            Sysnum::unlinkat,
+            Sysnum::link,
+            Sysnum::linkat,
+            Sysnum::rename,
+            Sysnum::renameat,
+            Sysnum::renameat2,
+        ] {
+            let translated = translated_path(
+                &mut final_host_path,
+                b"/d/.l2s.file0001.0002",
+                sysnum,
+                false,
+                &mut lost,
+            );
+            assert_eq!(translated.path, b"/d/.l2s.file0001.0002");
+            assert_eq!(translated.dereferenced_link, None);
+            assert!(!translated.opened);
+        }
+
+        let translated = translated_path(
+            &mut final_host_path,
+            b"/d/.l2s.file0001.0002",
+            Sysnum::openat,
+            true,
+            &mut lost,
+        );
+        assert_eq!(translated.path, b"/d/.l2s.file0001.0002");
+    }
+
+    #[test]
+    fn an_open_is_reported_as_opened() {
+        let mut lost = LostIntermediates::default();
+        let mut final_host_path = FinalHostPath::default();
+        let translated = translated_path(
+            &mut final_host_path,
+            b"/usr/bin/ls",
+            Sysnum::openat,
+            false,
+            &mut lost,
+        );
+        assert!(translated.opened);
+        assert_eq!(translated.path, b"/usr/bin/ls");
+        assert_eq!(translated.dereferenced_link, None);
     }
 }
 
