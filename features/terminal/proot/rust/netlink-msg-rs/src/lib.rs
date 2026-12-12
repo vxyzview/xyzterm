@@ -1302,6 +1302,132 @@ pub fn fake_netlink_sockname(in_size: u32, nl_pid: u32) -> ([u8; 12], u32) {
     (written, address.len() as u32)
 }
 
+/// `MSG_PEEK`: leave the datagram pending for the read that follows.
+pub const MSG_PEEK: i32 = 2;
+/// `MSG_TRUNC`: ask for the untruncated length (the libnetlink size-probe
+/// pattern), and report it in `msg_flags` when the buffers were too small.
+pub const MSG_TRUNC: i32 = 0x20;
+
+/// What [`emulate_fake_netlink_recv`] answers: the tracee's result and what
+/// it has to write to the tracee's memory.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct FakeNetlinkRecv {
+    /// The result of the call, `*result` of the C.
+    pub result: u64,
+    /// The bytes written at the caller's recvfrom buffer, if any (the
+    /// datagram, truncated to its length).
+    pub buffer: Option<(u64, Vec<u8>)>,
+    /// The `sockaddr_nl` source address written at the caller's address
+    /// buffer, with the size reported back (a kernel address, `nl_pid` 0).
+    pub source: Option<(u64, [u8; 12], u32)>,
+    /// The `msg_flags` written at the msghdr, `MSG_TRUNC` when the caller's
+    /// buffers couldn't hold the whole datagram.
+    pub msg_flags: Option<i32>,
+}
+
+/// Port of `emulate_fake_netlink_recvfrom()` and of the first half of
+/// `emulate_fake_netlink_recvmsg()`: answer a receive on a fake netlink
+/// socket with the next datagram of the reply pending on it, if any. `None`
+/// when there's none: then the call reaches the substitute socket, whose
+/// receive queue is always empty, so the kernel blocks or reports EAGAIN
+/// just like a netlink socket with nothing left to say.
+///
+/// `buf` is the recvfrom buffer (address, length), `iovs` the recvmsg iovec
+/// array (`None` for recvfrom), `msghdr` the `msg_name` and `msg_namelen` of
+/// the msghdr when the caller gave one. `write` writes to the tracee's
+/// memory, `write_source` writes the source address.
+#[allow(clippy::too_many_arguments)]
+pub fn emulate_fake_netlink_recv(
+    reply: &mut FakeNetlinkReply,
+    flags: i32,
+    buf: Option<(u64, u64)>,
+    iovs: Option<&[(u64, u64)]>,
+    msghdr: Option<(u64, u32)>,
+    mut write: impl FnMut(u64, &[u8]) -> bool,
+    mut write_source: impl FnMut(u64, &[u8; 12]) -> bool,
+) -> Option<FakeNetlinkRecv> {
+    // Rtnetlink never delivers a zero-length datagram, and reporting one
+    // makes every caller that reads until NLMSG_DONE spin forever.
+    let datagram = reply.pending().to_vec();
+    if datagram.is_empty() {
+        return None;
+    }
+    let datagram_len = datagram.len() as u64;
+
+    let mut answer = FakeNetlinkRecv::default();
+    let mut copied = 0u64;
+    let mut scattered = 0u64;
+
+    if let Some((buf, len)) = buf {
+        if buf != 0 {
+            copied = len.min(datagram_len);
+            if copied > 0 && write(buf, &datagram[..copied as usize]) {
+                answer.buffer = Some((buf, datagram[..copied as usize].to_vec()));
+            } else {
+                copied = 0;
+            }
+        }
+    } else if let Some(iovs) = iovs {
+        scattered =
+            scatter_fake_netlink_reply(iovs, &datagram, |base, data| write(base, data)) as u64;
+    }
+
+    // MSG_PEEK leaves the datagram pending for the real read that follows;
+    // MSG_TRUNC asks for the untruncated length.
+    if flags & MSG_PEEK == 0 {
+        reply.consume(datagram_len as usize);
+    }
+    answer.result = if flags & MSG_TRUNC != 0 {
+        datagram_len
+    } else if buf.is_some() {
+        copied
+    } else {
+        scattered
+    };
+
+    // Hand back a kernel sockaddr_nl source rather than the AF_UNIX address
+    // of the substitute: glibc's getifaddrs() and friends inspect it, and
+    // nl_pid is 0 for a received message.
+    if let Some((msg_name, in_namelen)) = msghdr {
+        if msg_name != 0 && in_namelen > 0 {
+            let (address, out_size) = fake_netlink_sockname(in_namelen, 0);
+            let copy = in_namelen.min(address.len() as u32) as usize;
+            let mut written = [0u8; 12];
+            written[..copy].copy_from_slice(&address[..copy]);
+            if write_source(msg_name, &written) {
+                answer.source = Some((msg_name, written, out_size));
+            }
+        }
+        // msg_flags (offset 6 words in struct msghdr, both ABIs): report
+        // MSG_TRUNC iff the caller's buffers couldn't hold the whole reply.
+        answer.msg_flags = Some(if scattered < datagram_len {
+            MSG_TRUNC
+        } else {
+            0
+        });
+    }
+
+    Some(answer)
+}
+
+/// Port of `emulate_fake_netlink_sendmsg()`: the number of bytes a sendmsg on
+/// a fake netlink socket pretends to have sent, after `build` replaced the
+/// socket's pending reply with the answer to the request at `request` (the
+/// first iovec of the msghdr: base and length). `None` when the iovec can't
+/// be read, which the C reports as 0 sent.
+pub fn emulate_fake_netlink_sendmsg(
+    reply: &mut FakeNetlinkReply,
+    request: Option<(u64, u64)>,
+    build: impl FnOnce(&mut FakeNetlinkReply, u64, u64),
+) -> Option<u64> {
+    let (base, len) = request?;
+    build(reply, base, len);
+
+    // The first iovec's length is the pretended bytes sent: multi-iovec
+    // netlink requests are unheard of for the callers PRoot cares about.
+    Some(len)
+}
+
 /// A NUL-terminated byte string, as the C passes `strlen(name) + 1`.
 fn cstring(text: &str) -> Vec<u8> {
     let mut bytes = text.as_bytes().to_vec();
@@ -1924,6 +2050,119 @@ mod tests {
         // A segment that can't be written stops the walk.
         let done = scatter_fake_netlink_reply(&[(0x100, 2), (0x200, 10)], &reply, |_, _| false);
         assert_eq!(done, 0);
+    }
+
+    #[test]
+    fn a_pending_datagram_is_delivered_by_recvfrom() {
+        let mut buf = [0u8; 128];
+        let off = nl_build_error(&mut buf, 0, 128, 1, 1, 0);
+        let mut reply = FakeNetlinkReply::default();
+        reply.set(&buf[..off]);
+
+        // Nothing pending: the substitute socket answers.
+        let mut empty = FakeNetlinkReply::default();
+        assert_eq!(
+            emulate_fake_netlink_recv(
+                &mut empty,
+                0,
+                Some((0x1000, 100)),
+                None,
+                None,
+                |_, _| panic!("nothing to write"),
+                |_, _| panic!("nothing to write")
+            ),
+            None
+        );
+
+        let mut written = Vec::new();
+        let answer = emulate_fake_netlink_recv(
+            &mut reply,
+            0,
+            Some((0x1000, 4)),
+            None,
+            None,
+            |address, data| {
+                written.push((address, data.to_vec()));
+                true
+            },
+            |_, _| panic!("no source address without a msghdr"),
+        )
+        .unwrap();
+        // The datagram is cut to the caller's buffer, and consumed.
+        assert_eq!(answer.result, 4);
+        assert_eq!(written, vec![(0x1000, buf[..4].to_vec())]);
+        assert_eq!(answer.buffer, Some((0x1000, buf[..4].to_vec())));
+        assert!(reply.pending().is_empty());
+
+        // MSG_PEEK leaves it pending, MSG_TRUNC reports its real length.
+        let mut reply = FakeNetlinkReply::default();
+        reply.set(&buf[..off]);
+        let answer = emulate_fake_netlink_recv(
+            &mut reply,
+            MSG_PEEK | MSG_TRUNC,
+            Some((0x1000, 4)),
+            None,
+            None,
+            |_, _| true,
+            |_, _| true,
+        )
+        .unwrap();
+        assert_eq!(answer.result, off as u64);
+        assert_eq!(reply.pending().len(), off);
+    }
+
+    #[test]
+    fn a_pending_datagram_is_scattered_by_recvmsg() {
+        let mut buf = [0u8; 128];
+        let off = nl_build_error(&mut buf, 0, 128, 1, 1, 0);
+        let mut reply = FakeNetlinkReply::default();
+        reply.set(&buf[..off]);
+
+        // msg_name at 0x3000, msg_namelen 8, two iovecs too small for the
+        // datagram.
+        let mut source = Vec::new();
+        let answer = emulate_fake_netlink_recv(
+            &mut reply,
+            0,
+            None,
+            Some(&[(0x1000, 2), (0x2000, 2)]),
+            Some((0x3000, 8)),
+            |_, _| true,
+            |address, data| {
+                source.push((address, *data));
+                true
+            },
+        )
+        .unwrap();
+        assert_eq!(answer.result, 4);
+        // The source address is the kernel's, family AF_NETLINK, and the
+        // size reported is the real one.
+        let (address, written, size) = answer.source.unwrap();
+        assert_eq!(address, 0x3000);
+        assert_eq!(size, 12);
+        assert_eq!(written, source[0].1);
+        assert_eq!(
+            u16::from_ne_bytes([written[0], written[1]]),
+            AF_NETLINK as u16
+        );
+        // The buffers were too small: MSG_TRUNC is reported.
+        assert_eq!(answer.msg_flags, Some(MSG_TRUNC));
+    }
+
+    #[test]
+    fn a_sendmsg_pretends_to_send_its_first_iovec() {
+        let mut reply = FakeNetlinkReply::default();
+        let sent =
+            emulate_fake_netlink_sendmsg(&mut reply, Some((0x1000, 40)), |reply, base, len| {
+                assert_eq!((base, len), (0x1000, 40));
+                reply.set(b"answer");
+            });
+        assert_eq!(sent, Some(40));
+        assert_eq!(reply.pending(), b"answer");
+
+        // An unreadable iovec: nothing is sent.
+        let sent = emulate_fake_netlink_sendmsg(&mut reply, None, |_, _, _| panic!("no request"));
+        assert_eq!(sent, None);
     }
 
     #[test]
