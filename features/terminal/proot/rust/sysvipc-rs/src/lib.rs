@@ -384,6 +384,14 @@ pub trait VipcHost {
 /// The host performs the wake (its `for_each_tracee` does), the state changes
 /// are here so they can be tested.
 pub fn wake_tracee<H: VipcHost>(host: &mut H, config: &mut Config, status: i64) {
+    if wake_tracee_state(config, status) {
+        host.stop_tracee();
+    }
+}
+
+/// The state changes of `sysvipc_wake_tracee()`: returns whether the ppoll of
+/// the tracee has to be stopped (`tracee->sigstop = SIGSTOP_IGNORED`).
+fn wake_tracee_state(config: &mut Config, status: i64) -> bool {
     // The C asserts wait_reason != WR_NOT_WAITING.
     assert_ne!(config.wait_reason, WaitReason::NotWaiting);
     config.wait_reason = WaitReason::NotWaiting;
@@ -391,10 +399,11 @@ pub fn wake_tracee<H: VipcHost>(host: &mut H, config: &mut Config, status: i64) 
     match config.wait_state {
         WaitState::EnteredPpoll => {
             config.wait_state = WaitState::SignaledPpoll;
-            host.stop_tracee();
+            true
         }
         WaitState::RestartedIntoPpoll => {
             config.wait_state = WaitState::RestartedIntoPpollCanceled;
+            false
         }
         _ => unreachable!("Bad wait_state in sysvipc_wake_tracee"),
     }
@@ -748,6 +757,36 @@ pub fn guest_path<H: VipcHost>(host: &mut H, config: &mut Config, path: &[u8]) -
         return None;
     }
     Some(new_path)
+}
+
+/// `sysvipc_shm_wake_pending_shmat()` (`extension/sysvipc/sysvipc_shm.c`):
+/// wake the first tracee waiting for a concurrent shmat to finish, and
+/// restart its operation with `socket(AF_UNIX, SOCK_SEQPACKET, 0)`.
+///
+/// The host walks the tracees; the wake and the chained syscall are performed
+/// here so they can be tested.
+pub fn wake_pending_shmat<H: VipcHost + crate::shm::ShmHost>(host: &mut H) {
+    let mut woken = false;
+    let mut stopped = false;
+    host.for_each_tracee(&mut |_, other| {
+        if other.wait_reason == WaitReason::ShmatHelperBusy {
+            woken = true;
+            stopped = wake_tracee_state(other, 0);
+            other.chain_state = ChainStateKind::ShmatSocket;
+            ForEach::Stop
+        } else {
+            ForEach::Continue
+        }
+    });
+    if stopped {
+        host.stop_tracee();
+    }
+    if woken {
+        // Restart the shmat operation with socket(AF_UNIX, SOCK_SEQPACKET, 0).
+        // The C chains it on the woken tracee; the host's chain is the current
+        // tracee's.
+        host.register_chained_syscall(sysnum_rs::sysnum::Sysnum::socket, [1, 5, 0, 0, 0, 0]);
+    }
 }
 
 #[cfg(test)]
@@ -1173,6 +1212,157 @@ mod tests {
             ),
             CallbackResult::Code(3)
         );
+    }
+
+    #[test]
+    fn a_pending_shmat_is_woken_with_a_socket() {
+        // A host whose tracee list is one busy tracee.
+        struct BusyHost {
+            inner: FakeHost,
+            busy: Config,
+        }
+        impl VipcHost for BusyHost {
+            fn for_each_tracee(&mut self, f: &mut dyn FnMut(i32, &mut Config) -> ForEach) {
+                if f(1, &mut self.busy) != ForEach::Continue {
+                    return;
+                }
+                let mut idle = Config::default();
+                assert_eq!(f(2, &mut idle), ForEach::Continue);
+            }
+            fn peek_reg(&mut self, arg: u32) -> u64 {
+                self.inner.peek_reg(arg)
+            }
+            fn poke_reg(&mut self, arg: u32, value: u64) {
+                self.inner.poke_reg(arg, value)
+            }
+            fn get_sysnum(&mut self) -> i32 {
+                self.inner.get_sysnum()
+            }
+            fn set_sysnum(&mut self, sysnum: i32) {
+                self.inner.set_sysnum(sysnum)
+            }
+            fn pid(&mut self) -> i32 {
+                self.inner.pid()
+            }
+            fn read_data(&mut self, dest: &mut [u8], src: u64) -> Result<(), i32> {
+                self.inner.read_data(dest, src)
+            }
+            fn write_data(&mut self, dest: u64, src: &[u8]) -> Result<(), i32> {
+                self.inner.write_data(dest, src)
+            }
+            fn now(&mut self) -> i64 {
+                self.inner.now()
+            }
+            fn restart_with_syscall(&mut self) {
+                self.inner.restart_with_syscall()
+            }
+            fn restart_syscall_after_seccomp(&mut self) {
+                self.inner.restart_syscall_after_seccomp()
+            }
+            fn set_result_after_seccomp(&mut self, status: i64) {
+                self.inner.set_result_after_seccomp(status)
+            }
+            fn chain_state(&mut self) -> &mut chain_rs::Tracee {
+                self.inner.chain_state()
+            }
+            fn msqid_ds_bytes(&self, stats: &MsqidDs) -> Vec<u8> {
+                self.inner.msqid_ds_bytes(stats)
+            }
+            fn create_temp_file(&mut self, template: &str) -> Option<Vec<u8>> {
+                self.inner.create_temp_file(template)
+            }
+            fn write_file(&mut self, path: &[u8], content: &[u8]) -> bool {
+                self.inner.write_file(path, content)
+            }
+            fn page_size(&mut self) -> u64 {
+                self.inner.page_size()
+            }
+            fn stop_tracee(&mut self) {
+                self.inner.stop_tracee()
+            }
+        }
+        impl crate::shm::ShmHost for BusyHost {
+            fn send_helper_request(
+                &mut self,
+                request: &crate::shm::HelperRequest,
+                response: &mut [u8],
+            ) {
+                self.inner.send_helper_request(request, response)
+            }
+            fn helper_address(&mut self) -> Option<[u8; crate::shm::SHMHELPER_SOCKET_LEN]> {
+                self.inner.helper_address()
+            }
+            fn mmap2_is_avoided(&mut self) -> bool {
+                self.inner.mmap2_is_avoided()
+            }
+            fn is_32on64_mode(&mut self) -> bool {
+                self.inner.is_32on64_mode()
+            }
+            fn stack_pointer(&mut self) -> u64 {
+                self.inner.stack_pointer()
+            }
+            fn register_chained_syscall(
+                &mut self,
+                sysnum: sysnum_rs::sysnum::Sysnum,
+                sysargs: [u64; 6],
+            ) {
+                self.inner.register_chained_syscall(sysnum, sysargs)
+            }
+            fn force_chain_final_result(&mut self, result: u64) {
+                self.inner.force_chain_final_result(result)
+            }
+            fn close_fd(&mut self, fd: i32) {
+                self.inner.close_fd(fd)
+            }
+            fn free_mapping(&mut self, mapping: usize) {
+                self.inner.free_mapping(mapping)
+            }
+            fn wake_pending_shmat(&mut self) {
+                self.inner.wake_pending_shmat()
+            }
+            fn mapping_process(&mut self, mapping: usize) -> i32 {
+                self.inner.mapping_process(mapping)
+            }
+            fn set_mapping(&mut self, mapping: usize, addr: u64, size: usize) {
+                self.inner.set_mapping(mapping, addr, size)
+            }
+            fn find_pending_mapping(&mut self, process: i32, shm_index: usize) -> Option<usize> {
+                self.inner.find_pending_mapping(process, shm_index)
+            }
+        }
+
+        let busy = Config {
+            wait_reason: WaitReason::ShmatHelperBusy,
+            wait_state: WaitState::EnteredPpoll,
+            chain_state: ChainStateKind::ShmatMmap,
+            ..Config::default()
+        };
+        let mut host = BusyHost {
+            inner: fake_host(),
+            busy,
+        };
+        wake_pending_shmat(&mut host);
+
+        // The tracee was woken and its chain restarted with a socket.
+        assert_eq!(host.busy.wait_reason, WaitReason::NotWaiting);
+        assert_eq!(host.busy.wait_state, WaitState::SignaledPpoll);
+        assert_eq!(host.busy.chain_state, ChainStateKind::ShmatSocket);
+        assert_eq!(host.busy.status_after_wait, 0);
+        assert_eq!(
+            host.inner.chained.last().unwrap().0,
+            sysnum_rs::sysnum::Sysnum::socket as i32
+        );
+        assert_eq!(host.inner.chained.last().unwrap().1[..3], [1, 5, 0]);
+        assert_eq!(host.inner.stopped, 1);
+
+        // Nothing waits: nothing happens.
+        let mut host = BusyHost {
+            inner: fake_host(),
+            busy: Config::default(),
+        };
+        wake_pending_shmat(&mut host);
+        assert!(host.inner.chained.is_empty());
+        assert_eq!(host.inner.stopped, 0);
     }
 
     #[test]
