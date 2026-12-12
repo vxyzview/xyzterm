@@ -762,6 +762,67 @@ fn parse_proc_fd(referrer: &[u8]) -> Option<(i32, i32)> {
     Some((pid, fd))
 }
 
+/// Port of `resolve_openat2_in_root(Tracee *tracee, word_t flags, word_t
+/// resolve)` (`syscall/enter.c`): resolve the path of the openat2(2) the tracee
+/// is making, with the open flags `flags`, as RESOLVE_IN_ROOT in `resolve`
+/// asks -- in the directory its descriptor argument refers to, as if it were
+/// the root directory. The kernel can't scope the resolution itself since
+/// PRoot translates paths into absolute host paths, so the path argument is
+/// replaced with the absolute guest path it resolves to, which is then
+/// translated like any other.
+///
+/// `user_path` is the path argument; `get_root(dir_fd)` is the root: the
+/// tracee's working directory when the descriptor is AT_FDCWD (the C's
+/// `getcwd2`), the guest path of the descriptor otherwise (the C's
+/// `get_fd_guest_path`). `canonicalize_in_root(root, user_path, deref)` is
+/// the canonicalization, and `set_sysarg_path` writes the result back.
+/// Returns -errno on error, 0 otherwise.
+pub fn resolve_openat2_in_root<G, C, S>(
+    flags: u64,
+    resolve: u64,
+    user_path: &[u8],
+    dir_fd: i32,
+    get_root: G,
+    canonicalize_in_root: C,
+    set_sysarg_path: S,
+) -> Result<(), i32>
+where
+    G: FnOnce(i32) -> Result<String, i32>,
+    C: FnOnce(&str, &str, bool) -> Result<String, i32>,
+    S: FnOnce(&[u8]) -> Result<(), i32>,
+{
+    const RESOLVE_IN_ROOT: u64 = 0x10;
+    const RESOLVE_NO_MAGICLINKS: u64 = 0x02;
+    const EXDEV: i32 = 18;
+    const ELOOP: i32 = 40;
+
+    if (resolve & RESOLVE_IN_ROOT) == 0 {
+        return Ok(());
+    }
+
+    let user_path = String::from_utf8_lossy(user_path).into_owned();
+
+    // Let the kernel reject an empty path.
+    if user_path.is_empty() {
+        return Ok(());
+    }
+
+    let root = get_root(dir_fd)?;
+
+    let status = canonicalize_in_root(&root, &user_path, open_derefs_final(flags));
+
+    // As the kernel, RESOLVE_NO_MAGICLINKS is checked first.
+    let status = match status {
+        Err(status) if status == -EXDEV && (resolve & RESOLVE_NO_MAGICLINKS) != 0 => Err(-ELOOP),
+        other => other,
+    };
+    let guest_path = status?;
+
+    set_sysarg_path(guest_path.as_bytes())?;
+
+    Ok(())
+}
+
 /// Port of `static bool open_derefs_final(word_t flags)` (`syscall/enter.c`):
 /// whether the final component of the path that open(2)-like syscalls open
 /// with `flags` is dereferenced when it is a symbolic link.
@@ -2441,5 +2502,128 @@ mod deref_fd_link_tests {
         assert_eq!(status, Err(-2));
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod resolve_openat2_in_root_tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    const RESOLVE_IN_ROOT: u64 = 0x10;
+    const RESOLVE_NO_MAGICLINKS: u64 = 0x02;
+
+    #[test]
+    fn without_resolve_in_root_nothing_happens() {
+        let called = RefCell::new(false);
+        let status = resolve_openat2_in_root(
+            0,
+            0,
+            b"/a/b",
+            -100,
+            |_| {
+                *called.borrow_mut() = true;
+                Ok("/".to_string())
+            },
+            |_, _, _| Ok("/resolved".to_string()),
+            |_| Ok(()),
+        );
+        assert_eq!(status, Ok(()));
+        assert!(!*called.borrow());
+    }
+
+    #[test]
+    fn an_empty_path_is_left_to_the_kernel() {
+        let status = resolve_openat2_in_root(
+            0,
+            RESOLVE_IN_ROOT,
+            b"",
+            -100,
+            |_| Ok("/".to_string()),
+            |_, _, _| Ok("/resolved".to_string()),
+            |_| Ok(()),
+        );
+        assert_eq!(status, Ok(()));
+    }
+
+    #[test]
+    fn the_resolved_path_is_written_back() {
+        let seen = RefCell::new(Vec::new());
+        let written = RefCell::new(Vec::new());
+        let status = resolve_openat2_in_root(
+            0o400000, // O_NOFOLLOW
+            RESOLVE_IN_ROOT,
+            b"/a/../b",
+            7,
+            |dir_fd| {
+                seen.borrow_mut().push(format!("root {dir_fd}"));
+                Ok("/guest-cwd".to_string())
+            },
+            |root, user_path, deref| {
+                seen.borrow_mut()
+                    .push(format!("canon {root} {user_path} {deref}"));
+                Ok("/resolved".to_string())
+            },
+            |path| {
+                *written.borrow_mut() = path.to_vec();
+                Ok(())
+            },
+        );
+        assert_eq!(status, Ok(()));
+        assert_eq!(
+            *seen.borrow(),
+            ["root 7", "canon /guest-cwd /a/../b false"]
+        );
+        assert_eq!(*written.borrow(), b"/resolved");
+    }
+
+    #[test]
+    fn a_magic_link_is_an_eloop_when_asked() {
+        let status = resolve_openat2_in_root(
+            0,
+            RESOLVE_IN_ROOT | RESOLVE_NO_MAGICLINKS,
+            b"/proc/self/fd/1",
+            -100,
+            |_| Ok("/".to_string()),
+            |_, _, _| Err(-18), // -EXDEV
+            |_| Ok(()),
+        );
+        assert_eq!(status, Err(-40)); // -ELOOP
+
+        // Without RESOLVE_NO_MAGICLINKS, the -EXDEV is reported as is.
+        let status = resolve_openat2_in_root(
+            0,
+            RESOLVE_IN_ROOT,
+            b"/proc/self/fd/1",
+            -100,
+            |_| Ok("/".to_string()),
+            |_, _, _| Err(-18),
+            |_| Ok(()),
+        );
+        assert_eq!(status, Err(-18));
+
+        // Any other error is kept too.
+        let status = resolve_openat2_in_root(
+            0,
+            RESOLVE_IN_ROOT | RESOLVE_NO_MAGICLINKS,
+            b"/x",
+            -100,
+            |_| Ok("/".to_string()),
+            |_, _, _| Err(-2),
+            |_| Ok(()),
+        );
+        assert_eq!(status, Err(-2));
+
+        // A failing root lookup stops there.
+        let status = resolve_openat2_in_root(
+            0,
+            RESOLVE_IN_ROOT,
+            b"/x",
+            -100,
+            |_| Err(-9),
+            |_, _, _| Ok("/resolved".to_string()),
+            |_| Ok(()),
+        );
+        assert_eq!(status, Err(-9));
     }
 }
