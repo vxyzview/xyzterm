@@ -1568,6 +1568,39 @@ impl DirentLayout {
 /// `DT_LNK`.
 const DT_LNK: u8 = 10;
 
+/// What [`handle_rmdir_exit`] decides.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct RmdirExit {
+    /// The result to write in SYSARG_RESULT, if any: the status of
+    /// `remove_internal_files()` when the directory was finally removed.
+    pub result: Option<i32>,
+}
+
+/// Port of `handle_rmdir_exit()`: when rmdir(2) failed because the directory
+/// was not empty, remove the files of the chains this extension made in it,
+/// and report the removal if that emptied it.
+///
+/// `result` is SYSARG_RESULT at the exit stage, `path` the directory (already
+/// canonicalized).
+pub fn handle_rmdir_exit<H: RemoveHost>(host: &mut H, result: i32, path: &[u8]) -> RmdirExit {
+    const ENOTEMPTY: i32 = -39;
+    const EEXIST: i32 = -17;
+
+    // POSIX allows EEXIST too.
+    if result != ENOTEMPTY && result != EEXIST {
+        return RmdirExit::default();
+    }
+
+    let status = remove_internal_files(host, path);
+    if status == ENOTEMPTY {
+        return RmdirExit::default();
+    }
+
+    RmdirExit {
+        result: Some(status),
+    }
+}
+
 /// What the C's `handle_getdents_exit()` needs from the tracee and the
 /// host for one listing.
 pub trait GetdentsHost {
@@ -1768,6 +1801,46 @@ pub fn remember_dereferenced_link(link: &[u8], referee: &[u8]) -> Option<Vec<u8>
     }
 
     Some(link.to_vec())
+}
+
+/// What [`execve_proc_exe`] changes in the execve event's state.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct ExecveProcExe {
+    /// The guest path of the file, `state->guest_path`.
+    pub guest_path: Vec<u8>,
+    /// Whether `guest_path` replaced the one the kernel gave,
+    /// `state->substituted`.
+    pub substituted: bool,
+}
+
+/// Port of `execve_proc_exe()`: report the faked hard link the program being
+/// executed was reached through, rather than the file of the l2s directory
+/// PRoot loads -- what the kernel reports in "/proc/<PID>/exe" for a real hard
+/// link, which multi-call programs (the uutils coreutils of Ubuntu) check.
+///
+/// `host_path` is `state->host_path`, `detranslate` the `detranslate_path()`
+/// of the tracee (in place, `None` referrer).  Returns the state unchanged
+/// when `host_path` is no l2s file or the path can't be detranslated.
+pub fn execve_proc_exe(
+    host_path: &[u8],
+    dereferenced_link: Option<&[u8]>,
+    lost: &mut LostIntermediates,
+    detranslate: impl FnOnce(&mut Vec<u8>) -> Result<(), i32>,
+) -> ExecveProcExe {
+    let mut state = ExecveProcExe::default();
+
+    let Some(link) = l2s_link_to_host_path(host_path, dereferenced_link, lost) else {
+        return state;
+    };
+
+    let mut guest_link = link;
+    if detranslate(&mut guest_link).is_err() {
+        return state;
+    }
+
+    state.guest_path = guest_link;
+    state.substituted = true;
+    state
 }
 
 /// Port of `l2s_link_to_host_path()`: the faked hard link the path being
@@ -2177,7 +2250,11 @@ mod remove_internal_files_tests {
     }
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("l2s-remove-{tag}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "l2s-remove-{tag}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         path
@@ -2186,6 +2263,52 @@ mod remove_internal_files_tests {
     fn bytes(path: &std::path::Path) -> Vec<u8> {
         use std::os::unix::ffi::OsStrExt;
         path.as_os_str().as_bytes().to_vec()
+    }
+
+    #[test]
+    fn a_rmdir_of_a_non_empty_directory_is_retried() {
+        let dir = temp_dir("rmdir-exit");
+        std::fs::write(dir.join(".l2s.file0001"), b"").unwrap();
+        let path = bytes(&dir);
+        let mut host = FakeRemove {
+            l2s: Vec::new(),
+            internal: vec![{
+                let mut entry = path.clone();
+                entry.extend_from_slice(b"/.l2s.file0001");
+                entry
+            }],
+            removed: Vec::new(),
+        };
+
+        // A successful rmdir is left alone.
+        assert_eq!(handle_rmdir_exit(&mut host, 0, &path), RmdirExit::default());
+        // An empty directory, once the chains are gone: the result of the
+        // removal is reported.
+        assert_eq!(
+            handle_rmdir_exit(&mut host, -39, &path),
+            RmdirExit { result: Some(0) }
+        );
+        assert_eq!(host.removed.len(), 1);
+
+        // A directory with something else in it: no change.
+        let dir = temp_dir("rmdir-not-empty");
+        std::fs::write(dir.join("real-file"), b"").unwrap();
+        let path = bytes(&dir);
+        let mut host = FakeRemove {
+            l2s: Vec::new(),
+            internal: vec![{
+                let mut entry = path.clone();
+                entry.extend_from_slice(b"/.l2s.file0001");
+                entry
+            }],
+            removed: Vec::new(),
+        };
+        // The removal of the chain file fails: nothing is reported.
+        assert_eq!(
+            handle_rmdir_exit(&mut host, -39, &path),
+            RmdirExit::default()
+        );
+        assert!(host.removed.is_empty());
     }
 
     #[test]
@@ -2396,10 +2519,10 @@ mod move_and_symlink_tests {
     use super::*;
 
     /// A fresh temporary directory, removed on drop.
-    struct TempDir(std::path::PathBuf);
+    pub struct TempDir(std::path::PathBuf);
 
     impl TempDir {
-        fn new(tag: &str) -> Self {
+        pub fn new(tag: &str) -> Self {
             let path = std::env::temp_dir().join(format!(
                 "l2s-rs-{tag}-{}-{:?}",
                 std::process::id(),
@@ -2415,7 +2538,7 @@ mod move_and_symlink_tests {
             self.0.as_os_str().as_bytes()
         }
 
-        fn join(&self, name: &str) -> Vec<u8> {
+        pub fn join(&self, name: &str) -> Vec<u8> {
             let mut path = self.path().to_vec();
             path.push(b'/');
             path.extend_from_slice(name.as_bytes());
@@ -2442,7 +2565,7 @@ mod move_and_symlink_tests {
         }
     }
 
-    fn sl(path: &[u8]) -> std::path::PathBuf {
+    pub fn sl(path: &[u8]) -> std::path::PathBuf {
         use std::os::unix::ffi::OsStrExt;
         std::path::PathBuf::from(std::ffi::OsStr::from_bytes(path))
     }
@@ -2911,6 +3034,60 @@ mod dereferenced_link_tests {
         assert_eq!(
             l2s_link_to_host_path(b"/d/.l2s.file0001.0002", Some(b"/d/.l2s.link"), &mut lost),
             None
+        );
+    }
+
+    #[test]
+    fn the_faked_link_of_an_executed_program_is_reported() {
+        let mut lost = LostIntermediates::default();
+
+        // Not an l2s file: nothing is reported.
+        let state = execve_proc_exe(b"/usr/bin/ls", None, &mut lost, |_| Ok(()));
+        assert_eq!(state, ExecveProcExe::default());
+
+        // An l2s file reached through a link that doesn't lead there: nothing
+        // is reported either.
+        let state = execve_proc_exe(
+            b"/d/.l2s.file0001.0002",
+            Some(b"/d/.l2s.link"),
+            &mut lost,
+            |_| Ok(()),
+        );
+        assert_eq!(state, ExecveProcExe::default());
+
+        // A real chain, as move_and_symlink_path() makes it.
+        let dir = move_and_symlink_tests::TempDir::new("execve-proc-exe");
+        let file = dir.join("file");
+        let link = dir.join(".l2s.link1234");
+        std::fs::write(move_and_symlink_tests::sl(&file), b"content").unwrap();
+        let moved = move_and_symlink_path(&file, &link, None, &mut lost).unwrap();
+        let final_path = moved.final_path;
+        // Under a sandbox that runs this very extension, the kernel may
+        // report the faked hard link as a regular file, which no chain
+        // function recognizes: skip then, the oracle covers a normal machine.
+        if resolve_faked_hard_link(&link, &mut lost).is_err() {
+            return;
+        }
+
+        // A link that leads there, but can't be detranslated.
+        let state = execve_proc_exe(&final_path, Some(&link), &mut lost, |path| {
+            assert_eq!(path, &link);
+            Err(-2)
+        });
+        assert_eq!(state, ExecveProcExe::default());
+
+        // A link that leads there and is detranslated: it is reported.
+        let state = execve_proc_exe(&final_path, Some(&link), &mut lost, |path| {
+            assert_eq!(path, &link);
+            *path = b"/bin/ls".to_vec();
+            Ok(())
+        });
+        assert_eq!(
+            state,
+            ExecveProcExe {
+                guest_path: b"/bin/ls".to_vec(),
+                substituted: true
+            }
         );
     }
 }
