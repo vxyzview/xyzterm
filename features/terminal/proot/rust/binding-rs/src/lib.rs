@@ -82,6 +82,9 @@ impl Binding {
 #[derive(Clone, Default, Debug)]
 pub struct Bindings {
     bindings: Vec<Binding>,
+    /// The bindings dropped by `free_binding()`, kept as holes so the
+    /// indices of the other bindings don't shift: the C frees them.
+    freed: Vec<bool>,
     pending: Vec<usize>,
     guest: Vec<usize>,
     host: Vec<usize>,
@@ -254,12 +257,20 @@ impl Bindings {
         Ok(1)
     }
 
+    /// Port of `free_binding()`: drop the binding at `index` from every
+    /// list and from the store (as a hole: the C frees it).
+    pub fn free_binding(&mut self, index: usize) {
+        self.remove_from_all_lists(index);
+        self.freed[index] = true;
+    }
+
     /// Port of `insort_binding3()` followed by `insort_binding2()`: create
     /// a binding and insert it in the guest and host lists, sorted so the
     /// longest path comes first. The index of the new binding is returned.
     pub fn insort_binding3(&mut self, host_path: &[u8], guest_path: &[u8]) -> usize {
         let index = self.bindings.len();
         self.bindings.push(Binding::new(host_path, guest_path));
+        self.freed.push(false);
         self.insort_binding2(index);
         index
     }
@@ -374,6 +385,31 @@ mod tests {
                 Side::Pending => b.guest.path.as_slice(),
             })
             .collect()
+    }
+
+    #[test]
+    fn a_freed_binding_leaves_every_list() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        let usr = bindings.insort_binding3(b"/usr", b"/usr");
+        bindings.insort_binding3(b"/usr/bin", b"/usr/bin");
+        assert_eq!(bindings.len(Side::Guest), 3);
+
+        bindings.free_binding(usr);
+        assert_eq!(bindings.len(Side::Guest), 2);
+        assert_eq!(bindings.len(Side::Host), 2);
+        assert_eq!(
+            paths(&bindings, Side::Guest),
+            vec![b"/usr/bin".as_slice(), b"/".as_slice()]
+        );
+        // The other bindings keep their indices.
+        assert_eq!(
+            bindings
+                .get_binding(Side::Guest, b"/usr/bin/x")
+                .unwrap()
+                .binding,
+            2
+        );
     }
 
     #[test]
