@@ -341,7 +341,7 @@ mod tests {
     /// The architecture syscall number of `sysnum` for the test tracee: the
     /// tables follow the host, so tests compare through this.
     fn arch(sysnum: Sysnum) -> Word {
-        sysnum_rs::port::detranslate_sysnum(0, sysnum as i32) as Word
+        sysnum_rs::port::detranslate_sysnum(0, sysnum as i32)
     }
 
     /// Poke the CURRENT bank as the kernel sees it: the register holds the

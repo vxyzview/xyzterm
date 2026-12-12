@@ -2343,7 +2343,7 @@ mod getdents_tests {
             internal: Vec::new(),
             faked: [(b"/dir/link".to_vec(), 8u8)].into_iter().collect(),
         };
-        let name = b"link ";
+        let name = b"link\0";
         let reclen = (8 + 8 + 2 + name.len() + 7) & !7;
         let mut record = Vec::new();
         record.extend_from_slice(&1u64.to_ne_bytes());

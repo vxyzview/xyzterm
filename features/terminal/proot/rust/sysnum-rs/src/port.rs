@@ -209,8 +209,12 @@ mod tests {
     fn detranslate_answers_the_avoiders() {
         assert_eq!(detranslate_sysnum(0, 0), std::ffi::c_ulong::MAX);
         assert_eq!(detranslate_sysnum(1, 0), std::ffi::c_ulong::MAX);
-        // Not in any table.
-        assert_eq!(detranslate_sysnum(0, pr("getpmsg")), std::ffi::c_ulong::MAX);
+        // Not in the tables of this host (getpmsg is an i386 one).
+        if arch_number(tables::default_abi(), "getpmsg").is_none()
+            && arch_number(tables::abi2(), "getpmsg").is_none()
+        {
+            assert_eq!(detranslate_sysnum(0, pr("getpmsg")), std::ffi::c_ulong::MAX);
+        }
     }
 
     #[test]
