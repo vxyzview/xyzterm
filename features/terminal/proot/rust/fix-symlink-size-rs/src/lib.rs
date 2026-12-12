@@ -2205,6 +2205,40 @@ pub const IGNORE_SYSARG: u32 = 2000;
 /// `AT_FDCWD`.
 pub const AT_FDCWD: i32 = -100;
 
+/// Port of `int get_target_path(Tracee *tracee, char path[PATH_MAX], Reg
+/// path_sysarg, Reg fd_sysarg)` (`extension/fake_id0/chmod.c`): the host path
+/// of the file a chmod-family argument names, by path or by descriptor.
+///
+/// `path_sysarg` is IGNORE_SYSARG for fchmod: the path then comes from
+/// `fd_sysarg`, which `get_fd_path` reads (`get_fd_path()`). Otherwise the path is read
+/// (`read_sysarg_path()`) and, when it is a `/proc/<pid>/fd/<n>` link, it is
+/// resolved to the file the descriptor is open on: `chmod("/proc/self/fd/<n>")`
+/// is how programs change the mode of a file they have open where the kernel
+/// lacks fchmodat2(2).
+///
+/// Returns the status of the path read: 0, 1 if the file isn't in the guestfs,
+/// -errno on error. `path` is put in `path`.
+pub fn get_target_path(
+    path_sysarg: u64,
+    path: &mut Vec<u8>,
+    get_fd_path: impl FnOnce(&mut Vec<u8>) -> i32,
+    read_sysarg_path: impl FnOnce(&mut Vec<u8>) -> i32,
+    resolve_proc_fd_path: impl FnOnce(&mut Vec<u8>) -> i32,
+) -> i32 {
+    if path_sysarg == IGNORE_SYSARG as u64 {
+        return get_fd_path(path);
+    }
+
+    let status = read_sysarg_path(path);
+    if status == 1 {
+        let resolved = resolve_proc_fd_path(path);
+        if resolved >= 0 {
+            return resolved;
+        }
+    }
+    status
+}
+
 /// Port of `int resolve_proc_fd_path(Tracee *tracee, char path[PATH_MAX])`
 /// (`extension/fake_id0/helper_functions.c`): a path through
 /// `/proc/<pid>/fd/<n>` or `/proc/self/fd/<n>` stands for the file that
@@ -4863,6 +4897,102 @@ mod tests {
         assert_eq!(
             handle_symlink_enter_end(&mut tracee, SYSARG_3, SYSARG_3, SYSARG_2),
             0
+        );
+    }
+
+    #[test]
+    fn a_chmod_target_is_the_path_or_the_descriptor() {
+        let mut path = Vec::new();
+
+        // fchmod: the path comes from the descriptor.
+        assert_eq!(
+            get_target_path(
+                IGNORE_SYSARG as u64,
+                &mut path,
+                |path| {
+                    *path = b"/work/file".to_vec();
+                    0
+                },
+                |_| panic!("not by path"),
+                |_| panic!("nothing to resolve"),
+            ),
+            0
+        );
+        assert_eq!(path, b"/work/file");
+
+        // A plain path.
+        assert_eq!(
+            get_target_path(
+                SYSARG_1 as u64,
+                &mut path,
+                |_| panic!("not by descriptor"),
+                |path| {
+                    *path = b"/work/other".to_vec();
+                    0
+                },
+                |_| panic!("nothing to resolve"),
+            ),
+            0
+        );
+        assert_eq!(path, b"/work/other");
+
+        // Outside the guestfs, /proc/self/fd/3: resolved to the file it
+        // names, which is in the guestfs.
+        assert_eq!(
+            get_target_path(
+                SYSARG_1 as u64,
+                &mut path,
+                |_| panic!("not by descriptor"),
+                |path| {
+                    *path = b"/proc/self/fd/3".to_vec();
+                    1
+                },
+                |path| {
+                    assert_eq!(path, b"/proc/self/fd/3");
+                    *path = b"/tmp/file".to_vec();
+                    0
+                },
+            ),
+            0
+        );
+        assert_eq!(path, b"/tmp/file");
+
+        // Resolved outside the guestfs: 1.
+        assert_eq!(
+            get_target_path(
+                SYSARG_1 as u64,
+                &mut path,
+                |_| panic!("not by descriptor"),
+                |path| {
+                    *path = b"/proc/self/fd/3".to_vec();
+                    1
+                },
+                |_| 1,
+            ),
+            1
+        );
+
+        // Not a descriptor link, or unreadable: the read status stands (1),
+        // as does an error.
+        assert_eq!(
+            get_target_path(
+                SYSARG_1 as u64,
+                &mut path,
+                |_| panic!("not by descriptor"),
+                |_| 1,
+                |_| -1,
+            ),
+            1
+        );
+        assert_eq!(
+            get_target_path(
+                SYSARG_1 as u64,
+                &mut path,
+                |_| panic!("not by descriptor"),
+                |_| EACCES,
+                |_| panic!("nothing to resolve"),
+            ),
+            EACCES
         );
     }
 
