@@ -495,6 +495,92 @@ pub fn rename_final(
     }
 }
 
+/// The `RENAME_*` flags of renameat2(2) that matter to [`prepare_rename`].
+pub const RENAME_NOREPLACE: u32 = 1;
+/// Exchange the two names instead of replacing one with the other.
+pub const RENAME_EXCHANGE: u32 = 2;
+
+/// What [`prepare_rename`] decided.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Rename {
+    /// Let the rename go on; the new name is the one the caller gave.
+    Continue,
+    /// The old and new names are the same file: rename the old name onto
+    /// itself (the C pokes the old argument into the new one), a no-op
+    /// behind the very same checks (EROFS, ...).
+    RenameOntoItself,
+    /// The rename would remove a file of a chain: fail with -EBUSY.
+    Busy,
+}
+
+/// Port of `prepare_rename()`: what to do with the rename(2) of `old_path`
+/// to `new_path`, with the renameat2(2) `flags`. Both paths were already
+/// canonicalized. `removed_link` is the faked hard link [`remember_removed_link`]
+/// remembered for the new name, if any.
+///
+/// The files of a chain have to stay where the names of their file point to:
+/// moving one away, or replacing it, left all these names dangling. The
+/// tracee reaches them only by their own names, as they are not listed
+/// (`is_internal_file()`).
+///
+/// The C's `config->removed_link[0] = '\0'` resets are the caller's:
+/// [`Rename::Continue`] and [`Rename::RenameOntoItself`] mean no link was
+/// removed, [`Rename::Busy`] means the rename fails.
+pub fn prepare_rename(
+    old_path: &[u8],
+    new_path: &[u8],
+    flags: u32,
+    removed_link: Option<&[u8]>,
+    lost: &mut LostIntermediates,
+) -> Rename {
+    use crate::is_internal_file;
+
+    let old_internal = is_internal_file(old_path, 0, lost);
+    let new_internal = is_internal_file(new_path, 0, lost);
+
+    // Neither of these removes the new name: RENAME_NOREPLACE fails when it
+    // exists, RENAME_EXCHANGE gives it to the old file.
+    if flags & (RENAME_NOREPLACE | RENAME_EXCHANGE) != 0 {
+        if old_internal || (flags & RENAME_EXCHANGE != 0 && new_internal) {
+            return Rename::Busy;
+        }
+        return Rename::Continue;
+    }
+
+    // The chain of the new name, if any: a faked hard link or an
+    // intermediate -- both remembered above as symbolic links to a name of
+    // this extension -- or a final file.
+    let new_chain = match removed_link.filter(|link| !link.is_empty()) {
+        Some(removed_link) => match read_faked_hard_link(removed_link, lost) {
+            // is_intermediate_of(config->removed_link, config->removed_intermediate)
+            Ok(intermediate) if is_intermediate_of(removed_link, &intermediate) => {
+                removed_link.to_vec()
+            }
+            Ok(intermediate) => intermediate,
+            Err(_) => return if old_internal { Rename::Busy } else { Rename::Continue },
+        },
+        None => match get_chain(new_path, true, lost) {
+            Ok(chain) => chain,
+            Err(_) => return if old_internal { Rename::Busy } else { Rename::Continue },
+        },
+    };
+
+    let old_chain = get_chain(old_path, false, lost);
+    if match &old_chain {
+        Ok(old_chain) => !is_same_entry(old_chain, &new_chain),
+        Err(_) => true,
+    } {
+        if !old_internal && !new_internal {
+            return Rename::Continue;
+        }
+        return Rename::Busy;
+    }
+
+    // Both names are links to the same file -- or are the same name -- in
+    // which case rename(2) does nothing.
+    Rename::RenameOntoItself
+}
+
 /// Port of `is_final_name_of()`: whether `path` is a final file named after
 /// `intermediate`, that is, extends it with a '.' and a link count.
 pub fn is_final_name_of(path: &[u8], intermediate: &[u8]) -> bool {
@@ -2528,6 +2614,77 @@ mod fd_cache_tests {
     }
 
     #[test]
+    fn a_rename_that_replaces_a_chain_file_is_busy() {
+        let dir = Dir::new("rename-busy");
+        let mut lost = LostIntermediates::default();
+        let Some((link, intermediate, final_path)) = make_chain(&dir, &mut lost) else {
+            return;
+        };
+        let mut other = dir.path().to_vec();
+        other.extend_from_slice(b"/other");
+        std::fs::write(sl_path(&other), b"y").unwrap();
+
+        // Replacing a faked hard link is refused.
+        assert_eq!(
+            prepare_rename(&other, &link, 0, None, &mut lost),
+            Rename::Busy
+        );
+        // Replacing one of the files of its chain too.
+        for name in [&intermediate, &final_path] {
+            assert_eq!(
+                prepare_rename(&other, name, 0, None, &mut lost),
+                Rename::Busy,
+                "{}",
+                String::from_utf8_lossy(name)
+            );
+        }
+        // A name that is not part of a chain is replaced as usual.
+        assert_eq!(
+            prepare_rename(&other, b"/nonexistent/new", 0, None, &mut lost),
+            Rename::Continue
+        );
+        // RENAME_NOREPLACE does not replace the new name: the old one
+        // being a chain file is what matters.
+        assert_eq!(
+            prepare_rename(&final_path, &other, RENAME_NOREPLACE, None, &mut lost),
+            Rename::Busy
+        );
+        assert_eq!(
+            prepare_rename(&other, &final_path, RENAME_NOREPLACE, None, &mut lost),
+            Rename::Continue
+        );
+    }
+
+    #[test]
+    fn a_rename_of_a_chain_name_onto_its_own_file_is_a_no_op() {
+        let dir = Dir::new("rename-self");
+        let mut lost = LostIntermediates::default();
+        let Some((link, _intermediate, final_path)) = make_chain(&dir, &mut lost) else {
+            return;
+        };
+        // The final file renamed to its own faked hard link: same file.
+        assert_eq!(
+            prepare_rename(&final_path, &link, 0, None, &mut lost),
+            Rename::RenameOntoItself
+        );
+    }
+
+    #[test]
+    fn get_chain_reads_links_and_final_files() {
+        let dir = Dir::new("get-chain");
+        let mut lost = LostIntermediates::default();
+        let Some((link, intermediate, final_path)) = make_chain(&dir, &mut lost) else {
+            return;
+        };
+        // A faked hard link names its intermediate ...
+        assert_eq!(get_chain(&link, false, &mut lost), Ok(intermediate.clone()));
+        // ... and a final file its intermediate part.
+        assert_eq!(get_chain(&final_path, true, &mut lost), Ok(intermediate));
+        // Anything else names no chain.
+        assert_eq!(get_chain(b"/nonexistent/file", false, &mut lost), Err(-22));
+    }
+
+    #[test]
     fn the_same_descriptor_reuses_its_slot() {
         let mut cache = FdCache::default();
         cache.remember(1, 5, b"/a");
@@ -2977,4 +3134,35 @@ pub fn forget_removed_link(
         }
     }
     status
+}
+
+/// Port of `get_chain()`: the file the path `path` -- a host path -- is a
+/// name of, as a chain name: the intermediate a faked hard link points to
+/// (the link itself when it is that intermediate), or the intermediate part
+/// of a final file's name. `symlink_checked` skips the first step, the
+/// caller having already read the link.
+///
+/// Returns -EINVAL when `path` names no file of a chain.
+pub fn get_chain(
+    path: &[u8],
+    symlink_checked: bool,
+    lost: &mut LostIntermediates,
+) -> Result<Vec<u8>, i32> {
+    if !symlink_checked {
+        if let Ok(intermediate) = read_faked_hard_link(path, lost) {
+            if is_intermediate_of(path, &intermediate) {
+                return Ok(path.to_vec());
+            }
+            return Ok(intermediate);
+        }
+    }
+
+    if !is_final_file(path, lost) {
+        return Err(-22); // -EINVAL
+    }
+
+    match path.iter().rposition(|&c| c == b'.') {
+        Some(dot) => Ok(path[..dot].to_vec()),
+        None => Err(-22),
+    }
 }
