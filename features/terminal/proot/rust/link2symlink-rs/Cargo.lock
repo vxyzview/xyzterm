@@ -28,6 +28,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 name = "link2symlink-rs"
 version = "0.1.0"
 dependencies = [
+ "path-rs",
  "rustix",
  "sysnum-rs",
 ]
@@ -37,6 +38,10 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
+name = "path-rs"
+version = "0.1.0"
 
 [[package]]
 name = "rustix"

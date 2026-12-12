@@ -1673,6 +1673,123 @@ pub fn l2s_link_to_host_path(
     }
 }
 
+/// The suffix the kernel appends to the names of deleted files.
+pub const DELETED_SUFFIX: &[u8] = b" (deleted)";
+
+/// A guest path descriptor was opened through, from `struct { pid_t pid; int fd;
+/// char *path; }` (`fd_paths`): the kernel reports the file a descriptor refers
+/// to by its host path only, and several guest paths lead there when bindings
+/// overlap. The C keeps these entries in a list keyed by descriptor.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FdPath {
+    pub pid: i32,
+    pub fd: i32,
+    /// The guest path, or `None` for an entry that was freed.
+    pub path: Option<Vec<u8>>,
+}
+
+/// `readlink("/proc/<pid>/fd/<fd>")` into `path`: the host path the
+/// descriptor refers to, or -errno. The result keeps the kernel's
+/// " (deleted)" suffix -- [`strip_deleted_suffix`] removes it.
+pub fn readlink_proc_pid_fd(pid: i32, fd: i32, path: &mut Vec<u8>) -> Result<(), i32> {
+    let link = format!("/proc/{pid}/fd/{fd}");
+    let target = std::fs::read_link(&link).map_err(|_| -9)?; // -EBADF
+    use std::os::unix::ffi::OsStrExt;
+    let bytes = target.as_os_str().as_bytes();
+    if bytes.len() >= 4096 {
+        return Err(-36); // -ENAMETOOLONG
+    }
+    *path = bytes.to_vec();
+    Ok(())
+}
+
+/// Strip the kernel's " (deleted)" suffix from a path, as the C does after
+/// `readlink_proc_pid_fd()`: the file itself is still there, only its name is
+/// gone from its directory.
+pub fn strip_deleted_suffix(path: &[u8]) -> &[u8] {
+    if path.len() > DELETED_SUFFIX.len() && path.ends_with(DELETED_SUFFIX) {
+        &path[..path.len() - DELETED_SUFFIX.len()]
+    } else {
+        path
+    }
+}
+
+/// What `handle_linkat_from_proc_fd()` did: the C's return value.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LinkatFromProcFd {
+    /// 1: the copy was made, the syscall is a success with nothing more to do.
+    Handled,
+    /// 0: this wasn't linkat(2) from a deleted file of `/proc/<pid>/fd/`.
+    NotHandled,
+    /// -errno: the copy failed, the syscall is a failure.
+    Failed(i32),
+}
+
+/// Port of `handle_linkat_from_proc_fd()`: the linkat(2) of a file that was
+/// deleted while open -- `/proc/<pid>/fd/<fd>`, whose target ends with
+/// " (deleted)" -- is turned into a copy of its contents to the new name,
+/// since a hard link to it can't be made.
+///
+/// `proc_path` is the already-translated source path, `target_path` the new
+/// name. Both are guest paths here, read by the caller. Returns
+/// [`LinkatFromProcFd::NotHandled`] as long as nothing was written, then
+/// [`LinkatFromProcFd::Handled`] or [`LinkatFromProcFd::Failed`].
+pub fn handle_linkat_from_proc_fd(proc_path: &[u8], target_path: &[u8]) -> LinkatFromProcFd {
+    use std::os::unix::ffi::OsStrExt;
+
+    // The source path has to be under /proc.
+    if !matches!(
+        path_rs::port::compare_paths(Some(proc_path), Some(b"/proc")),
+        path_rs::port::Comparison::Path2IsPrefix
+    ) {
+        return LinkatFromProcFd::NotHandled;
+    }
+
+    // Ensure the provided path is a symlink to a deleted file.
+    let Ok(target) = std::fs::read_link(std::ffi::OsStr::from_bytes(proc_path)) else {
+        return LinkatFromProcFd::NotHandled;
+    };
+    let target = target.as_os_str().as_bytes();
+    if target.len() < 10 || !target.ends_with(DELETED_SUFFIX) {
+        return LinkatFromProcFd::NotHandled;
+    }
+
+    // The source has to be a regular file.
+    let Ok(stats) = std::fs::metadata(std::ffi::OsStr::from_bytes(proc_path)) else {
+        return LinkatFromProcFd::NotHandled;
+    };
+    if !stats.is_file() {
+        return LinkatFromProcFd::NotHandled;
+    }
+
+    // Open the source for reading.
+    let Ok(mut source) = std::fs::File::open(std::ffi::OsStr::from_bytes(proc_path)) else {
+        return LinkatFromProcFd::NotHandled;
+    };
+
+    // Point of no return: from here on, every error is reported.
+    //
+    // Delete the target (it is replaced); its failure is ignored, the
+    // open below reports it.
+    let _ = std::fs::remove_file(std::ffi::OsStr::from_bytes(target_path));
+
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut options = std::fs::OpenOptions::new();
+    options
+        .write(true)
+        .create_new(true)
+        .mode(stats.permissions().mode() & 0o777);
+    let mut target = match options.open(std::ffi::OsStr::from_bytes(target_path)) {
+        Ok(file) => file,
+        Err(error) => return LinkatFromProcFd::Failed(-error_code(&error)),
+    };
+
+    match std::io::copy(&mut source, &mut target) {
+        Ok(_) => LinkatFromProcFd::Handled,
+        Err(error) => LinkatFromProcFd::Failed(-error_code(&error)),
+    }
+}
+
 /// Port of `get_faked_hard_link_type()`: the d_type of what lstat(2)
 /// reports to the tracee for `path`, if it is a faked hard link, or -errno.
 ///
@@ -2323,5 +2440,87 @@ mod dereferenced_link_tests {
             ),
             None
         );
+    }
+}
+
+#[cfg(test)]
+mod proc_fd_tests {
+    use super::*;
+
+    /// A directory under target/, not /tmp: some sandboxes drop symlinks in
+    /// /tmp.
+    fn dir(tag: &str) -> std::path::PathBuf {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target/tmp")
+            .join(format!("l2s-procfd-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn bytes(path: &std::path::Path) -> Vec<u8> {
+        use std::os::unix::ffi::OsStrExt;
+        path.as_os_str().as_bytes().to_vec()
+    }
+
+    #[test]
+    fn a_path_outside_proc_is_not_handled() {
+        let dir = dir("outside");
+        let target = dir.join("target");
+        assert_eq!(
+            handle_linkat_from_proc_fd(&bytes(&dir), &bytes(&target)),
+            LinkatFromProcFd::NotHandled
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_proc_path_that_is_not_a_deleted_link_is_not_handled() {
+        let dir = dir("notdeleted");
+        let target = dir.join("target");
+        // /proc/self/fd/<fd> of a file that is still there: no "(deleted)".
+        let file = std::fs::File::open("/proc/self/exe").unwrap();
+        use std::os::fd::AsRawFd;
+        let proc_path = format!("/proc/self/fd/{}", file.as_raw_fd());
+        assert_eq!(
+            handle_linkat_from_proc_fd(proc_path.as_bytes(), &bytes(&target)),
+            LinkatFromProcFd::NotHandled
+        );
+        assert!(!target.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_deleted_file_is_copied_to_the_new_name() {
+        let dir = dir("copy");
+        let gone = dir.join("gone");
+        std::fs::write(&gone, b"contents").unwrap();
+        let open = std::fs::File::open(&gone).unwrap();
+        use std::os::fd::AsRawFd;
+        std::fs::remove_file(&gone).unwrap();
+        let proc_path = format!("/proc/self/fd/{}", open.as_raw_fd());
+
+        let target = dir.join("target");
+        assert_eq!(
+            handle_linkat_from_proc_fd(proc_path.as_bytes(), &bytes(&target)),
+            LinkatFromProcFd::Handled
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), b"contents");
+        // The source's contents were consumed: it is still open under its
+        // (deleted) name, at end of file.
+        assert_eq!(std::fs::read(&proc_path).unwrap(), b"");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_deleted_suffix_is_stripped() {
+        assert_eq!(strip_deleted_suffix(b"/dir/file (deleted)"), b"/dir/file");
+        assert_eq!(strip_deleted_suffix(b"/dir/file"), b"/dir/file");
+        // Only the suffix, and only at the end.
+        assert_eq!(
+            strip_deleted_suffix(b"/dir/ (deleted)/file"),
+            b"/dir/ (deleted)/file"
+        );
+        assert_eq!(strip_deleted_suffix(b" (deleted)"), b" (deleted)");
     }
 }
