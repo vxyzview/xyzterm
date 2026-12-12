@@ -552,6 +552,35 @@ pub fn canonicalize<H: Host>(
     )
 }
 
+/// Port of `guest_canonicalize()`: canonicalize `user_path` in the guest
+/// namespace -- relative to the working directory `cwd` when it is relative --
+/// and chop the final "/" or "/." so the result can be used as a binding key.
+pub fn guest_canonicalize<H: Host>(
+    host: &mut H,
+    cwd: &str,
+    user_path: &str,
+) -> Result<String, i32> {
+    let mut guest_path = if user_path.starts_with('/') {
+        "/".to_string()
+    } else {
+        cwd.to_string()
+    };
+
+    canonicalize(host, user_path, true, &mut guest_path, 0)?;
+    // Remove the trailing "/" or "/." canonicalize() keeps to tell a
+    // directory is expected, "/" and "/." becoming "/".
+    let bytes = guest_path.as_bytes();
+    let length = bytes.len();
+    let chopped = if length >= 2 && bytes[length - 2] == b'/' && bytes[length - 1] == b'.' {
+        &bytes[..if length > 2 { length - 2 } else { 1 }]
+    } else if length > 1 && bytes[length - 1] == b'/' {
+        &bytes[..length - 1]
+    } else {
+        bytes
+    };
+    Ok(String::from_utf8_lossy(chopped).into_owned())
+}
+
 /// Port of `canonicalize_in_root()`: canonicalize `user_path` as if `root`,
 /// a canonicalized guest path, were the root directory, like openat(2) with
 /// RESOLVE_IN_ROOT.
@@ -1274,6 +1303,36 @@ mod translate_tests {
         assert_eq!(
             translate_path_guest(&mut host, &cwd, AT_FDCWD, "file", true, true),
             Err(-36)
+        );
+    }
+
+    #[test]
+    fn a_guest_path_is_canonicalized_and_chopped() {
+        let mut host = FakeHost::root();
+
+        // An absolute path: the finality is chopped. Guest paths here are
+        // guest-namespace paths: the host maps "/" to "/root".
+        assert_eq!(
+            guest_canonicalize(&mut host, "/tmp", "/bin/sh"),
+            Ok("/bin/sh".to_string())
+        );
+        assert_eq!(
+            guest_canonicalize(&mut host, "/tmp", "/bin/./"),
+            Ok("/bin".to_string())
+        );
+        // A relative one is taken from the working directory.
+        assert_eq!(
+            guest_canonicalize(&mut host, "/bin", "sh-link"),
+            Ok("/bin/sh".to_string())
+        );
+        // "/" stays "/", a missing path is an -errno.
+        assert_eq!(
+            guest_canonicalize(&mut host, "/bin", "/"),
+            Ok("/".to_string())
+        );
+        assert_eq!(
+            guest_canonicalize(&mut host, "/bin", "/no/such"),
+            Err(-2)
         );
     }
 
