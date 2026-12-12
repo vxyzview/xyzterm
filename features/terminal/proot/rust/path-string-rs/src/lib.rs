@@ -507,6 +507,16 @@ fn parse_proc_fd(referrer: &[u8]) -> Option<(i32, i32)> {
     Some((pid, fd))
 }
 
+/// Port of `static bool open_derefs_final(word_t flags)` (`syscall/enter.c`):
+/// whether the final component of the path that open(2)-like syscalls open
+/// with `flags` is dereferenced when it is a symbolic link.
+pub fn open_derefs_final(flags: u64) -> bool {
+    const O_NOFOLLOW: u64 = 0o400000;
+    const O_EXCL: u64 = 0o200;
+    const O_CREAT: u64 = 0o100;
+    (flags & O_NOFOLLOW) == 0 && ((flags & O_EXCL) == 0 || (flags & O_CREAT) == 0)
+}
+
 /// Port of `is_proc_userns_file()`: whether `path` is one of
 /// `/proc/<pid|self>/{uid_map,gid_map,setgroups}`, which sandbox helpers
 /// like bubblewrap write to during user-namespace setup.
@@ -614,6 +624,20 @@ pub fn translate_path2_parent<T: Fn(i32, &[u8], bool) -> Result<Vec<u8>, i32>>(
 #[cfg(test)]
 mod translate_tests {
     use super::*;
+
+    #[test]
+    fn the_final_component_is_dereferenced_unless_nofollow_or_excl_creat() {
+        // Plain opens follow a symlink.
+        assert!(open_derefs_final(0));
+        // O_NOFOLLOW never does.
+        assert!(!open_derefs_final(0o400000));
+        // O_EXCL alone (without O_CREAT) still does.
+        assert!(open_derefs_final(0o200));
+        // O_CREAT alone still does.
+        assert!(open_derefs_final(0o100));
+        // O_EXCL | O_CREAT does not.
+        assert!(!open_derefs_final(0o300));
+    }
 
     #[test]
     fn a_userns_file_is_only_redirected_for_writes() {
