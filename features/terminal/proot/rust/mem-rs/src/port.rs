@@ -217,6 +217,23 @@ pub fn read_string(memory: &dyn RemoteMemory, address: u64, dest: &mut [u8]) -> 
     read_string_by_words(memory, address, dest)
 }
 
+/// `read_path(tracee, dest_tracer, src_tracee)`: copies to `dest` at most
+/// `PATH_MAX` bytes -- including the end-of-string terminator -- from the
+/// string at `address`. Returns the length of the string, terminator
+/// included, or -errno (and -ENAMETOOLONG when the string doesn't fit).
+pub fn read_path(memory: &dyn RemoteMemory, address: u64, dest: &mut [u8]) -> Result<usize, i32> {
+    /// `PATH_MAX`.
+    const PATH_MAX: usize = 4096;
+
+    let length = dest.len().min(PATH_MAX);
+    let dest = &mut dest[..length];
+    let status = read_string(memory, address, dest)?;
+    if status >= PATH_MAX {
+        return Err(-36); // -ENAMETOOLONG
+    }
+    Ok(status)
+}
+
 /// The word-by-word fallback of `read_string()`.
 fn read_string_by_words(
     memory: &dyn RemoteMemory,
@@ -518,6 +535,20 @@ mod tests {
         let mut dest = [0u8; 11];
         read_data(&memory, 0, &mut dest).unwrap();
         assert_eq!(dest, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+    }
+
+    #[test]
+    fn read_path_refuses_a_string_that_does_not_fit() {
+        let memory = Image::new(8192, 8);
+        memory.write(100, b"/tmp/a\0");
+        let mut dest = [0u8; 4096];
+        assert_eq!(read_path(&memory, 100, &mut dest), Ok(7));
+
+        // A string without terminator in PATH_MAX bytes: -ENAMETOOLONG.
+        for offset in 0..4096 {
+            memory.write(200 + offset, b"x");
+        }
+        assert_eq!(read_path(&memory, 200, &mut dest), Err(-36));
     }
 
     #[test]

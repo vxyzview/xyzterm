@@ -14,6 +14,6 @@
 pub mod port;
 
 pub use port::{
-    alloc_mem, clear_mem, load_word, peek_word, poke_word, read_data, read_string, store_word,
-    untag_pointer, write_data, writev_data, RemoteMemory, ShortRead,
+    alloc_mem, clear_mem, load_word, peek_word, poke_word, read_data, read_path, read_string,
+    store_word, untag_pointer, write_data, writev_data, RemoteMemory, ShortRead,
 };
