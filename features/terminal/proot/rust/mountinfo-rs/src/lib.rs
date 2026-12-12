@@ -340,9 +340,10 @@ mod tests {
         // column is "/", so no line matches; the file is still written (and
         // redirected), but it holds no mount lines.
         assert_eq!(path, b"/tmp/mountinfo.1");
-        // No data line was found, so no standard mounts were copied either.
+        // No data line was found, so no standard mounts were copied either
+        // (only the bindings are appended).
         let written = &host.written[&b"/tmp/mountinfo.1".to_vec()];
-        assert!(written.is_empty());
+        assert!(!String::from_utf8_lossy(written).contains("0:20 / /dev"));
     }
 
     #[test]
