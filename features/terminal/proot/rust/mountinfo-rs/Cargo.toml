@@ -1,0 +1,12 @@
+[package]
+name = "mountinfo-rs"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Rust port of proot's mountinfo extension (synthesized /proc/<pid>/mountinfo)"
+
+[dependencies]
+binding-rs = { path = "../binding-rs" }
+path-string-rs = { path = "../path-string-rs" }
+path-rs = { path = "../path-rs" }
+sysnum-rs = { path = "../sysnum-rs" }
