@@ -553,6 +553,76 @@ where
     }
 }
 
+/// What answering a request needs besides the request itself: the socket's
+/// port ID, the host's interfaces and addresses, and the relayed route dump.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RequestContext<'a> {
+    pub port_id: u32,
+    pub host_links: &'a [HostLink],
+    pub host_addrs: &'a [HostAddr],
+    pub route_dump: Option<usize>,
+}
+
+/// Port of `build_fake_netlink_reply()` (`syscall/enter.c`): read the first
+/// bytes of the request the tracee sends from `buf_addr` (`buf_len` bytes),
+/// as far as the reply depends on them, and answer it, see
+/// [`answer_fake_netlink_request`].
+///
+/// `read_data(address, length)` reads the tracee's memory.
+pub fn build_fake_netlink_reply(
+    buf_addr: u64,
+    buf_len: u64,
+    read_data: impl FnOnce(u64, usize) -> Option<Vec<u8>>,
+    out: &mut [u8],
+    max: usize,
+    request: &RequestContext,
+) -> usize {
+    /// `sizeof(struct nlmsghdr)`.
+    const NLMSG_HDRLEN: usize = 16;
+    /// `sizeof(req)`, the C's stack buffer.
+    const REQ_SIZE: usize = 256;
+
+    let mut req = Vec::new();
+    if buf_addr != 0 && buf_len as usize >= NLMSG_HDRLEN {
+        let req_len = (buf_len as usize).min(REQ_SIZE);
+        req = read_data(buf_addr, req_len).unwrap_or_default();
+    }
+
+    answer_fake_netlink_request(
+        &req,
+        out,
+        max,
+        request.port_id,
+        request.host_links,
+        request.host_addrs,
+        request.route_dump,
+    )
+}
+
+/// Port of `read_fake_netlink_requests()` (`syscall/enter.c`): answer the
+/// requests the tracees wrote on the fake socket with write(2) & co., which
+/// went to its peer. Each answer replaces the pending reply, as for a
+/// request sent with sendto(2), so the latest request is the one answered.
+/// The kernel would answer the datagrams shorter than a message with
+/// nothing.
+///
+/// `read_peer(buffer)` reads one datagram from the peer (returning its size,
+/// `None` when there is none left), and `answer(req)` answers it.
+pub fn read_fake_netlink_requests(
+    mut read_peer: impl FnMut(&mut [u8]) -> Option<usize>,
+    mut answer: impl FnMut(&[u8]),
+) {
+    /// `sizeof(struct nlmsghdr)`.
+    const NLMSG_HDRLEN: usize = 16;
+
+    let mut req = [0u8; 256];
+    while let Some(size) = read_peer(&mut req) {
+        if size >= NLMSG_HDRLEN {
+            answer(&req[..size]);
+        }
+    }
+}
+
 /// Port of `msghdr_first_iovec()`: fetch the base address and length of
 /// the first iovec of the struct msghdr at `msghdr_addr` in the tracee's
 /// memory, which is where the netlink callers we care about put their
@@ -1242,6 +1312,90 @@ fn cstring(text: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fake_reply_reads_the_request_first() {
+        let request = RequestContext::default();
+
+        // A request sent with sendto(2): its first bytes are read, and
+        // answered as such (a GETLINK dump gets an NLMSG_DONE).
+        let mut getlink = Vec::new();
+        getlink.extend_from_slice(&20u32.to_ne_bytes()); // nlmsg_len
+        getlink.extend_from_slice(&18u16.to_ne_bytes()); // RTM_GETLINK
+        getlink.extend_from_slice(&0x300u16.to_ne_bytes()); // NLM_F_DUMP
+        getlink.extend_from_slice(&7u32.to_ne_bytes()); // seq
+        getlink.resize(20, 0);
+        let mut out = [0u8; 512];
+        let len = build_fake_netlink_reply(
+            0x1000,
+            getlink.len() as u64,
+            |address, length| {
+                assert_eq!(address, 0x1000);
+                assert_eq!(length, 20);
+                Some(getlink.clone())
+            },
+            &mut out,
+            512,
+            &request,
+        );
+        // A dump: the host's interfaces (none here, so a synthetic
+        // loopback), then the NLMSG_DONE.
+        assert!(len > 16);
+        let mut off = 0;
+        let mut last_type = 0;
+        while off + 16 <= len {
+            let mlen = u32::from_ne_bytes(out[off..off + 4].try_into().unwrap()) as usize;
+            last_type = u16::from_ne_bytes(out[off + 4..off + 6].try_into().unwrap());
+            if mlen < 16 {
+                break;
+            }
+            off += (mlen + 3) & !3;
+        }
+        assert_eq!(last_type, NLMSG_DONE);
+        assert_eq!(off, len);
+
+        // Too short to be a message: nothing is read, an invalid-argument
+        // error is answered.
+        let len = build_fake_netlink_reply(
+            0x1000,
+            8,
+            |_, _| panic!("not read"),
+            &mut out,
+            512,
+            &request,
+        );
+        assert!(len >= 16);
+        assert_eq!(
+            u16::from_ne_bytes(out[4..6].try_into().unwrap()),
+            NLMSG_ERROR
+        );
+
+        // A NULL buffer: the same.
+        let len =
+            build_fake_netlink_reply(0, 64, |_, _| panic!("not read"), &mut out, 512, &request);
+        assert_eq!(
+            u16::from_ne_bytes(out[4..6].try_into().unwrap()),
+            NLMSG_ERROR
+        );
+        assert!(len >= 16);
+    }
+
+    #[test]
+    fn written_requests_are_answered() {
+        // Two datagrams, then none: both are answered, the short one is not.
+        let datagrams: Vec<Vec<u8>> = vec![vec![1u8; 16], vec![2u8; 4], vec![3u8; 20]];
+        let mut read = datagrams.into_iter();
+        let mut answered = Vec::new();
+        read_fake_netlink_requests(
+            |buffer: &mut [u8]| {
+                let next = read.next()?;
+                buffer[..next.len()].copy_from_slice(&next);
+                Some(next.len())
+            },
+            |req| answered.push(req.to_vec()),
+        );
+        assert_eq!(answered, vec![vec![1u8; 16], vec![3u8; 20]]);
+    }
 
     /// Read one nlmsghdr at `at`.
     fn header(buf: &[u8], at: usize) -> (u32, u16, u16, u32, u32) {
