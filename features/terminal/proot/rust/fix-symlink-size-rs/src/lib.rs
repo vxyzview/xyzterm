@@ -892,6 +892,113 @@ pub fn utimensat_permitted(
     0
 }
 
+/// The extended attribute an ACL is set through (`ACL_ACCESS_XATTR`).
+pub const ACL_ACCESS_XATTR: &[u8] = b"system.posix_acl_access";
+
+/// Port of `int handle_acl_enter_end(Tracee *tracee, Reg path_sysarg, Reg
+/// fd_sysarg, Config *config)` (`extension/fake_id0/chmod.c`).
+///
+/// An ACL is only tracked when it is set on the access ACL attribute of a
+/// file of the guestfs that has a meta file, by its owner or root: the path is
+/// then left pending (`pending`) for `handle_acl_exit_end()`, which copies the
+/// permission bits the kernel derives from it. Any other call is left to the
+/// kernel.
+///
+/// `name` is the attribute name the SYSARG_2 address holds (the C reads
+/// `sizeof(ACL_ACCESS_XATTR)` bytes, NUL included); `target` is
+/// `get_target_path()`'s status and path.
+///
+/// Returns -EPERM when the user may not set the ACL, 0 otherwise; `pending`
+/// is set to the path to track.
+pub fn handle_acl_enter_end(
+    name: &[u8],
+    target: i32,
+    path: &[u8],
+    meta_exists: bool,
+    config: &FakeId,
+    owner: u32,
+    pending: &mut Option<Vec<u8>>,
+) -> i32 {
+    *pending = None;
+
+    // The name must be the ACL attribute, read whole and NUL terminated:
+    // read_string() answers the length with the NUL.
+    if name.len() != ACL_ACCESS_XATTR.len() + 1
+        || name.last() != Some(&0)
+        || &name[..name.len() - 1] != ACL_ACCESS_XATTR
+    {
+        return 0;
+    }
+
+    if target != 0 || !meta_exists {
+        return 0;
+    }
+
+    if config.euid != owner && config.euid != 0 {
+        return EPERM;
+    }
+
+    *pending = Some(path.to_vec());
+    0
+}
+
+/// Port of `int handle_acl_exit_end(Tracee *tracee, Config *config)`
+/// (`extension/fake_id0/chmod.c`): copies the permission bits the real file
+/// got from the ACL into the meta file (keeping its set-id bits), when the
+/// syscall succeeded, the meta file exists and the file can be lstat'ed,
+/// then gives the real file back the mode `get_real_mode()` keeps.
+///
+/// `pending` is the path `handle_acl_enter_end()` left, `result` the syscall
+/// result, `statl_mode` the file's mode (`None` if lstat failed), `read_meta`
+/// the meta file's content, and `meta` its operations.
+///
+///
+/// Returns whether the meta file was written; the pending path is always
+/// forgotten afterwards.
+pub fn handle_acl_exit_end(
+    pending: &mut Option<Vec<u8>>,
+    result: i32,
+    statl_mode: Option<u32>,
+    read_meta: MetaEntry,
+    meta: &mut dyn AclExitMetaFile,
+) -> bool {
+    if pending.take().is_none() {
+        return false;
+    }
+
+    if result != 0 || !meta.exists() {
+        return false;
+    }
+    let statl_mode = match statl_mode {
+        Some(mode) => mode,
+        None => return false,
+    };
+
+    let (mode, owner, group) = read_meta;
+    let mode = (mode & 0o7000) | (statl_mode & 0o777);
+    if meta.write((mode, owner, group)) != 0 {
+        return false;
+    }
+
+    let real_mode = meta.real_mode(mode);
+    if real_mode != statl_mode & 0o7777 {
+        meta.chmod(real_mode);
+    }
+    true
+}
+
+/// The meta file operations of [`handle_acl_exit_end`].
+pub trait AclExitMetaFile {
+    /// `path_exists(meta_path) == 0`.
+    fn exists(&self) -> bool;
+    /// `write_meta_file(meta_path, mode, owner, group, 0, config)`.
+    fn write(&mut self, meta: MetaEntry) -> i32;
+    /// `get_real_mode(mode, config->pending_path)`.
+    fn real_mode(&mut self, mode: u32) -> u32;
+    /// `chmod(config->pending_path, mode)`.
+    fn chmod(&mut self, mode: u32);
+}
+
 /// Port of `int handle_chmod_enter_end(Tracee *tracee, Reg path_sysarg,
 /// Reg mode_sysarg, Reg fd_sysarg, Reg dirfd_sysarg, Config *config)`
 /// (`extension/fake_id0/chmod.c`), once the path is known: the checks a
@@ -4898,6 +5005,198 @@ mod tests {
             handle_symlink_enter_end(&mut tracee, SYSARG_3, SYSARG_3, SYSARG_2),
             0
         );
+    }
+
+    #[test]
+    fn an_acl_is_tracked_only_for_the_owner_of_a_meta_file() {
+        let config = FakeId {
+            euid: 1000,
+            egid: 100,
+            ..FakeId::default()
+        };
+        let mut pending = None;
+
+        // The access ACL attribute, NUL terminated, of a file with a meta
+        // file, owned by the user: tracked.
+        assert_eq!(
+            handle_acl_enter_end(
+                b"system.posix_acl_access\0",
+                0,
+                b"/work/file",
+                true,
+                &config,
+                1000,
+                &mut pending,
+            ),
+            0
+        );
+        assert_eq!(pending, Some(b"/work/file".to_vec()));
+
+        // Another attribute: not tracked.
+        assert_eq!(
+            handle_acl_enter_end(
+                b"system.posix_acl_default\0",
+                0,
+                b"/work/file",
+                true,
+                &config,
+                1000,
+                &mut pending,
+            ),
+            0
+        );
+        assert_eq!(pending, None);
+
+        // Not read whole (no NUL): not tracked.
+        assert_eq!(
+            handle_acl_enter_end(
+                b"system.posix_acl_access",
+                0,
+                b"/work/file",
+                true,
+                &config,
+                1000,
+                &mut pending,
+            ),
+            0
+        );
+        assert_eq!(pending, None);
+
+        // No meta file, or a path outside the guestfs: not tracked.
+        assert_eq!(
+            handle_acl_enter_end(
+                b"system.posix_acl_access\0",
+                0,
+                b"/work/file",
+                false,
+                &config,
+                1000,
+                &mut pending,
+            ),
+            0
+        );
+        assert_eq!(
+            handle_acl_enter_end(
+                b"system.posix_acl_access\0",
+                1,
+                b"/work/file",
+                true,
+                &config,
+                1000,
+                &mut pending,
+            ),
+            0
+        );
+        assert_eq!(pending, None);
+
+        // A file of another user: -EPERM, unless root.
+        assert_eq!(
+            handle_acl_enter_end(
+                b"system.posix_acl_access\0",
+                0,
+                b"/work/file",
+                true,
+                &config,
+                1001,
+                &mut pending,
+            ),
+            EPERM
+        );
+        let root = FakeId { euid: 0, ..config };
+        assert_eq!(
+            handle_acl_enter_end(
+                b"system.posix_acl_access\0",
+                0,
+                b"/work/file",
+                true,
+                &root,
+                1001,
+                &mut pending,
+            ),
+            0
+        );
+        assert_eq!(pending, Some(b"/work/file".to_vec()));
+    }
+
+    /// A meta file that records what is done to it.
+    struct FakeMetaFile {
+        exists: bool,
+        written: Option<MetaEntry>,
+        chmodded: Option<u32>,
+    }
+
+    impl AclExitMetaFile for FakeMetaFile {
+        fn exists(&self) -> bool {
+            self.exists
+        }
+        fn write(&mut self, meta: MetaEntry) -> i32 {
+            self.written = Some(meta);
+            0
+        }
+        fn real_mode(&mut self, mode: u32) -> u32 {
+            mode | 0o100
+        }
+        fn chmod(&mut self, mode: u32) {
+            self.chmodded = Some(mode);
+        }
+    }
+
+    #[test]
+    fn the_acl_exit_copies_the_kernels_permission_bits_to_the_meta_file() {
+        // The kernel gave the file 0640 through the ACL: the meta file
+        // keeps its set-id bits and gets the new permissions.
+        let mut pending = Some(b"/work/file".to_vec());
+        let mut meta = FakeMetaFile {
+            exists: true,
+            written: None,
+            chmodded: None,
+        };
+        assert!(handle_acl_exit_end(
+            &mut pending,
+            0,
+            Some(0o100640),
+            (0o4755, 1000, 100),
+            &mut meta,
+        ));
+        assert_eq!(pending, None);
+        assert_eq!(meta.written, Some((0o4640, 1000, 100)));
+        // The real file gets the real mode back: 0o4640 with search access.
+        assert_eq!(meta.chmodded, Some(0o4740));
+
+        // Nothing pending: nothing done.
+        let mut pending = None;
+        let mut meta = FakeMetaFile {
+            exists: true,
+            written: None,
+            chmodded: None,
+        };
+        assert!(!handle_acl_exit_end(
+            &mut pending,
+            0,
+            Some(0o100640),
+            (0o4755, 1000, 100),
+            &mut meta,
+        ));
+        assert_eq!(meta.written, None);
+        assert_eq!(meta.chmodded, None);
+
+        // The syscall failed, or the file is gone: nothing written, the
+        // pending path forgotten.
+        let mut pending = Some(b"/work/file".to_vec());
+        let mut meta = FakeMetaFile {
+            exists: true,
+            written: None,
+            chmodded: None,
+        };
+        assert!(!handle_acl_exit_end(
+            &mut pending,
+            EACCES,
+            Some(0o100640),
+            (0o4755, 1000, 100),
+            &mut meta,
+        ));
+        assert_eq!(pending, None);
+        assert_eq!(meta.written, None);
     }
 
     #[test]
