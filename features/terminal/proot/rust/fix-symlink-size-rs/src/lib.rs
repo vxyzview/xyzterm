@@ -867,6 +867,8 @@ pub const O_RDONLY: u64 = 0;
 pub const O_WRONLY: u64 = 0o1;
 pub const O_RDWR: u64 = 0o2;
 pub const O_CREAT: u64 = 0o100;
+pub const O_EXCL: u64 = 0o200;
+pub const O_NOFOLLOW: u64 = 0o400000;
 
 /// Port of `int handle_open_enter_end(Tracee *tracee, Reg fd_sysarg, Reg
 /// path_sysarg, Reg flags_sysarg, Reg mode_sysarg, Config *config)`
@@ -1213,6 +1215,13 @@ pub fn empty_path_at_cwd(dir_fd: i32, path: &mut Vec<u8>, reg_value: u64, flags:
     if path.is_empty() && dir_fd == AT_FDCWD && (flags & AT_EMPTY_PATH) != 0 && reg_value != 0 {
         *path = b".".to_vec();
     }
+}
+
+/// Port of `static bool open_derefs_final(word_t flags)`
+/// (`syscall/enter.c`): whether opening with these flags follows the final
+/// component (REGULAR) or not (SYMLINK).
+pub fn open_derefs_final(flags: u64) -> bool {
+    (flags & O_NOFOLLOW) == 0 && ((flags & O_EXCL) == 0 || (flags & O_CREAT) == 0)
 }
 
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
@@ -1991,6 +2000,20 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn an_open_follows_the_final_component_unless_it_creates_or_keeps_it() {
+        // Plain open: followed.
+        assert!(open_derefs_final(O_RDONLY));
+        // O_NOFOLLOW: not followed.
+        assert!(!open_derefs_final(O_NOFOLLOW));
+        // O_EXCL alone: followed (there is no file to create).
+        assert!(open_derefs_final(O_EXCL));
+        // O_EXCL with O_CREAT: not followed, the file is new.
+        assert!(!open_derefs_final(O_EXCL | O_CREAT));
+        // O_CREAT alone: followed, the file may exist.
+        assert!(open_derefs_final(O_CREAT));
     }
 
     #[test]
