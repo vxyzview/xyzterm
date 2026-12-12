@@ -1524,6 +1524,137 @@ where
     })
 }
 
+/// Port of the `tracee != NULL` case of `realpath2()`: canonicalize `path`
+/// in the guest namespace of the tracee, as a host path.
+///
+/// `translate_path` is `translate_path(tracee, host_path, AT_FDCWD, path,
+/// deref_final)`, which the caller provides (path-canon-rs's
+/// `translate_path_guest()` with the descriptor's guest path resolved by
+/// `get_fd_guest_path()`); the nominal case (no tracee) is path-rs's
+/// `realpath2()`.
+pub fn realpath2<F>(path: &[u8], deref_final: bool, translate_path: F) -> Result<Vec<u8>, i32>
+where
+    F: FnOnce(&[u8], bool) -> Result<Vec<u8>, i32>,
+{
+    translate_path(path, deref_final)
+}
+
+/// `AT_FDCWD`: a relative path is then relative to the working directory.
+pub const AT_FDCWD: i32 = -100;
+
+/// Port of `guest_realpath()`: the canonicalized guest path of `path`,
+/// relative to the guest `cwd` when it is relative.
+///
+/// `canonicalize` is `canonicalize(tracee, joined, deref_final, guest_path,
+/// 0)`, the guest-namespace canonicalization of path-canon-rs; when there is
+/// no tracee, `nominal` is `realpath2()` of path-rs instead (the C returns it
+/// right away).
+pub fn guest_realpath<C>(
+    cwd: &[u8],
+    path: &[u8],
+    deref_final: bool,
+    canonicalize: C,
+) -> Result<Vec<u8>, i32>
+where
+    C: FnOnce(&[u8], bool, &mut Vec<u8>) -> Result<(), i32>,
+{
+    let base: &[u8] = if path.first() == Some(&b'/') {
+        b"/"
+    } else {
+        if cwd.len() >= PATH_MAX {
+            return Err(-36); // -ENAMETOOLONG
+        }
+        cwd
+    };
+
+    let joined = path_rs::port::join_paths_bytes(base, path)?;
+
+    let mut guest_path = b"/".to_vec();
+    canonicalize(&joined, deref_final, &mut guest_path)?;
+    Ok(guest_path)
+}
+
+/// Port of `getcwd2()`: the guest working directory, from the tracee's
+/// file-system when there is one, the real one otherwise.
+pub fn getcwd2(tracee_cwd: Option<&[u8]>) -> Result<Vec<u8>, i32> {
+    match tracee_cwd {
+        Some(cwd) => {
+            if cwd.len() >= PATH_MAX {
+                return Err(-36); // -ENAMETOOLONG
+            }
+            Ok(cwd.to_vec())
+        }
+        None => path_rs::port::getcwd2(),
+    }
+}
+
+#[cfg(test)]
+mod realpath_tests {
+    use super::*;
+
+    fn canonicalize_with_root(
+        joined: &[u8],
+        deref_final: bool,
+        guest_path: &mut Vec<u8>,
+    ) -> Result<(), i32> {
+        // A tiny guest namespace: "/bin/sh" is a file, everything else is
+        // a directory, links are followed once.
+        let _ = deref_final;
+        let path = String::from_utf8_lossy(joined);
+        if path == "/bin/sh-link" {
+            *guest_path = b"/bin/sh".to_vec();
+            return Ok(());
+        }
+        if path.starts_with("/bin/sh") && path != "/bin/sh" {
+            return Err(-2); // -ENOENT
+        }
+        *guest_path = path.into_owned().into_bytes();
+        Ok(())
+    }
+
+    #[test]
+    fn an_absolute_path_is_canonicalized_from_the_root() {
+        let path = guest_realpath(b"/tmp", b"/bin/sh", true, canonicalize_with_root);
+        assert_eq!(path, Ok(b"/bin/sh".to_vec()));
+    }
+
+    #[test]
+    fn a_relative_path_is_canonicalized_from_the_cwd() {
+        let path = guest_realpath(b"/bin", b"sh", true, canonicalize_with_root);
+        assert_eq!(path, Ok(b"/bin/sh".to_vec()));
+        let path = guest_realpath(b"/bin", b"sh-link", true, canonicalize_with_root);
+        assert_eq!(path, Ok(b"/bin/sh".to_vec()));
+        // The canonicalization error is the C's -errno.
+        let path = guest_realpath(b"/bin", b"sh/nothing", true, canonicalize_with_root);
+        assert_eq!(path, Err(-2));
+    }
+
+    #[test]
+    fn a_too_long_cwd_is_an_anametoolong() {
+        let long = vec![b'a'; PATH_MAX + 1];
+        let path = guest_realpath(&long, b"x", true, canonicalize_with_root);
+        assert_eq!(path, Err(-36));
+    }
+
+    #[test]
+    fn the_working_directory_comes_from_the_tracee_or_the_process() {
+        assert_eq!(getcwd2(Some(b"/root/tmp")), Ok(b"/root/tmp".to_vec()));
+        let real = path_rs::port::getcwd2().unwrap();
+        assert_eq!(getcwd2(None), Ok(real));
+        assert_eq!(getcwd2(Some(&vec![b'a'; PATH_MAX + 1])), Err(-36));
+    }
+
+    #[test]
+    fn realpath2_delegates_to_the_translation() {
+        let path = realpath2(b"/bin/sh", true, |path, deref| {
+            assert_eq!(path, b"/bin/sh");
+            assert!(deref);
+            Ok(b"/root/bin/sh".to_vec())
+        });
+        assert_eq!(path, Ok(b"/root/bin/sh".to_vec()));
+    }
+}
+
 #[cfg(test)]
 mod foreach_fd_tests {
     use super::*;

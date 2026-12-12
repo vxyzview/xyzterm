@@ -7,3 +7,6 @@ description = "Rust port of proot path string helpers (path/path.c)"
 
 [dependencies]
 note-rs = { path = "../note-rs" }
+
+[dependencies.path-rs]
+path = "../path-rs"
