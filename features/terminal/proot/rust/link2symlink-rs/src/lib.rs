@@ -9,6 +9,129 @@
 /// link2symlink.c; the app build does not define USERLAND).
 pub const PREFIX: &[u8] = b".l2s.";
 
+/// The number of slots of the `fd_cache` (FD_CACHE_SIZE).
+pub const FD_CACHE_SIZE: usize = 64;
+
+/// One entry of `fd_cache`: the link a descriptor was opened through.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FdCacheEntry {
+    pub pid: i32,
+    pub fd: i32,
+    pub link: Vec<u8>,
+}
+
+/// The `fd_cache` of the C code: the faked hard links descriptors were
+/// opened through, so a file of the l2s directory can be reported by the name
+/// the tracee used. Descriptors outlive the process that opened them and
+/// threads don't share their pid, hence the pid in each entry.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FdCache {
+    entries: [Option<FdCacheEntry>; FD_CACHE_SIZE],
+    index: usize,
+}
+
+impl Default for FdCache {
+    fn default() -> Self {
+        Self {
+            entries: std::array::from_fn(|_| None),
+            index: 0,
+        }
+    }
+}
+
+impl FdCache {
+    /// Port of `remember_fd()`: remember that `fd` of `pid` was opened
+    /// through `link`, reusing the entry of that very descriptor if any.
+    pub fn remember(&mut self, pid: i32, fd: i32, link: &[u8]) {
+        let slot = (0..FD_CACHE_SIZE)
+            .find(|&index| match &self.entries[index] {
+                Some(entry) => entry.pid == pid && entry.fd == fd,
+                None => false,
+            })
+            .unwrap_or_else(|| {
+                let slot = self.index;
+                self.index = (self.index + 1) % FD_CACHE_SIZE;
+                slot
+            });
+
+        self.entries[slot] = Some(FdCacheEntry {
+            pid,
+            fd,
+            link: link.to_vec(),
+        });
+    }
+
+    /// Port of `recall_fd()`: the faked hard link that leads to `host_path`
+    /// among the remembered ones, or `None`. Entries of `pid` are tried
+    /// before the ones of other processes, and the entry of `fd` itself
+    /// before any other of its process; an entry only counts when it still
+    /// resolves to `host_path`, so a stale one is never reported.
+    pub fn recall(
+        &self,
+        pid: i32,
+        fd: i32,
+        host_path: &[u8],
+        lost: &mut LostIntermediates,
+    ) -> Option<Vec<u8>> {
+        let mut best: Option<&FdCacheEntry> = None;
+        let mut best_rank = 3;
+
+        for entry in self.entries.iter().flatten() {
+            let rank = if entry.pid == pid {
+                if entry.fd == fd {
+                    0
+                } else {
+                    1
+                }
+            } else if entry.fd == fd {
+                2
+            } else {
+                3
+            };
+            if rank >= best_rank {
+                continue;
+            }
+
+            match resolve_faked_hard_link(&entry.link, lost) {
+                Ok(final_path) if final_path == host_path => {}
+                _ => continue,
+            }
+
+            best = Some(entry);
+            best_rank = rank;
+            if rank == 0 {
+                break;
+            }
+        }
+
+        best.map(|entry| entry.link.clone())
+    }
+}
+
+/// Port of `readlink_proc_fd()`: report in `host_path` the name its tracee
+/// used to open the file, instead of the name this file was given in the l2s
+/// directory. Returns whether it was substituted, and the (maybe new) path.
+pub fn readlink_proc_fd(
+    host_path: &[u8],
+    pid: i32,
+    fd: i32,
+    cache: &FdCache,
+    lost: &mut LostIntermediates,
+) -> (Vec<u8>, bool) {
+    // Only files that live in the l2s directory are reported by the kernel
+    // under a name no tracee ever used.
+    if !is_l2s_file(host_path) {
+        return (host_path.to_vec(), false);
+    }
+
+    // Descriptor numbers get reused and links get removed: the name
+    // returned is ensured to lead to this very file.
+    match cache.recall(pid, fd, host_path, lost) {
+        Some(link) => (link, true),
+        None => (host_path.to_vec(), false),
+    }
+}
+
 /// The number of slots of the `lost_intermediates` table.
 pub const LOST_INTERMEDIATES_SIZE: usize = 256;
 
@@ -1970,3 +2093,123 @@ mod move_and_symlink_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod fd_cache_tests {
+    use super::*;
+
+    /// A temporary directory, removed on drop.
+    struct Dir(std::path::PathBuf);
+
+    impl Dir {
+        fn new(tag: &str) -> Self {
+            // Under target/, not /tmp: some sandboxes drop symlinks in /tmp.
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("target/tmp")
+                .join(format!("l2s-fd-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Dir(path)
+        }
+
+        fn path(&self) -> &[u8] {
+            use std::os::unix::ffi::OsStrExt;
+            self.0.as_os_str().as_bytes()
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// A chain made by the extension itself: `file` is renamed to its final
+    /// file and `link` is a faked hard link to it. Returns the faked hard
+    /// link, the intermediate and the final file, or `None` when the chain
+    /// can't be read back -- in a sandbox running this very extension, the
+    /// links are mangled; the oracle covers the case on a normal machine.
+    fn make_chain(
+        dir: &Dir,
+        lost: &mut LostIntermediates,
+    ) -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> {
+        use std::os::unix::ffi::OsStrExt;
+        let mut file = dir.path().to_vec();
+        file.extend_from_slice(b"/file");
+        std::fs::write(std::ffi::OsStr::from_bytes(&file), b"x").unwrap();
+        let mut link = dir.path().to_vec();
+        link.extend_from_slice(b"/link");
+
+        let moved = move_and_symlink_path(&file, &link, None, lost).unwrap();
+        read_link(&link).ok()?;
+        Some((link, moved.intermediate, moved.final_path))
+    }
+
+    #[test]
+    fn the_same_descriptor_reuses_its_slot() {
+        let mut cache = FdCache::default();
+        cache.remember(1, 5, b"/a");
+        cache.remember(1, 5, b"/b");
+        let mut lost = LostIntermediates::default();
+        // Only the latest link is kept: /a does not resolve to anything.
+        assert_eq!(cache.recall(1, 5, b"/b", &mut lost), None);
+        assert_eq!(cache.entries.iter().flatten().count(), 1);
+    }
+
+    #[test]
+    fn the_cache_cycles_once_full() {
+        let mut cache = FdCache::default();
+        for fd in 0..(FD_CACHE_SIZE as i32 + 1) {
+            cache.remember(1, fd, &[b'0' + u8::try_from(fd % 10).unwrap()]);
+        }
+        // 65 entries, 64 slots: the first one was reused for the last.
+        assert_eq!(cache.entries.iter().flatten().count(), FD_CACHE_SIZE);
+        assert_eq!(cache.index, 1);
+    }
+
+    #[test]
+    fn a_link_is_recalled_by_the_file_it_leads_to() {
+        let dir = Dir::new("recall");
+        let mut lost = LostIntermediates::default();
+        let Some((link, _intermediate, final_file)) = make_chain(&dir, &mut lost) else {
+            return;
+        };
+        let mut cache = FdCache::default();
+        cache.remember(7, 3, &link);
+
+        // Another process with the same descriptor number is tried after
+        // this process's own descriptor.
+        cache.remember(8, 3, b"/nothing");
+        assert_eq!(cache.recall(7, 3, &final_file, &mut lost), Some(link.clone()));
+
+        // A stale entry never leads to the file asked for.
+        assert_eq!(cache.recall(7, 3, b"/elsewhere", &mut lost), None);
+    }
+
+    #[test]
+    fn readlink_proc_fd_substitutes_only_l2s_files() {
+        let dir = Dir::new("substitute");
+        let mut lost = LostIntermediates::default();
+        let Some((link, _intermediate, final_file)) = make_chain(&dir, &mut lost) else {
+            return;
+        };
+        let mut cache = FdCache::default();
+        cache.remember(7, 3, &link);
+
+        assert_eq!(
+            readlink_proc_fd(&final_file, 7, 3, &cache, &mut lost),
+            (link, true)
+        );
+        // Not an l2s file: the kernel's name is the tracee's already.
+        assert_eq!(
+            readlink_proc_fd(b"/usr/bin/ls", 7, 3, &cache, &mut lost),
+            (b"/usr/bin/ls".to_vec(), false)
+        );
+        // An l2s file no descriptor was remembered for.
+        assert_eq!(
+            readlink_proc_fd(&final_file, 7, 9, &FdCache::default(), &mut lost),
+            (final_file, false)
+        );
+    }
+}
+
