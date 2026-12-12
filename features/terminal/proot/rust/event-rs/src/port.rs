@@ -542,6 +542,71 @@ pub fn handle_tracee_event(
     signal
 }
 
+/// What [`check_architecture`] needs from the tracee and its namespace.
+pub trait ArchitectureTracee {
+    /// `tracee->exe`, `None` when NULL.
+    fn exe(&self) -> Option<Vec<u8>>;
+    /// `translate_path(tracee, path, AT_FDCWD, tracee->exe, false)`.
+    fn translate_exe(&mut self, exe: &[u8]) -> Result<Vec<u8>, i32>;
+    /// `tracee->tool_name`.
+    fn tool_name(&self) -> String;
+    /// `note(tracee, ERROR, USER, message)`.
+    fn note(&mut self, message: &str);
+}
+
+/// `uname(2)`'s machine, for the last check.
+fn uname_machine() -> Option<String> {
+    std::fs::read_to_string("/proc/sys/kernel/arch")
+        .ok()
+        .map(|arch| arch.trim().to_string())
+        .or_else(|| {
+            std::process::Command::new("uname")
+                .arg("-m")
+                .output()
+                .ok()
+                .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        })
+}
+
+/// Port of `check_architecture()`: warn when a 64-bit program is run by a
+/// 32-bit-only PRoot.
+///
+/// `word_size` is `sizeof(word_t)`, `open_elf` is `open_elf(path,
+/// &elf_header)`, returning the header.
+pub fn check_architecture<T, F>(
+    tracee: &mut T,
+    word_size: usize,
+    mut open_elf: F,
+) -> Option<Vec<u8>>
+where
+    T: ArchitectureTracee,
+    F: FnMut(&[u8]) -> Option<elf_rs::elf::ElfHeader>,
+{
+    let exe = tracee.exe()?;
+
+    let path = tracee.translate_exe(&exe).ok()?;
+
+    let elf_header = open_elf(&path)?;
+
+    if !elf_header.is_class64() || word_size == 8 {
+        return None;
+    }
+
+    tracee.note(&format!(
+        "'{}' is a 64-bit program whereas this version of {} handles 32-bit programs only",
+        String::from_utf8_lossy(&path),
+        tracee.tool_name()
+    ));
+
+    // The rest only checks the host can run it at all (the C warns about
+    // x86_64 only): the machine is returned for the caller to decide.
+    let machine = uname_machine();
+    if machine.as_deref() == Some("x86_64") {
+        return None;
+    }
+    Some(path)
+}
+
 /// The syscall stop half of the SIGTRAP cases, shared by them as the C's
 /// fall-through.
 fn handle_syscall_stop(tracee: &mut EventTracee, context: &mut dyn EventContext, signal: &mut i32) {
@@ -601,6 +666,74 @@ pub fn restart_tracee(tracee: &mut EventTracee, signal: i32, issue: &mut dyn FnM
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct FakeArchTracee {
+        exe: Option<Vec<u8>>,
+        notes: Vec<String>,
+        tool_name: String,
+    }
+
+    impl ArchitectureTracee for FakeArchTracee {
+        fn exe(&self) -> Option<Vec<u8>> {
+            self.exe.clone()
+        }
+
+        fn translate_exe(&mut self, exe: &[u8]) -> Result<Vec<u8>, i32> {
+            Ok([b"/root".as_slice(), exe].concat())
+        }
+
+        fn tool_name(&self) -> String {
+            self.tool_name.clone()
+        }
+
+        fn note(&mut self, message: &str) {
+            self.notes.push(message.to_string());
+        }
+    }
+
+    fn elf_header(class: u8) -> elf_rs::elf::ElfHeader {
+        let mut header = elf_rs::elf::ElfHeader::default();
+        header.e_ident[elf_rs::elf::EI_CLASS] = class;
+        header
+    }
+
+    #[test]
+    fn only_a_64_bit_program_on_a_32_bit_p_root_warns() {
+        let mut tracee = FakeArchTracee {
+            exe: Some(b"/bin/ls".to_vec()),
+            notes: Vec::new(),
+            tool_name: "proot".to_string(),
+        };
+
+        // A 32-bit program, or a 64-bit word: nothing.
+        assert_eq!(
+            check_architecture(&mut tracee, 8, |_| Some(elf_header(elf_rs::elf::ELFCLASS64))),
+            None
+        );
+        assert_eq!(
+            check_architecture(&mut tracee, 4, |_| Some(elf_header(elf_rs::elf::ELFCLASS32))),
+            None
+        );
+        assert!(tracee.notes.is_empty());
+
+        // A 64-bit program on 32-bit words: the warning.
+        let _ = check_architecture(&mut tracee, 4, |_| Some(elf_header(elf_rs::elf::ELFCLASS64)));
+        assert_eq!(tracee.notes.len(), 1);
+        assert!(tracee.notes[0].contains("'/root/bin/ls' is a 64-bit program"));
+        assert!(tracee.notes[0].contains("this version of proot"));
+
+        // A tracee without exe, or an unreadable one: nothing.
+        tracee.exe = None;
+        tracee.notes.clear();
+        assert_eq!(
+            check_architecture(&mut tracee, 4, |_| Some(elf_header(elf_rs::elf::ELFCLASS64))),
+            None
+        );
+        assert!(tracee.notes.is_empty());
+        tracee.exe = Some(b"/bin/ls".to_vec());
+        assert_eq!(check_architecture(&mut tracee, 4, |_| None), None);
+        assert!(tracee.notes.is_empty());
+    }
 
     // The two flags are process-wide, so this one test owns them.
     #[test]
