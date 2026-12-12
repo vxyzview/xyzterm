@@ -254,6 +254,57 @@ pub const IGNORE_SYSARG: u32 = 2000;
 /// `AT_FDCWD`.
 pub const AT_FDCWD: i32 = -100;
 
+/// Port of `int resolve_proc_fd_path(Tracee *tracee, char path[PATH_MAX])`
+/// (`extension/fake_id0/helper_functions.c`): a path through
+/// `/proc/<pid>/fd/<n>` or `/proc/self/fd/<n>` stands for the file that
+/// descriptor is open on, whose meta file isn't under /proc. Replaces `path`
+/// with that file's and returns 0, or 1 if it isn't in the guestfs; -1 for
+/// any other path.
+///
+/// `readlink` is `readlink_proc_pid_fd(pid, fd, target)` and `in_guestfs` is
+/// `belongs_to_guestfs()`; `tracee_pid` is the tracee's pid, what "self"
+/// means.
+pub fn resolve_proc_fd_path(
+    path: &mut Vec<u8>,
+    tracee_pid: u32,
+    readlink: &mut dyn FnMut(u32, u64, &mut Vec<u8>) -> i32,
+    in_guestfs: &mut dyn FnMut(&[u8]) -> bool,
+) -> i32 {
+    let (pid, fd) = match parse_proc_fd(path, tracee_pid) {
+        Some(pid_fd) => pid_fd,
+        None => return -1,
+    };
+
+    let mut target = Vec::new();
+    if readlink(pid, fd, &mut target) < 0 || target.first() != Some(&b'/') {
+        return -1;
+    }
+    *path = target;
+    if in_guestfs(path) {
+        0
+    } else {
+        1
+    }
+}
+
+/// The `sscanf()` of `resolve_proc_fd_path()`: the pid and descriptor of
+/// `/proc/self/fd/<n>` (self being `tracee_pid`) or `/proc/<pid>/fd/<n>`,
+/// when the whole path was read.
+fn parse_proc_fd(path: &[u8], tracee_pid: u32) -> Option<(u32, u64)> {
+    let path = std::str::from_utf8(path).ok()?;
+
+    if let Some(rest) = path.strip_prefix("/proc/self/fd/") {
+        let fd = rest.parse::<u64>().ok()?;
+        return Some((tracee_pid, fd));
+    }
+
+    let rest = path.strip_prefix("/proc/")?;
+    let (pid, rest) = rest.split_once("/fd/")?;
+    let pid = pid.parse::<u32>().ok()?;
+    let fd = rest.parse::<u64>().ok()?;
+    Some((pid, fd))
+}
+
 /// Port of `int dtoo(int n)` (`extension/fake_id0/helper_functions.c`): a
 /// decimal number read as octal digits, as modes are printed in meta files.
 pub fn dtoo(mut n: i32) -> i32 {
@@ -793,6 +844,67 @@ mod tests {
                 &mut belongs
             ),
             0
+        );
+    }
+
+    #[test]
+    fn a_proc_fd_path_is_resolved_to_the_file_it_names() {
+        let mut readlink = |pid: u32, fd: u64, target: &mut Vec<u8>| {
+            assert_eq!((pid, fd), (100, 3));
+            *target = b"/tmp/file".to_vec();
+            0
+        };
+        let mut guest = |_path: &[u8]| true;
+
+        let mut path = b"/proc/self/fd/3".to_vec();
+        assert_eq!(
+            resolve_proc_fd_path(&mut path, 100, &mut readlink, &mut guest),
+            0
+        );
+        assert_eq!(path, b"/tmp/file");
+
+        let mut path = b"/proc/100/fd/3".to_vec();
+        assert_eq!(
+            resolve_proc_fd_path(&mut path, 7, &mut readlink, &mut guest),
+            0
+        );
+
+        // Outside the guestfs.
+        let mut path = b"/proc/self/fd/3".to_vec();
+        let mut outside = |_path: &[u8]| false;
+        assert_eq!(
+            resolve_proc_fd_path(&mut path, 100, &mut readlink, &mut outside),
+            1
+        );
+
+        // Not a /proc/<pid>/fd/<n> path: -1, the path is left alone.
+        let mut path = b"/tmp/file".to_vec();
+        assert_eq!(
+            resolve_proc_fd_path(&mut path, 100, &mut readlink, &mut guest),
+            -1
+        );
+        assert_eq!(path, b"/tmp/file");
+        let mut path = b"/proc/self/fd/3x".to_vec();
+        assert_eq!(
+            resolve_proc_fd_path(&mut path, 100, &mut readlink, &mut guest),
+            -1
+        );
+
+        // A readlink that fails, or a non-absolute target: -1.
+        let mut failing = |_pid: u32, _fd: u64, _target: &mut Vec<u8>| -2;
+        let mut path = b"/proc/self/fd/3".to_vec();
+        assert_eq!(
+            resolve_proc_fd_path(&mut path, 100, &mut failing, &mut guest),
+            -1
+        );
+        let mut relative = |_pid: u32, _fd: u64, target: &mut Vec<u8>| {
+            *target = b"file".to_vec();
+            0
+        };
+        let mut path = b"/proc/self/fd/3".to_vec();
+        assert_eq!(
+            resolve_proc_fd_path(&mut path, 100, &mut relative, &mut guest),
+            -1
         );
     }
 
