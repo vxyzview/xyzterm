@@ -425,6 +425,87 @@ pub fn poke_mem_id(id: u32, sixteen_bits: bool) -> Vec<u8> {
     }
 }
 
+/// Port of `static int handle_sysexit_start(Tracee *tracee, Config *config)`
+/// (`extension/fake_id0/fake_id0.c`), the part that does not touch the
+/// tracee's memory: what the exit stage of the syscall decides about the
+/// emulated ids.
+///
+/// - chroot(2): the kernel told whether the tracee may make it with its
+///   actual credentials, the emulated ones decide instead: root may (0),
+///   anybody else gets -EPERM (the kernel's result, 0 or -EPERM, stands
+///   otherwise).
+/// - execve(2): a successful one (result 0, status >= 0) resets the ids: the
+///   setuid bit of the executed file makes the process root (euid = suid = 0,
+///   and capabilities active), the setgid bit makes it the root group
+///   (egid = sgid = 0), and the keep-caps flag is cleared (Linux does it).
+///
+/// `host_exe_mode` is `stat(tracee->host_exe)`'s mode, `None` when it
+/// couldn't be read (not fatal).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct SysExitStart {
+    /// The result to poke, if any.
+    pub result: Option<i64>,
+    /// Whether to adjust the ELF auxiliary vector (execve, before PRoot
+    /// pushes the load script into the tracee's stack).
+    pub adjust_elf_auxv: bool,
+    /// Whether the ids were changed.
+    pub changed: bool,
+}
+
+/// [`handle_sysexit_start`]: the C's decisions, applied to `config`.
+pub fn handle_sysexit_start(
+    sysnum: i32,
+    result: i32,
+    status: i32,
+    is_chroot: bool,
+    is_execve: bool,
+    skip_proot_loader: bool,
+    host_exe_mode: Option<u32>,
+    config: &mut FakeId,
+) -> SysExitStart {
+    let mut out = SysExitStart::default();
+
+    // The kernel told whether the tracee may make chroot(2) with its
+    // actual credentials, the emulated ones decide instead.
+    if is_chroot {
+        if status >= 0 && (result == 0 || result == EPERM) {
+            out.result = Some(if config.euid == 0 { 0 } else { EPERM as i64 });
+        }
+        return out;
+    }
+    let _ = sysnum;
+
+    if result < 0 || status < 0 || !is_execve {
+        return out;
+    }
+
+    // This has to be done before PRoot pushes the load script into the
+    // tracee's stack.
+    out.adjust_elf_auxv = !skip_proot_loader;
+
+    // Linux clears PR_SET_KEEPCAPS on execve.
+    config.keep_caps = false;
+
+    let mode = match host_exe_mode {
+        Some(mode) => mode,
+        None => return out,
+    };
+
+    if mode & stat_mode::S_ISUID != 0 {
+        config.euid = 0;
+        config.suid = 0;
+        // Setuid-root binary gives the process fake CAP_SETUID.
+        config.caps_active = true;
+        out.changed = true;
+    }
+    if mode & stat_mode::S_ISGID != 0 {
+        config.egid = 0;
+        config.sgid = 0;
+        out.changed = true;
+    }
+    out
+}
+
 /// The mode bits of `sys/stat.h` (S_IRUSR, ...).
 pub mod stat_mode {
     pub const S_IRUSR: u32 = 0o400;
