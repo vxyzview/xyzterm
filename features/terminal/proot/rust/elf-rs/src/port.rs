@@ -132,6 +132,8 @@ pub struct FindProgramHeaderData {
     pub address: u64,
     /// The header found, as `data->program_header` points to it.
     pub program_header: Option<ProgramHeader>,
+    /// How many headers were looked at, for tests.
+    pub examined: usize,
 }
 
 /// Port of `static int find_program_header(const ElfHeader *elf_header,
@@ -144,6 +146,7 @@ pub fn find_program_header(
     data: &mut FindProgramHeaderData,
     program_header: &ProgramHeader,
 ) -> i32 {
+    data.examined += 1;
     if program_header.p_type == data.r#type {
         data.program_header = Some(*program_header);
 
@@ -257,6 +260,7 @@ pub fn read_ldso_rpaths(
         r#type: PT_DYNAMIC,
         address: u64::MAX,
         program_header: None,
+        examined: 0,
     };
     let status = iterate(elf_header, &mut |_, program_header| {
         find_program_header(&mut data, program_header)
@@ -306,6 +310,7 @@ pub fn read_ldso_rpaths(
         r#type: PT_LOAD,
         address: strtab_address,
         program_header: None,
+        examined: 0,
     };
     let status = iterate(elf_header, &mut |_, program_header| {
         find_program_header(&mut data, program_header)
@@ -409,6 +414,7 @@ mod tests {
             r#type: 1,
             address: u64::MAX,
             program_header: None,
+            examined: 0,
         };
         assert_eq!(find_program_header(&mut data, &load), 1);
         assert_eq!(data.program_header, Some(load));
@@ -418,12 +424,14 @@ mod tests {
             r#type: 1,
             address: 0x1800,
             program_header: None,
+            examined: 0,
         };
         assert_eq!(find_program_header(&mut data, &load), 1);
         let mut data = FindProgramHeaderData {
             r#type: 1,
             address: 0x4000,
             program_header: None,
+            examined: 0,
         };
         assert_eq!(find_program_header(&mut data, &load), 0);
         assert_eq!(data.program_header, Some(load));
@@ -433,6 +441,7 @@ mod tests {
             r#type: 2,
             address: u64::MAX,
             program_header: None,
+            examined: 0,
         };
         assert_eq!(find_program_header(&mut data, &load), 0);
         assert_eq!(data.program_header, None);
