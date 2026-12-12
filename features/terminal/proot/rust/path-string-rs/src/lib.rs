@@ -578,6 +578,21 @@ where
     Ok(Some(translated_path))
 }
 
+/// Whether open(2) is given O_PATH: its descriptor is then remembered (see
+/// remember_fd_path()). Port of `is_open_path(word_t flags)`
+/// (`syscall/enter.c`).
+pub fn is_open_path(flags: u64) -> bool {
+    const O_PATH: u64 = 0o10000000;
+    (flags & O_PATH) != 0
+}
+
+/// Port of `is_opening_with_openat2(word_t flags, bool
+/// opening_with_openat2)`: whether the descriptor openat(2) returns is
+/// remembered -- O_PATH, or the call was an openat2(2) rewritten into it.
+pub fn is_opening_with_openat2(flags: u64, opening_with_openat2: bool) -> bool {
+    is_open_path(flags) || opening_with_openat2
+}
+
 /// Port of `deref_fd_link(Tracee *tracee, char guest_path[PATH_MAX], char
 /// host_path[PATH_MAX])`: when `guest_path` is "/proc/<pid>/fd/<fd>", the
 /// guest path it refers to is substituted in place (and the kernel's host

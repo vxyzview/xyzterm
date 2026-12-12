@@ -2601,6 +2601,22 @@ static void maybe_redirect_userns_file(Tracee *tracee, Reg reg, int flags)
  * -errno if an error occured from the tracee's point-of-view (EFAULT
  * for instance), otherwise 0.
  */
+/**
+ * The open(2)-like flag checks of translate_syscall_enter()'s switch,
+ * for the cases that only need the flags: whether open(2) is given
+ * O_PATH (its descriptor is remembered, see remember_fd_path()), and
+ * whether openat2(2) was called (its path is then remembered too).
+ */
+bool is_open_path(word_t flags)
+{
+	return (flags & O_PATH) != 0;
+}
+
+bool is_opening_with_openat2(word_t flags, bool opening_with_openat2)
+{
+	return (flags & O_PATH) != 0 || opening_with_openat2;
+}
+
 int translate_syscall_enter(Tracee *tracee)
 {
 	int flags;
@@ -3488,7 +3504,7 @@ int translate_syscall_enter(Tracee *tracee)
 			break;
 
 		status = translate_open_path(tracee, AT_FDCWD, path, SYSARG_1, flags,
-					     (flags & O_PATH) != 0);
+					     is_open_path(flags));
 		if (status >= 0)
 			maybe_redirect_userns_file(tracee, SYSARG_1, flags);
 		break;
@@ -3640,7 +3656,7 @@ int translate_syscall_enter(Tracee *tracee)
 		dirfd = peek_reg(tracee, CURRENT, SYSARG_1);
 		flags = peek_reg(tracee, CURRENT, SYSARG_3);
 
-		remember = (flags & O_PATH) != 0 || tracee->opening_with_openat2;
+		remember = is_opening_with_openat2(flags, tracee->opening_with_openat2);
 		tracee->opening_with_openat2 = false;
 
 		status = get_sysarg_path(tracee, path, SYSARG_2);
