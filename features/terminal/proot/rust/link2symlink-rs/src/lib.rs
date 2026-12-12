@@ -725,7 +725,9 @@ pub struct Moved {
 /// Port of `move_and_symlink_path()`: turn `link(original, link_target)`
 /// into a `symlink(intermediate, link_target)` plus a rename of `original`
 /// to a final file whose name counts its links, or an increment of that
-/// count when the original is already part of a chain.
+/// count when the original is already part of a chain. An ordinary symbolic
+/// link is not moved but copied, see [`link_symbolic_link`]: the `Moved` it
+/// answers has no names.
 ///
 /// `original` and `link_target` are the tracee's already-canonicalized host
 /// paths; `lost` is the table `read_chain_link()` repairs with. `l2s` is the
@@ -771,10 +773,17 @@ pub fn move_and_symlink_path(
                 intermediate = original.to_vec();
             }
         } else {
-            // An ordinary symbolic link: the C links the name its content
-            // spells instead, see link_symbolic_link() and
-            // move_and_symlink_ordinary_link().
-            return Err(-2);
+            // An ordinary symbolic link: the name its content spells is
+            // linked instead, see link_symbolic_link().
+            let status = link_symbolic_link(original, link_target);
+            if status < 0 {
+                return Err(status);
+            }
+            return Ok(Moved {
+                intermediate: Vec::new(),
+                final_path: Vec::new(),
+                renames,
+            });
         }
     } else if is_l2s_file(original) && {
         find_intermediate(original, lost).is_ok()
@@ -823,10 +832,7 @@ pub fn move_and_symlink_path(
 
     let l2s_of = |path: &[u8]| -> std::ffi::c_int {
         match l2s {
-            Some(l2s) => l2s.lstat(path).map_or_else(
-                |status| status,
-                |_| 0,
-            ),
+            Some(l2s) => l2s.lstat(path).map_or_else(|status| status, |_| 0),
             None => match std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(path)) {
                 Ok(_) => 0,
                 Err(error) => -error_code(&error),
@@ -2144,6 +2150,25 @@ mod move_and_symlink_tests {
     }
 
     #[test]
+    fn an_ordinary_symlink_is_copied_not_moved() {
+        let dir = TempDir::new("ordinary");
+        let target = dir.join("target");
+        std::fs::write(sl(&target), b"x").unwrap();
+        let original = dir.join("symlink");
+        std::os::unix::fs::symlink(std::path::Path::new("target"), sl(&original)).unwrap();
+        let link = dir.join("link");
+
+        let mut lost = LostIntermediates::default();
+        let moved = move_and_symlink_path(&original, &link, None, &mut lost).unwrap();
+        assert!(moved.intermediate.is_empty());
+        assert!(moved.final_path.is_empty());
+        // The original is left where it is, and the new name is a second
+        // link with the same content.
+        assert_eq!(std::fs::read_link(sl(&original)).unwrap(), sl(b"target"));
+        assert_eq!(std::fs::read_link(sl(&link)).unwrap(), sl(b"target"));
+    }
+
+    #[test]
     fn a_further_link_increments_the_count() {
         let dir = TempDir::new("second");
         let original = dir.join("file");
@@ -2216,21 +2241,6 @@ mod move_and_symlink_tests {
             Err(status) => assert!(status < 0),
             Ok(moved) => panic!("a missing file was linked: {moved:?}"),
         }
-    }
-
-    #[test]
-    fn an_ordinary_symlink_is_not_ported() {
-        let dir = TempDir::new("ordinary");
-        let target = dir.join("target");
-        std::fs::write(sl(&target), b"x").unwrap();
-        let original = dir.join("symlink");
-        std::os::unix::fs::symlink(sl(&target), sl(&original)).unwrap();
-        let link = dir.join("link");
-        let mut lost = LostIntermediates::default();
-        assert_eq!(
-            move_and_symlink_path(&original, &link, None, &mut lost),
-            Err(-2)
-        );
     }
 
     #[test]
