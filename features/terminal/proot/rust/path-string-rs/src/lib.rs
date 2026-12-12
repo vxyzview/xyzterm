@@ -535,10 +535,10 @@ pub fn detranslate_path<H: DetranslateHost>(
 
             // A descriptor may have been opened through another guest path
             // than the one picked below, see remember_fd_path().
-            if let Some((pid, fd)) = parse_proc_fd(referrer) {
-                if host.recall_fd_path(pid, fd, path) {
-                    return Ok(path.len() as isize + 1);
-                }
+            if let Some((pid, fd)) = parse_proc_fd(referrer)
+                && host.recall_fd_path(pid, fd, path)
+            {
+                return Ok(path.len() as isize + 1);
             }
 
             let mut proc_path = path.clone();
@@ -1585,6 +1585,273 @@ pub fn getcwd2(tracee_cwd: Option<&[u8]>) -> Result<Vec<u8>, i32> {
             Ok(cwd.to_vec())
         }
         None => path_rs::port::getcwd2(),
+    }
+}
+
+/// What `which()` needs from the tracee's namespace.
+pub trait WhichHost {
+    /// `realpath2(tracee, host_path, path, true)`: the host path.
+    fn realpath2(&mut self, path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32>;
+    /// `stat(host_path, &statr)`: the file mode.
+    fn stat(&mut self, host_path: &[u8]) -> Result<u32, i32>;
+    /// `guest_realpath(tracee, guest_path, path, deref_final)`.
+    fn guest_realpath(&mut self, path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32>;
+    /// `getcwd2(tracee, path)`, for the error message.
+    fn cwd(&mut self) -> Result<Vec<u8>, i32>;
+}
+
+/// Port of `which()`: the guest path of the shell `command`, searched in
+/// `paths` (`:`-separated) or, when `None`, in `$PATH`.
+///
+/// Returns 0 with the guest path (the C's status), or -1 with the notes to
+/// print (the C's `note()` calls): the command was not found, or an explicit
+/// one is not a regular executable file (-EACCES is the C's return then).
+pub fn which<H: WhichHost>(
+    host: &mut H,
+    paths: Option<&str>,
+    command: &[u8],
+) -> Result<Vec<u8>, (i32, Vec<note_rs::Note<'static>>)> {
+    use note_rs::{Note, Origin, Severity};
+
+    const S_IFMT: u32 = 0o170000;
+    const S_IFREG: u32 = 0o100000;
+    const S_IXUSR: u32 = 0o100;
+
+    let is_explicit = command.contains(&b'/');
+    let mut notes = Vec::new();
+
+    // Is the command available without any $PATH look-up?
+    let mut found = false;
+    let mut guest_path = Vec::new();
+    let explicit_host = host.realpath2(command, true).unwrap_or_default();
+    let explicit_check = host.stat(&explicit_host).ok();
+    if let Some(mode) = explicit_check {
+        if is_explicit && mode & S_IFMT != S_IFREG {
+            notes.push(Note::new(
+                Severity::Error,
+                Origin::User,
+                format!(
+                    "'{}' is not a regular file",
+                    String::from_utf8_lossy(command)
+                ),
+            ));
+            return Err((-20, notes)); // -EACCES
+        }
+
+        if is_explicit && mode & S_IXUSR == 0 {
+            notes.push(Note::new(
+                Severity::Error,
+                Origin::User,
+                format!("'{}' is not executable", String::from_utf8_lossy(command)),
+            ));
+            return Err((-20, notes)); // -EACCES
+        }
+
+        // Don't dereference the final component to preserve argv0 in case it
+        // is a symlink to script.
+        if let Ok(path) = host.guest_realpath(command, false) {
+            guest_path = path;
+            found = true;
+        }
+    }
+
+    // Was the explicit command found?
+    if is_explicit {
+        if found {
+            return Ok(guest_path);
+        }
+        return Err(not_found(host, command, paths, &mut notes));
+    }
+
+    // Otherwise search the command in $PATH.
+    let from_env = paths.is_none().then(|| std::env::var("PATH").unwrap_or_default());
+    let paths = paths.or(from_env.as_deref());
+    let Some(paths) = paths else {
+        return Err(not_found(host, command, paths, &mut notes));
+    };
+    if paths.is_empty() {
+        return Err(not_found(host, command, Some(paths), &mut notes));
+    }
+
+    for dir in paths.split(':') {
+        let dir = if dir.is_empty() { "." } else { dir };
+        if dir.len() >= PATH_MAX || dir.len() + command.len() + 2 >= PATH_MAX {
+            continue;
+        }
+        let Ok(path) = join_paths_bytes(dir.as_bytes(), command) else {
+            continue;
+        };
+        let host_path = host.realpath2(&path, true);
+        let mode = host.stat(&host_path.unwrap_or_default()).ok();
+        if let Some(mode) = mode
+            && mode & S_IFMT == S_IFREG
+            && mode & S_IXUSR != 0
+            // Don't dereference the final component to preserve argv0 in case
+            // it is a symlink to script.
+            && let Ok(guest) = host.guest_realpath(&path, false)
+        {
+            return Ok(guest);
+        }
+    }
+
+    Err(not_found(host, command, Some(paths), &mut notes))
+}
+
+/// The `not_found:` label of `which()`: the notes and the C's -1.
+fn not_found<H: WhichHost>(
+    host: &mut H,
+    command: &[u8],
+    paths: Option<&str>,
+    notes: &mut Vec<note_rs::Note<'static>>,
+) -> (i32, Vec<note_rs::Note<'static>>) {
+    let cwd = host
+        .cwd()
+        .unwrap_or_else(|_| b"<unknown>".to_vec());
+    notes.push(note_rs::Note::new(
+        note_rs::Severity::Error,
+        note_rs::Origin::User,
+        format!(
+            "'{}' not found (cwd = {}, $PATH={})",
+            String::from_utf8_lossy(command),
+            String::from_utf8_lossy(&cwd),
+            paths.unwrap_or("")
+        ),
+    ));
+
+    // Check if the command was found without any $PATH look-up but it didn't
+    // contain "/".
+    if !command.contains(&b'/') && host.realpath2(command, true).is_ok() {
+        notes.push(note_rs::Note::new(
+            note_rs::Severity::Error,
+            note_rs::Origin::User,
+            format!(
+                "to execute a local program, use the './' prefix, for example: ./{}",
+                String::from_utf8_lossy(command)
+            ),
+        ));
+    }
+
+    (-1, std::mem::take(notes))
+}
+
+fn join_paths_bytes(base: &[u8], path: &[u8]) -> Result<Vec<u8>, i32> {
+    path_rs::port::join_paths_bytes(base, path)
+}
+
+#[cfg(test)]
+mod which_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[derive(Default)]
+    struct FakeHost {
+        files: BTreeMap<Vec<u8>, u32>,
+        links: BTreeMap<Vec<u8>, Vec<u8>>,
+        cwd: Vec<u8>,
+    }
+
+    impl WhichHost for FakeHost {
+        fn realpath2(&mut self, path: &[u8], _deref_final: bool) -> Result<Vec<u8>, i32> {
+            let path = self.links.get(path).cloned().unwrap_or_else(|| path.to_vec());
+            if self.files.contains_key(&path) {
+                Ok(path)
+            } else {
+                Err(-2)
+            }
+        }
+
+        fn stat(&mut self, host_path: &[u8]) -> Result<u32, i32> {
+            self.files.get(host_path).copied().ok_or(-2)
+        }
+
+        fn guest_realpath(&mut self, path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32> {
+            // Like realpath(3), a link is followed only when the final
+            // component may be dereferenced.
+            let path = path.to_vec();
+            if self.files.contains_key(&path) {
+                return Ok(path);
+            }
+            match self.links.get(&path) {
+                // A final link isn't dereferenced: it is a valid result.
+                Some(_) if !deref_final => Ok(path),
+                Some(target) => self.files.contains_key(target).then(|| target.clone()).ok_or(-2),
+                None => Err(-2),
+            }
+        }
+
+        fn cwd(&mut self) -> Result<Vec<u8>, i32> {
+            Ok(self.cwd.clone())
+        }
+    }
+
+    const REGULAR_EXEC: u32 = 0o100755;
+    const REGULAR: u32 = 0o100644;
+    const DIRECTORY: u32 = 0o040755;
+
+    #[test]
+    fn an_explicit_command_must_be_a_regular_executable_file() {
+        let mut host = FakeHost::default();
+        host.files.insert(b"/bin/ls".to_vec(), REGULAR_EXEC);
+        host.files.insert(b"/bin/dir".to_vec(), DIRECTORY);
+        host.files.insert(b"/bin/data".to_vec(), REGULAR);
+        host.links.insert(b"/bin/link".to_vec(), b"/bin/ls".to_vec());
+
+        assert_eq!(which(&mut host, None, b"/bin/ls").ok(), Some(b"/bin/ls".to_vec()));
+        // The final component is not dereferenced for argv0.
+        assert_eq!(
+            which(&mut host, None, b"/bin/link").ok(),
+            Some(b"/bin/link".to_vec())
+        );
+
+        let (status, notes) = which(&mut host, None, b"/bin/dir").unwrap_err();
+        assert_eq!(status, -20);
+        assert!(notes[0].message.contains("is not a regular file"));
+
+        let (status, notes) = which(&mut host, None, b"/bin/data").unwrap_err();
+        assert_eq!(status, -20);
+        assert!(notes[0].message.contains("is not executable"));
+    }
+
+    #[test]
+    fn a_command_is_searched_in_the_path() {
+        let mut host = FakeHost::default();
+        host.files.insert(b"/usr/bin/time".to_vec(), REGULAR_EXEC);
+        host.files.insert(b"/bin/time".to_vec(), REGULAR);
+        host.files.insert(b"/sbin/time".to_vec(), REGULAR_EXEC);
+
+        // The first match must be a regular executable file.
+        assert_eq!(
+            which(&mut host, Some("/bin:/usr/bin:/sbin"), b"time").ok(),
+            Some(b"/usr/bin/time".to_vec())
+        );
+        // An empty component is the current directory.
+        host.files.insert(b"./time".to_vec(), REGULAR_EXEC);
+        assert_eq!(
+            which(&mut host, Some(":/sbin"), b"time").ok(),
+            Some(b"./time".to_vec())
+        );
+    }
+
+    #[test]
+    fn a_missing_command_is_reported() {
+        let mut host = FakeHost {
+            cwd: b"/root/tmp".to_vec(),
+            ..FakeHost::default()
+        };
+
+        let (status, notes) = which(&mut host, Some("/bin"), b"nope").unwrap_err();
+        assert_eq!(status, -1);
+        assert_eq!(notes.len(), 1);
+        assert!(notes[0]
+            .message
+            .contains("'nope' not found (cwd = /root/tmp, $PATH=/bin)"));
+
+        // A local program that exists but isn't in $PATH: the './' hint.
+        host.files.insert(b"hello".to_vec(), REGULAR_EXEC);
+        let (status, notes) = which(&mut host, Some("/bin"), b"hello").unwrap_err();
+        assert_eq!(status, -1);
+        assert_eq!(notes.len(), 2);
+        assert!(notes[1].message.contains("use the './' prefix"));
     }
 }
 
