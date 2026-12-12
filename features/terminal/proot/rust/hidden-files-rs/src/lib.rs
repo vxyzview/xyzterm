@@ -291,7 +291,7 @@ mod tests {
     /// name (NUL-terminated), padded to a multiple of 8.
     fn record64(name: &str) -> Vec<u8> {
         let name = format!("{name}\0");
-        let reclen = (19 + name.len() + 7) / 8 * 8;
+        let reclen = (19 + name.len()).div_ceil(8) * 8;
         let mut record = vec![0u8; reclen];
         record[16..18].copy_from_slice(&(reclen as u16).to_le_bytes());
         record[18] = 8; // DT_REG

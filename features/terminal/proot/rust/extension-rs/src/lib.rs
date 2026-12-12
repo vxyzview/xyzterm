@@ -345,8 +345,8 @@ pub fn inherit_extensions(
 
     // Each iteration's parent_extension is pushed back afterwards (the C
     // keeps the same list; only the events mutate the extensions).
-    for index in 0..parent_entries.len() {
-        let mut parent_extension = parent_entries[index].clone();
+    for entry in &parent_entries {
+        let mut parent_extension = entry.clone();
         // Ask the parent how this extension is inheritable.
         status = (parent_extension.callback)(
             &mut parent_extension,

@@ -1,6 +1,6 @@
 //! A fake tracee and host for the sysvipc tests.
 
-use crate::{ChainStateKind, Config, ForEach, Handlers, MsqidDs, ShmChain, VipcHost};
+use crate::{Config, ForEach, Handlers, MsqidDs, ShmChain, VipcHost};
 
 pub use crate::shm::ShmHost;
 
@@ -18,7 +18,6 @@ pub struct FakeHost {
     pub written: Vec<(u64, Vec<u8>)>,
     pub handler_calls: Vec<&'static str>,
     pub handler_status: i32,
-    pub chain_state: ChainStateKind,
     pub tracee: chain_rs::Tracee,
     pub temp_files: Vec<(String, String)>,
     pub page_size: u64,
@@ -55,7 +54,6 @@ pub fn fake_host() -> FakeHost {
         written: Vec::new(),
         handler_calls: Vec::new(),
         handler_status: 0,
-        chain_state: ChainStateKind::NotChained,
         tracee: chain_rs::Tracee::new(0),
         temp_files: Vec::new(),
         page_size: 4096,

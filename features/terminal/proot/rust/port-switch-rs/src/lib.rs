@@ -276,21 +276,19 @@ pub fn handle_sysenter_end<T: PortTracee>(tracee: &mut T, sysnum: i32) -> i32 {
                         );
                     }
                 }
-                SYS_SENDTO => {
-                    if args[4] != 0 {
-                        let bytes = read_sockaddr(tracee, args[4] as u64);
-                        let mut sockaddr = SockaddrStorage::from_bytes(&bytes);
-                        if is_localhost(&sockaddr) {
-                            let mut args_copy = args;
-                            mod_port(
-                                tracee,
-                                true,
-                                false,
-                                true,
-                                &mut sockaddr,
-                                Some(&mut args_copy),
-                            );
-                        }
+                SYS_SENDTO if args[4] != 0 => {
+                    let bytes = read_sockaddr(tracee, args[4] as u64);
+                    let mut sockaddr = SockaddrStorage::from_bytes(&bytes);
+                    if is_localhost(&sockaddr) {
+                        let mut args_copy = args;
+                        mod_port(
+                            tracee,
+                            true,
+                            false,
+                            true,
+                            &mut sockaddr,
+                            Some(&mut args_copy),
+                        );
                     }
                 }
                 _ => {}

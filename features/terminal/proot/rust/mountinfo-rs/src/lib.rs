@@ -264,8 +264,10 @@ mod tests {
 80 25 0:24 / /tmp rw - tmpfs tmpfs rw\n";
 
     fn fake_host(lines: &str) -> FakeHost {
-        let mut host = FakeHost::default();
-        host.root = b"/data/local/rootfs".to_vec();
+        let mut host = FakeHost {
+            root: b"/data/local/rootfs".to_vec(),
+            ..FakeHost::default()
+        };
         host.files.clear();
         host.files.insert(
             b"/proc/42/mountinfo".to_vec(),
@@ -365,7 +367,6 @@ mod tests {
         // No mount point is exactly "/data": no line matches.
         let lines = "25 0 253:1 / / rw shared:1 - ext4 /dev/block/dm-1 rw\n\
 36 25 0:20 / /dev rw - devtmpfs dev rw\n";
-        let lines = lines;
         let mut host = fake_host(lines);
         let mut path = b"/proc/42/mountinfo".to_vec();
         check_open_path(&mut host, &mut path, 1);

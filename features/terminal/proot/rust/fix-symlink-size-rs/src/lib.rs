@@ -4,7 +4,7 @@
 
 #![forbid(unsafe_code)]
 
-use statx_rs::{Metadata, Stat};
+use statx_rs::Stat;
 use sysnum_rs::sysnum::Sysnum;
 
 /// The prefix of the links this extension fixes (PREFIX).

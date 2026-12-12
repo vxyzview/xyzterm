@@ -18,9 +18,12 @@ shadow = []
 [profile.release]
 lto = true
 
+[lints.rust]
+# `sh` is the SuperH architecture proot supports (arch.h's ARCH_SH4).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(target_arch, values(\"sh\"))"] }
+unused_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 
-[lints.rust]
-unused_lifetimes = "warn"
-trivial_numeric_casts = "warn"

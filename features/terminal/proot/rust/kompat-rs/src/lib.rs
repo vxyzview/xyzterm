@@ -113,6 +113,7 @@ pub struct Reg(pub u32);
 
 impl Reg {
     /// `sysarg + j`, as the C's pointer arithmetic on the enum.
+    #[allow(clippy::should_implement_trait)] // not an Add: Reg + usize isn't Reg
     pub fn add(self, j: usize) -> Reg {
         Reg(self.0 + j as u32)
     }
@@ -742,7 +743,6 @@ pub fn handle_sysexit_end(tracee: &mut dyn KompatTracee, config: &mut KompatConf
 
         Some(Sysnum::accept4) => {
             if tracee.get_sysnum(true) == Sysnum::accept as i32 {
-                let result = result;
                 emulate_fd_flags(tracee, result, SYSARG_4, O_CLOEXEC | O_NONBLOCK);
             }
             0
@@ -1403,8 +1403,10 @@ mod tests {
 
     #[test]
     fn sethostname_updates_the_virtual_name() {
-        let mut tracee = FakeTracee::default();
-        tracee.sysnum_original = sysnum_rs::sysnum::Sysnum::sethostname as i32;
+        let mut tracee = FakeTracee {
+            sysnum_original: sysnum_rs::sysnum::Sysnum::sethostname as i32,
+            ..FakeTracee::default()
+        };
         tracee.original.insert(SYSARG_1.0, 0x2000);
         tracee.original.insert(SYSARG_2.0, 4);
         tracee.memory.insert(0x2000, b"host".to_vec());
@@ -1632,37 +1634,11 @@ mod reachability_tests {
     use super::*;
     use sysnum_rs::sysnum::Sysnum;
 
-    /// A tracee that accepts every syscall: no architecture check fails.
-    struct PermissiveTracee;
-
-    impl KompatTracee for PermissiveTracee {
-        fn peek_reg(&mut self, _original: bool, _reg: Reg) -> u64 {
-            0
-        }
-        fn poke_reg(&mut self, _reg: Reg, _value: u64) {}
-        fn get_sysnum(&mut self, _modified: bool) -> i32 {
-            0
-        }
-        fn set_sysnum(&mut self, _sysnum: i32) {}
-        fn get_abi(&self) -> abi_rs::Abi {
-            abi_rs::Abi::Default
-        }
-        fn read_data(&mut self, _src: u64, _size: usize) -> Result<Vec<u8>, i32> {
-            Ok(vec![0; _size])
-        }
-        fn write_data(&mut self, _dst: u64, _src: &[u8]) -> Result<(), i32> {
-            Ok(())
-        }
-        fn register_chained_syscall(&mut self, _sysnum: i32, _args: [u64; 6]) {}
-        fn force_chain_final_result(&mut self, _result: u64) {}
-        fn note(&mut self, _severity: note_rs::Severity, _message: &str) {}
-    }
-
     /// Runs `handle_sysenter_end` for `sysnum` with registers set by
     /// `setup` and returns the (modified sysnum, current registers).
     fn enter(
         sysnum: Sysnum,
-        setup: &dyn Fn(&mut RegRecorder<'_>),
+        setup: &dyn Fn(&mut RegRecorder),
     ) -> (i32, std::collections::BTreeMap<u32, u64>) {
         let mut registers = std::collections::BTreeMap::new();
         // Distinct fd arguments so dup3(oldfd == newfd) does not trigger.
@@ -1676,9 +1652,11 @@ mod reachability_tests {
         ] {
             registers.insert(reg.0, value);
         }
-        setup(&mut RegRecorder {
-            registers: &mut registers,
-        });
+        let mut recorder = RegRecorder {
+            registers: std::mem::take(&mut registers),
+        };
+        setup(&mut recorder);
+        registers = recorder.registers;
         let mut tracee = RecordingTracee {
             registers,
             original: sysnum as i32,
@@ -1695,8 +1673,8 @@ mod reachability_tests {
     }
 
     /// Records the current-bank registers a test sets.
-    struct RegRecorder<'a> {
-        registers: &'a mut std::collections::BTreeMap<u32, u64>,
+    struct RegRecorder {
+        registers: std::collections::BTreeMap<u32, u64>,
     }
 
     /// A tracee over a register map.
@@ -1760,7 +1738,7 @@ mod reachability_tests {
             (Sysnum::signalfd4, Sysnum::signalfd as i32),
             (Sysnum::symlinkat, Sysnum::symlink as i32),
         ];
-        for (sysnum, expected) in cases {
+        for (sysnum, _expected) in cases {
             let (status, _) = enter(*sysnum, &|_| {});
             assert_eq!(status, 0, "{:?}", sysnum);
         }

@@ -236,7 +236,7 @@ fn substitute_binding_stat<H: Host>(
                 access_data(access),
             );
             if code < 0 {
-                return Err(code as i32);
+                return Err(code);
             }
         }
     }
@@ -486,7 +486,7 @@ pub fn canonicalize_in<H: Host>(
                     path_ptr(&content),
                 );
                 if code < 0 {
-                    return Err(code as i32);
+                    return Err(code);
                 }
             }
         }
@@ -682,7 +682,7 @@ pub fn translate_path_guest<H: Host>(
         let user_handle = extensions.intern_string(user_path);
         let status = extensions.notify(ExtensionEvent::GuestPath, result_handle, user_handle);
         if status < 0 {
-            return Err(status as i32);
+            return Err(status);
         }
         skip = status > 0;
     }

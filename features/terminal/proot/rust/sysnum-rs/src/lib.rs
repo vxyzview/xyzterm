@@ -3,6 +3,7 @@
 
 pub mod port;
 pub mod sysnum;
+pub mod tables;
 
 /// `word_t detranslate_sysnum(Abi abi, Sysnum sysnum)` (`syscall/sysnum.c:104`).
 #[cfg(not(feature = "shadow"))]
