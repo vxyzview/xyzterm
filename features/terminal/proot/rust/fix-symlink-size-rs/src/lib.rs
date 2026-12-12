@@ -443,6 +443,54 @@ pub fn sendmsg_fixup_credentials(
     SendmsgFixup { modified, control }
 }
 
+/// Port of `static void exchange_meta_files(char meta_path[PATH_MAX],
+/// char new_meta_path[PATH_MAX], Config *config)` (`extension/fake_id0/rename.c`):
+/// swap the meta files of the two paths a renameat2(RENAME_EXCHANGE)
+/// exchanged. When only one of them has a meta file, it moves to the other.
+pub fn exchange_meta_files(meta_path: &[u8], new_meta_path: &[u8], config: &FakeId) {
+    let old_exists = path_exists(meta_path) == 0;
+    let new_exists = path_exists(new_meta_path) == 0;
+
+    let old = if old_exists {
+        Some(read_meta_file(meta_path, config))
+    } else {
+        None
+    };
+    let new = if new_exists {
+        Some(read_meta_file(new_meta_path, config))
+    } else {
+        None
+    };
+
+    match old {
+        Some((mode, uid, gid)) => {
+            write_meta_file(new_meta_path, mode, uid, gid, false, config);
+        }
+        None => {
+            if new_exists {
+                unlink_file(new_meta_path);
+            }
+        }
+    }
+
+    match new {
+        Some((mode, uid, gid)) => {
+            write_meta_file(meta_path, mode, uid, gid, false, config);
+        }
+        None => {
+            if old_exists {
+                unlink_file(meta_path);
+            }
+        }
+    }
+}
+
+/// `unlink(2)`, ignoring the error as the C does.
+fn unlink_file(path: &[u8]) {
+    use std::os::unix::ffi::OsStrExt;
+    let _ = std::fs::remove_file(std::ffi::OsStr::from_bytes(path));
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1219,6 +1267,50 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn exchanging_meta_files_swaps_them() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = std::env::temp_dir().join(format!(
+            "exchange-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = |name: &str| dir.join(name).as_os_str().as_bytes().to_vec();
+
+        let config = FakeId {
+            euid: 1,
+            egid: 2,
+            ..FakeId::default()
+        };
+
+        // Both exist: swapped.
+        let a = path("a");
+        let b = path("b");
+        let _ = write_meta_file(&a, 0o644, 10, 20, false, &config);
+        let _ = write_meta_file(&b, 0o755, 30, 40, false, &config);
+        exchange_meta_files(&a, &b, &config);
+        assert_eq!(read_meta_file(&a, &config), (0o755, 30, 40));
+        assert_eq!(read_meta_file(&b, &config), (0o644, 10, 20));
+
+        // Only one exists: it moves to the other, and the other is
+        // recreated permissively where it was.
+        let _ = std::fs::remove_file(std::ffi::OsStr::from_bytes(&b));
+        exchange_meta_files(&a, &b, &config);
+        // a is now the missing one, b has a's content.
+        assert_eq!(read_meta_file(&a, &config), (0o755, 1, 2));
+        assert_eq!(read_meta_file(&b, &config), (0o755, 30, 40));
+
+        // Exchanging again moves it back: the one that has it gives it to
+        // the other, then is removed.
+        exchange_meta_files(&a, &b, &config);
+        assert_eq!(read_meta_file(&a, &config), (0o755, 30, 40));
+        assert_eq!(path_exists(&b), -1);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
