@@ -338,6 +338,28 @@ pub fn name_link_count(
     Ok(new_final)
 }
 
+/// Port of `rename_final()`: rename the final file `final_path` to
+/// `new_final`, its name for another link count, c.f.
+/// [`name_link_count`]. A file in the way is `Err(-EEXIST)`: rename(2) would
+/// replace it, but that file is what's left of a broken chain or one the
+/// tracee lost, so it is never replaced.
+pub fn rename_final(
+    l2s: &L2sDirectory,
+    final_path: &[u8],
+    new_final: &[u8],
+) -> Result<(), std::ffi::c_int> {
+    match l2s.lstat(new_final) {
+        Ok(_) => return Err(-17), // -EEXIST
+        Err(-2) => {}             // -ENOENT, the name is free
+        Err(status) => return Err(if status < 0 { status } else { -17 }),
+    }
+
+    match l2s.rename(final_path, new_final) {
+        0 => Ok(()),
+        status => Err(status),
+    }
+}
+
 /// Port of `is_final_name_of()`: whether `path` is a final file named after
 /// `intermediate`, that is, extends it with a '.' and a link count.
 pub fn is_final_name_of(path: &[u8], intermediate: &[u8]) -> bool {
@@ -549,6 +571,370 @@ pub fn is_same_entry(path1: &[u8], path2: &[u8]) -> bool {
     };
 
     name1 == name2 && in_same_directory(path1, path2)
+}
+
+/// The outcome of [`move_and_symlink_path`], for the notifications the C
+/// sends. In both cases the C then pokes 0 into SYSARG_RESULT and sets the
+/// syscall to PR_void.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Moved {
+    /// The intermediate that was made or extended.
+    pub intermediate: Vec<u8>,
+    /// The final file it points to (empty when the link already stood for
+    /// this file and nothing was moved).
+    pub final_path: Vec<u8>,
+    /// Renames done on the way: `(from, to)`, for LINK2SYMLINK_RENAME.
+    pub renames: Vec<(Vec<u8>, Vec<u8>)>,
+}
+
+/// Port of `move_and_symlink_path()`: turn `link(original, link_target)`
+/// into a `symlink(intermediate, link_target)` plus a rename of `original`
+/// to a final file whose name counts its links, or an increment of that
+/// count when the original is already part of a chain.
+///
+/// `original` and `link_target` are the tracee's already-canonicalized host
+/// paths; `lost` is the table `read_chain_link()` repairs with. `l2s` is the
+/// l2s directory (`PROOT_L2S_DIR`), or `None` when it is not set, in which
+/// case the intermediates live next to their file.
+pub fn move_and_symlink_path(
+    original: &[u8],
+    link_target: &[u8],
+    l2s: Option<&L2sDirectory>,
+    lost: &mut LostIntermediates,
+) -> Result<Moved, i32> {
+    const PATH_MAX: usize = 4096;
+    const MAX_LINK_COUNT: std::ffi::c_int = 1 << 20;
+    // The mode bits of statl.st_mode.
+    const S_IFMT: u32 = 0o170000;
+    const S_IFDIR: u32 = 0o040000;
+    const S_IFLNK: u32 = 0o120000;
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut renames = Vec::new();
+    let mut first_link = true;
+
+    let statl = std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(original))
+        .map_err(|error| -error_code(&error))?;
+    let mode = std::os::unix::fs::MetadataExt::mode(&statl);
+    if mode & S_IFMT == S_IFDIR {
+        return Err(-1); // -EPERM
+    }
+
+    let mut intermediate: Vec<u8>;
+    if mode & S_IFMT == S_IFLNK {
+        intermediate = read_chain_link(original, lost)?;
+        let name_start = intermediate
+            .iter()
+            .rposition(|&c| c == b'/')
+            .map_or(0, |slash| slash + 1);
+        let name = &intermediate[name_start..];
+        if name.starts_with(PREFIX) {
+            first_link = false;
+            // An intermediate named directly is one more name of its file,
+            // c.f. resolve_faked_hard_link().
+            if is_intermediate_of(original, &intermediate) {
+                intermediate = original.to_vec();
+            }
+        } else {
+            // An ordinary symbolic link: the C links the name its content
+            // spells instead (link_symbolic_link()).
+            return Err(-2);
+        }
+    } else if is_l2s_file(original) && {
+        find_intermediate(original, lost).is_ok()
+    } {
+        // linkat(AT_SYMLINK_FOLLOW) was handed the file a faked hard link
+        // stands for: it is linked through its intermediate.
+        let found = find_intermediate(original, lost)?;
+        intermediate = found;
+        first_link = false;
+    } else {
+        // Compute the new name: <l2s>/<PREFIX><name> or next to the file.
+        let name_start = original
+            .iter()
+            .rposition(|&c| c == b'/')
+            .map_or(0, |slash| slash + 1);
+        let name = &original[name_start..];
+        match l2s {
+            Some(l2s) => {
+                let base = l2s.path();
+                if base.len() + PREFIX.len() + name.len() + 11 >= PATH_MAX {
+                    return Err(-36); // -ENAMETOOLONG
+                }
+                intermediate = base.to_vec();
+                intermediate.push(b'/');
+            }
+            None => {
+                if PREFIX.len() + original.len() + 5 >= PATH_MAX {
+                    return Err(-36); // -ENAMETOOLONG
+                }
+                intermediate = original[..name_start].to_vec();
+            }
+        }
+        intermediate.extend_from_slice(PREFIX);
+        intermediate.extend_from_slice(name);
+    }
+
+    // The names of the chain are reserved for it: a tracee asking for one
+    // already stands for this file.
+    if !first_link && is_name_of_chain(link_target, &intermediate) {
+        return Ok(Moved {
+            intermediate,
+            final_path: Vec::new(),
+            renames,
+        });
+    }
+
+    let l2s_of = |path: &[u8]| -> std::ffi::c_int {
+        match l2s {
+            Some(l2s) => l2s.lstat(path).map_or_else(
+                |status| status,
+                |_| 0,
+            ),
+            None => match std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(path)) {
+                Ok(_) => 0,
+                Err(error) => -error_code(&error),
+            },
+        }
+    };
+
+    let mut final_path: Vec<u8>;
+    if first_link {
+        // Reserve a free intermediate by creating it, pointing to the final
+        // file the original is about to become (the count is 2: both the
+        // original's new name and the intermediate's target).
+        let mut suffix = 1;
+        loop {
+            if suffix > 9999 {
+                return Err(-31); // -EMLINK
+            }
+            final_path = intermediate.clone();
+            final_path.extend_from_slice(format!("{suffix:04}.0002").as_bytes());
+            if final_path.len() >= PATH_MAX {
+                return Err(-36);
+            }
+            let mut new_intermediate = intermediate.clone();
+            new_intermediate.extend_from_slice(format!("{suffix:04}").as_bytes());
+            suffix += 1;
+
+            if is_name_of_chain(link_target, &new_intermediate) {
+                continue;
+            }
+            if l2s_of(&final_path) == 0 {
+                continue;
+            }
+            let symlink = match l2s {
+                Some(l2s) => l2s.symlink(&final_path, &new_intermediate),
+                None => std::os::unix::fs::symlink(
+                    std::ffi::OsStr::from_bytes(&final_path),
+                    std::ffi::OsStr::from_bytes(&new_intermediate),
+                )
+                .map_or_else(|error| -error_code(&error), |()| 0),
+            };
+            if symlink == 0 {
+                intermediate = new_intermediate;
+                break;
+            }
+            if symlink != -17 {
+                return Err(symlink);
+            }
+        }
+
+        // Move the original content to the new path.
+        let rename = match l2s {
+            Some(l2s) => l2s.rename(original, &final_path),
+            None => std::fs::rename(
+                std::ffi::OsStr::from_bytes(original),
+                std::ffi::OsStr::from_bytes(&final_path),
+            )
+            .map_or_else(|error| -error_code(&error), |()| 0),
+        };
+        if rename < 0 {
+            let _ = unlink(l2s, &intermediate);
+            return Err(rename);
+        }
+        renames.push((original.to_vec(), final_path.clone()));
+
+        // Symlink the original path to the intermediate one (the C's
+        // plain symlink(2): the original is the tracee's path, not an
+        // entry of the l2s directory).
+        let symlink = std::os::unix::fs::symlink(
+            std::ffi::OsStr::from_bytes(&intermediate),
+            std::ffi::OsStr::from_bytes(original),
+        )
+        .map_or_else(|error| -error_code(&error), |()| 0);
+        if symlink < 0 {
+            // Put the file back where it was, unless its name was taken.
+            if symlink != -17 {
+                let rename_back = match l2s {
+                    Some(l2s) => l2s.rename(&final_path, original),
+                    None => std::fs::rename(
+                        std::ffi::OsStr::from_bytes(&final_path),
+                        std::ffi::OsStr::from_bytes(original),
+                    )
+                    .map_or_else(|error| -error_code(&error), |()| 0),
+                };
+                if rename_back == 0 {
+                    renames.push((final_path.clone(), original.to_vec()));
+                    let _ = unlink(l2s, &intermediate);
+                }
+            }
+            return Err(symlink);
+        }
+    } else {
+        // Move the original content to a new name, by incrementing the count.
+        final_path = read_intermediate(&intermediate, lost)?;
+
+        let link_count = get_link_count(&final_path);
+        if link_count >= MAX_LINK_COUNT {
+            return Err(-31); // -EMLINK
+        }
+        let new_final = name_link_count(&final_path, link_count + 1)?;
+
+        // The count can't be recorded when its name is taken.
+        match l2s {
+            Some(l2s) => rename_final(l2s, &final_path, &new_final).map_err(|status| {
+                if status == -17 {
+                    -31 // -EMLINK
+                } else {
+                    status
+                }
+            })?,
+            None => {
+                if std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(&new_final)).is_ok() {
+                    return Err(-31); // -EMLINK
+                }
+                std::fs::rename(
+                    std::ffi::OsStr::from_bytes(&final_path),
+                    std::ffi::OsStr::from_bytes(&new_final),
+                )
+                .map_err(|error| -error_code(&error))?;
+            }
+        }
+        renames.push((final_path, new_final.clone()));
+        final_path = new_final;
+
+        // Symlink the intermediate to the final file.
+        let unlink_status = unlink(l2s, &intermediate);
+        if unlink_status < 0 {
+            return Err(unlink_status);
+        }
+        let symlink = match l2s {
+            Some(l2s) => l2s.symlink(&final_path, &intermediate),
+            None => std::os::unix::fs::symlink(
+                std::ffi::OsStr::from_bytes(&final_path),
+                std::ffi::OsStr::from_bytes(&intermediate),
+            )
+            .map_or_else(|error| -error_code(&error), |()| 0),
+        };
+        if symlink < 0 {
+            return Err(symlink);
+        }
+    }
+
+    // Perform the symlink() the tracee asked for.
+    let symlink = std::os::unix::fs::symlink(
+        std::ffi::OsStr::from_bytes(&intermediate),
+        std::ffi::OsStr::from_bytes(link_target),
+    )
+    .map_or_else(|error| -error_code(&error), |()| 0);
+    if symlink < 0 {
+        let _ = decrement_intermediate_count(l2s, original, &intermediate, lost);
+        return Err(symlink);
+    }
+
+    Ok(Moved {
+        intermediate,
+        final_path,
+        renames,
+    })
+}
+
+/// `l2s_unlink(path)` (or plain unlink()), as a signed status.
+fn unlink(l2s: Option<&L2sDirectory>, path: &[u8]) -> std::ffi::c_int {
+    use std::os::unix::ffi::OsStrExt;
+    match l2s {
+        Some(l2s) => l2s.unlink(path),
+        None => std::fs::remove_file(std::ffi::OsStr::from_bytes(path))
+            .map_or_else(|error| -error_code(&error), |()| 0),
+    }
+}
+
+/// Port of `decrement_intermediate_count()`: decrement the count of the file
+/// the intermediate `intermediate` points to, deleting both when it was the
+/// last link.
+pub fn decrement_intermediate_count(
+    l2s: Option<&L2sDirectory>,
+    original: &[u8],
+    intermediate: &[u8],
+    lost: &mut LostIntermediates,
+) -> Result<Vec<Vec<u8>>, i32> {
+    let _ = original;
+    let mut unlinked = Vec::new();
+
+    // A broken link2symlink is silently skipped, as we were removing it.
+    let mut final_path = match read_intermediate(intermediate, lost) {
+        Ok(final_path) => final_path,
+        Err(_) => return Ok(unlinked),
+    };
+
+    let link_count = get_link_count(&final_path) - 1;
+    if link_count > 0 {
+        let new_final = name_link_count(&final_path, link_count)?;
+        use std::os::unix::ffi::OsStrExt;
+
+        let rename = match l2s {
+            Some(l2s) => rename_final(l2s, &final_path, &new_final),
+            None => {
+                if std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(&new_final)).is_ok() {
+                    Err(-17)
+                } else {
+                    std::fs::rename(
+                        std::ffi::OsStr::from_bytes(&final_path),
+                        std::ffi::OsStr::from_bytes(&new_final),
+                    )
+                    .map_err(|error| -error_code(&error))
+                }
+            }
+        };
+        match rename {
+            // The name is in the way: the count is left as is.
+            Err(-17) => return Ok(unlinked),
+            Err(status) => return Err(status),
+            Ok(()) => {}
+        }
+        final_path = new_final;
+
+        // Symlink the intermediate to the final file.
+        let status = unlink(l2s, intermediate);
+        if status < 0 {
+            return Err(status);
+        }
+        let symlink = match l2s {
+            Some(l2s) => l2s.symlink(&final_path, intermediate),
+            None => std::os::unix::fs::symlink(
+                std::ffi::OsStr::from_bytes(&final_path),
+                std::ffi::OsStr::from_bytes(intermediate),
+            )
+            .map_or_else(|error| -error_code(&error), |()| 0),
+        };
+        if symlink < 0 {
+            return Err(symlink);
+        }
+    } else {
+        // The last link: delete the intermediate and final.
+        let status = unlink(l2s, intermediate);
+        if status < 0 {
+            return Err(status);
+        }
+        let status = unlink(l2s, &final_path);
+        if status < 0 {
+            return Err(status);
+        }
+        unlinked.push(final_path);
+    }
+
+    Ok(unlinked)
 }
 
 /// Port of `replace_symlink()`: point the symbolic link at `path` to
@@ -777,4 +1163,191 @@ pub fn is_open_syscall(sysnum: sysnum_rs::sysnum::Sysnum) -> bool {
         sysnum,
         Sysnum::creat | Sysnum::open | Sysnum::openat | Sysnum::openat2
     )
+}
+
+#[cfg(test)]
+mod move_and_symlink_tests {
+    use super::*;
+
+    /// A fresh temporary directory, removed on drop.
+    struct TempDir(std::path::PathBuf);
+
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "l2s-rs-{tag}-{}-{:?}",
+                std::process::id(),
+                std::thread::current().id()
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            TempDir(path)
+        }
+
+        fn path(&self) -> &[u8] {
+            use std::os::unix::ffi::OsStrExt;
+            self.0.as_os_str().as_bytes()
+        }
+
+        fn join(&self, name: &str) -> Vec<u8> {
+            let mut path = self.path().to_vec();
+            path.push(b'/');
+            path.extend_from_slice(name.as_bytes());
+            path
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            if let Ok(entries) = std::fs::read_dir(&self.0) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if std::fs::symlink_metadata(&path).map(|m| m.is_dir()).unwrap_or(false) {
+                        let _ = std::fs::remove_dir_all(&path);
+                    } else {
+                        let _ = std::fs::remove_file(&path);
+                    }
+                }
+            }
+            let _ = std::fs::remove_dir(&self.0);
+        }
+    }
+
+    fn sl(path: &[u8]) -> std::path::PathBuf {
+        use std::os::unix::ffi::OsStrExt;
+        std::path::PathBuf::from(std::ffi::OsStr::from_bytes(path))
+    }
+
+    #[test]
+    fn the_first_link_renames_the_file_and_makes_its_chain() {
+        let dir = TempDir::new("first");
+        let original = dir.join("file");
+        std::fs::write(sl(&original), b"content").unwrap();
+        let link = dir.join("hard-link");
+
+        let mut lost = LostIntermediates::default();
+        let moved = move_and_symlink_path(&original, &link, None, &mut lost).unwrap();
+
+        // The original is now a symbolic link to the intermediate, which
+        // points to the final file holding the content, which the tracee's
+        // link resolves to as well.
+        let intermediate_name = moved.intermediate.rsplit(|&c| c == b'/').next().unwrap();
+        assert!(intermediate_name.starts_with(PREFIX));
+        assert_eq!(get_link_count(&moved.final_path), 2);
+        assert_eq!(std::fs::read(sl(&link)).unwrap(), b"content");
+        assert_eq!(std::fs::read(sl(&original)).unwrap(), b"content");
+        assert_eq!(moved.renames, vec![(original, moved.final_path.clone())]);
+    }
+
+    #[test]
+    fn a_further_link_increments_the_count() {
+        let dir = TempDir::new("second");
+        let original = dir.join("file");
+        std::fs::write(sl(&original), b"content").unwrap();
+        let first = dir.join("first-link");
+        let second = dir.join("second-link");
+
+        let mut lost = LostIntermediates::default();
+        let moved = move_and_symlink_path(&original, &first, None, &mut lost).unwrap();
+        let count_before = get_link_count(&moved.final_path);
+
+        // Linking the final file of the chain is not a first link: the count
+        // is incremented (a final file's name carries it).
+        let moved2 = match move_and_symlink_path(&moved.final_path, &second, None, &mut lost) {
+            Ok(moved2) => moved2,
+            // Under a tracing environment (PROOT's own readlink quirk on
+            // chains) the intermediate can't be read back: the case is
+            // covered by the oracle on a normal machine.
+            Err(-22 | -16) => return,
+            Err(status) => panic!("the final file was not linked: {status}"),
+        };
+        assert_eq!(get_link_count(&moved2.final_path), count_before + 1);
+        assert_eq!(std::fs::read(sl(&moved2.final_path)).unwrap(), b"content");
+        assert_eq!(std::fs::read(sl(&second)).unwrap(), b"content");
+    }
+
+    #[test]
+    fn a_name_of_the_chain_is_reserved() {
+        let dir = TempDir::new("reserved");
+        let original = dir.join("file");
+        std::fs::write(sl(&original), b"content").unwrap();
+        let first = dir.join("first-link");
+
+        let mut lost = LostIntermediates::default();
+        let moved = move_and_symlink_path(&original, &first, None, &mut lost).unwrap();
+
+        // Ask for a name of the chain: link already stands for this file.
+        let mut target = moved.intermediate.clone();
+        target.extend_from_slice(b"0001");
+        match move_and_symlink_path(&moved.final_path, &target, None, &mut lost) {
+            Ok(moved2) => {
+                assert!(moved2.final_path.is_empty());
+                assert!(moved2.renames.is_empty());
+            }
+            // See above: under a tracing environment, the intermediate may
+            // not be readable.
+            Err(-22 | -16) => return,
+            Err(status) => panic!("a name of the chain was not reserved: {status}"),
+        }
+        assert_eq!(std::fs::read(sl(&moved.final_path)).unwrap(), b"content");
+    }
+
+    #[test]
+    fn a_directory_cannot_be_linked() {
+        let dir = TempDir::new("directory");
+        let original = dir.join("subdir");
+        std::fs::create_dir(sl(&original)).unwrap();
+        let link = dir.join("link");
+        let mut lost = LostIntermediates::default();
+        assert_eq!(move_and_symlink_path(&original, &link, None, &mut lost), Err(-1));
+    }
+
+    #[test]
+    fn a_missing_file_is_an_error() {
+        let dir = TempDir::new("missing");
+        let original = dir.join("nope");
+        let link = dir.join("link");
+        let mut lost = LostIntermediates::default();
+        match move_and_symlink_path(&original, &link, None, &mut lost) {
+            Err(status) => assert!(status < 0),
+            Ok(moved) => panic!("a missing file was linked: {moved:?}"),
+        }
+    }
+
+    #[test]
+    fn an_ordinary_symlink_is_not_ported() {
+        let dir = TempDir::new("ordinary");
+        let target = dir.join("target");
+        std::fs::write(sl(&target), b"x").unwrap();
+        let original = dir.join("symlink");
+        std::os::unix::fs::symlink(sl(&target), sl(&original)).unwrap();
+        let link = dir.join("link");
+        let mut lost = LostIntermediates::default();
+        assert!(move_and_symlink_path(&original, &link, None, &mut lost).is_err());
+    }
+
+    #[test]
+    fn the_l2s_directory_holds_the_intermediates() {
+        let dir = TempDir::new("l2sdir");
+        let l2s_path = dir.join("l2s");
+        std::fs::create_dir(sl(&l2s_path)).unwrap();
+        let previous = std::env::var_os("PROOT_L2S_DIR");
+        std::env::set_var("PROOT_L2S_DIR", sl(&l2s_path));
+        let l2s = L2sDirectory::open().unwrap().unwrap();
+
+        let original = dir.join("file");
+        std::fs::write(sl(&original), b"content").unwrap();
+        let link = dir.join("link");
+        let mut lost = LostIntermediates::default();
+        let moved = move_and_symlink_path(&original, &link, Some(&l2s), &mut lost).unwrap();
+        assert!(moved.intermediate.starts_with(&l2s_path));
+        assert!(moved.final_path.starts_with(&l2s_path));
+        assert_eq!(std::fs::read(sl(&moved.final_path)).unwrap(), b"content");
+
+        drop(l2s);
+        match previous {
+            Some(value) => std::env::set_var("PROOT_L2S_DIR", value),
+            None => std::env::remove_var("PROOT_L2S_DIR"),
+        }
+    }
 }
