@@ -503,6 +503,93 @@ pub fn build_host_addrs(
     (off, built)
 }
 
+/// The result of a host's AF_NETLINK probe, as the C caches it in
+/// `host_blocks_af_netlink()`'s `cached` static.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum NetlinkProbe {
+    /// Nothing probed yet.
+    #[default]
+    Unknown,
+    Allowed,
+    Blocked,
+}
+
+/// What the probe saw, for the C's `blocked_op` / `saved_errno`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NetlinkBlock {
+    /// `socket()` was denied.
+    Socket(i32),
+    /// `bind()` was denied.
+    Bind(i32),
+    /// `sendto()` was denied (the errno is EACCES or EPERM).
+    Sendto(i32),
+}
+
+/// Port of `host_blocks_af_netlink()`: whether the host denies AF_NETLINK
+/// sockets, so PRoot has to substitute them.
+///
+/// `cached` is the C's static probe result; `probe` runs the probe (the
+/// caller mirrors what bubblewrap's loopback_setup() does: socket() then
+/// bind() with nl_groups == 0, then a RTM_NEWADDR send, which LSMs may
+/// deny per message type) and returns what was denied, if anything.
+/// Returns whether AF_NETLINK is blocked, and sets `cached`.
+pub fn host_blocks_af_netlink<F>(cached: &mut NetlinkProbe, probe: F) -> bool
+where
+    F: FnOnce() -> Option<NetlinkBlock>,
+{
+    if *cached != NetlinkProbe::Unknown {
+        return *cached == NetlinkProbe::Blocked;
+    }
+
+    match probe() {
+        Some(_blocked) => {
+            *cached = NetlinkProbe::Blocked;
+            true
+        }
+        None => {
+            *cached = NetlinkProbe::Allowed;
+            false
+        }
+    }
+}
+
+/// Port of `msghdr_first_iovec()`: fetch the base address and length of
+/// the first iovec of the struct msghdr at `msghdr_addr` in the tracee's
+/// memory, which is where the netlink callers we care about put their
+/// (single) message.  Returns `None` if there's no such segment.
+///
+/// struct msghdr layout (Linux, both ABIs):
+///   word  msg_name
+///   u32   msg_namelen  (followed by pad to word align)
+///   word  msg_iov
+///   word  msg_iovlen
+///   ...
+///
+/// `peek_word(addr)` reads a word from the tracee, `None` on failure.
+pub fn msghdr_first_iovec<P>(
+    msghdr_addr: u64,
+    word_size: usize,
+    mut peek_word: P,
+) -> Option<(u64, u64)>
+where
+    P: FnMut(u64) -> Option<u64>,
+{
+    if msghdr_addr == 0 {
+        return None;
+    }
+
+    let w = word_size as u64;
+    let iov_ptr = peek_word(msghdr_addr + 2 * w)?;
+    let iov_count = peek_word(msghdr_addr + 3 * w)?;
+    if iov_ptr == 0 || iov_count == 0 {
+        return None;
+    }
+
+    let base = peek_word(iov_ptr)?;
+    let len = peek_word(iov_ptr + w)?;
+    Some((base, len))
+}
+
 /// The size of the C `MAX_FAKE_NETLINK_REPLY` buffer.
 pub const MAX_FAKE_NETLINK_REPLY: usize = 8192;
 
@@ -1731,6 +1818,49 @@ mod tests {
         // An unknown name leaves the ioctl to the kernel, as does another cmd.
         assert_eq!(maybe_fake_siocgifindex(0x8933, b"xyz0\0", |_| 0), None);
         assert_eq!(maybe_fake_siocgifindex(0x8913, b"eth0\0", |_| 3), None);
+    }
+
+    #[test]
+    fn the_host_probe_is_cached() {
+        let mut cached = NetlinkProbe::Unknown;
+        assert!(host_blocks_af_netlink(&mut cached, || Some(
+            NetlinkBlock::Bind(13)
+        )));
+        assert_eq!(cached, NetlinkProbe::Blocked);
+        // The cached answer is returned without probing again.
+        assert!(host_blocks_af_netlink(&mut cached, || None));
+
+        let mut cached = NetlinkProbe::Unknown;
+        assert!(!host_blocks_af_netlink(&mut cached, || None));
+        assert_eq!(cached, NetlinkProbe::Allowed);
+        assert!(!host_blocks_af_netlink(&mut cached, || {
+            Some(NetlinkBlock::Socket(13))
+        }));
+    }
+
+    #[test]
+    fn the_first_iovec_of_a_msghdr_is_read() {
+        // A 64-bit msghdr at 0x1000: msg_iov at word 2, msg_iovlen at word 3,
+        // then the iovec at 0x2000: base, len.
+        let memory = [
+            (0x1000 + 16u64, 0x2000u64),
+            (0x1000 + 24, 2),
+            (0x2000, 0x3000u64),
+            (0x2008, 64),
+        ];
+        let peek = |addr: u64| {
+            memory
+                .iter()
+                .find(|(at, _)| *at == addr)
+                .map(|(_, value)| *value)
+        };
+        assert_eq!(msghdr_first_iovec(0x1000, 8, peek), Some((0x3000, 64)));
+
+        // No msghdr, no iovec, or no iovec count: nothing.
+        assert_eq!(msghdr_first_iovec(0, 8, peek), None);
+        assert_eq!(msghdr_first_iovec(0x9000, 8, peek), None);
+        let empty = |_: u64| Some(0u64);
+        assert_eq!(msghdr_first_iovec(0x1000, 8, empty), None);
     }
 
     #[test]
