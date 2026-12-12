@@ -749,6 +749,44 @@ pub fn utimensat_permitted(
     0
 }
 
+/// Port of `int handle_chmod_enter_end(Tracee *tracee, Reg path_sysarg,
+/// Reg mode_sysarg, Reg fd_sysarg, Reg dirfd_sysarg, Config *config)`
+/// (`extension/fake_id0/chmod.c`), once the path is known: the checks a
+/// chmod makes against the meta file, and the mode to let the kernel apply.
+///
+/// `call_mode` is the mode argument (masked to 0o7777), `config` the current
+/// ids, `owner` the meta file's owner, `real_mode` the mode `get_real_mode()`
+/// gives the real file.
+///
+/// Returns -EPERM when the user may not change the mode, or the real mode to
+/// poke in the mode argument, and the mode left pending for the exit stage.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ChmodEnter {
+    /// The syscall goes on, with this real mode to apply.
+    Apply(u32),
+    /// The syscall fails with this error.
+    Deny(i32),
+}
+
+/// [`handle_chmod_enter_end`]: the C's decision, with the real mode as a
+/// parameter of `real_mode(mode)` (it depends on the file).
+pub fn handle_chmod_enter_end(
+    call_mode: u32,
+    config: &FakeId,
+    owner: u32,
+    real_mode: impl FnOnce(u32) -> u32,
+) -> ChmodEnter {
+    let call_mode = call_mode & 0o7777;
+
+    if config.euid != owner && config.euid != 0 {
+        return ChmodEnter::Deny(EPERM);
+    }
+
+    // The kernel may still reject the call: the meta file is written only
+    // once it has applied the mode.
+    ChmodEnter::Apply(real_mode(call_mode))
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1524,6 +1562,33 @@ mod tests {
                 &mut belongs
             ),
             0
+        );
+    }
+
+    #[test]
+    fn only_the_owner_may_chmod() {
+        let owner = FakeId {
+            euid: 1000,
+            ..FakeId::default()
+        };
+        // The owner: the mode is applied, masked to 0o7777 and made real.
+        assert_eq!(
+            handle_chmod_enter_end(0o104755, &owner, 1000, |mode| mode | 0o600),
+            ChmodEnter::Apply(0o4755 | 0o600)
+        );
+        // Root too.
+        let root = FakeId {
+            euid: 0,
+            ..FakeId::default()
+        };
+        assert_eq!(
+            handle_chmod_enter_end(0o644, &root, 7, |mode| mode),
+            ChmodEnter::Apply(0o644)
+        );
+        // Someone else: EPERM, and the real mode is not computed.
+        assert_eq!(
+            handle_chmod_enter_end(0o644, &owner, 7, |_| unreachable!()),
+            ChmodEnter::Deny(EPERM)
         );
     }
 
