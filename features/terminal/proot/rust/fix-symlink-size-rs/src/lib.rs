@@ -1579,6 +1579,259 @@ pub fn emulate_mount(mount: &Mount, operations: &mut MountOperations) -> MountEm
     }
 }
 
+/// A binding, as the pivot root emulation walks them (`Binding`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Binding {
+    pub host_path: Vec<u8>,
+    pub guest_path: Vec<u8>,
+}
+
+/// What [`emulate_pivot_root`] plans.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct PivotRootPlan {
+    /// The new root's host path, finality chopped.
+    pub new_root_host: Vec<u8>,
+    /// The new root's guest path.
+    pub new_root_guest: Vec<u8>,
+    /// The old root's host path (the root binding's).
+    pub old_root_host: Vec<u8>,
+    /// Where the old root becomes reachable under the new one, when it
+    /// does.
+    pub put_old_after: Option<Vec<u8>>,
+    /// Whether the old root is stacked over the new one (pivot_root(".", ".")).
+    pub stack_old_root: bool,
+    /// The new working directory, when the pivot moves it.
+    pub rebased_cwd: Option<Vec<u8>>,
+    /// What to do with the other bindings.
+    pub actions: Vec<BindingAction>,
+}
+
+/// What [`emulate_pivot_root`] does to a binding.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum BindingAction {
+    /// Insert this binding.
+    Insert {
+        host_path: Vec<u8>,
+        guest_path: Vec<u8>,
+    },
+    /// Free this binding.
+    Remove { guest_path: Vec<u8> },
+}
+
+/// Port of `static void emulate_pivot_root(Tracee *tracee, const char
+/// *new_root_user, const char *put_old_user)` (`syscall/enter.c`): emulate
+/// pivot_root(new_root_user, put_old_user) by switching the tracee's root
+/// binding to `new_root_user` (translated to host) and re-exposing the
+/// previous root at `put_old_user`, so that sandbox helpers like bubblewrap
+/// can keep accessing the prior file-system through the agreed "oldroot"
+/// path. The binding of the new root itself, if any, moves to "/", as the
+/// working directory does when it lies in the new root.
+///
+/// `translate_new_root` is the C's `translate_path(new_root_host, AT_FDCWD,
+/// new_root_user, true)`, `canonicalize_new_root` its `guest_canonicalize()`,
+/// and `canonicalize_put_old` its `canonicalize(put_old_user, true,
+/// put_old_guest, 0)` (given the base path). `bindings` are the guest-path
+/// ordered bindings, `cwd` the guest working directory.
+///
+/// Returns `None` where the C returns early.
+pub fn emulate_pivot_root(
+    new_root_user: &[u8],
+    put_old_user: &[u8],
+    cwd: &[u8],
+    bindings: &[Binding],
+    translate_new_root: impl FnOnce(&[u8]) -> Result<Vec<u8>, i32>,
+    canonicalize_new_root: impl FnOnce(&[u8]) -> Result<Vec<u8>, i32>,
+    canonicalize_put_old: impl FnOnce(&[u8], &[u8]) -> Result<Vec<u8>, i32>,
+) -> Option<PivotRootPlan> {
+    let new_root_host = translate_new_root(new_root_user).ok()?;
+    let new_root_host = chop_finality(&new_root_host);
+
+    let new_root_guest = canonicalize_new_root(new_root_user).ok()?;
+
+    // put_old is relative to new_root, so resolve it against new_root_guest
+    // rather than the current cwd.
+    let base = if put_old_user.first() == Some(&b'/') {
+        b"/".to_vec()
+    } else {
+        new_root_guest.clone()
+    };
+    let mut put_old_guest = canonicalize_put_old(put_old_user, &base).ok()?;
+    chop_finality_into(&mut put_old_guest);
+
+    let root_binding = bindings.iter().find(|b| b.guest_path == b"/")?;
+    let old_root_host = root_binding.host_path.clone();
+
+    let new_root_len = new_root_guest.len();
+
+    // Work out where the previous root becomes reachable: put_old as a path
+    // under the *new* root, e.g. "/oldroot". The pivot_root(".", ".")
+    // trick used to detach the old root leaves new_root == put_old: the
+    // kernel stacks the old root over the new one then, see below.
+    let mut put_old_after = None;
+    if !new_root_guest.is_empty()
+        && put_old_guest.starts_with(&new_root_guest)
+        && (put_old_guest.get(new_root_len) == Some(&b'/')
+            || (new_root_len == 1 && new_root_guest == b"/"))
+    {
+        let after = &put_old_guest[if new_root_len == 1 { 0 } else { new_root_len }..];
+        if after.first() == Some(&b'/') && after.get(1) != Some(&0) && after.len() > 1 {
+            put_old_after = Some(after.to_vec());
+        }
+    }
+    let have_put_old = put_old_after.is_some();
+    let put_old_len = put_old_after.as_ref().map_or(0, |p| p.len());
+
+    // The old root is stacked over the new one when they are the same path,
+    // but not the same file.
+    let stack_old_root = !have_put_old
+        && path_equal(&put_old_guest, &new_root_guest)
+        && !path_equal(&new_root_host, &old_root_host);
+
+    // The working directory moves along with the new root.
+    let mut rebased_cwd = None;
+    if new_root_len > 1 && path_covers(&new_root_guest, cwd) {
+        // The C reads cwd + new_root_len, which is past the end when cwd is
+        // "/" (compare_paths() still calls that a prefix): the cwd is then
+        // the root, which the new root becomes.
+        let rebased: &[u8] = if cwd.len() >= new_root_len {
+            &cwd[new_root_len..]
+        } else {
+            b""
+        };
+        rebased_cwd = Some(if rebased.is_empty() {
+            b"/".to_vec()
+        } else {
+            rebased.to_vec()
+        });
+    }
+
+    let mut actions = Vec::new();
+    for b in bindings {
+        // The root binding is replaced by the new root's.
+        if std::ptr::eq(b, root_binding) || b.guest_path == b"/" {
+            continue;
+        }
+
+        let blen = b.guest_path.len();
+
+        // The binding of the new root itself is now the root binding: as
+        // the kernel moves the new root mount to "/", nothing is mounted
+        // at its former path anymore, nor at put_old.
+        if blen == new_root_len && b.guest_path == new_root_guest {
+            actions.push(BindingAction::Remove {
+                guest_path: b.guest_path.clone(),
+            });
+            continue;
+        }
+
+        // Bindings that live under the new root move *with* the pivot:
+        // "/newroot/usr" becomes "/usr".
+        if new_root_len > 0
+            && blen > new_root_len
+            && b.guest_path.starts_with(&new_root_guest)
+            && b.guest_path[new_root_len] == b'/'
+        {
+            actions.push(BindingAction::Insert {
+                host_path: b.host_path.clone(),
+                guest_path: b.guest_path[new_root_len..].to_vec(),
+            });
+            // Drop the stale pre-pivot binding so it can't shadow the
+            // rebased one.
+            actions.push(BindingAction::Remove {
+                guest_path: b.guest_path.clone(),
+            });
+            continue;
+        }
+
+        // Everything else belonged to the previous root tree; re-expose it
+        // under put_old (skipping what already sits there) and keep the
+        // original in place.
+        if let Some(put_old_after) = &put_old_after {
+            if b.guest_path.starts_with(put_old_after)
+                && (b.guest_path.len() == put_old_len
+                    || b.guest_path.get(put_old_len) == Some(&b'/'))
+            {
+                continue;
+            }
+
+            let mut aliased = put_old_after.clone();
+            aliased.extend_from_slice(&b.guest_path);
+            if aliased.len() >= PATH_MAX {
+                continue;
+            }
+
+            actions.push(BindingAction::Insert {
+                host_path: b.host_path.clone(),
+                guest_path: aliased,
+            });
+        }
+    }
+
+    Some(PivotRootPlan {
+        new_root_host,
+        new_root_guest,
+        old_root_host,
+        put_old_after,
+        stack_old_root,
+        rebased_cwd,
+        actions,
+    })
+}
+
+/// `chop_finality()` of a path in place: "/x/." and "/x/" name "/x".
+fn chop_finality_into(path: &mut Vec<u8>) {
+    let length = path.len();
+    if length >= 2 && path[length - 2] == b'/' && path[length - 1] == b'.' {
+        path.truncate(if length > 2 { length - 2 } else { 1 });
+    } else if length > 1 && path[length - 1] == b'/' {
+        path.truncate(length - 1);
+    }
+}
+
+/// `chop_finality()`: "/x/." and "/x/" name "/x".
+fn chop_finality(path: &[u8]) -> Vec<u8> {
+    let mut path = path.to_vec();
+    chop_finality_into(&mut path);
+    path
+}
+
+/// Whether two canonical paths name the same thing, as `compare_paths()`
+/// says (PATHS_ARE_EQUAL).
+fn path_equal(path1: &[u8], path2: &[u8]) -> bool {
+    fn trim(path: &[u8]) -> &[u8] {
+        match path.split_last() {
+            Some((&b'/', rest)) => rest,
+            _ => path,
+        }
+    }
+    if path1.is_empty() || path2.is_empty() {
+        return false;
+    }
+    trim(path1) == trim(path2)
+}
+
+/// Whether `prefix` is `path` or one of its ancestors, as `compare_paths()`
+/// says (PATHS_ARE_EQUAL or PATH1_IS_PREFIX).
+fn path_covers(prefix: &[u8], path: &[u8]) -> bool {
+    fn trim(path: &[u8]) -> &[u8] {
+        match path.split_last() {
+            Some((&b'/', rest)) => rest,
+            _ => path,
+        }
+    }
+    if prefix.is_empty() || path.is_empty() {
+        return false;
+    }
+    let (prefix, path) = (trim(prefix), trim(path));
+    let length_min = prefix.len().min(path.len());
+    let sentinel = if prefix.len() < path.len() {
+        path.get(length_min).copied().unwrap_or(0)
+    } else {
+        prefix.get(length_min).copied().unwrap_or(0)
+    };
+    ((sentinel == b'/') || sentinel == 0) && prefix[..length_min] == path[..length_min]
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -2354,6 +2607,130 @@ mod tests {
                 &mut belongs
             ),
             0
+        );
+    }
+
+    #[test]
+    fn a_pivot_root_moves_the_root_and_its_bindings() {
+        fn binding(host: &[u8], guest: &[u8]) -> Binding {
+            Binding {
+                host_path: host.to_vec(),
+                guest_path: guest.to_vec(),
+            }
+        }
+
+        // The current bindings: the root, the new root, something under it,
+        // and something outside it.
+        let bindings = vec![
+            binding(b"/host/root", b"/"),
+            binding(b"/host/new", b"/new"),
+            binding(b"/host/new/usr", b"/new/usr"),
+            binding(b"/host/other", b"/other"),
+        ];
+
+        let plan = emulate_pivot_root(
+            b"/new",
+            b"/oldroot",
+            b"/new/home",
+            &bindings,
+            |path| {
+                assert_eq!(path, b"/new");
+                Ok(b"/host/new/".to_vec())
+            },
+            |path| {
+                assert_eq!(path, b"/new");
+                Ok(b"/new".to_vec())
+            },
+            |put_old, base| {
+                assert_eq!(put_old, b"/oldroot");
+                assert_eq!(base, b"/");
+                Ok(b"/oldroot/".to_vec())
+            },
+        )
+        .unwrap();
+
+        assert_eq!(plan.new_root_host, b"/host/new");
+        assert_eq!(plan.new_root_guest, b"/new");
+        assert_eq!(plan.old_root_host, b"/host/root");
+        // put_old is not under the new root: nothing is stacked.
+        assert_eq!(plan.put_old_after, None);
+        assert!(!plan.stack_old_root);
+        // The cwd is rebased under the new root.
+        assert_eq!(plan.rebased_cwd, Some(b"/home".to_vec()));
+        // The new root binding is dropped, the one under it is rebased (and
+        // dropped), and the other is kept: nothing to re-expose.
+        assert_eq!(
+            plan.actions,
+            vec![
+                BindingAction::Remove {
+                    guest_path: b"/new".to_vec()
+                },
+                BindingAction::Insert {
+                    host_path: b"/host/new/usr".to_vec(),
+                    guest_path: b"/usr".to_vec()
+                },
+                BindingAction::Remove {
+                    guest_path: b"/new/usr".to_vec()
+                },
+            ]
+        );
+
+        // put_old under the new root: it is re-exposed there.
+        let plan = emulate_pivot_root(
+            b"/new",
+            b"/new/oldroot",
+            b"/",
+            &bindings,
+            |_| Ok(b"/host/new".to_vec()),
+            |_| Ok(b"/new".to_vec()),
+            |_put_old, base| {
+                // An absolute put_old is canonicalized from the root.
+                assert_eq!(base, b"/");
+                Ok(b"/new/oldroot".to_vec())
+            },
+        )
+        .unwrap();
+        assert_eq!(plan.put_old_after, Some(b"/oldroot".to_vec()));
+        // /other is re-exposed as /oldroot/other.
+        assert!(plan.actions.contains(&BindingAction::Insert {
+            host_path: b"/host/other".to_vec(),
+            guest_path: b"/oldroot/other".to_vec()
+        }));
+
+        // pivot_root(".", ".") into another file: the old root is stacked.
+        // The cwd is not under the new root: it stays.
+        let plan = emulate_pivot_root(
+            b"/new",
+            b"/new",
+            b"/other",
+            &bindings,
+            |_| Ok(b"/host/new".to_vec()),
+            |_| Ok(b"/new".to_vec()),
+            |put_old, base| {
+                // put_old "/new" is absolute: canonicalized from the root,
+                // where it is the new root itself.
+                assert_eq!(put_old, b"/new");
+                assert_eq!(base, b"/");
+                Ok(b"/new".to_vec())
+            },
+        )
+        .unwrap();
+        assert_eq!(plan.put_old_after, None);
+        assert!(plan.stack_old_root);
+        assert_eq!(plan.rebased_cwd, None);
+
+        // No root binding: nothing.
+        assert_eq!(
+            emulate_pivot_root(
+                b"/new",
+                b"/oldroot",
+                b"/",
+                &bindings[1..],
+                |_| Ok(b"/host/new".to_vec()),
+                |_| Ok(b"/new".to_vec()),
+                |_, _| Ok(b"/oldroot".to_vec()),
+            ),
+            None
         );
     }
 
