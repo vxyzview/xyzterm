@@ -24,6 +24,90 @@ pub const PATH_MAX: usize = 4096;
 /// `helper_functions.h` defines it.
 pub const META_TAG: &str = ".proot-meta-file.";
 
+/// The owner's permission bits of a mode (OWNER_PERMS).
+pub const OWNER_PERMS: i32 = 0;
+/// The group's permission bits of a mode (GROUP_PERMS).
+pub const GROUP_PERMS: i32 = 1;
+/// The other's permission bits of a mode (OTHER_PERMS).
+pub const OTHER_PERMS: i32 = 2;
+
+/// What fake_id0's `Config` says the tracee pretends to be: the uids and
+/// gids of `extension/fake_id0/config.h` (the mode bits and capabilities
+/// are left to the handlers that use them).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct FakeId {
+    pub ruid: u32,
+    pub euid: u32,
+    pub suid: u32,
+    pub fsuid: u32,
+    pub rgid: u32,
+    pub egid: u32,
+    pub sgid: u32,
+    pub fsgid: u32,
+    /// `config->umask`.
+    pub umask: u32,
+}
+
+/// Port of `int get_permissions(char meta_path[PATH_MAX], Config *config,
+/// bool uses_real)` (`extension/fake_id0/helper_functions.c`): the permission
+/// bits a mode gives `emulated_uid`/`emulated_gid` -- the real ones when
+/// `uses_real`, the effective ones otherwise -- as one octal digit, with the
+/// C's quirk that root always gets RW.
+///
+/// `mode` is what `read_meta_file()` read: the meta file's mode, or 0o755
+/// when it doesn't exist. The C reads it from the file itself; the caller
+/// passes it.
+pub fn get_permissions(mode: u32, config: &FakeId, uses_real: bool) -> i32 {
+    let (emulated_uid, emulated_gid) = if uses_real {
+        (config.ruid, config.rgid)
+    } else {
+        (config.euid, config.egid)
+    };
+    // The owner of a meta file's mode is config->euid (or egid), as
+    // read_meta_file() answers for a missing file: the caller passes the
+    // owner and group it read.
+    get_permissions_of(mode, config.euid, config.egid, emulated_uid, emulated_gid)
+}
+
+/// [`get_permissions`] with the meta file's owner and group spelled out
+/// (`read_meta_file()`'s other two answers).
+pub fn get_permissions_of(
+    mode: u32,
+    owner: u32,
+    group: u32,
+    emulated_uid: u32,
+    emulated_gid: u32,
+) -> i32 {
+    let perms = if emulated_uid == owner || emulated_uid == 0 {
+        OWNER_PERMS
+    } else if emulated_gid == group {
+        GROUP_PERMS
+    } else {
+        OTHER_PERMS
+    };
+
+    let mut omode = dtoo(mode as i32);
+    // The C's switch falls through on purpose: each level divides once more.
+    match perms {
+        OWNER_PERMS => {
+            omode /= 10;
+            omode /= 10;
+            omode %= 10;
+        }
+        GROUP_PERMS => {
+            omode /= 10;
+            omode %= 10;
+        }
+        _ => omode %= 10,
+    }
+
+    // Root always has RW permissions for every file.
+    if emulated_uid == 0 {
+        omode |= 6;
+    }
+    omode
+}
+
 /// The C's `-ENAMETOOLONG`.
 pub const ENAMETOOLONG: i32 = -36;
 
@@ -453,5 +537,51 @@ mod tests {
         // Too long.
         let long = vec![b'a'; PATH_MAX - 1];
         assert_eq!(get_meta_path(&long), Err(ENAMETOOLONG));
+    }
+
+    #[test]
+    fn the_permission_digit_is_the_one_of_the_emulated_id() {
+        let config = FakeId {
+            ruid: 1000,
+            euid: 1000,
+            rgid: 1000,
+            egid: 1000,
+            ..FakeId::default()
+        };
+        // 0o754: owner 7, group 5, other 4.
+        let mode = 0o754;
+        assert_eq!(get_permissions_of(mode, 1000, 1000, 1000, 1000), 7);
+        // The group's digit, for a member of the group that owns nothing.
+        assert_eq!(get_permissions_of(mode, 0, 1000, 1000, 1000), 5);
+        assert_eq!(get_permissions_of(mode, 0, 0, 1000, 1000), 4);
+        // Root is always owner, and gets RW -- of 0o754's 7: 7.
+        assert_eq!(get_permissions_of(mode, 0, 0, 0, 0), 7);
+        // 0o100: the owner digit is 1, plus RW.
+        assert_eq!(get_permissions_of(0o100, 0, 0, 0, 0), 7);
+        // No permission at all: only RW.
+        assert_eq!(get_permissions_of(0, 0, 0, 0, 0), 6);
+
+        // The effective ids by default, the real ones when asked.
+        assert_eq!(get_permissions(mode, &config, false), 7);
+        let config = FakeId {
+            ruid: 0,
+            euid: 1000,
+            rgid: 0,
+            egid: 1000,
+            ..FakeId::default()
+        };
+        assert_eq!(get_permissions(mode, &config, true), 7);
+        assert_eq!(get_permissions(mode, &config, false), 7);
+        // A mode of 0o644 read for another uid: the other's digit.
+        assert_eq!(get_permissions_of(0o644, 1000, 1000, 5, 5), 4);
+        // With the real ids used, the owner (5) is this time the one read.
+        let config = FakeId {
+            ruid: 1000,
+            euid: 1000,
+            rgid: 1000,
+            egid: 1000,
+            ..FakeId::default()
+        };
+        assert_eq!(get_permissions(0o644, &config, true), 6);
     }
 }
