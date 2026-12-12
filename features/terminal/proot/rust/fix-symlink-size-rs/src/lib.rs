@@ -491,6 +491,69 @@ fn unlink_file(path: &[u8]) {
     let _ = std::fs::remove_file(std::ffi::OsStr::from_bytes(path));
 }
 
+/// What [`override_stat_owner`] writes back: the ids of the stat structure.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct StatOwner {
+    /// The uid at `uid_offset`.
+    pub uid: u32,
+    /// The gid at `gid_offset`.
+    pub gid: u32,
+}
+
+/// Port of `void override_stat_owner(Tracee *tracee, const Config *config,
+/// word_t address)` (`extension/fake_id0/stat.c`): report the files the
+/// current user owns as owned by the user `config` pretends to be, in the
+/// 'stat' structure at `address`. Errors are not fatal there: an unreadable
+/// id is 0.
+///
+/// `read_id(offset)` reads a 32-bit id from the tracee's memory at
+/// `address + offset` (`None` on error), `uid_offset` and `gid_offset` are
+/// `offsetof_stat_uid()` and `offsetof_stat_gid()`, and `host_uid`/`host_gid`
+/// are `get_host_uid()`/`get_host_gid()`.
+///
+/// Returns the ids to write, or `None` where nothing is written.
+pub fn override_stat_owner(
+    config: &FakeId,
+    uid_offset: i64,
+    gid_offset: i64,
+    host_uid: u32,
+    host_gid: u32,
+    read_id: &mut dyn FnMut(i64) -> Option<u32>,
+) -> Option<StatOwner> {
+    // The adjacent ids are read together; a failed read is not fatal.
+    let (uid, gid) = if gid_offset == uid_offset + 4 {
+        match read_id(uid_offset) {
+            Some(uid) => (uid, read_id(gid_offset).unwrap_or(0)),
+            None => (0, 0),
+        }
+    } else {
+        (
+            read_id(uid_offset).unwrap_or(0),
+            read_id(gid_offset).unwrap_or(0),
+        )
+    };
+
+    // Override only if the file is owned by the current user.
+    let override_uid = uid == host_uid;
+    let override_gid = gid == host_gid;
+
+    if override_uid && override_gid && gid_offset == uid_offset + 4 {
+        return Some(StatOwner {
+            uid: config.suid,
+            gid: config.sgid,
+        });
+    }
+
+    if override_uid || override_gid {
+        return Some(StatOwner {
+            uid: if override_uid { config.suid } else { uid },
+            gid: if override_gid { config.sgid } else { gid },
+        });
+    }
+
+    None
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1266,6 +1329,66 @@ mod tests {
                 &mut belongs
             ),
             0
+        );
+    }
+
+    #[test]
+    fn the_owner_of_a_stat_is_overridden_only_for_the_host_user() {
+        let config = FakeId {
+            suid: 5000,
+            sgid: 500,
+            ..FakeId::default()
+        };
+        let host_uid = 1000;
+        let host_gid = 100;
+
+        // Owned by the host user: the emulated ids are reported, in one
+        // go when the ids are adjacent.
+        let mut read = |offset: i64| Some(if offset == 24 { host_uid } else { host_gid });
+        assert_eq!(
+            override_stat_owner(&config, 24, 28, host_uid, host_gid, &mut read),
+            Some(StatOwner {
+                uid: 5000,
+                gid: 500
+            })
+        );
+
+        // Someone else's: nothing.
+        let mut read = |_offset: i64| Some(7);
+        assert_eq!(
+            override_stat_owner(&config, 24, 28, host_uid, host_gid, &mut read),
+            None
+        );
+
+        // Only the uid matches: only it is overridden.
+        let mut read = |offset: i64| Some(if offset == 24 { host_uid } else { 7 });
+        assert_eq!(
+            override_stat_owner(&config, 24, 28, host_uid, host_gid, &mut read),
+            Some(StatOwner { uid: 5000, gid: 7 })
+        );
+
+        // A failed read is not fatal: 0.
+        let mut read = |_offset: i64| None;
+        assert_eq!(
+            override_stat_owner(&config, 24, 28, host_uid, host_gid, &mut read),
+            None
+        );
+        assert_eq!(
+            override_stat_owner(&config, 24, 28, 0, 0, &mut read),
+            Some(StatOwner {
+                uid: 5000,
+                gid: 500
+            })
+        );
+
+        // Non-adjacent ids are read one by one.
+        let mut read = |offset: i64| Some(if offset == 8 { host_uid } else { host_gid });
+        assert_eq!(
+            override_stat_owner(&config, 8, 32, host_uid, host_gid, &mut read),
+            Some(StatOwner {
+                uid: 5000,
+                gid: 500
+            })
         );
     }
 
