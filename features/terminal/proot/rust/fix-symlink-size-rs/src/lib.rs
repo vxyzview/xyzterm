@@ -193,6 +193,53 @@ pub fn set_resxid(real: u32, effective: u32, saved: u32, config: &mut FakeId) ->
     Ok(())
 }
 
+/// Port of `SETFSXID(type)` (`extension/fake_id0/fake_id0.c`):
+/// setfsuid(2) and setfsgid(2). The file system id is set only when allowed,
+/// but the previous one is answered either way: the C pokes it in
+/// SYSARG_RESULT and always returns 0.
+pub fn set_fsxid(fs_id: u32, config: &mut FakeId) -> u32 {
+    let old_fs_id = config.fsuid;
+    let allowed = config.euid == 0
+        || config.caps_active
+        || fs_id == config.fsuid
+        || fs_id == config.ruid
+        || fs_id == config.euid
+        || fs_id == config.suid;
+    if allowed {
+        config.fsuid = fs_id;
+    }
+    old_fs_id
+}
+
+/// Port of `bool is_16bit_id_syscall(const Tracee *tracee, Sysnum sysnum)`:
+/// whether the legacy getresuid/getresgid of a 32-bit ABI reports 16-bit
+/// ids. `abi2` is `get_abi(tracee) == ABI_2`; on the architectures where the
+/// 32-bit ABI is the only one (not x86_64, not arm64), it is always 16-bit.
+pub fn is_16bit_id_syscall(sysnum: i32, abi2: bool, only_32bit: bool) -> bool {
+    const PR_GETRESUID: i32 = 118;
+    const PR_GETRESGID: i32 = 120;
+
+    if sysnum != PR_GETRESUID && sysnum != PR_GETRESGID {
+        return false;
+    }
+    if only_32bit {
+        true
+    } else {
+        abi2
+    }
+}
+
+/// `POKE_MEM_ID()`: what `handle_getresuid_exit_end()` and
+/// `handle_getresgid_exit_end()` write in the tracee's memory: each id as 4
+/// bytes (a 32-bit id), or its low 2 bytes for the 16-bit syscalls.
+pub fn poke_mem_id(id: u32, sixteen_bits: bool) -> Vec<u8> {
+    if sixteen_bits {
+        (id as u16).to_ne_bytes().to_vec()
+    } else {
+        id.to_ne_bytes().to_vec()
+    }
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -969,6 +1016,39 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn the_file_system_id_is_answered_even_when_not_set() {
+        let mut config = FakeId {
+            ruid: 1000,
+            euid: 1000,
+            suid: 1000,
+            fsuid: 1000,
+            ..FakeId::default()
+        };
+        // Allowed: the id is set, the old one answered.
+        assert_eq!(set_fsxid(1000, &mut config), 1000);
+        assert_eq!(config.fsuid, 1000);
+        // Not allowed: the id stays, the current one is still answered.
+        assert_eq!(set_fsxid(0, &mut config), 1000);
+        assert_eq!(config.fsuid, 1000);
+    }
+
+    #[test]
+    fn only_the_legacy_getres_id_calls_are_16_bit() {
+        // getresuid32, or any other syscall: never.
+        assert!(!is_16bit_id_syscall(119, true, false));
+        // On a 64-bit architecture, only the 32-bit ABI.
+        assert!(is_16bit_id_syscall(118, true, false));
+        assert!(!is_16bit_id_syscall(118, false, false));
+        // On a 32-bit one, always.
+        assert!(is_16bit_id_syscall(118, false, true));
+        assert!(is_16bit_id_syscall(120, false, true));
+
+        // A 16-bit id keeps its low 2 bytes only.
+        assert_eq!(poke_mem_id(65537, true), (1u16).to_ne_bytes().to_vec());
+        assert_eq!(poke_mem_id(65537, false), 65537u32.to_ne_bytes().to_vec());
     }
 
     #[test]
