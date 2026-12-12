@@ -164,7 +164,11 @@ pub fn handle_getdents<T: GetdentsTracee>(tracee: &mut T) -> i32 {
             Sysnum::getdents
         };
         let fd = tracee.peek_reg(true, SYSARG_1);
-        let _ = register_chained_syscall(tracee.chain_state(), sysnum, [fd, orig_start, count, 0, 0, 0]);
+        let _ = register_chained_syscall(
+            tracee.chain_state(),
+            sysnum,
+            [fd, orig_start, count, 0, 0, 0],
+        );
     } else {
         if tracee.write_data(orig_start, &copy[..nleft]).is_err() {
             return -5;

@@ -316,7 +316,10 @@ pub fn lookup_ipc_object(object_id: i32, array_length: usize) -> Result<(usize, 
     if object_index <= 0 || object_index as usize > array_length {
         return Err(-22 /* EINVAL */);
     }
-    Ok(((object_index - 1) as usize, ((object_id >> 12) & 0xFFFF) as i16))
+    Ok((
+        (object_index - 1) as usize,
+        ((object_id >> 12) & 0xFFFF) as i16,
+    ))
 }
 
 /// What [`VipcHost::for_each_tracee`] should do after one tracee.
@@ -673,7 +676,9 @@ pub fn callback<H: VipcHost + Handlers + ShmChain>(
                     }
                     assert_eq!(config.wait_reason, WaitReason::NotWaiting);
                     let ppoll_status = host.peek_reg(0) as i32;
-                    if ppoll_status == -14 /* EFAULT */ || ppoll_status == -4 /* EINTR */ {
+                    if ppoll_status == -14 /* EFAULT */ || ppoll_status == -4
+                    /* EINTR */
+                    {
                         return CallbackResult::Restarted;
                     }
                     CallbackResult::Code(-4 /* -EINTR */)
@@ -771,7 +776,10 @@ mod tests {
         let mut host = fake_host();
         host.sysnum = Sysnum::stat as i32;
         let mut config = Config::default();
-        assert_eq!(syscall_common(&mut host, &mut config, false), Outcome::Continue);
+        assert_eq!(
+            syscall_common(&mut host, &mut config, false),
+            Outcome::Continue
+        );
         assert!(host.handler_calls.is_empty());
     }
 
@@ -794,7 +802,10 @@ mod tests {
         host.sysnum = Sysnum::shmget as i32;
         host.handler_status = 7;
         let mut config = Config::default();
-        assert_eq!(syscall_common(&mut host, &mut config, false), Outcome::Restart);
+        assert_eq!(
+            syscall_common(&mut host, &mut config, false),
+            Outcome::Restart
+        );
         assert_eq!(host.sysnum, Sysnum::getpid as i32);
         assert_eq!(config.wait_state, WaitState::EnteredGetpid);
         assert_eq!(config.status_after_wait, 7);
@@ -808,7 +819,10 @@ mod tests {
             wait_reason: WaitReason::Semop,
             ..Config::default()
         };
-        assert_eq!(syscall_common(&mut host, &mut config, false), Outcome::Restart);
+        assert_eq!(
+            syscall_common(&mut host, &mut config, false),
+            Outcome::Restart
+        );
         assert_eq!(host.sysnum, Sysnum::ppoll as i32);
         assert_eq!(config.wait_state, WaitState::EnteredPpoll);
         assert_eq!(host.poked[0..4], [(1, 0), (2, 0), (3, 0), (4, 0)]);
@@ -822,7 +836,10 @@ mod tests {
             chain_state: ChainStateKind::Single,
             ..Config::default()
         };
-        assert_eq!(syscall_common(&mut host, &mut config, false), Outcome::Restart);
+        assert_eq!(
+            syscall_common(&mut host, &mut config, false),
+            Outcome::Restart
+        );
         assert_eq!(config.chain_state, ChainStateKind::NotChained);
         assert_eq!(host.restarted, 1);
     }
@@ -872,7 +889,13 @@ mod tests {
         let mut host = fake_host();
         let mut config = Config::default();
         assert_eq!(
-            callback(&mut host, &mut config, Event::Initialization, EventData::default(), None),
+            callback(
+                &mut host,
+                &mut config,
+                Event::Initialization,
+                EventData::default(),
+                None
+            ),
             CallbackResult::Ok
         );
         assert_eq!(config.process.borrow().pgid, 42);
@@ -883,13 +906,31 @@ mod tests {
         let mut host = fake_host();
         host.child_is_thread = true;
         let mut parent = Config::default();
-        callback(&mut host, &mut parent, Event::Initialization, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut parent,
+            Event::Initialization,
+            EventData::default(),
+            None,
+        );
         let mut child = Config::default();
-        callback(&mut host, &mut child, Event::InheritChild, EventData::default(), Some(&mut parent));
+        callback(
+            &mut host,
+            &mut child,
+            Event::InheritChild,
+            EventData::default(),
+            Some(&mut parent),
+        );
         assert!(Rc::ptr_eq(&child.process, &parent.process));
         assert!(Rc::ptr_eq(&child.ipc_namespace, &parent.ipc_namespace));
         assert_eq!(
-            callback(&mut host, &mut parent, Event::InheritParent, EventData::default(), None),
+            callback(
+                &mut host,
+                &mut parent,
+                Event::InheritParent,
+                EventData::default(),
+                None
+            ),
             CallbackResult::Restarted
         );
     }
@@ -898,18 +939,45 @@ mod tests {
     fn an_execve_removes_the_mappings() {
         let mut host = fake_host();
         let mut config = Config::default();
-        callback(&mut host, &mut config, Event::Initialization, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::Initialization,
+            EventData::default(),
+            None,
+        );
         config.process.borrow_mut().mapped_shms.push(0);
         host.sysnum = Sysnum::execve as i32;
-        callback(&mut host, &mut config, Event::SyscallEnterEnd, EventData { data1: 0, data2: 0 }, None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::SyscallEnterEnd,
+            EventData { data1: 0, data2: 0 },
+            None,
+        );
         assert_eq!(host.removed_mappings, 1);
         // A failed translation (data1 != 0) does nothing.
         let mut host = fake_host();
         let mut config = Config::default();
-        callback(&mut host, &mut config, Event::Initialization, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::Initialization,
+            EventData::default(),
+            None,
+        );
         config.process.borrow_mut().mapped_shms.push(0);
         host.sysnum = Sysnum::execve as i32;
-        callback(&mut host, &mut config, Event::SyscallEnterEnd, EventData { data1: -1, data2: 0 }, None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::SyscallEnterEnd,
+            EventData {
+                data1: -1,
+                data2: 0,
+            },
+            None,
+        );
         assert_eq!(host.removed_mappings, 0);
     }
 
@@ -924,7 +992,13 @@ mod tests {
         };
         host.registers.insert(0, (-4i64) as u64);
         assert_eq!(
-            callback(&mut host, &mut config, Event::SyscallExitStart, EventData::default(), None),
+            callback(
+                &mut host,
+                &mut config,
+                Event::SyscallExitStart,
+                EventData::default(),
+                None
+            ),
             CallbackResult::Restarted
         );
         assert_eq!(host.semop_timedout, 1);
@@ -940,7 +1014,13 @@ mod tests {
         };
         host.registers.insert(0, (-5i64) as u64);
         assert_eq!(
-            callback(&mut host, &mut config, Event::SyscallExitStart, EventData::default(), None),
+            callback(
+                &mut host,
+                &mut config,
+                Event::SyscallExitStart,
+                EventData::default(),
+                None
+            ),
             CallbackResult::Code(-4)
         );
     }
@@ -954,7 +1034,13 @@ mod tests {
             ..Config::default()
         };
         assert_eq!(
-            callback(&mut host, &mut config, Event::SyscallExitStart, EventData::default(), None),
+            callback(
+                &mut host,
+                &mut config,
+                Event::SyscallExitStart,
+                EventData::default(),
+                None
+            ),
             CallbackResult::Restarted
         );
         assert_eq!(host.registers[&0], 99);
@@ -971,7 +1057,13 @@ mod tests {
             status_after_wait: -11,
             ..Config::default()
         };
-        callback(&mut host, &mut config, Event::SyscallExitStart, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::SyscallExitStart,
+            EventData::default(),
+            None,
+        );
         assert_eq!(host.registers[&0], 5);
     }
 
@@ -984,7 +1076,13 @@ mod tests {
         };
         host.sysnum = Sysnum::ppoll as i32;
         assert_eq!(
-            callback(&mut host, &mut config, Event::SyscallEnterStart, EventData::default(), None),
+            callback(
+                &mut host,
+                &mut config,
+                Event::SyscallEnterStart,
+                EventData::default(),
+                None
+            ),
             CallbackResult::Restarted
         );
         assert_eq!(config.wait_state, WaitState::EnteredPpoll);
@@ -996,7 +1094,13 @@ mod tests {
             ..Config::default()
         };
         assert_eq!(
-            callback(&mut host, &mut config, Event::SyscallEnterStart, EventData::default(), None),
+            callback(
+                &mut host,
+                &mut config,
+                Event::SyscallEnterStart,
+                EventData::default(),
+                None
+            ),
             CallbackResult::Restarted
         );
         assert_eq!(host.sysnum, Sysnum::void as i32);
@@ -1010,7 +1114,13 @@ mod tests {
             wait_state: WaitState::RestartedIntoPpollCanceled,
             ..Config::default()
         };
-        callback(&mut host, &mut config, Event::SyscallChainedEnter, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::SyscallChainedEnter,
+            EventData::default(),
+            None,
+        );
         assert_eq!(host.registers[&3], 1);
         assert_eq!(config.wait_state, WaitState::SignaledPpoll);
 
@@ -1020,7 +1130,13 @@ mod tests {
             chain_state: ChainStateKind::ShmatMmap,
             ..Config::default()
         };
-        callback(&mut host, &mut config, Event::SyscallChainedExit, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::SyscallChainedExit,
+            EventData::default(),
+            None,
+        );
         assert_eq!(config.wait_state, WaitState::NotWaiting);
     }
 
@@ -1032,7 +1148,13 @@ mod tests {
             chain_state: ChainStateKind::ShmatMmap,
             ..Config::default()
         };
-        callback(&mut host, &mut config, Event::SyscallChainedExit, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::SyscallChainedExit,
+            EventData::default(),
+            None,
+        );
 
         // And on the exit start, where only the first state is expected.
         let mut host = fake_host();
@@ -1042,7 +1164,13 @@ mod tests {
             ..Config::default()
         };
         assert_eq!(
-            callback(&mut host, &mut config, Event::SyscallExitStart, EventData::default(), None),
+            callback(
+                &mut host,
+                &mut config,
+                Event::SyscallExitStart,
+                EventData::default(),
+                None
+            ),
             CallbackResult::Code(3)
         );
     }
@@ -1053,10 +1181,20 @@ mod tests {
         let mut host = fake_host();
         host.helper_address = Some([b'/'; crate::shm::SHMHELPER_SOCKET_LEN]);
         let mut config = Config::default();
-        callback(&mut host, &mut config, Event::Initialization, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::Initialization,
+            EventData::default(),
+            None,
+        );
         {
             let mut namespace = config.ipc_namespace.borrow_mut();
-            let mut shm = SharedMem { valid: true, fd: 7, ..SharedMem::default() };
+            let mut shm = SharedMem {
+                valid: true,
+                fd: 7,
+                ..SharedMem::default()
+            };
             shm.stats.shm_segsz = 5000;
             namespace.shms.push(shm);
         }
@@ -1073,15 +1211,24 @@ mod tests {
         assert_eq!(shmat_chain(&mut host, &mut config), 1);
         assert_eq!(config.shmat_socket_fd, 5);
         assert_eq!(config.chain_state, ChainStateKind::ShmatConnect);
-        assert_eq!(host.chained.last().unwrap().0, sysnum_rs::sysnum::Sysnum::connect as i32);
+        assert_eq!(
+            host.chained.last().unwrap().0,
+            sysnum_rs::sysnum::Sysnum::connect as i32
+        );
 
         // connect -> a DISTRIBUTE request + recvmsg.
         host.registers.insert(0, 0);
         assert_eq!(shmat_chain(&mut host, &mut config), 1);
-        assert_eq!(host.helper_requests.last().unwrap().op, HelperRequestOp::Distribute);
+        assert_eq!(
+            host.helper_requests.last().unwrap().op,
+            HelperRequestOp::Distribute
+        );
         assert_eq!(host.helper_requests.last().unwrap().fd, 7);
         assert_eq!(config.chain_state, ChainStateKind::ShmatRecvmsg);
-        assert_eq!(host.chained.last().unwrap().0, sysnum_rs::sysnum::Sysnum::recvmsg as i32);
+        assert_eq!(
+            host.chained.last().unwrap().0,
+            sysnum_rs::sysnum::Sysnum::recvmsg as i32
+        );
 
         // recvmsg: the SCM_RIGHTS descriptor is read, then mmap.
         let mut cmsg = [0u8; 16];
@@ -1098,7 +1245,10 @@ mod tests {
         assert_eq!(config.chain_state, ChainStateKind::ShmatMmap);
         // The C uses mmap2 unless it is an avoider; the fake host is not
         // avoiding it, so the chained syscall is mmap2.
-        assert_eq!(host.chained.last().unwrap().0, sysnum_rs::sysnum::Sysnum::mmap2 as i32);
+        assert_eq!(
+            host.chained.last().unwrap().0,
+            sysnum_rs::sysnum::Sysnum::mmap2 as i32
+        );
         // A page-aligned size.
         assert_eq!(host.chained.last().unwrap().1[1], 8192);
 
@@ -1118,7 +1268,10 @@ mod tests {
             waiting_object_index: 0,
             ..Config::default()
         };
-        config.ipc_namespace.borrow_mut().shms.push(SharedMem { valid: true, ..SharedMem::default() });
+        config.ipc_namespace.borrow_mut().shms.push(SharedMem {
+            valid: true,
+            ..SharedMem::default()
+        });
         host.read_memory = vec![0u8; 32];
         assert_eq!(shmat_chain(&mut host, &mut config), 1);
         assert_eq!(config.chain_state, ChainStateKind::NotChained);
@@ -1130,12 +1283,27 @@ mod tests {
         use crate::shm::shmdt;
         let mut host = fake_host();
         let mut config = Config::default();
-        callback(&mut host, &mut config, Event::Initialization, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::Initialization,
+            EventData::default(),
+            None,
+        );
         // One segment with one mapping at 0x1000.
         {
             let mut namespace = config.ipc_namespace.borrow_mut();
-            namespace.shms.push(SharedMem { valid: true, fd: 3, ..SharedMem::default() });
-            namespace.mappings.push(crate::SharedMemMap { addr: 0x1000, size: 4096, shm_index: 0, process: 42 });
+            namespace.shms.push(SharedMem {
+                valid: true,
+                fd: 3,
+                ..SharedMem::default()
+            });
+            namespace.mappings.push(crate::SharedMemMap {
+                addr: 0x1000,
+                size: 4096,
+                shm_index: 0,
+                process: 42,
+            });
             namespace.shms[0].mappings.push(0);
         }
         config.process.borrow_mut().mapped_shms.push(0);
@@ -1155,7 +1323,13 @@ mod tests {
     fn the_proc_path_is_synthesized() {
         let mut host = fake_host();
         let mut config = Config::default();
-        callback(&mut host, &mut config, Event::Initialization, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::Initialization,
+            EventData::default(),
+            None,
+        );
         {
             let mut namespace = config.ipc_namespace.borrow_mut();
             let mut shm = SharedMem {
@@ -1189,7 +1363,13 @@ mod tests {
     fn the_libandroid_mode_lists_nothing() {
         let mut host = fake_host();
         let mut config = Config::default();
-        callback(&mut host, &mut config, Event::Initialization, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut config,
+            Event::Initialization,
+            EventData::default(),
+            None,
+        );
         config.ipc_namespace.borrow_mut().shm_use_libandroid = true;
         config.ipc_namespace.borrow_mut().shms.push(SharedMem {
             valid: true,
@@ -1202,12 +1382,17 @@ mod tests {
 
     #[test]
     fn the_filtered_sysnums_are_the_ipc_set() {
-        let sysnums: Vec<Sysnum> = filtered_sysnums().into_iter().map(|(sysnum, _)| sysnum).collect();
+        let sysnums: Vec<Sysnum> = filtered_sysnums()
+            .into_iter()
+            .map(|(sysnum, _)| sysnum)
+            .collect();
         assert!(sysnums.contains(&Sysnum::msgget));
         assert!(sysnums.contains(&Sysnum::semtimedop));
         assert!(sysnums.contains(&Sysnum::shmctl));
         assert_eq!(sysnums.len(), 12);
-        assert!(filtered_sysnums().iter().all(|(_, filter_exit)| !filter_exit));
+        assert!(filtered_sysnums()
+            .iter()
+            .all(|(_, filter_exit)| !filter_exit));
     }
 
     #[test]
@@ -1239,16 +1424,38 @@ mod tests {
     fn the_namespace_is_shared_by_reference() {
         let mut host = fake_host();
         let mut parent = Config::default();
-        callback(&mut host, &mut parent, Event::Initialization, EventData::default(), None);
+        callback(
+            &mut host,
+            &mut parent,
+            Event::Initialization,
+            EventData::default(),
+            None,
+        );
         let mut child = Config::default();
-        callback(&mut host, &mut child, Event::InheritChild, EventData::default(), Some(&mut parent));
-        child.ipc_namespace.borrow_mut().semaphores.push(Semaphore::default());
+        callback(
+            &mut host,
+            &mut child,
+            Event::InheritChild,
+            EventData::default(),
+            Some(&mut parent),
+        );
+        child
+            .ipc_namespace
+            .borrow_mut()
+            .semaphores
+            .push(Semaphore::default());
         assert_eq!(parent.ipc_namespace.borrow().semaphores.len(), 1);
 
         // A missing parent is an error.
         let mut orphan = Config::default();
         assert_eq!(
-            callback(&mut host, &mut orphan, Event::InheritChild, EventData::default(), None),
+            callback(
+                &mut host,
+                &mut orphan,
+                Event::InheritChild,
+                EventData::default(),
+                None
+            ),
             CallbackResult::Code(-1)
         );
     }

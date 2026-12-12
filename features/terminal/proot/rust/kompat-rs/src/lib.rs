@@ -10,7 +10,10 @@ pub use proot_util_rs::parse_kernel_release;
 
 /// `KERNEL_VERSION(a, b, c)`: the packing of a release.
 pub const fn kernel_version(major: u64, minor: u64, revision: u64) -> i32 {
-    (major as u32).wrapping_shl(16).wrapping_add((minor as u32).wrapping_shl(8)).wrapping_add(revision as u32) as i32
+    (major as u32)
+        .wrapping_shl(16)
+        .wrapping_add((minor as u32).wrapping_shl(8))
+        .wrapping_add(revision as u32) as i32
 }
 
 /// The number of shifted argument groups of a [`Modif`].
@@ -186,11 +189,7 @@ pub trait KompatTracee {
 ///
 /// The C checks that the new syscall is supported by the architecture,
 /// through `detranslate_sysnum()`.
-pub fn modify_syscall(
-    tracee: &mut dyn KompatTracee,
-    config: &KompatConfig,
-    modif: &Modif,
-) -> bool {
+pub fn modify_syscall(tracee: &mut dyn KompatTracee, config: &KompatConfig, modif: &Modif) -> bool {
     if !config.needs_kompat(modif.expected_release) {
         return false;
     }
@@ -561,7 +560,13 @@ pub fn handle_sysenter_end(tracee: &mut dyn KompatTracee, config: &mut KompatCon
         }
 
         Some(Sysnum::open) => {
-            discard_fd_flags(tracee, config, O_CLOEXEC, kernel_version(2, 6, 23), SYSARG_2);
+            discard_fd_flags(
+                tracee,
+                config,
+                O_CLOEXEC,
+                kernel_version(2, 6, 23),
+                SYSARG_2,
+            );
             0
         }
 
@@ -773,7 +778,10 @@ pub fn handle_sysexit_end(tracee: &mut dyn KompatTracee, config: &mut KompatConf
             if command != F_DUPFD_CLOEXEC {
                 return 0;
             }
-            tracee.register_chained_syscall(Sysnum::fcntl as i32, [result, F_SETFD, FD_CLOEXEC, 0, 0, 0]);
+            tracee.register_chained_syscall(
+                Sysnum::fcntl as i32,
+                [result, F_SETFD, FD_CLOEXEC, 0, 0, 0],
+            );
             let chain_result = tracee.peek_reg(false, SYSARG_RESULT);
             tracee.force_chain_final_result(chain_result);
             0
@@ -851,12 +859,7 @@ pub fn handle_sysexit_end(tracee: &mut dyn KompatTracee, config: &mut KompatConf
 /// `emulate_fd_flags(tracee, fd, sysarg, emulated_flags)`: chain `fcntl(fd)`
 /// calls to set the flags of the original `sysarg` that are in
 /// `emulated_flags`.
-pub fn emulate_fd_flags(
-    tracee: &mut dyn KompatTracee,
-    fd: u64,
-    sysarg: Reg,
-    emulated_flags: u64,
-) {
+pub fn emulate_fd_flags(tracee: &mut dyn KompatTracee, fd: u64, sysarg: Reg, emulated_flags: u64) {
     let flags = tracee.peek_reg(true, sysarg);
     if flags == 0 {
         return;
@@ -948,10 +951,7 @@ pub fn parse_utsname(
 
         // The hwcap field is parsed as an hexadecimal value.
         let rest = &string[end + 1..];
-        let digits: String = rest
-            .chars()
-            .take_while(|c| c.is_ascii_hexdigit())
-            .collect();
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_hexdigit()).collect();
         let Some(next) = rest[digits.len()..].chars().next() else {
             return -1;
         };
@@ -1165,7 +1165,11 @@ mod tests {
 
     impl KompatTracee for FakeTracee {
         fn peek_reg(&mut self, original: bool, reg: Reg) -> u64 {
-            let bank = if original { &self.original } else { &self.current };
+            let bank = if original {
+                &self.original
+            } else {
+                &self.current
+            };
             bank.get(&reg.0).copied().unwrap_or(0)
         }
 
@@ -1247,7 +1251,12 @@ mod tests {
             ..FakeTracee::default()
         };
         // Arguments: dirfd, path, flags, mode.
-        for (reg, value) in [(SYSARG_1, 7), (SYSARG_2, 300), (SYSARG_3, 0o100), (SYSARG_4, 0o644)] {
+        for (reg, value) in [
+            (SYSARG_1, 7),
+            (SYSARG_2, 300),
+            (SYSARG_3, 0o100),
+            (SYSARG_4, 0o644),
+        ] {
             tracee.current.insert(reg.0, value);
         }
         // On AArch64, open(2) does not exist: the C keeps openat() then.
@@ -1258,7 +1267,10 @@ mod tests {
             return;
         }
         // openat -> open, the 3 arguments shifted down by one.
-        assert_eq!(tracee.sysnum_modified, sysnum_rs::sysnum::Sysnum::open as i32);
+        assert_eq!(
+            tracee.sysnum_modified,
+            sysnum_rs::sysnum::Sysnum::open as i32
+        );
         assert_eq!(tracee.current[&SYSARG_1.0], 300); // path
         assert_eq!(tracee.current[&SYSARG_2.0], 0o100); // flags
         assert_eq!(tracee.current[&SYSARG_3.0], 0o644); // mode
@@ -1298,7 +1310,11 @@ mod tests {
         let mut config = config(0, kernel_version(2, 6, 10));
         // eventfd(2) does not exist on AArch64: nothing is modified, so the
         // flags are not checked.
-        let expected = if cfg!(target_arch = "aarch64") { 0 } else { -EINVAL };
+        let expected = if cfg!(target_arch = "aarch64") {
+            0
+        } else {
+            -EINVAL
+        };
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), expected);
     }
 
@@ -1316,7 +1332,10 @@ mod tests {
             return;
         }
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), 0);
-        assert_eq!(tracee.sysnum_modified, sysnum_rs::sysnum::Sysnum::lstat as i32);
+        assert_eq!(
+            tracee.sysnum_modified,
+            sysnum_rs::sysnum::Sysnum::lstat as i32
+        );
 
         let mut tracee = FakeTracee {
             sysnum_original: sysnum_rs::sysnum::Sysnum::newfstatat as i32,
@@ -1423,7 +1442,13 @@ mod tests {
         let mut tracee = FakeTracee::default();
         tracee.current.insert(SYSARG_2.0, 0o644 | O_CLOEXEC);
         let config = config(kernel_version(2, 6, 10), kernel_version(2, 6, 28));
-        discard_fd_flags(&mut tracee, &config, O_CLOEXEC, kernel_version(2, 6, 23), SYSARG_2);
+        discard_fd_flags(
+            &mut tracee,
+            &config,
+            O_CLOEXEC,
+            kernel_version(2, 6, 23),
+            SYSARG_2,
+        );
         assert_eq!(tracee.current[&SYSARG_2.0], 0o644);
     }
 
@@ -1471,7 +1496,10 @@ mod tests {
     fn a_broken_complex_format_is_an_error() {
         let mut config = config(0, 0);
         let uname = Utsname::default();
-        assert_eq!(parse_utsname(&mut config, "\\Linux\\host", &uname, false), -1);
+        assert_eq!(
+            parse_utsname(&mut config, "\\Linux\\host", &uname, false),
+            -1
+        );
         assert_eq!(
             parse_utsname(&mut config, "\\a\\b\\c\\d\\e\\f\\1f", &uname, false),
             -1
@@ -1498,10 +1526,15 @@ mod tests {
         // openat is listed twice but kept once, with FILTER_SYSEXIT of
         // the first listing.
         assert_eq!(
-            values.iter().filter(|&&value| value == sysnum_rs::sysnum::Sysnum::openat as i32).count(),
+            values
+                .iter()
+                .filter(|&&value| value == sysnum_rs::sysnum::Sysnum::openat as i32)
+                .count(),
             1
         );
-        assert!(sysnums.iter().any(|sysnum| sysnum.value == sysnum_rs::sysnum::Sysnum::futex as i32));
+        assert!(sysnums
+            .iter()
+            .any(|sysnum| sysnum.value == sysnum_rs::sysnum::Sysnum::futex as i32));
         assert!(values.contains(&(sysnum_rs::sysnum::Sysnum::execve as i32)));
         assert!(values.contains(&(sysnum_rs::sysnum::Sysnum::uname as i32)));
 
@@ -1523,11 +1556,9 @@ mod tests {
 
         // Forced mode: futex is left alone.
         let forced = config(0, kernel_version(2, 6, 30));
-        assert!(
-            !new_filtered_sysnums(&forced)
-                .iter()
-                .any(|sysnum| sysnum.value == sysnum_rs::sysnum::Sysnum::futex as i32)
-        );
+        assert!(!new_filtered_sysnums(&forced)
+            .iter()
+            .any(|sysnum| sysnum.value == sysnum_rs::sysnum::Sysnum::futex as i32));
     }
 
     #[test]
@@ -1535,24 +1566,42 @@ mod tests {
         let mut tracee = FakeTracee::default();
         let mut config = None;
         // Before the initialization, the events are no-ops.
-        assert_eq!(kompat_callback(&mut config, KompatEvent::SyscallEnterEnd, 0, &mut tracee), 0);
+        assert_eq!(
+            kompat_callback(&mut config, KompatEvent::SyscallEnterEnd, 0, &mut tracee),
+            0
+        );
         assert!(config.is_none());
 
         tracee.sysnum_original = sysnum_rs::sysnum::Sysnum::openat as i32;
         tracee.original.insert(SYSARG_4.0, 0); // the flags
-        assert_eq!(kompat_callback(&mut config, KompatEvent::Initialization, 0, &mut tracee), 0);
+        assert_eq!(
+            kompat_callback(&mut config, KompatEvent::Initialization, 0, &mut tracee),
+            0
+        );
         let initialized = config.as_ref().unwrap();
         // No -k string: the release is empty, the virtual release is 0.
         assert_eq!(initialized.virtual_release, 0);
 
         // A discarded syscall is not handled.
-        let mut config = Some(super::tests::config(kernel_version(2, 6, 10), kernel_version(2, 6, 30)));
-        assert_eq!(kompat_callback(&mut config, KompatEvent::SyscallEnterEnd, -1, &mut tracee), 0);
+        let mut config = Some(super::tests::config(
+            kernel_version(2, 6, 10),
+            kernel_version(2, 6, 30),
+        ));
+        assert_eq!(
+            kompat_callback(&mut config, KompatEvent::SyscallEnterEnd, -1, &mut tracee),
+            0
+        );
         assert!(!tracee.modified_set);
-        assert_eq!(kompat_callback(&mut config, KompatEvent::SyscallEnterEnd, 0, &mut tracee), 0);
+        assert_eq!(
+            kompat_callback(&mut config, KompatEvent::SyscallEnterEnd, 0, &mut tracee),
+            0
+        );
         // On AArch64, open(2) does not exist: the C keeps openat().
         if !cfg!(target_arch = "aarch64") {
-            assert_eq!(tracee.sysnum_modified, sysnum_rs::sysnum::Sysnum::open as i32);
+            assert_eq!(
+                tracee.sysnum_modified,
+                sysnum_rs::sysnum::Sysnum::open as i32
+            );
         }
     }
 

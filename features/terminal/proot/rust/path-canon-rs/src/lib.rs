@@ -907,10 +907,7 @@ mod tests {
         host.dir("/rootfs/etc");
         host.file("/rootfs/etc/passwd");
         host.extensions = Some(Extensions::new());
-        host.extensions
-            .as_mut()
-            .unwrap()
-            .new_extension(logger);
+        host.extensions.as_mut().unwrap().new_extension(logger);
         assert_eq!(
             canon(&mut host, "/etc/passwd", true).unwrap(),
             "/etc/passwd"
@@ -935,10 +932,7 @@ mod tests {
         host.dir("/rootfs");
         host.glue = Some(S_IFDIR);
         host.extensions = Some(Extensions::new());
-        host.extensions
-            .as_mut()
-            .unwrap()
-            .new_extension(logger);
+        host.extensions.as_mut().unwrap().new_extension(logger);
         assert_eq!(canon(&mut host, "/black", true).unwrap(), "/black");
         let logged = LOGGED.with(|logged| logged.borrow().clone());
         assert!(logged
@@ -957,10 +951,7 @@ mod tests {
         host.dir("/rootfs/usr");
         host.link("/rootfs/link", "/usr");
         host.extensions = Some(Extensions::new());
-        host.extensions
-            .as_mut()
-            .unwrap()
-            .new_extension(logger);
+        host.extensions.as_mut().unwrap().new_extension(logger);
         assert_eq!(canon(&mut host, "/link", true).unwrap(), "/usr");
         let logged = LOGGED.with(|logged| logged.borrow().clone());
         assert!(logged

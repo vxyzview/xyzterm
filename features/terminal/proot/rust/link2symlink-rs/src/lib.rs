@@ -557,11 +557,23 @@ pub fn prepare_rename(
                 removed_link.to_vec()
             }
             Ok(intermediate) => intermediate,
-            Err(_) => return if old_internal { Rename::Busy } else { Rename::Continue },
+            Err(_) => {
+                return if old_internal {
+                    Rename::Busy
+                } else {
+                    Rename::Continue
+                }
+            }
         },
         None => match get_chain(new_path, true, lost) {
             Ok(chain) => chain,
-            Err(_) => return if old_internal { Rename::Busy } else { Rename::Continue },
+            Err(_) => {
+                return if old_internal {
+                    Rename::Busy
+                } else {
+                    Rename::Continue
+                }
+            }
         },
     };
 
@@ -871,9 +883,7 @@ pub fn move_and_symlink_path(
                 renames,
             });
         }
-    } else if is_l2s_file(original) && {
-        find_intermediate(original, lost).is_ok()
-    } {
+    } else if is_l2s_file(original) && { find_intermediate(original, lost).is_ok() } {
         // linkat(AT_SYMLINK_FOLLOW) was handed the file a faked hard link
         // stands for: it is linked through its intermediate.
         let found = find_intermediate(original, lost)?;
@@ -1292,9 +1302,11 @@ impl L2sDirectory {
                     .map_err(|error| -error_code(&error))?;
                 Ok(target.as_os_str().as_bytes().to_vec())
             }
-            Some(name) => rustix::fs::readlinkat(&self.fd, std::ffi::OsStr::from_bytes(name), Vec::new())
-                .map(|content| content.as_bytes().to_vec())
-                .map_err(|error| -(error.raw_os_error().unsigned_abs() as i32)),
+            Some(name) => {
+                rustix::fs::readlinkat(&self.fd, std::ffi::OsStr::from_bytes(name), Vec::new())
+                    .map(|content| content.as_bytes().to_vec())
+                    .map_err(|error| -(error.raw_os_error().unsigned_abs() as i32))
+            }
             None => unreachable!("entry always answers"),
         }
     }
@@ -1745,10 +1757,7 @@ pub fn remember_dereferenced_link(link: &[u8], referee: &[u8]) -> Option<Vec<u8>
     };
     let length = link_name.len();
 
-    if name.len() >= length + 5
-        && name.starts_with(link_name)
-        && name[length] == b'.'
-    {
+    if name.len() >= length + 5 && name.starts_with(link_name) && name[length] == b'.' {
         let mut i = length + 1;
         while i < name.len() && is_digit(name[i]) {
             i += 1;
@@ -1830,9 +1839,7 @@ impl FinalHostPath {
     /// symlink -- the paths that end with "/" or "/." for instance aren't the
     /// ones it lstat()ed.
     pub fn translated_path_may_be_symlink(&mut self, translated_path: &[u8]) -> bool {
-        let may_be_symlink = !self.known
-            || self.is_symlink
-            || self.path != translated_path;
+        let may_be_symlink = !self.known || self.is_symlink || self.path != translated_path;
 
         self.translating = false;
         self.known = false;
@@ -2264,7 +2271,10 @@ mod getdents_tests {
         assert_eq!(rewritten.kept, expected.len());
         assert_eq!(rewritten.buffer[..rewritten.kept], expected[..]);
         assert_eq!(rewritten.parsed, buffer.len());
-        assert_eq!(rewritten.first_modified, dirent64(1, ".", 4).len() + dirent64(2, "..", 4).len() + dirent64(3, "file", 8).len());
+        assert_eq!(
+            rewritten.first_modified,
+            dirent64(1, ".", 4).len() + dirent64(2, "..", 4).len() + dirent64(3, "file", 8).len()
+        );
     }
 
     #[test]
@@ -2276,7 +2286,10 @@ mod getdents_tests {
         };
         let buffer = dirent64(1, "link", DT_LNK);
         let rewritten = rewrite_getdents(&mut host, &buffer, 4, true, 8);
-        assert_eq!(rewritten.buffer[..rewritten.kept], dirent64(1, "link", 8)[..]);
+        assert_eq!(
+            rewritten.buffer[..rewritten.kept],
+            dirent64(1, "link", 8)[..]
+        );
         assert_eq!(rewritten.first_modified, 18);
     }
 
@@ -2383,7 +2396,10 @@ mod move_and_symlink_tests {
             if let Ok(entries) = std::fs::read_dir(&self.0) {
                 for entry in entries.flatten() {
                     let path = entry.path();
-                    if std::fs::symlink_metadata(&path).map(|m| m.is_dir()).unwrap_or(false) {
+                    if std::fs::symlink_metadata(&path)
+                        .map(|m| m.is_dir())
+                        .unwrap_or(false)
+                    {
                         let _ = std::fs::remove_dir_all(&path);
                     } else {
                         let _ = std::fs::remove_file(&path);
@@ -2505,7 +2521,10 @@ mod move_and_symlink_tests {
         std::fs::create_dir(sl(&original)).unwrap();
         let link = dir.join("link");
         let mut lost = LostIntermediates::default();
-        assert_eq!(move_and_symlink_path(&original, &link, None, &mut lost), Err(-1));
+        assert_eq!(
+            move_and_symlink_path(&original, &link, None, &mut lost),
+            Err(-1)
+        );
     }
 
     #[test]
@@ -2597,10 +2616,7 @@ mod fd_cache_tests {
     /// link, the intermediate and the final file, or `None` when the chain
     /// can't be read back -- in a sandbox running this very extension, the
     /// links are mangled; the oracle covers the case on a normal machine.
-    fn make_chain(
-        dir: &Dir,
-        lost: &mut LostIntermediates,
-    ) -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> {
+    fn make_chain(dir: &Dir, lost: &mut LostIntermediates) -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         use std::os::unix::ffi::OsStrExt;
         let mut file = dir.path().to_vec();
         file.extend_from_slice(b"/file");
@@ -2719,7 +2735,10 @@ mod fd_cache_tests {
         // Another process with the same descriptor number is tried after
         // this process's own descriptor.
         cache.remember(8, 3, b"/nothing");
-        assert_eq!(cache.recall(7, 3, &final_file, &mut lost), Some(link.clone()));
+        assert_eq!(
+            cache.recall(7, 3, &final_file, &mut lost),
+            Some(link.clone())
+        );
 
         // A stale entry never leads to the file asked for.
         assert_eq!(cache.recall(7, 3, b"/elsewhere", &mut lost), None);
@@ -2791,11 +2810,7 @@ mod dereferenced_link_tests {
         );
         // A remembered link that does not lead there (it doesn't exist).
         assert_eq!(
-            l2s_link_to_host_path(
-                b"/d/.l2s.file0001.0002",
-                Some(b"/d/.l2s.link"),
-                &mut lost
-            ),
+            l2s_link_to_host_path(b"/d/.l2s.file0001.0002", Some(b"/d/.l2s.link"), &mut lost),
             None
         );
     }

@@ -7,7 +7,10 @@
 
 #![forbid(unsafe_code)]
 
-use crate::{ipc_object_id, lookup_ipc_object, ChainStateKind, Config, ForEach, MsgQueue, MsgQueueItem, VipcHost, WaitReason};
+use crate::{
+    ipc_object_id, lookup_ipc_object, ChainStateKind, Config, ForEach, MsgQueue, MsgQueueItem,
+    VipcHost, WaitReason,
+};
 
 /// `SYSVIPC_MAX_MSG_SIZE`.
 pub const MAX_MSG_SIZE: usize = 0xFFFF;
@@ -113,7 +116,9 @@ pub fn msgget<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
     let mut queue_index = 0;
     while queue_index < namespace.queues.len() {
         if namespace.queues[queue_index].valid {
-            if queue_id != IPC_PRIVATE && i64::from(namespace.queues[queue_index].key) == queue_id as i64 {
+            if queue_id != IPC_PRIVATE
+                && i64::from(namespace.queues[queue_index].key) == queue_id as i64
+            {
                 found_queue = true;
                 break;
             }
@@ -152,7 +157,9 @@ pub fn msgsnd<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
         let namespace = config.ipc_namespace.borrow();
         match lookup_ipc_object(object_id, namespace.queues.len()) {
             Ok((index, generation)) => {
-                if !namespace.queues[index].valid || namespace.queues[index].generation != generation {
+                if !namespace.queues[index].valid
+                    || namespace.queues[index].generation != generation
+                {
                     return -22;
                 }
                 index
@@ -199,7 +206,11 @@ pub fn msgsnd<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
         }
         if receiver.wait_reason == WaitReason::QueueRecv
             && receiver.waiting_object_index == queue_index
-            && msg_match(matching.mtype, receiver.msgrcv_msgtyp, receiver.msgrcv_msgflg)
+            && msg_match(
+                matching.mtype,
+                receiver.msgrcv_msgtyp,
+                receiver.msgrcv_msgflg,
+            )
         {
             receiver.chain_state = ChainStateKind::MsgrcvRetry;
             return ForEach::WakeAndStop(EAGAIN as i64);
@@ -278,7 +289,9 @@ pub fn msgrcv<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
         let namespace = config.ipc_namespace.borrow();
         match lookup_ipc_object(object_id, namespace.queues.len()) {
             Ok((index, generation)) => {
-                if !namespace.queues[index].valid || namespace.queues[index].generation != generation {
+                if !namespace.queues[index].valid
+                    || namespace.queues[index].generation != generation
+                {
                     return -22;
                 }
                 index
@@ -332,7 +345,9 @@ pub fn msgctl<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
         let namespace = config.ipc_namespace.borrow();
         match lookup_ipc_object(object_id, namespace.queues.len()) {
             Ok((index, generation)) => {
-                if !namespace.queues[index].valid || namespace.queues[index].generation != generation {
+                if !namespace.queues[index].valid
+                    || namespace.queues[index].generation != generation
+                {
                     return -22;
                 }
                 index

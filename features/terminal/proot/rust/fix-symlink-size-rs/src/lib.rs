@@ -195,8 +195,7 @@ mod tests {
     fn stat_bytes(stat: Stat) -> Vec<u8> {
         let mut bytes = vec![0u8; 144];
         bytes[24..28].copy_from_slice(&stat.st_mode.to_ne_bytes());
-        bytes[STAT_SIZE_OFFSET..STAT_SIZE_OFFSET + 8]
-            .copy_from_slice(&stat.st_size.to_ne_bytes());
+        bytes[STAT_SIZE_OFFSET..STAT_SIZE_OFFSET + 8].copy_from_slice(&stat.st_size.to_ne_bytes());
         bytes
     }
 
@@ -223,7 +222,8 @@ mod tests {
         let mut fake = fake();
         fake.strings.insert(0x1000, b"/tmp/link\0".to_vec());
         fake.stats.insert(b"/tmp/link\0".to_vec(), symlink_stat());
-        fake.links.insert(b"/tmp/link\0".to_vec(), b"target/path".to_vec());
+        fake.links
+            .insert(b"/tmp/link\0".to_vec(), b"target/path".to_vec());
         assert_eq!(handle_sysexit_end(&mut fake), 0);
         assert_eq!(fake.writes.len(), 1);
         let (dst, written) = &fake.writes[0];
@@ -248,7 +248,8 @@ mod tests {
     #[test]
     fn a_failed_lstat_is_left_alone() {
         let mut fake = fake();
-        fake.registers.insert((Bank::Current, SYSARG_RESULT), (-2i64) as u64);
+        fake.registers
+            .insert((Bank::Current, SYSARG_RESULT), (-2i64) as u64);
         fake.strings.insert(0x1000, b"/tmp/link\0".to_vec());
         fake.stats.insert(b"/tmp/link\0".to_vec(), symlink_stat());
         assert_eq!(handle_sysexit_end(&mut fake), 0);

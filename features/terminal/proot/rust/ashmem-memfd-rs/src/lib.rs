@@ -73,7 +73,10 @@ pub struct AshmemMemfdState {
 /// supplied by the caller (the C forks a child and tries memfd_create).
 ///
 /// Returns 0 or 1, or -1 when the probe failed.
-pub fn detect_memfd_support<V: AttemptMemfd>(vars: &BTreeMap<String, String>, probe: &mut V) -> i32 {
+pub fn detect_memfd_support<V: AttemptMemfd>(
+    vars: &BTreeMap<String, String>,
+    probe: &mut V,
+) -> i32 {
     if let Some(assume) = vars.get("PROOT_ASSUME_MEMFD_UNSUPPORTED") {
         if assume == "1" {
             return 0;
@@ -165,7 +168,12 @@ pub fn handle_memfd_create<T: AshmemTracee>(
         tracee.poke_reg(SYSARG_1, AT_FDCWD);
         tracee.poke_reg(
             SYSARG_3,
-            O_RDWR | if flags & MFD_CLOEXEC != 0 { O_CLOEXEC } else { 0 },
+            O_RDWR
+                | if flags & MFD_CLOEXEC != 0 {
+                    O_CLOEXEC
+                } else {
+                    0
+                },
         );
         tracee.poke_reg(SYSARG_4, 0);
         if from_sigsys {
@@ -386,7 +394,11 @@ mod tests {
     }
     impl AttemptMemfd for Probe {
         fn attempt_memfd_create(&mut self, _name: &str, _flags: u64) -> Result<i32, i32> {
-            if self.supported { Ok(7) } else { Err(-38) }
+            if self.supported {
+                Ok(7)
+            } else {
+                Err(-38)
+            }
         }
         fn close(&mut self, fd: i32) {
             self.closed.push(fd);
@@ -395,20 +407,35 @@ mod tests {
 
     #[test]
     fn the_environment_can_force_the_probe() {
-        let mut probe = Probe { supported: false, closed: vec![] };
+        let mut probe = Probe {
+            supported: false,
+            closed: vec![],
+        };
         let mut vars = BTreeMap::new();
-        vars.insert("PROOT_ASSUME_MEMFD_UNSUPPORTED".to_string(), "0".to_string());
+        vars.insert(
+            "PROOT_ASSUME_MEMFD_UNSUPPORTED".to_string(),
+            "0".to_string(),
+        );
         assert_eq!(detect_memfd_support(&vars, &mut probe), 1);
-        vars.insert("PROOT_ASSUME_MEMFD_UNSUPPORTED".to_string(), "1".to_string());
+        vars.insert(
+            "PROOT_ASSUME_MEMFD_UNSUPPORTED".to_string(),
+            "1".to_string(),
+        );
         assert_eq!(detect_memfd_support(&vars, &mut probe), 0);
         // Anything else falls through to the probe.
-        vars.insert("PROOT_ASSUME_MEMFD_UNSUPPORTED".to_string(), "x".to_string());
+        vars.insert(
+            "PROOT_ASSUME_MEMFD_UNSUPPORTED".to_string(),
+            "x".to_string(),
+        );
         assert_eq!(detect_memfd_support(&vars, &mut probe), 0);
     }
 
     #[test]
     fn the_probe_closes_the_descriptor() {
-        let mut probe = Probe { supported: true, closed: vec![] };
+        let mut probe = Probe {
+            supported: true,
+            closed: vec![],
+        };
         assert_eq!(detect_memfd_support(&BTreeMap::new(), &mut probe), 1);
         assert_eq!(probe.closed, vec![7]);
     }
@@ -431,7 +458,10 @@ mod tests {
         tracee.registers.insert(SYSARG_2, MFD_CLOEXEC);
         assert_eq!(handle_memfd_create(&mut state, &mut tracee, false), 0);
         assert_eq!(tracee.sysnum, Sysnum::openat as i32);
-        assert_eq!(tracee.sysarg_data, vec![(SYSARG_2, b"/dev/ashmem\0".to_vec())]);
+        assert_eq!(
+            tracee.sysarg_data,
+            vec![(SYSARG_2, b"/dev/ashmem\0".to_vec())]
+        );
         assert_eq!(tracee.registers[&SYSARG_1], AT_FDCWD);
         assert_eq!(tracee.registers[&SYSARG_3], O_RDWR | O_CLOEXEC);
         assert_eq!(tracee.registers[&SYSARG_4], 0);
@@ -570,7 +600,10 @@ mod tests {
                 Event::SyscallChainedExit,
                 None,
                 &BTreeMap::new(),
-                &mut Probe { supported: false, closed: vec![] },
+                &mut Probe {
+                    supported: false,
+                    closed: vec![]
+                },
             ),
             0
         );
@@ -584,19 +617,55 @@ mod tests {
         let mut state = AshmemMemfdState::default();
         let mut tracee = fake(Sysnum::fstat);
         let mut vars = BTreeMap::new();
-        vars.insert("PROOT_ASSUME_MEMFD_UNSUPPORTED".to_string(), "1".to_string());
+        vars.insert(
+            "PROOT_ASSUME_MEMFD_UNSUPPORTED".to_string(),
+            "1".to_string(),
+        );
         assert_eq!(
-            callback(&mut state, &mut tracee, Event::Initialization, None, &vars, &mut Probe { supported: true, closed: vec![] }),
+            callback(
+                &mut state,
+                &mut tracee,
+                Event::Initialization,
+                None,
+                &vars,
+                &mut Probe {
+                    supported: true,
+                    closed: vec![]
+                }
+            ),
             0
         );
         assert!(!state.memfd_supported);
         assert_eq!(
-            callback(&mut state, &mut tracee, Event::InheritParent, None, &vars, &mut Probe { supported: true, closed: vec![] }),
+            callback(
+                &mut state,
+                &mut tracee,
+                Event::InheritParent,
+                None,
+                &vars,
+                &mut Probe {
+                    supported: true,
+                    closed: vec![]
+                }
+            ),
             1
         );
-        let parent = AshmemMemfdState { memfd_supported: true, ..AshmemMemfdState::default() };
+        let parent = AshmemMemfdState {
+            memfd_supported: true,
+            ..AshmemMemfdState::default()
+        };
         let mut child = AshmemMemfdState::default();
-        callback(&mut child, &mut tracee, Event::InheritChild, Some(&parent), &vars, &mut Probe { supported: false, closed: vec![] });
+        callback(
+            &mut child,
+            &mut tracee,
+            Event::InheritChild,
+            Some(&parent),
+            &vars,
+            &mut Probe {
+                supported: false,
+                closed: vec![],
+            },
+        );
         assert!(child.memfd_supported);
     }
 }

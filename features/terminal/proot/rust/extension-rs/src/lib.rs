@@ -254,7 +254,13 @@ impl Extensions {
     }
 
     /// Sends one event to the extension at `index`, recording it.
-    pub fn notify_one(&mut self, index: usize, event: ExtensionEvent, data1: i64, data2: i64) -> i32 {
+    pub fn notify_one(
+        &mut self,
+        index: usize,
+        event: ExtensionEvent,
+        data1: i64,
+        data2: i64,
+    ) -> i32 {
         let Some(extension) = self.entries.get_mut(index) else {
             return 0;
         };
@@ -458,7 +464,10 @@ mod tests {
         let _ = take_log();
         let mut registry = ExtensionRegistry::new();
         let mut tracee = tracee(10);
-        assert_eq!(initialize_extension(&mut tracee, &mut registry, logger, Some("-v")), 0);
+        assert_eq!(
+            initialize_extension(&mut tracee, &mut registry, logger, Some("-v")),
+            0
+        );
         assert_eq!(tracee.extensions, 1);
         let log = take_log();
         assert_eq!(log.len(), 1);
@@ -470,10 +479,17 @@ mod tests {
         let _ = take_log();
         let mut registry = ExtensionRegistry::new();
         fn failing(_: &mut Extension, event: ExtensionEvent, _: i64, _: i64) -> i32 {
-            if event == ExtensionEvent::Initialization { -1 } else { 0 }
+            if event == ExtensionEvent::Initialization {
+                -1
+            } else {
+                0
+            }
         }
         let mut tracee = tracee(10);
-        assert_eq!(initialize_extension(&mut tracee, &mut registry, failing, None), -1);
+        assert_eq!(
+            initialize_extension(&mut tracee, &mut registry, failing, None),
+            -1
+        );
         assert_eq!(tracee.extensions, 0);
     }
 
@@ -497,7 +513,9 @@ mod tests {
         let mut registry = ExtensionRegistry::new();
         let mut parent = tracee(10);
         initialize_extension(&mut parent, &mut registry, logger, None);
-        *registry.get(10, false).unwrap().entries[0].config.borrow_mut() = Some(Box::new(7_u32));
+        *registry.get(10, false).unwrap().entries[0]
+            .config
+            .borrow_mut() = Some(Box::new(7_u32));
 
         let mut child = tracee(11);
         inherit_extensions(&mut child, &mut parent, &mut registry, CLONE_FORK);

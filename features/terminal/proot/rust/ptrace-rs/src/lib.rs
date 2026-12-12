@@ -18,8 +18,8 @@
 use std::ffi::c_int;
 
 pub use ptrace_user_rs::{
-    convert_user_offset, convert_user_regs_struct, user_area_layout, ConvertedOffset,
-    USER32_NB_FPREGS, USER32_NB_REGS,
+    ConvertedOffset, USER32_NB_FPREGS, USER32_NB_REGS, convert_user_offset,
+    convert_user_regs_struct, user_area_layout,
 };
 
 /// `PTRACE_*` request numbers, the `enum __ptrace_request` of `ptrace(2)`.
@@ -282,21 +282,19 @@ pub trait PtraceHooks {
     fn ptrace_setfpregs(&mut self, pid: i64, fpregs: &[u64]) -> Result<(), i32>;
 
     /// `ptrace(PTRACE_GET_THREAD_AREA, pid, address, &desc)`.
-    fn ptrace_get_thread_area(&mut self, pid: i64, address: u64)
-        -> Result<[u8; USER_DESC_SIZE], i32>;
-
-    /// `ptrace(PTRACE_SET_THREAD_AREA, pid, address, &desc)`.
-    fn ptrace_set_thread_area(
+    fn ptrace_get_thread_area(
         &mut self,
         pid: i64,
         address: u64,
-        desc: &[u8],
-    ) -> Result<(), i32>;
+    ) -> Result<[u8; USER_DESC_SIZE], i32>;
+
+    /// `ptrace(PTRACE_SET_THREAD_AREA, pid, address, &desc)`.
+    fn ptrace_set_thread_area(&mut self, pid: i64, address: u64, desc: &[u8]) -> Result<(), i32>;
 
     /// `ptrace(PTRACE_GETREGSET, pid, address, &iovec)`: fills @buffer and
     /// returns its new length.
     fn ptrace_getregset(&mut self, pid: i64, address: u64, buffer: &mut [u8])
-        -> Result<usize, i32>;
+    -> Result<usize, i32>;
 
     /// `ptrace(PTRACE_SETREGSET, pid, address, &iovec)`.
     fn ptrace_setregset(&mut self, pid: i64, address: u64, buffer: &[u8]) -> Result<(), i32>;
@@ -504,9 +502,7 @@ pub fn translate_ptrace_exit_request(
                 match convert_user_offset(address) {
                     ConvertedOffset::Offset(converted) => address = converted,
                     ConvertedOffset::Unsupported(area) => {
-                        hooks.warn(&format!(
-                            "ptrace user area '{area}' not supported yet"
-                        ));
+                        hooks.warn(&format!("ptrace user area '{area}' not supported yet"));
                         outcome.error = Some(EIO);
                         return outcome;
                     }
@@ -530,9 +526,7 @@ pub fn translate_ptrace_exit_request(
                 match convert_user_offset(address) {
                     ConvertedOffset::Offset(converted) => address = converted,
                     ConvertedOffset::Unsupported(area) => {
-                        hooks.warn(&format!(
-                            "ptrace user area '{area}' not supported yet"
-                        ));
+                        hooks.warn(&format!("ptrace user area '{area}' not supported yet"));
                         outcome.error = Some(EIO);
                         return outcome;
                     }
@@ -616,9 +610,7 @@ pub fn translate_ptrace_exit_request(
                         let mut regs32 = [0u32; USER32_NB_REGS];
                         for (index, reg) in regs32.iter_mut().enumerate() {
                             let start = index * 4;
-                            *reg = u32::from_ne_bytes(
-                                buffer[start..start + 4].try_into().unwrap(),
-                            );
+                            *reg = u32::from_ne_bytes(buffer[start..start + 4].try_into().unwrap());
                         }
                         convert_user_regs_struct(true, &mut regs, &mut regs32);
                         regs
@@ -626,9 +618,7 @@ pub fn translate_ptrace_exit_request(
                         let mut regs: UserRegs = [0; USER64_NB_REGS];
                         for (index, reg) in regs.iter_mut().enumerate() {
                             let start = index * 8;
-                            *reg = u64::from_ne_bytes(
-                                buffer[start..start + 8].try_into().unwrap(),
-                            );
+                            *reg = u64::from_ne_bytes(buffer[start..start + 8].try_into().unwrap());
                         }
                         regs
                     };
@@ -693,13 +683,15 @@ pub fn translate_ptrace_exit_request(
                 }
             }
         }
-        GET_THREAD_AREA if hooks.is_x86() => match hooks.ptrace_get_thread_area(pid, request.address) {
-            Err(errno) => outcome.error = Some(errno),
-            Ok(desc) => match hooks.write_data(request.data, &desc) {
+        GET_THREAD_AREA if hooks.is_x86() => {
+            match hooks.ptrace_get_thread_area(pid, request.address) {
                 Err(errno) => outcome.error = Some(errno),
-                Ok(()) => outcome.status = 0,
-            },
-        },
+                Ok(desc) => match hooks.write_data(request.data, &desc) {
+                    Err(errno) => outcome.error = Some(errno),
+                    Ok(()) => outcome.status = 0,
+                },
+            }
+        }
         SET_THREAD_AREA if hooks.is_x86() => {
             let mut desc = [0u8; USER_DESC_SIZE];
             match hooks.read_data(request.data, &mut desc) {
@@ -796,10 +788,12 @@ pub fn translate_ptrace_exit_request(
             }
             _ => outcome.error = Some(ENOTSUP),
         },
-        SET_SYSCALL => match hooks.raw_ptrace(request.request, pid, request.address, request.data) {
-            status if status < 0 => outcome.error = Some(-status),
-            status => outcome.status = status,
-        },
+        SET_SYSCALL => {
+            match hooks.raw_ptrace(request.request, pid, request.address, request.data) {
+                status if status < 0 => outcome.error = Some(-status),
+                status => outcome.status = status,
+            }
+        }
         _ => {
             hooks.warn(&format!(
                 "ptrace request '{}' not supported yet",
@@ -833,11 +827,7 @@ pub fn translate_ptrace_exit_request(
 /// cases.
 fn forced_signal(data: u64) -> Option<i32> {
     let signal = data as i32;
-    if signal == -1 {
-        None
-    } else {
-        Some(signal)
-    }
+    if signal == -1 { None } else { Some(signal) }
 }
 
 /// `untag_pointer(address)`: clears the top byte tag on AArch64
@@ -995,16 +985,35 @@ mod tests {
         fn ptrace_setfpregs(&mut self, _pid: i64, _fpregs: &[u64]) -> Result<(), i32> {
             Ok(())
         }
-        fn ptrace_get_thread_area(&mut self, _pid: i64, _address: u64) -> Result<[u8; USER_DESC_SIZE], i32> {
+        fn ptrace_get_thread_area(
+            &mut self,
+            _pid: i64,
+            _address: u64,
+        ) -> Result<[u8; USER_DESC_SIZE], i32> {
             Ok([0x11; USER_DESC_SIZE])
         }
-        fn ptrace_set_thread_area(&mut self, _pid: i64, _address: u64, _desc: &[u8]) -> Result<(), i32> {
+        fn ptrace_set_thread_area(
+            &mut self,
+            _pid: i64,
+            _address: u64,
+            _desc: &[u8],
+        ) -> Result<(), i32> {
             Ok(())
         }
-        fn ptrace_getregset(&mut self, _pid: i64, _address: u64, buffer: &mut [u8]) -> Result<usize, i32> {
+        fn ptrace_getregset(
+            &mut self,
+            _pid: i64,
+            _address: u64,
+            buffer: &mut [u8],
+        ) -> Result<usize, i32> {
             Ok(buffer.len().min(8))
         }
-        fn ptrace_setregset(&mut self, _pid: i64, _address: u64, _buffer: &[u8]) -> Result<(), i32> {
+        fn ptrace_setregset(
+            &mut self,
+            _pid: i64,
+            _address: u64,
+            _buffer: &[u8],
+        ) -> Result<(), i32> {
             Ok(())
         }
         fn ptrace_arch_prctl(&mut self, _pid: i64, _code: u64) -> Result<u64, i32> {
@@ -1050,25 +1059,13 @@ mod tests {
         let mut ptracer = Ptracer::default();
         let mut ptracee = Ptracee::default();
         let request = Request::from_args(request::TRACEME, 0, 0, 0, false);
-        let result = translate_ptrace_exit_setup(
-            &mut hooks,
-            5,
-            5,
-            &request,
-            &mut ptracer,
-            &mut ptracee,
-        );
+        let result =
+            translate_ptrace_exit_setup(&mut hooks, 5, 5, &request, &mut ptracer, &mut ptracee);
         // A tracee cannot trace itself.
         assert_eq!(result, Some(Err(EPERM)));
 
-        let result = translate_ptrace_exit_setup(
-            &mut hooks,
-            5,
-            9,
-            &request,
-            &mut ptracer,
-            &mut ptracee,
-        );
+        let result =
+            translate_ptrace_exit_setup(&mut hooks, 5, 9, &request, &mut ptracer, &mut ptracee);
         assert_eq!(result, Some(Ok(())));
         assert_eq!(ptracee.ptracer, Some(9));
         assert_eq!(ptracer.nb_ptracees, 1);
@@ -1116,14 +1113,16 @@ mod tests {
         let mut ptracer = Ptracer::default();
         let mut ptracee = Ptracee {
             ignore_syscalls: true,
-            event4_proot: Event { value: 7, pending: true },
+            event4_proot: Event {
+                value: 7,
+                pending: true,
+            },
             ..Ptracee::default()
         };
         hooks.event = 9;
         let request = Request::from_args(request::SYSCALL, 42, 0, 0x1234, false);
-        let outcome = translate_ptrace_exit_request(
-            &mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee,
-        );
+        let outcome =
+            translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
         assert_eq!(outcome.status, 0);
         assert!(!ptracee.ignore_syscalls);
         // The ptracer's signal overrides PRoot's.
@@ -1167,9 +1166,8 @@ mod tests {
         let mut ptracer = Ptracer::default();
         let mut ptracee = Ptracee::default();
         let request = Request::from_args(request::SETOPTIONS, 42, 0, 0xff, false);
-        let outcome = translate_ptrace_exit_request(
-            &mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee,
-        );
+        let outcome =
+            translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
         assert_eq!(outcome.status, 0);
         assert_eq!(ptracee.options, 0xff);
         assert!(hooks.restarted.is_empty());
@@ -1193,7 +1191,8 @@ mod tests {
         let mut hooks = FakeHooks::default();
         let mut ptracer = Ptracer::default();
         let mut ptracee = Ptracee::default();
-        let request = Request::from_args(request::PEEKDATA, 42, 0xdead_beef_0000_1234, 0x100, false);
+        let request =
+            Request::from_args(request::PEEKDATA, 42, 0xdead_beef_0000_1234, 0x100, false);
         translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
         // The address is untagged before the real ptrace.
         assert_eq!(hooks.poked, vec![(0x100, 0xdead_beef_0000_0001)]);
@@ -1214,9 +1213,8 @@ mod tests {
 
         // An unknown offset is -EIO.
         let request = Request::from_args(request::PEEKUSER, 42, 0x1000, 0x100, false);
-        let outcome = translate_ptrace_exit_request(
-            &mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee,
-        );
+        let outcome =
+            translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
         assert_eq!(outcome.error, Some(EIO));
     }
 
@@ -1276,16 +1274,14 @@ mod tests {
         let mut ptracer = Ptracer::default();
         let mut ptracee = Ptracee::default();
         let request = Request::from_args(request::GETVFPREGS, 42, 0, 0, false);
-        let outcome = translate_ptrace_exit_request(
-            &mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee,
-        );
+        let outcome =
+            translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
         assert_eq!(outcome.error, Some(ENOTSUP));
         assert_eq!(hooks.warnings.len(), 1);
 
         let request = Request::from_args(0x9999, 42, 0, 0, false);
-        let outcome = translate_ptrace_exit_request(
-            &mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee,
-        );
+        let outcome =
+            translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
         assert_eq!(outcome.error, Some(ENOTSUP));
     }
 
@@ -1299,9 +1295,8 @@ mod tests {
         assert_eq!(hooks.poked, vec![(0x400, 0x1234)]);
 
         let request = Request::from_args(request::ARCH_PRCTL, 42, 0x400, ARCH_SET_FS, false);
-        let outcome = translate_ptrace_exit_request(
-            &mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee,
-        );
+        let outcome =
+            translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
         assert_eq!(outcome.error, Some(ENOTSUP));
     }
 

@@ -130,7 +130,10 @@ mod tests {
 
         let mut talloc = Note::new(Severity::Error, Origin::Talloc, "out of memory");
         talloc.tool_name = "proot";
-        assert_eq!(talloc.render(None).unwrap(), "proot error: talloc: out of memory");
+        assert_eq!(
+            talloc.render(None).unwrap(),
+            "proot error: talloc: out of memory"
+        );
     }
 
     #[test]

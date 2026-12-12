@@ -82,11 +82,7 @@ fn root_column_tail(line: &str) -> Option<usize> {
 /// the synthesized mountinfo when it is a `/proc/<pid>/mountinfo` open.
 ///
 /// `path` is the path being opened, `sysnum` the original syscall.
-pub fn check_open_path<H: MountinfoHost>(
-    host: &mut H,
-    path: &mut Vec<u8>,
-    _tracee_pid: i32,
-) {
+pub fn check_open_path<H: MountinfoHost>(host: &mut H, path: &mut Vec<u8>, _tracee_pid: i32) {
     // Try matching "/proc/<PID>/mountinfo".
     let length = path.len();
     if length <= 6 + 10 || !path.starts_with(b"/proc/") || !path.ends_with(b"/mountinfo") {
@@ -118,9 +114,12 @@ pub fn check_open_path<H: MountinfoHost>(
     );
 
     // Are there bindings to expose as fake mounts?
-    let has_extra_bindings = host
-        .guest_bindings(target_pid)
-        .is_some_and(|bindings| bindings.entries(Side::Guest).iter().any(|b| b.guest.path != b"/"));
+    let has_extra_bindings = host.guest_bindings(target_pid).is_some_and(|bindings| {
+        bindings
+            .entries(Side::Guest)
+            .iter()
+            .any(|b| b.guest.path != b"/")
+    });
 
     if !is_android_data && !has_extra_bindings {
         return;
@@ -277,7 +276,8 @@ mod tests {
 
     fn binding(host: &mut FakeHost, host_path: &str, guest: &str) {
         // insort_binding3 already calls insort_binding2.
-        host.bindings.insort_binding3(host_path.as_bytes(), guest.as_bytes());
+        host.bindings
+            .insort_binding3(host_path.as_bytes(), guest.as_bytes());
     }
 
     #[test]
@@ -291,7 +291,12 @@ mod tests {
     #[test]
     fn a_bad_pid_is_left_alone() {
         let mut host = FakeHost::default();
-        for bad in ["/proc//mountinfo", "/proc/x/mountinfo", "/proc/0/mountinfo", "/proc/12a/mountinfo"] {
+        for bad in [
+            "/proc//mountinfo",
+            "/proc/x/mountinfo",
+            "/proc/0/mountinfo",
+            "/proc/12a/mountinfo",
+        ] {
             let mut path = bad.as_bytes().to_vec();
             check_open_path(&mut host, &mut path, 1);
             assert_eq!(path, bad.as_bytes());
@@ -324,8 +329,12 @@ mod tests {
         // ...then the synthesized lines, with increasing ids.
         // Equal-length guest paths: the newest binding is first, as
         // inserted by insort_binding().
-        assert!(text.contains("1000000 1 0:1 / /b rw,relatime - bind /home/user/host-b rw,relatime\n"));
-        assert!(text.contains("1000001 1 0:1 / /a rw,relatime - bind /home/user/host-a rw,relatime\n"));
+        assert!(
+            text.contains("1000000 1 0:1 / /b rw,relatime - bind /home/user/host-b rw,relatime\n")
+        );
+        assert!(
+            text.contains("1000001 1 0:1 / /a rw,relatime - bind /home/user/host-a rw,relatime\n")
+        );
         // The root binding is not synthesized.
         assert!(!text.contains("0:1 / / rw"));
     }
@@ -408,14 +417,24 @@ mod tests {
         host.root = b"/home/user/rootfs".to_vec();
         binding(&mut host, "/home/user/host-a", "/a");
         let mut path = b"/proc/42/mountinfo".to_vec();
-        handle_translated_path(&mut host, sysnum_rs::sysnum::Sysnum::open as i32, &mut path, 1);
+        handle_translated_path(
+            &mut host,
+            sysnum_rs::sysnum::Sysnum::open as i32,
+            &mut path,
+            1,
+        );
         assert_eq!(path, b"/tmp/mountinfo.1");
 
         let mut host = fake_host(MOUNTINFO);
         host.root = b"/home/user/rootfs".to_vec();
         binding(&mut host, "/home/user/host-a", "/a");
         let mut path = b"/proc/42/mountinfo".to_vec();
-        handle_translated_path(&mut host, sysnum_rs::sysnum::Sysnum::stat as i32, &mut path, 1);
+        handle_translated_path(
+            &mut host,
+            sysnum_rs::sysnum::Sysnum::stat as i32,
+            &mut path,
+            1,
+        );
         assert_eq!(path, b"/proc/42/mountinfo");
     }
 

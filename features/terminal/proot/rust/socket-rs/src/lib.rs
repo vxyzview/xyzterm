@@ -140,7 +140,8 @@ impl SocketTranslator {
     /// it, as the guest cleaning its "/tmp" up when it is PRoot's temporary
     /// directory.
     pub fn is_socket_alias_intact(&self, alias: &SocketAlias) -> bool {
-        std::fs::read_link(&alias.path).is_ok_and(|target| target.as_os_str() == alias.target.as_str())
+        std::fs::read_link(&alias.path)
+            .is_ok_and(|target| target.as_os_str() == alias.target.as_str())
     }
 
     /// Remove the alias, unless it was replaced with another file.
@@ -196,7 +197,10 @@ impl SocketTranslator {
             let length = alias.path.len();
             let rest = path.get(length..);
             let matches = path.starts_with(&alias.path)
-                && matches!(rest.and_then(|rest| rest.as_bytes().first()), None | Some(b'/'));
+                && matches!(
+                    rest.and_then(|rest| rest.as_bytes().first()),
+                    None | Some(b'/')
+                );
             if !matches {
                 continue;
             }
@@ -530,7 +534,8 @@ impl SocketTranslator {
                 .expect("four bytes"),
         );
 
-        let Some(name) = self.translate_send_address(memory, name, namelen as usize, temp_directory)?
+        let Some(name) =
+            self.translate_send_address(memory, name, namelen as usize, temp_directory)?
         else {
             return Ok(false);
         };
@@ -649,7 +654,10 @@ impl SocketTranslator {
         for index in 0..count {
             memory.read(copy + (index * size + offsetof_len) as u64, &mut bytes)?;
             let length = u32::from_ne_bytes(bytes);
-            memory.write(address + (index * size + offsetof_len) as u64, &length.to_ne_bytes())?;
+            memory.write(
+                address + (index * size + offsetof_len) as u64,
+                &length.to_ne_bytes(),
+            )?;
         }
         Ok(())
     }
@@ -663,7 +671,9 @@ fn memory_word_size(word_size: usize) -> usize {
 
 fn get_word(_word_size: usize, data: &[u8]) -> u64 {
     match _word_size {
-        4 => u64::from(u32::from_ne_bytes(data[..4].try_into().expect("four bytes"))),
+        4 => u64::from(u32::from_ne_bytes(
+            data[..4].try_into().expect("four bytes"),
+        )),
         _ => u64::from_ne_bytes(data[..8].try_into().expect("eight bytes")),
     }
 }
@@ -763,7 +773,11 @@ pub fn get_directory(path: &str, final_offset: usize) -> Result<String, i32> {
     }
     // path[final - 1] is the "/" before the final component, the one of "/"
     // itself is kept.
-    let end = if final_offset > 1 { final_offset - 1 } else { 1 };
+    let end = if final_offset > 1 {
+        final_offset - 1
+    } else {
+        1
+    };
     Ok(path[..end].to_string())
 }
 
@@ -775,8 +789,7 @@ pub fn rename_noreplace(old: &str, new: &str) -> Result<(), i32> {
     if std::fs::symlink_metadata(new).is_ok() {
         return Err(-17); // -EEXIST
     }
-    std::fs::rename(old, new)
-        .map_err(|error| -error.raw_os_error().unwrap_or(5))
+    std::fs::rename(old, new).map_err(|error| -error.raw_os_error().unwrap_or(5))
 }
 
 #[cfg(test)]
@@ -811,11 +824,13 @@ mod tests {
         fn get(&self, address: u64, size: usize) -> Vec<u8> {
             // An allocated range is readable, the rest of the address space
             // is not (the C would get -EFAULT).
-            let allocated = self
-                .allocs
-                .iter()
-                .any(|(start, length)| address >= *start && address + size as u64 <= start + *length as u64);
-            assert!(allocated, "reading {size} bytes at {address:#x} outside an allocation");
+            let allocated = self.allocs.iter().any(|(start, length)| {
+                address >= *start && address + size as u64 <= start + *length as u64
+            });
+            assert!(
+                allocated,
+                "reading {size} bytes at {address:#x} outside an allocation"
+            );
             (0..size as u64)
                 .map(|index| *self.bytes.get(&(address + index)).unwrap_or(&0))
                 .collect()
@@ -847,7 +862,10 @@ mod tests {
                 .unwrap_or_else(|| format!("/host{user_path}")))
         }
         fn detranslate_path(&mut self, path: &str) -> Result<Option<String>, i32> {
-            Ok(path.strip_prefix("/host").map(str::to_string).or(Some(path.to_string())))
+            Ok(path
+                .strip_prefix("/host")
+                .map(str::to_string)
+                .or(Some(path.to_string())))
         }
         fn insort_binding3(&mut self, host_path: &str, guest_path: &str) -> bool {
             self.bindings
@@ -887,9 +905,11 @@ mod tests {
             .expect("a translated address");
         let bytes = memory.get(new_address, SIZEOF_SOCKADDR_UN);
         let path = &bytes[OFFSETOF_PATH..];
-        let length = path.iter().position(|&byte| byte == 0).unwrap_or(path.len());
+        let length = path
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(path.len());
         assert_eq!(&path[..length], b"/host/run/x.sock");
-
     }
 
     #[test]
@@ -900,7 +920,13 @@ mod tests {
         let address = memory.put(&bytes);
         let mut translator = SocketTranslator::new();
         assert_eq!(
-            translator.translate_socketcall_enter(&mut memory, address, SIZEOF_SOCKADDR_UN, true, "/tmp"),
+            translator.translate_socketcall_enter(
+                &mut memory,
+                address,
+                SIZEOF_SOCKADDR_UN,
+                true,
+                "/tmp"
+            ),
             Ok(None)
         );
     }
@@ -917,12 +943,21 @@ mod tests {
         let temp_directory = std::env::temp_dir();
         let temp_directory = temp_directory.to_str().unwrap();
         let new_address = translator
-            .translate_socketcall_enter(&mut memory, address, SIZEOF_SOCKADDR_UN, true, temp_directory)
+            .translate_socketcall_enter(
+                &mut memory,
+                address,
+                SIZEOF_SOCKADDR_UN,
+                true,
+                temp_directory,
+            )
             .unwrap()
             .expect("a translated address");
         let bytes = memory.get(new_address, SIZEOF_SOCKADDR_UN);
         let path = &bytes[OFFSETOF_PATH..];
-        let length = path.iter().position(|&byte| byte == 0).unwrap_or(path.len());
+        let length = path
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(path.len());
         let path = std::str::from_utf8(&path[..length]).unwrap();
         assert!(path.len() < SIZEOF_PATH, "{path}");
         // The alias leads to the directory of the socket, which fits.
@@ -943,20 +978,31 @@ mod tests {
         let final_path = format!("/host/{}/{}", "d".repeat(20), "s".repeat(100));
         // /host does not exist, the prefix of the alias target does.
         std::fs::create_dir_all(format!("/host/{}", "d".repeat(20))).unwrap();
-        memory.paths.insert("/s/x.sock".to_string(), final_path.clone());
+        memory
+            .paths
+            .insert("/s/x.sock".to_string(), final_path.clone());
         let address = memory.put(&sockaddr("/s/x.sock"));
         let mut translator = SocketTranslator::new();
         let temp_directory = std::env::temp_dir();
         let temp_directory = temp_directory.to_str().unwrap();
         let new_address = translator
-            .translate_socketcall_enter(&mut memory, address, SIZEOF_SOCKADDR_UN, true, temp_directory)
+            .translate_socketcall_enter(
+                &mut memory,
+                address,
+                SIZEOF_SOCKADDR_UN,
+                true,
+                temp_directory,
+            )
             .unwrap()
             .expect("a translated address");
 
         // The kernel would have made the socket at the address: make it.
         let bytes = memory.get(new_address, SIZEOF_SOCKADDR_UN);
         let sun_path = &bytes[OFFSETOF_PATH..];
-        let length = sun_path.iter().position(|&byte| byte == 0).unwrap_or(sun_path.len());
+        let length = sun_path
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(sun_path.len());
         let bound = std::str::from_utf8(&bytes[OFFSETOF_PATH..OFFSETOF_PATH + length]).unwrap();
         assert!(translator.pending_bind().is_some());
         // The kernel makes the socket at the address, through the alias: that
@@ -965,7 +1011,12 @@ mod tests {
         std::fs::write(&pending.temporary, b"").unwrap();
 
         let renamed = translator.finish_socket_bind(&mut memory, 0);
-        assert_eq!(renamed, 0, "pending={pending:?} temporary={:?}", std::fs::symlink_metadata(bound).ok());
+        assert_eq!(
+            renamed,
+            0,
+            "pending={pending:?} temporary={:?}",
+            std::fs::symlink_metadata(bound).ok()
+        );
         assert!(translator.pending_bind().is_none());
         assert!(std::path::Path::new(&final_path).exists());
         assert_eq!(translator.names().count(), 1);

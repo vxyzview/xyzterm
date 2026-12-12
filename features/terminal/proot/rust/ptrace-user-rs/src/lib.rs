@@ -258,7 +258,10 @@ mod tests {
         // eax, the 7th 32-bit register, maps to rax at index 10.
         assert_eq!(convert_user_offset(6 * 4), ConvertedOffset::Offset(10 * 8));
         // A misaligned offset inside the registers is invalid.
-        assert_eq!(convert_user_offset(2), ConvertedOffset::Offset(INVALID_OFFSET));
+        assert_eq!(
+            convert_user_offset(2),
+            ConvertedOffset::Offset(INVALID_OFFSET)
+        );
     }
 
     #[test]

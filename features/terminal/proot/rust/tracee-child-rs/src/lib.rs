@@ -400,10 +400,7 @@ impl ChildLifecycle {
                 if flags & CLONE_VFORK == 0 {
                     continue;
                 }
-                if registry
-                    .get_tracee(Some(parent), parent, false)
-                    .is_none()
-                {
+                if registry.get_tracee(Some(parent), parent, false).is_none() {
                     continue;
                 }
                 if !self.is_pending_child_of(
@@ -964,9 +961,7 @@ mod tests {
             ..FileSystemNameSpace::default()
         });
         let mut fs = Some(shared.clone());
-        lifecycle
-            .unshare_fs(&mut fs, 1, 0, 0, false)
-            .unwrap();
+        lifecycle.unshare_fs(&mut fs, 1, 0, 0, false).unwrap();
         assert!(!Rc::ptr_eq(fs.as_ref().unwrap(), &shared));
         assert_eq!(fs.unwrap().cwd.as_deref(), Some("/"));
     }

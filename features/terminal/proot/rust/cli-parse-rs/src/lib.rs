@@ -138,7 +138,10 @@ pub fn parse_arguments(argv: &[String], options: &[&[Argument]]) -> Result<Vec<S
 
         // The current argument is the value of a short option.
         if let Some((argument, _)) = pending.take() {
-            steps.push(Step::SeparatedValue { arg: argument, index: i });
+            steps.push(Step::SeparatedValue {
+                arg: argument,
+                index: i,
+            });
             i += 1;
             continue;
         }

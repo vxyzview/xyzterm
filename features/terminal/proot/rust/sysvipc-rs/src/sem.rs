@@ -5,7 +5,9 @@
 
 use std::rc::Rc;
 
-use crate::{ipc_object_id, lookup_ipc_object, Config, ForEach, Sembuf, Semaphore, VipcHost, WaitReason};
+use crate::{
+    ipc_object_id, lookup_ipc_object, Config, ForEach, Semaphore, Sembuf, VipcHost, WaitReason,
+};
 
 /// `SYSVIPC_MAX_SEMS`.
 pub const MAX_SEMS: usize = 512;
@@ -135,7 +137,10 @@ pub fn semget<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
             return -22;
         }
     }
-    ipc_object_id(semaphore_index, namespace.semaphores[semaphore_index].generation)
+    ipc_object_id(
+        semaphore_index,
+        namespace.semaphores[semaphore_index].generation,
+    )
 }
 
 /// `sysvipc_sem_check()`: check and apply a semop's operations.
@@ -193,7 +198,9 @@ pub fn semop<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
         let namespace = config.ipc_namespace.borrow();
         match lookup_ipc_object(object_id, namespace.semaphores.len()) {
             Ok((index, generation)) => {
-                if !namespace.semaphores[index].valid || namespace.semaphores[index].generation != generation {
+                if !namespace.semaphores[index].valid
+                    || namespace.semaphores[index].generation != generation
+                {
                     return -22;
                 }
                 index
@@ -295,7 +302,9 @@ pub fn semctl<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
         let namespace = config.ipc_namespace.borrow();
         match lookup_ipc_object(object_id, namespace.semaphores.len()) {
             Ok((index, generation)) => {
-                if !namespace.semaphores[index].valid || namespace.semaphores[index].generation != generation {
+                if !namespace.semaphores[index].valid
+                    || namespace.semaphores[index].generation != generation
+                {
                     return -22;
                 }
                 index

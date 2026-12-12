@@ -157,10 +157,7 @@ pub fn mod_port<T: PortTracee>(
                 let _ = tracee.write_data(args[4] as u64, written);
                 let args_copy: [i64; 6] = *args;
                 let dst = tracee.peek_reg(false, SYSARG_2);
-                let bytes: Vec<u8> = args_copy
-                    .iter()
-                    .flat_map(|arg| arg.to_ne_bytes())
-                    .collect();
+                let bytes: Vec<u8> = args_copy.iter().flat_map(|arg| arg.to_ne_bytes()).collect();
                 let _ = tracee.write_data(dst, &bytes);
             }
         }
@@ -175,10 +172,7 @@ pub fn mod_port<T: PortTracee>(
                 let _ = tracee.write_data(args[1] as u64, written);
                 let args_copy: [i64; 6] = *args;
                 let dst = tracee.peek_reg(false, SYSARG_2);
-                let bytes: Vec<u8> = args_copy
-                    .iter()
-                    .flat_map(|arg| arg.to_ne_bytes())
-                    .collect();
+                let bytes: Vec<u8> = args_copy.iter().flat_map(|arg| arg.to_ne_bytes()).collect();
                 let _ = tracee.write_data(dst, &bytes);
             }
         }
@@ -258,14 +252,28 @@ pub fn handle_sysenter_end<T: PortTracee>(tracee: &mut T, sysnum: i32) -> i32 {
                     let bytes = read_sockaddr(tracee, args[1] as u64);
                     let mut sockaddr = SockaddrStorage::from_bytes(&bytes);
                     let mut args_copy = args;
-                    mod_port(tracee, true, true, false, &mut sockaddr, Some(&mut args_copy));
+                    mod_port(
+                        tracee,
+                        true,
+                        true,
+                        false,
+                        &mut sockaddr,
+                        Some(&mut args_copy),
+                    );
                 }
                 SYS_CONNECT => {
                     let bytes = read_sockaddr(tracee, args[1] as u64);
                     let mut sockaddr = SockaddrStorage::from_bytes(&bytes);
                     if is_localhost(&sockaddr) {
                         let mut args_copy = args;
-                        mod_port(tracee, true, false, false, &mut sockaddr, Some(&mut args_copy));
+                        mod_port(
+                            tracee,
+                            true,
+                            false,
+                            false,
+                            &mut sockaddr,
+                            Some(&mut args_copy),
+                        );
                     }
                 }
                 SYS_SENDTO => {
@@ -274,7 +282,14 @@ pub fn handle_sysenter_end<T: PortTracee>(tracee: &mut T, sysnum: i32) -> i32 {
                         let mut sockaddr = SockaddrStorage::from_bytes(&bytes);
                         if is_localhost(&sockaddr) {
                             let mut args_copy = args;
-                            mod_port(tracee, true, false, true, &mut sockaddr, Some(&mut args_copy));
+                            mod_port(
+                                tracee,
+                                true,
+                                false,
+                                true,
+                                &mut sockaddr,
+                                Some(&mut args_copy),
+                            );
                         }
                     }
                 }
@@ -414,7 +429,10 @@ mod tests {
         let mut tracee = tracee_with_sockaddr(&sockaddr);
         handle_sysenter_end(&mut tracee, pr_connect());
         assert_eq!(tracee.writes.len(), 1);
-        assert_eq!(u16::from_be_bytes([tracee.writes[0].1[2], tracee.writes[0].1[3]]), 2080);
+        assert_eq!(
+            u16::from_be_bytes([tracee.writes[0].1[2], tracee.writes[0].1[3]]),
+            2080
+        );
 
         let sockaddr = sockaddr_in(80, [10, 0, 0, 5]);
         let mut tracee = tracee_with_sockaddr(&sockaddr);
@@ -446,7 +464,10 @@ mod tests {
         let mut tracee = tracee_with_sockaddr(&sockaddr);
         handle_sysenter_end(&mut tracee, pr_connect());
         assert_eq!(tracee.writes.len(), 1);
-        assert_eq!(u16::from_be_bytes([tracee.writes[0].1[2], tracee.writes[0].1[3]]), 443 + 2000);
+        assert_eq!(
+            u16::from_be_bytes([tracee.writes[0].1[2], tracee.writes[0].1[3]]),
+            443 + 2000
+        );
     }
 
     #[test]
@@ -466,7 +487,10 @@ mod tests {
         // The sockaddr, then the argument array.
         assert_eq!(tracee.writes.len(), 2);
         assert_eq!(tracee.writes[0].0, 0x2000);
-        assert_eq!(u16::from_be_bytes([tracee.writes[0].1[2], tracee.writes[0].1[3]]), 2080);
+        assert_eq!(
+            u16::from_be_bytes([tracee.writes[0].1[2], tracee.writes[0].1[3]]),
+            2080
+        );
         assert_eq!(tracee.writes[1].0, 0x3000);
         assert_eq!(tracee.writes[1].1.len(), 48);
     }

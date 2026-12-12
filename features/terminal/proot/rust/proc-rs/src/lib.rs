@@ -79,7 +79,10 @@ pub fn readlink_proc<T: ProcTracees + ?Sized>(
     let mut base = base;
     let after_proc = &base["/proc/".len().min(base.len())..];
     if after_proc.starts_with("self")
-        && matches!(after_proc.get("self".len().."self".len() + 1), Some("/") | Some("") | None)
+        && matches!(
+            after_proc.get("self".len().."self".len() + 1),
+            Some("/") | Some("") | None
+        )
     {
         normalized_base = format!(
             "/proc/{}{}",
@@ -107,7 +110,9 @@ pub fn readlink_proc<T: ProcTracees + ?Sized>(
 
     match compare_paths(Some(proc_path.as_bytes()), Some(base.as_bytes())) {
         Comparison::PathsAreEqual => {
-            if tracees.root(pid).is_none() && tracees.exe(pid).is_none() && tracees.cwd(pid).is_none()
+            if tracees.root(pid).is_none()
+                && tracees.exe(pid).is_none()
+                && tracees.cwd(pid).is_none()
             {
                 // The tracee is not known.
                 return (DEFAULT, None);
@@ -221,7 +226,9 @@ fn atoi(string: &str) -> i32 {
         if !digit.is_ascii_digit() {
             break;
         }
-        value = value.saturating_mul(10).saturating_add(i64::from(digit - b'0'));
+        value = value
+            .saturating_mul(10)
+            .saturating_add(i64::from(digit - b'0'));
         index += 1;
     }
     (sign * value).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32

@@ -7,7 +7,9 @@
 
 #![forbid(unsafe_code)]
 
-use crate::{ipc_object_id, lookup_ipc_object, ChainStateKind, Config, ForEach, SharedMem, ShmidDs, VipcHost};
+use crate::{
+    ipc_object_id, lookup_ipc_object, ChainStateKind, Config, ForEach, SharedMem, ShmidDs, VipcHost,
+};
 
 /// `SYSVIPC_MAX_SHM_SIZE`.
 pub const MAX_SHM_SIZE: usize = 100 * 4096;
@@ -214,7 +216,7 @@ pub fn shmget<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
             size: shm_size,
             key: shm_key,
         };
-        let mut response = (-5i32 /* -EIO */).to_ne_bytes();
+        let mut response = (-5i32/* -EIO */).to_ne_bytes();
         host.send_helper_request(&request, &mut response);
         return i32::from_ne_bytes(response);
     }
@@ -226,7 +228,8 @@ pub fn shmget<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
     let mut shm_index = 0;
     while shm_index < namespace.shms.len() {
         if namespace.shms[shm_index].valid {
-            if shm_key != IPC_PRIVATE && i64::from(namespace.shms[shm_index].key) == shm_key as i64 {
+            if shm_key != IPC_PRIVATE && i64::from(namespace.shms[shm_index].key) == shm_key as i64
+            {
                 found_shm = true;
                 break;
             }
@@ -315,7 +318,9 @@ pub fn memmap_destructor<H: ShmHost>(host: &mut H, mapping: usize, config: &Conf
         (shm_index, shm_use_libandroid)
     };
 
-    let mappings_empty = config.ipc_namespace.borrow().shms[shm_index].mappings.is_empty();
+    let mappings_empty = config.ipc_namespace.borrow().shms[shm_index]
+        .mappings
+        .is_empty();
     if !mappings_empty {
         return;
     }
@@ -440,7 +445,9 @@ pub fn shmat<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
         let mut busy = false;
         let mut found = false;
         host.for_each_tracee(&mut |_, other| {
-            if other.chain_state > ChainStateKind::ShmatSocket && other.chain_state <= ChainStateKind::ShmatMmap {
+            if other.chain_state > ChainStateKind::ShmatSocket
+                && other.chain_state <= ChainStateKind::ShmatMmap
+            {
                 busy = true;
                 found = true;
                 ForEach::Stop
@@ -538,7 +545,14 @@ pub fn shmat_chain<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
             host.send_helper_request(&request, &mut []);
             host.register_chained_syscall(
                 sysnum_rs::sysnum::Sysnum::recvmsg,
-                [config.shmat_socket_fd as u64, pointers.msghdr_ptr, 0, 0, 0, 0],
+                [
+                    config.shmat_socket_fd as u64,
+                    pointers.msghdr_ptr,
+                    0,
+                    0,
+                    0,
+                    0,
+                ],
             );
             config.chain_state = ChainStateKind::ShmatRecvmsg;
             1
@@ -550,7 +564,10 @@ pub fn shmat_chain<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
                 Err(_) => return fail_close_socket(host, config),
             };
             let mut cmsg_bytes = [0u8; CMSG_HDR_SIZE];
-            if host.read_data(&mut cmsg_bytes, pointers.cmsg_control_ptr).is_err() {
+            if host
+                .read_data(&mut cmsg_bytes, pointers.cmsg_control_ptr)
+                .is_err()
+            {
                 return fail_close_socket(host, config);
             }
             let cmsg = CmsgHdr {
@@ -564,7 +581,10 @@ pub fn shmat_chain<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
             }
             let mut fd_bytes = [0u8; 4];
             if host
-                .read_data(&mut fd_bytes, pointers.cmsg_control_ptr + CMSG_HDR_SIZE as u64)
+                .read_data(
+                    &mut fd_bytes,
+                    pointers.cmsg_control_ptr + CMSG_HDR_SIZE as u64,
+                )
                 .is_err()
             {
                 return fail_close_socket(host, config);
@@ -576,7 +596,9 @@ pub fn shmat_chain<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
             config.shmat_mem_fd = fd;
 
             let page_size = host.page_size();
-            let map_size = config.ipc_namespace.borrow().shms[shm_index].stats.shm_segsz as u64;
+            let map_size = config.ipc_namespace.borrow().shms[shm_index]
+                .stats
+                .shm_segsz as u64;
             let map_size = (map_size + (page_size - 1)) & !(page_size - 1);
 
             let mmap_sysnum = if host.mmap2_is_avoided() {
@@ -603,8 +625,14 @@ pub fn shmat_chain<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
 
             let mem_fd = config.shmat_mem_fd;
             let socket_fd = config.shmat_socket_fd;
-            host.register_chained_syscall(sysnum_rs::sysnum::Sysnum::close, [mem_fd as u64, 0, 0, 0, 0, 0]);
-            host.register_chained_syscall(sysnum_rs::sysnum::Sysnum::close, [socket_fd as u64, 0, 0, 0, 0, 0]);
+            host.register_chained_syscall(
+                sysnum_rs::sysnum::Sysnum::close,
+                [mem_fd as u64, 0, 0, 0, 0, 0],
+            );
+            host.register_chained_syscall(
+                sysnum_rs::sysnum::Sysnum::close,
+                [socket_fd as u64, 0, 0, 0, 0, 0],
+            );
             host.force_chain_final_result(addr);
             config.chain_state = ChainStateKind::NotChained;
             host.wake_pending_shmat();
@@ -616,8 +644,11 @@ pub fn shmat_chain<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
 
 fn fail_close_socket<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
     let socket_fd = config.shmat_socket_fd;
-    host.register_chained_syscall(sysnum_rs::sysnum::Sysnum::close, [socket_fd as u64, 0, 0, 0, 0, 0]);
-    host.force_chain_final_result((-12i64 /* -ENOMEM */) as u64);
+    host.register_chained_syscall(
+        sysnum_rs::sysnum::Sysnum::close,
+        [socket_fd as u64, 0, 0, 0, 0, 0],
+    );
+    host.force_chain_final_result((-12i64/* -ENOMEM */) as u64);
     config.chain_state = ChainStateKind::NotChained;
     let pgid = config.process.borrow().pgid;
     if let Some(mapping) = host.find_pending_mapping(pgid, config.waiting_object_index) {
@@ -654,7 +685,11 @@ pub fn shmdt<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
         host.poke_reg(2, size as u64);
         config.chain_state = ChainStateKind::Single;
         // This executes the destructor and unlinks the region.
-        config.process.borrow_mut().mapped_shms.retain(|&m| m != mapping);
+        config
+            .process
+            .borrow_mut()
+            .mapped_shms
+            .retain(|&m| m != mapping);
         memmap_destructor(host, mapping, config);
         0
     } else {
@@ -710,7 +745,9 @@ pub fn shmctl<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
                 host.send_helper_request(&request, &mut []);
                 return 0;
             };
-            let mappings_empty = config.ipc_namespace.borrow().shms[shm_index].mappings.is_empty();
+            let mappings_empty = config.ipc_namespace.borrow().shms[shm_index]
+                .mappings
+                .is_empty();
             if mappings_empty {
                 // If libandroid-shmem mode the shm is removed upon unmap.
                 assert!(!config.ipc_namespace.borrow().shm_use_libandroid);
@@ -773,13 +810,14 @@ pub fn shmid_ds_bytes(stats: &ShmidDs) -> Vec<u8> {
     //                   gid_t cgid; mode_t mode; unsigned long seq;
     //                   unsigned long __pad2; }
     let mut bytes = vec![0u8; SHMID_DS_SIZE];
-    let mut put = |offset: usize, value: &[u8]| bytes[offset..offset + value.len()].copy_from_slice(value);
+    let mut put =
+        |offset: usize, value: &[u8]| bytes[offset..offset + value.len()].copy_from_slice(value);
     put(16, &stats.shm_perm_uid.to_ne_bytes()); // perm.uid
     put(20, &stats.shm_perm_gid.to_ne_bytes()); // perm.gid
     put(24, &stats.shm_perm_cuid.to_ne_bytes()); // perm.cuid
     put(28, &stats.shm_perm_cgid.to_ne_bytes()); // perm.cgid
     put(32, &stats.shm_perm_mode.to_ne_bytes()); // perm.mode
-    // shm_segsz at 56 (after two padding words of ipc_perm)
+                                                 // shm_segsz at 56 (after two padding words of ipc_perm)
     put(56, &stats.shm_segsz.to_ne_bytes());
     put(64, &stats.shm_atime.to_ne_bytes());
     put(72, &stats.shm_dtime.to_ne_bytes());
@@ -810,7 +848,9 @@ pub fn inherit_process(config: &Config, parent: &Config, child: &mut Config) {
             .position(|&m| m == parent_mapping)
             .map(|position| position + 1)
             .unwrap_or(0);
-        namespace.shms[mapped.shm_index].mappings.insert(position, index);
+        namespace.shms[mapped.shm_index]
+            .mappings
+            .insert(position, index);
         new_mappings.push(index);
     }
     // LIST_INSERT_AFTER(prev, new, link_process): the list is built in order.
