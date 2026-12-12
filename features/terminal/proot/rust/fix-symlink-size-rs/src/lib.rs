@@ -1059,6 +1059,146 @@ pub fn remove_orphaned_meta_files(
     deleted
 }
 
+/// What the C's `HostPathAccess` says of a path being translated: the
+/// lstat(2) metadata, and whether it is the final component.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct HostPathAccess {
+    /// `access->lstat->st_mode`, `None` when lstat(2) wasn't done.
+    pub lstat_mode: Option<u32>,
+    /// The mode `stat(2)` reports on the path (for a symlink, its target),
+    /// when it was asked and succeeded.
+    pub stat_mode: Option<u32>,
+    /// `access->is_final`: the final component of the path.
+    pub is_final: bool,
+}
+
+/// The mode arguments of the chmod syscalls, as the C peeks them from the
+/// ORIGINAL registers: `SYSARG_2` for chmod, `SYSARG_3` for fchmodat, and
+/// `SYSARG_3`/`SYSARG_4` for fchmodat2.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ChmodModes {
+    pub chmod: u32,
+    pub fchmodat: u32,
+    pub fchmodat2: u32,
+    pub fchmodat2_flags: u32,
+}
+
+/// What [`override_permissions`] does to a path: the mode to give it now,
+/// and the one to restore later.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PermissionOverride {
+    /// The temporary mode, `rwx` for the owner at least.
+    pub new_mode: u32,
+    /// The mode to restore once the syscall is done.
+    pub restore_mode: u32,
+}
+
+/// Port of `static void override_permissions(const Tracee *tracee,
+/// const char *path, const HostPathAccess *access)`
+/// (`extension/fake_id0/fake_id0.c`): force permissions of `path` to "rwx"
+/// during the path translation of the current syscall, to simulate
+/// CAP_DAC_OVERRIDE. The original permissions are restored later.
+///
+/// `lstat_mode` is `access->lstat->st_mode` (`None` when `lstat` wasn't
+/// done), `stat_mode` the mode `stat(2)` reports for a symlink (the C's
+/// target), `is_final` whether it is the final component, and `sysnum` the
+/// ORIGINAL syscall number, with `mode_arg` the mode argument the syscall
+/// uses (`SYSARG_2` chmod, `SYSARG_3` fchmodat, `SYSARG_3`/`SYSARG_4`
+/// fchmodat2).
+///
+/// Returns `None` when there is nothing to do (no lstat, a failed stat, or
+/// already rwx for the owner).
+pub fn override_permissions(
+    access: &HostPathAccess,
+    sysnum: i32,
+    modes: &ChmodModes,
+) -> Option<PermissionOverride> {
+    use stat_mode::*;
+
+    // stat(2) can't succeed where lstat(2) failed -- or was skipped
+    // because of the f2fs bug -- and it reports the same as lstat(2) for
+    // anything but a symlink.
+    let lstat_mode = access.lstat_mode?;
+
+    let perms_mode = if (lstat_mode & S_IFMT) == 0o120000 {
+        // A symlink: stat(2) its target.
+        access.stat_mode?
+    } else {
+        lstat_mode
+    };
+
+    // Copy the current permissions.
+    let mut new_mode = perms_mode & 0o777;
+
+    // Add read and write permissions to everything.
+    new_mode |= S_IRUSR | S_IWUSR;
+
+    // Always add 'x' bit to directories.
+    if (perms_mode & S_IFMT) == S_IFDIR {
+        new_mode |= S_IXUSR;
+    }
+
+    // Patch the permissions only if needed.
+    if new_mode == perms_mode & 0o777 {
+        return None;
+    }
+
+    let restore_mode = if !access.is_final {
+        // Restore the previous mode of any non final components.
+        perms_mode
+    } else {
+        // The syscalls, by number: chmod, fchmodat, fchmodat2, then the
+        // stat ones which leave the final component alone.
+        const PR_CHMOD: i32 = 15;
+        const PR_FCHMODAT: i32 = 268;
+        const PR_FCHMODAT2: i32 = 452;
+        const PR_FSTATAT64: i32 = 187;
+        const PR_LSTAT: i32 = 107;
+        const PR_LSTAT64: i32 = 196;
+        const PR_NEWFSTATAT: i32 = 262;
+        const PR_OLDSTAT: i32 = 18;
+        const PR_OLD_LSTAT: i32 = 84;
+        const PR_STAT: i32 = 106;
+        const PR_STAT64: i32 = 195;
+        const PR_STATFS: i32 = 137;
+        const PR_STATFS64: i32 = 194;
+        const PR_STATX: i32 = 332;
+        const AT_SYMLINK_NOFOLLOW: u32 = 0x100;
+
+        match sysnum {
+            // For chmod syscalls: restore the new mode of the final
+            // component.
+            PR_CHMOD => modes.chmod,
+            PR_FCHMODAT => modes.fchmodat,
+            // The mode of a symlink can't be changed: with
+            // AT_SYMLINK_NOFOLLOW the syscall fails with EOPNOTSUPP and
+            // leaves everything as is. Don't hand the new mode over to the
+            // target of the symlink, which is the file stat(2) looked at:
+            // restore its previous mode.
+            PR_FCHMODAT2 => {
+                if (modes.fchmodat2_flags & AT_SYMLINK_NOFOLLOW) != 0
+                    && (lstat_mode & S_IFMT) == 0o120000
+                {
+                    perms_mode
+                } else {
+                    modes.fchmodat2
+                }
+            }
+            // For stat syscalls: don't touch the mode of the final
+            // component.
+            PR_FSTATAT64 | PR_LSTAT | PR_LSTAT64 | PR_NEWFSTATAT | PR_OLDSTAT | PR_OLD_LSTAT
+            | PR_STAT | PR_STAT64 | PR_STATFS | PR_STATFS64 | PR_STATX => return None,
+            // Otherwise: restore the previous mode of the final component.
+            _ => perms_mode,
+        }
+    };
+
+    Some(PermissionOverride {
+        new_mode,
+        restore_mode,
+    })
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1834,6 +1974,139 @@ mod tests {
                 &mut belongs
             ),
             0
+        );
+    }
+
+    #[test]
+    fn permissions_are_forced_during_translation() {
+        let modes = ChmodModes {
+            chmod: 0o600,
+            fchmodat: 0o640,
+            fchmodat2: 0o660,
+            fchmodat2_flags: 0,
+        };
+
+        // A regular file 0o400: the owner gets rw.
+        let access = HostPathAccess {
+            lstat_mode: Some(0o100400),
+            stat_mode: None,
+            is_final: true,
+        };
+        assert_eq!(
+            override_permissions(&access, 15, &modes),
+            Some(PermissionOverride {
+                new_mode: 0o600,
+                restore_mode: 0o600
+            })
+        );
+        // A regular file 0o644 already gives the owner rw: nothing (no x
+        // is added to files).
+        let access = HostPathAccess {
+            lstat_mode: Some(0o100644),
+            stat_mode: None,
+            is_final: true,
+        };
+        assert_eq!(override_permissions(&access, 15, &modes), None);
+        // Already rwx for the owner: nothing.
+        let access = HostPathAccess {
+            lstat_mode: Some(0o100700),
+            ..HostPathAccess::default()
+        };
+        assert_eq!(override_permissions(&access, 15, &modes), None);
+        // No lstat: nothing.
+        let access = HostPathAccess::default();
+        assert_eq!(override_permissions(&access, 15, &modes), None);
+
+        // A directory always gets x.
+        let access = HostPathAccess {
+            lstat_mode: Some(0o040600),
+            is_final: false,
+            ..HostPathAccess::default()
+        };
+        assert_eq!(
+            override_permissions(&access, 15, &modes),
+            Some(PermissionOverride {
+                new_mode: 0o700,
+                restore_mode: 0o040600
+            })
+        );
+
+        // A symlink: the target's mode is used, and a failed stat gives up.
+        let link = HostPathAccess {
+            lstat_mode: Some(0o120777),
+            stat_mode: None,
+            is_final: true,
+        };
+        assert_eq!(override_permissions(&link, 15, &modes), None);
+        let link = HostPathAccess {
+            lstat_mode: Some(0o120777),
+            stat_mode: Some(0o100400),
+            is_final: true,
+        };
+        assert_eq!(
+            override_permissions(&link, 15, &modes),
+            Some(PermissionOverride {
+                new_mode: 0o600,
+                restore_mode: 0o600
+            })
+        );
+
+        // The stat syscalls leave the final component alone...
+        for sysnum in [107, 196, 262, 187, 332, 106, 195, 137, 194, 18] {
+            let access = HostPathAccess {
+                lstat_mode: Some(0o100644),
+                is_final: true,
+                ..HostPathAccess::default()
+            };
+            assert_eq!(override_permissions(&access, sysnum, &modes), None);
+        }
+        // ...but a non final one is always restored to its previous mode.
+        let access = HostPathAccess {
+            lstat_mode: Some(0o100044),
+            is_final: false,
+            ..HostPathAccess::default()
+        };
+        assert_eq!(
+            override_permissions(&access, 107, &modes)
+                .unwrap()
+                .restore_mode,
+            0o100044
+        );
+
+        // fchmodat2 on a symlink with AT_SYMLINK_NOFOLLOW: the previous mode.
+        let modes_nofollow = ChmodModes {
+            fchmodat2_flags: 0x100,
+            ..modes
+        };
+        let link = HostPathAccess {
+            lstat_mode: Some(0o120777),
+            stat_mode: Some(0o100400),
+            is_final: true,
+        };
+        assert_eq!(
+            override_permissions(&link, 452, &modes_nofollow)
+                .unwrap()
+                .restore_mode,
+            0o100400
+        );
+        assert_eq!(
+            override_permissions(&link, 452, &modes)
+                .unwrap()
+                .restore_mode,
+            0o660
+        );
+
+        // Another syscall: the previous mode.
+        let access = HostPathAccess {
+            lstat_mode: Some(0o100044),
+            is_final: true,
+            ..HostPathAccess::default()
+        };
+        assert_eq!(
+            override_permissions(&access, 257, &modes)
+                .unwrap()
+                .restore_mode,
+            0o100044
         );
     }
 
