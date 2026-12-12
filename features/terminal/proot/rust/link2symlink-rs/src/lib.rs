@@ -1177,6 +1177,85 @@ pub fn is_open_syscall(sysnum: sysnum_rs::sysnum::Sysnum) -> bool {
     )
 }
 
+/// What [`remove_internal_files`] needs from the host.
+pub trait RemoveHost {
+    /// Whether `path` is the l2s directory (by device and inode), which is
+    /// never emptied this way.
+    fn is_l2s_directory(&mut self, path: &[u8]) -> bool;
+    /// As [`is_internal_file`], for an entry of a directory being removed.
+    fn is_internal_file(&mut self, path: &[u8], dtype: u8) -> bool;
+    /// `unlink(path)`, as a signed status.
+    fn unlink_entry(&mut self, path: &[u8]) -> std::ffi::c_int;
+    /// `rmdir(path)`.
+    fn rmdir(&mut self, path: &[u8]) -> std::ffi::c_int;
+}
+
+/// Port of `remove_internal_files()`: remove the directory `path` that the
+/// tracee couldn't remove because it isn't empty, if all it contains is the
+/// files of chains this extension made. To the tracee it is empty, as it
+/// lists nothing in it, and the chains are removed along with it -- the
+/// names left elsewhere are dangling from then on, as they already were.
+/// The l2s directory itself is never emptied this way.
+///
+/// Returns 0 when the directory was removed, -ENOTEMPTY when it has to be
+/// left as is, or the status of rmdir(2).
+pub fn remove_internal_files<H: RemoveHost>(host: &mut H, path: &[u8]) -> std::ffi::c_int {
+    use std::os::unix::ffi::OsStrExt;
+
+    if host.is_l2s_directory(path) {
+        return -39; // -ENOTEMPTY
+    }
+
+    let entries = match std::fs::read_dir(std::ffi::OsStr::from_bytes(path)) {
+        Ok(entries) => entries,
+        Err(_) => return -39, // -ENOTEMPTY
+    };
+
+    let mut internal = Vec::new();
+    for entry in entries {
+        let Ok(entry) = entry else {
+            return -39; // -ENOTEMPTY
+        };
+        let name = entry.file_name();
+        let name = name.as_bytes();
+        if name == b"." || name == b".." {
+            continue;
+        }
+
+        let mut entry_path = path.to_vec();
+        entry_path.push(b'/');
+        entry_path.extend_from_slice(name);
+        if entry_path.len() >= 4096 {
+            return -39;
+        }
+
+        let dtype = match entry.file_type() {
+            Ok(file_type) if file_type.is_symlink() => DT_LNK,
+            Ok(file_type) if file_type.is_dir() => 4,
+            Ok(file_type) if file_type.is_file() => 8,
+            _ => 0,
+        };
+        if !host.is_internal_file(&entry_path, dtype) {
+            // Something else is left: something hidden from the tracee
+            // otherwise, or that appeared in the meantime.
+            return -39; // -ENOTEMPTY
+        }
+        internal.push(entry_path);
+    }
+    if internal.is_empty() {
+        return -39; // -ENOTEMPTY
+    }
+
+    for entry_path in &internal {
+        let status = host.unlink_entry(entry_path);
+        if status < 0 {
+            return -39; // -ENOTEMPTY
+        }
+    }
+
+    host.rmdir(path)
+}
+
 /// One record of a getdents(2)/getdents64(2) buffer, as
 /// [`rewrite_getdents`] sees it.
 #[derive(Clone, Copy, Debug)]
@@ -1409,6 +1488,98 @@ pub fn get_faked_hard_link_type(
 fn sl_path(path: &[u8]) -> &std::path::Path {
     use std::os::unix::ffi::OsStrExt;
     std::path::Path::new(std::ffi::OsStr::from_bytes(path))
+}
+
+#[cfg(test)]
+mod remove_internal_files_tests {
+    use super::*;
+
+    struct FakeRemove {
+        l2s: Vec<u8>,
+        internal: Vec<Vec<u8>>,
+        removed: Vec<Vec<u8>>,
+    }
+
+    impl RemoveHost for FakeRemove {
+        fn is_l2s_directory(&mut self, path: &[u8]) -> bool {
+            path == self.l2s
+        }
+        fn is_internal_file(&mut self, path: &[u8], _dtype: u8) -> bool {
+            self.internal.iter().any(|internal| internal == path)
+        }
+        fn unlink_entry(&mut self, path: &[u8]) -> std::ffi::c_int {
+            self.removed.push(path.to_vec());
+            0
+        }
+        fn rmdir(&mut self, _path: &[u8]) -> std::ffi::c_int {
+            0
+        }
+    }
+
+    fn temp_dir(tag: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("l2s-remove-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn bytes(path: &std::path::Path) -> Vec<u8> {
+        use std::os::unix::ffi::OsStrExt;
+        path.as_os_str().as_bytes().to_vec()
+    }
+
+    #[test]
+    fn a_directory_of_internal_files_is_removed() {
+        let dir = temp_dir("internal");
+        std::fs::write(dir.join(".l2s.file0001"), b"").unwrap();
+        let path = bytes(&dir);
+        let mut host = FakeRemove {
+            l2s: Vec::new(),
+            internal: vec![{
+                let mut entry = path.clone();
+                entry.extend_from_slice(b"/.l2s.file0001");
+                entry
+            }],
+            removed: Vec::new(),
+        };
+        assert_eq!(remove_internal_files(&mut host, &path), 0);
+        assert_eq!(host.removed.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_l2s_directory_is_never_emptied() {
+        let dir = temp_dir("l2s");
+        let path = bytes(&dir);
+        let mut host = FakeRemove {
+            l2s: path.clone(),
+            internal: Vec::new(),
+            removed: Vec::new(),
+        };
+        assert_eq!(remove_internal_files(&mut host, &path), -39);
+        assert!(host.removed.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn another_file_keeps_the_directory() {
+        let dir = temp_dir("other");
+        std::fs::write(dir.join("real-file"), b"").unwrap();
+        std::fs::write(dir.join(".l2s.file0001"), b"").unwrap();
+        let path = bytes(&dir);
+        let mut host = FakeRemove {
+            l2s: Vec::new(),
+            internal: vec![{
+                let mut entry = path.clone();
+                entry.extend_from_slice(b"/.l2s.file0001");
+                entry
+            }],
+            removed: Vec::new(),
+        };
+        assert_eq!(remove_internal_files(&mut host, &path), -39);
+        assert!(host.removed.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]
