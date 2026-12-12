@@ -1,6 +1,10 @@
 //! Port of `proot/src/main/cpp/extension/fix_symlink_size/fix_symlink_size.c`:
 //! correct the size lstat(2) reports for a symbolic link, which the
 //! link2symlink extension can get wrong for the links it makes.
+//!
+//! The pure helpers of fake_id0's `helper_functions.c` that are about names
+//! and modes live here too (`get_dir_path`, `get_meta_path`, ...), beside the
+//! extension that shares their C header.
 
 #![forbid(unsafe_code)]
 
@@ -15,8 +19,113 @@ pub const DELETED_SUFFIX: &str = " (deleted)";
 /// `PATH_MAX`.
 pub const PATH_MAX: usize = 4096;
 
+/// The meta file tag: the meta file of `<dir>/<name>` is
+/// `<dir>/.proot-meta-file.<name>` (META_TAG), as fake_id0's
+/// `helper_functions.h` defines it.
+pub const META_TAG: &str = ".proot-meta-file.";
+
 /// The C's `-ENAMETOOLONG`.
 pub const ENAMETOOLONG: i32 = -36;
+
+/// The C's `-EACCES`.
+pub const EACCES: i32 = -13;
+
+/// The C's `IGNORE_SYSARG`: no descriptor argument, the guest root is meant.
+pub const IGNORE_SYSARG: u32 = 2000;
+
+/// `AT_FDCWD`.
+pub const AT_FDCWD: i32 = -100;
+
+/// Port of `int dtoo(int n)` (`extension/fake_id0/helper_functions.c`): a
+/// decimal number read as octal digits, as modes are printed in meta files.
+pub fn dtoo(mut n: i32) -> i32 {
+    let mut octal = 0;
+    let mut i = 1;
+    while n != 0 {
+        let rem = n % 8;
+        n /= 8;
+        octal += rem * i;
+        i *= 10;
+    }
+    octal
+}
+
+/// Port of `int otod(int n)` (`extension/fake_id0/helper_functions.c`): a
+/// number whose digits are octal, read as the value they spell.
+pub fn otod(mut n: i32) -> i32 {
+    let mut decimal = 0;
+    let mut i = 0;
+    while n != 0 {
+        let mut pow = 1;
+        for _ in 0..i {
+            pow *= 8;
+        }
+        let rem = n % 10;
+        n /= 10;
+        decimal += rem * pow;
+        i += 1;
+    }
+    decimal
+}
+
+/// Port of `char *get_name(char path[PATH_MAX])`: the final component of
+/// `path` (the whole path when it has no '/'), as a slice of it.
+pub fn get_name(path: &[u8]) -> &[u8] {
+    match path.iter().rposition(|&c| c == b'/') {
+        Some(slash) => &path[slash + 1..],
+        None => path,
+    }
+}
+
+/// Port of `int get_dir_path(char path[PATH_MAX], char dir_path[PATH_MAX])`:
+/// the directory of `path`, trailing slashes skipped, in `dir_path`.
+pub fn get_dir_path(path: &[u8]) -> Vec<u8> {
+    let mut dir_path = path.to_vec();
+    if dir_path.len() > 1 {
+        let mut offset = dir_path.len() - 1;
+        // Skip trailing path separators.
+        while offset > 1 && dir_path[offset] == b'/' {
+            offset -= 1;
+        }
+        // Search for the previous path separator.
+        while offset > 1 && dir_path[offset] != b'/' {
+            offset -= 1;
+        }
+        // Cut the end of the string before the last component.
+        dir_path.truncate(offset);
+    }
+    dir_path
+}
+
+/// Port of `int get_meta_path(char orig_path[PATH_MAX], char meta_path[PATH_MAX])`:
+/// the meta file of `orig_path`: META_TAG inserted before its final
+/// component ("dir/" naming "dir", not an empty name inside its parent).
+pub fn get_meta_path(orig_path: &[u8]) -> Result<Vec<u8>, i32> {
+    let mut length = orig_path.len();
+    if length >= PATH_MAX {
+        return Err(ENAMETOOLONG);
+    }
+    while length > 1 && orig_path[length - 1] == b'/' {
+        length -= 1;
+    }
+    let orig_path = &orig_path[..length];
+
+    let mut meta_path = get_dir_path(orig_path);
+    let filename = get_name(orig_path);
+
+    // Add a / between the final component and the rest of the path.
+    if meta_path != b"/" {
+        meta_path.push(b'/');
+    }
+    if meta_path.len() + filename.len() + META_TAG.len() >= PATH_MAX {
+        return Err(ENAMETOOLONG);
+    }
+
+    // Insert the meta tag between the path and its final component.
+    meta_path.extend_from_slice(META_TAG.as_bytes());
+    meta_path.extend_from_slice(filename);
+    Ok(meta_path)
+}
 
 /// The register banks the C reads: CURRENT, ORIGINAL and MODIFIED.
 /// Here the register accessor takes the bank by name.
@@ -294,5 +403,55 @@ mod tests {
     fn the_prefix_constants_match_the_c() {
         assert_eq!(PREFIX, ".proot.l2s.");
         assert_eq!(DELETED_SUFFIX, " (deleted)");
+    }
+
+    #[test]
+    fn modes_are_printed_in_octal_and_read_back() {
+        // 0o755 is printed "755" and read back as 0o755.
+        assert_eq!(dtoo(0o755), 755);
+        assert_eq!(otod(755), 0o755);
+        assert_eq!(otod(dtoo(0o644)), 0o644);
+        assert_eq!(otod(dtoo(0o4755)), 0o4755);
+        assert_eq!(dtoo(0), 0);
+        assert_eq!(otod(0), 0);
+    }
+
+    #[test]
+    fn the_name_is_the_final_component() {
+        assert_eq!(get_name(b"/a/b/c"), b"c");
+        assert_eq!(get_name(b"c"), b"c");
+        assert_eq!(get_name(b"/a/b/"), b"");
+        assert_eq!(get_name(b"/"), b"");
+    }
+
+    #[test]
+    fn the_directory_drops_the_final_component() {
+        assert_eq!(get_dir_path(b"/a/b/c"), b"/a/b");
+        // The trailing separator is skipped, then the one before "b" is found.
+        assert_eq!(get_dir_path(b"/a/b/"), b"/a");
+        assert_eq!(get_dir_path(b"/a"), b"/");
+        assert_eq!(get_dir_path(b"a"), b"a");
+        // A trailing separator after the root is skipped, not the root.
+        assert_eq!(get_dir_path(b"//"), b"/");
+    }
+
+    #[test]
+    fn the_meta_path_tags_the_final_component() {
+        assert_eq!(
+            get_meta_path(b"/a/b/c"),
+            Ok(b"/a/b/.proot-meta-file.c".to_vec())
+        );
+        // "dir/" names "dir".
+        assert_eq!(
+            get_meta_path(b"/a/b/"),
+            Ok(b"/a/.proot-meta-file.b".to_vec())
+        );
+        // In the root, no double separator.
+        assert_eq!(get_meta_path(b"/c"), Ok(b"/.proot-meta-file.c".to_vec()));
+        // A relative name has no directory: its own name is the directory part.
+        assert_eq!(get_meta_path(b"c"), Ok(b"c/.proot-meta-file.c".to_vec()));
+        // Too long.
+        let long = vec![b'a'; PATH_MAX - 1];
+        assert_eq!(get_meta_path(&long), Err(ENAMETOOLONG));
     }
 }
