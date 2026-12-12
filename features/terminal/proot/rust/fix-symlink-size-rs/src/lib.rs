@@ -930,6 +930,23 @@ pub fn handle_open_enter_end(
     OpenEnter::Nothing
 }
 
+/// Port of `int handle_mk_enter_end(Tracee *tracee, Reg fd_sysarg, Reg
+/// path_sysarg, Reg mode_sysarg, Config *config)`'s decision
+/// (`extension/fake_id0/mk.c`), once the path is known: a mkdir/mknod
+/// writes the meta file of the file it creates.
+///
+/// `orig_exists` says whether the path exists (the syscall then returns
+/// EEXIST by itself), `mode` is the mode argument.
+///
+/// Returns the mode to write in the meta file (`None` for nothing to do):
+/// it is poked as `mode|0700` in the syscall argument.
+pub fn handle_mk_enter_end(orig_exists: bool, mode: u32) -> Option<u32> {
+    if orig_exists {
+        return None;
+    }
+    Some(mode | 0o700)
+}
+
 /// Port of `int path_exists(char path[PATH_MAX])`: 0 if `path` exists, -1
 /// otherwise (the C returns access(2)'s answer, which is -1 with errno set,
 /// not -errno).
@@ -1706,6 +1723,13 @@ mod tests {
             ),
             0
         );
+    }
+
+    #[test]
+    fn a_mk_writes_the_meta_file_of_a_new_file() {
+        assert_eq!(handle_mk_enter_end(false, 0o644), Some(0o744));
+        // The file exists: the syscall answers EEXIST, nothing to write.
+        assert_eq!(handle_mk_enter_end(true, 0o644), None);
     }
 
     #[test]
