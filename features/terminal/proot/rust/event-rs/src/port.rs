@@ -75,6 +75,11 @@ pub fn wifstopped(status: i32) -> bool {
     (status & 0xff) == 0x7f
 }
 
+/// `WIFCONTINUED(status)`.
+pub fn wifcontinued(status: i32) -> bool {
+    status == 0xffff
+}
+
 /// The `PTRACE_*` requests and options event.c uses (`linux/ptrace.h`).
 pub mod ptrace {
     pub const PTRACE_CONT: i32 = 7;
@@ -607,6 +612,241 @@ where
     Some(path)
 }
 
+/// Port of `stringify_event(event)` (`ptrace/wait.c`): a name for a wait(2)
+/// status, for the debug messages.
+pub fn stringify_event(event: i32) -> &'static str {
+    if wifexited(event) {
+        "exited"
+    } else if wifsignaled(event) {
+        "signaled"
+    } else if wifcontinued(event) {
+        "continued"
+    } else if wifstopped(event) {
+        match (event & 0xfff00) >> 8 {
+            s if s == signal::SIGTRAP => "stopped: SIGTRAP",
+            s if s == signal::SIGTRAP | 0x80 => "stopped: SIGTRAP: 0x80",
+            s if s == signal::SIGTRAP | ptrace::EVENT_VFORK << 8 => {
+                "stopped: SIGTRAP: PTRACE_EVENT_VFORK"
+            }
+            s if s == signal::SIGTRAP | ptrace::EVENT_FORK << 8 => {
+                "stopped: SIGTRAP: PTRACE_EVENT_FORK"
+            }
+            s if s == signal::SIGTRAP | ptrace::EVENT_VFORK_DONE << 8 => {
+                "stopped: SIGTRAP: PTRACE_EVENT_VFORK_DONE"
+            }
+            s if s == signal::SIGTRAP | ptrace::EVENT_CLONE << 8 => {
+                "stopped: SIGTRAP: PTRACE_EVENT_CLONE"
+            }
+            s if s == signal::SIGTRAP | ptrace::EVENT_EXEC << 8 => {
+                "stopped: SIGTRAP: PTRACE_EVENT_EXEC"
+            }
+            s if s == signal::SIGTRAP | ptrace::EVENT_EXIT << 8 => {
+                "stopped: SIGTRAP: PTRACE_EVENT_EXIT"
+            }
+            s if s == signal::SIGTRAP | ptrace::EVENT_SECCOMP2 << 8 => {
+                "stopped: SIGTRAP: PTRACE_EVENT_SECCOMP2"
+            }
+            s if s == signal::SIGTRAP | ptrace::EVENT_SECCOMP << 8 => {
+                "stopped: SIGTRAP: PTRACE_EVENT_SECCOMP"
+            }
+            s if s == signal::SIGSTOP => "stopped: SIGSTOP",
+            _ => "stopped: unknown",
+        }
+    } else {
+        "unknown"
+    }
+}
+
+/// The `waits_in` states of a ptracer (`PTRACER.waits_in`).
+pub mod waits_in {
+    /// `WAITS_IN_KERNEL`.
+    pub const KERNEL: i32 = 1;
+    /// `WAITS_IN_PROOT`.
+    pub const PROOT: i32 = 2;
+    /// `DOESNT_WAIT`.
+    pub const DOESNT_WAIT: i32 = 0;
+}
+
+/// What [`translate_wait_enter()`] needs from the ptracer.
+pub trait WaitEnterPtracer {
+    /// `PTRACER.waits_in = value`.
+    fn set_waits_in(&mut self, value: i32);
+    /// `PTRACER.nb_ptracees`.
+    fn nb_ptracees(&self) -> i32;
+    /// `peek_reg(ptracer, ORIGINAL, SYSARG_1)`, the waited pid.
+    fn peek_sysarg1(&mut self) -> i32;
+    /// `get_tracee(ptracer, pid, false)` is a ptracee of this ptracer.
+    fn is_ptracee_of_this_ptracer(&self, pid: i32) -> bool;
+    /// `set_sysnum(ptracer, PR_void)`.
+    fn set_sysnum_void(&mut self);
+}
+
+/// Port of `translate_wait_enter(Tracee *ptracer)`: translate the wait
+/// syscall made by `ptracer` into a "void" syscall if the expected pid is
+/// one of its ptracees, in order to emulate the ptrace mechanism within
+/// PRoot.
+pub fn translate_wait_enter(ptracer: &mut dyn WaitEnterPtracer) -> Result<(), i32> {
+    ptracer.set_waits_in(waits_in::KERNEL);
+
+    // Don't emulate the ptrace mechanism if it's not a ptracer.
+    if ptracer.nb_ptracees() == 0 {
+        return Ok(());
+    }
+
+    // Don't emulate it if the requested pid is not a ptracee (-1 waits for
+    // any child).
+    let pid = ptracer.peek_sysarg1();
+    if pid != -1 && !ptracer.is_ptracee_of_this_ptracer(pid) {
+        return Ok(());
+    }
+
+    // This syscall is canceled at the enter stage in order to be handled at
+    // the exit stage.
+    ptracer.set_sysnum_void();
+    ptracer.set_waits_in(waits_in::PROOT);
+
+    Ok(())
+}
+
+/// What [`update_wait_status()`] needs from the ptracer and the ptracee.
+pub trait WaitStatusContext {
+    /// `restart_original_syscall(ptracer)`.
+    fn restart_original_syscall(&mut self) -> Result<(), i32>;
+    /// `detach_from_ptracer(ptracee)`.
+    fn detach_from_ptracer(&mut self);
+    /// Free the ptracee if it is a zombie (`TALLOC_FREE`): whether it was.
+    fn free_if_zombie(&mut self) -> bool;
+
+    /// `PTRACEE.ptracer == ptracee->parent`.
+    fn ptracer_is_parent(&self) -> bool;
+    /// `PTRACEE.event4.ptracer.value`, the status the kernel reported.
+    fn ptracer_event_value(&self) -> i32;
+    /// `peek_reg(ptracer, ORIGINAL, SYSARG_2)`, the status address.
+    fn peek_sysarg2(&mut self) -> u64;
+    /// `poke_int32(ptracer, address, value)`: -errno on error.
+    fn poke_int32(&mut self, address: u64, value: i32) -> Result<(), i32>;
+    /// `PTRACEE.event4.ptracer.pending = false`.
+    fn clear_ptracer_event_pending(&mut self);
+    /// `ptracee->pid`.
+    fn ptracee_pid(&self) -> i32;
+}
+
+/// Port of `update_wait_status(Tracee *ptracer, Tracee *ptracee)`: update
+/// the pid and wait status of the ptracer's wait(2). Returns -errno on
+/// error, 0 if the wait syscall will be restarted (the event is discarded),
+/// otherwise the ptracee's pid.
+pub fn update_wait_status(context: &mut dyn WaitStatusContext) -> Result<i32, i32> {
+    // Special case: the kernel reports the terminating event issued by a
+    // process to both its parent and its tracer, except when they are the
+    // same: hide this terminating event (toward its tracer, ie. PRoot) and
+    // make the second one appear (toward its parent, ie. the ptracer).
+    if context.ptracer_is_parent() {
+        let value = context.ptracer_event_value();
+        if wifexited(value) || wifsignaled(value) {
+            context.restart_original_syscall()?;
+
+            // PRoot doesn't have anything else to emulate.
+            context.detach_from_ptracer();
+
+            // Zombies can rest in peace once the ptracer is notified.
+            context.free_if_zombie();
+
+            return Ok(0);
+        }
+    }
+
+    let address = context.peek_sysarg2();
+    if address != 0 {
+        let value = context.ptracer_event_value();
+        context.poke_int32(address, value)?;
+    }
+
+    context.clear_ptracer_event_pending();
+
+    // Be careful: the ptracee might get freed before its pid is returned.
+    let result = context.ptracee_pid();
+
+    // Zombies can rest in peace once the ptracer is notified.
+    if context.free_if_zombie() {
+        context.detach_from_ptracer();
+    }
+
+    Ok(result)
+}
+
+/// What [`translate_wait_exit()`] needs from the ptracer.
+pub trait WaitExitPtracer {
+    /// `PTRACER.waits_in`, asserted to be `WAITS_IN_PROOT`.
+    fn waits_in(&self) -> i32;
+    /// `PTRACER.waits_in = value`.
+    fn set_waits_in(&mut self, value: i32);
+    /// `peek_reg(ptracer, ORIGINAL, SYSARG_1)`, the waited pid.
+    fn peek_sysarg1(&mut self) -> i32;
+    /// `peek_reg(ptracer, ORIGINAL, SYSARG_3)`, the wait options.
+    fn peek_sysarg3(&mut self) -> u64;
+    /// `get_stopped_ptracee(ptracer, pid, true, options)` is not NULL.
+    fn has_stopped_ptracee(&mut self, pid: i32, options: u64) -> bool;
+    /// `PTRACER.nb_ptracees`.
+    fn nb_ptracees(&self) -> i32;
+    /// `PTRACER.wait_pid = pid`.
+    fn set_wait_pid(&mut self, pid: i32);
+    /// `PTRACER.wait_options = options`.
+    fn set_wait_options(&mut self, options: u64);
+    /// `has_ptracees(ptracer, pid, options)`.
+    fn has_ptracees(&self, pid: i32, options: u64) -> bool;
+    /// `update_wait_status(ptracer)`.
+    fn update_wait_status(&mut self) -> Result<i32, i32>;
+}
+
+/// `WNOHANG` (`linux/wait.h`).
+pub const WNOHANG: u64 = 1;
+/// `ECHILD`.
+pub const ECHILD: i32 = 10;
+
+/// Port of `translate_wait_exit(Tracee *ptracer)`: emulate the wait*
+/// syscall made by `ptracer` if it was in the context of the ptrace
+/// mechanism. Returns -errno on error, otherwise the pid of the expected
+/// tracee.
+///
+/// # Panics
+/// When the enter stage didn't run first (the C `assert()`s too).
+pub fn translate_wait_exit(ptracer: &mut dyn WaitExitPtracer) -> Result<i32, i32> {
+    assert_eq!(ptracer.waits_in(), waits_in::PROOT);
+    ptracer.set_waits_in(waits_in::DOESNT_WAIT);
+
+    let pid = ptracer.peek_sysarg1();
+    let options = ptracer.peek_sysarg3();
+
+    // Is there such a stopped ptracee with an event not yet passed to its
+    // ptracer?
+    if !ptracer.has_stopped_ptracee(pid, options) {
+        // Is there still living ptracees?
+        if ptracer.nb_ptracees() == 0 {
+            return Err(-ECHILD);
+        }
+
+        // Non blocking wait(2)? If WNOHANG was specified and one or more
+        // child(ren) specified by pid exist, but have not yet changed
+        // state, then 0 is returned. On error, -1 is returned.
+        if (options & WNOHANG) != 0 {
+            return if ptracer.has_ptracees(pid, options) {
+                Ok(0)
+            } else {
+                Err(-ECHILD)
+            };
+        }
+
+        // Otherwise put this ptracer in the "waiting for ptracee" state: it
+        // will be woken up in handle_ptracee_event() later.
+        ptracer.set_wait_pid(pid);
+        ptracer.set_wait_options(options);
+
+        return Ok(0);
+    }
+
+    ptracer.update_wait_status()
+}
+
 /// The syscall stop half of the SIGTRAP cases, shared by them as the C's
 /// fall-through.
 fn handle_syscall_stop(tracee: &mut EventTracee, context: &mut dyn EventContext, signal: &mut i32) {
@@ -733,6 +973,28 @@ mod tests {
         tracee.exe = Some(b"/bin/ls".to_vec());
         assert_eq!(check_architecture(&mut tracee, 4, |_| None), None);
         assert!(tracee.notes.is_empty());
+    }
+
+    #[test]
+    fn wait_events_are_named() {
+        assert_eq!(stringify_event(0), "exited");
+        assert_eq!(stringify_event(9), "signaled");
+        assert_eq!(stringify_event(0xffff), "continued");
+        assert_eq!(stringify_event(0x7f), "stopped: unknown");
+        assert_eq!(
+            stringify_event(0x7f | signal::SIGTRAP << 8),
+            "stopped: SIGTRAP"
+        );
+        assert_eq!(
+            stringify_event(0x7f | (signal::SIGTRAP | 0x80) << 8),
+            "stopped: SIGTRAP: 0x80"
+        );
+        // The C's switch is on (event & 0xfff00) >> 8.
+        let fork_event = 0x7f | ((signal::SIGTRAP | ptrace::EVENT_FORK << 8) << 8);
+        assert_eq!(stringify_event(fork_event), "stopped: SIGTRAP: PTRACE_EVENT_FORK");
+        let stop = 0x7f | (signal::SIGSTOP << 8);
+        assert_eq!(stringify_event(stop), "stopped: SIGSTOP");
+        assert_eq!(stringify_event(0x7f | (9 << 8)), "stopped: unknown");
     }
 
     // The two flags are process-wide, so this one test owns them.
