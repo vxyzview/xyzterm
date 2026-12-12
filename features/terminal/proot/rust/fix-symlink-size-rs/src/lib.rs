@@ -443,6 +443,149 @@ pub fn sendmsg_fixup_credentials(
     SendmsgFixup { modified, control }
 }
 
+/// What [`sendmsg_rewrite`] changes in the tracee: the rewritten control
+/// buffer and msghdr, if any.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct SendmsgRewrite {
+    /// The rewritten control buffer (with the real credentials), if a
+    /// SCM_CREDENTIALS message was there.
+    pub control: Option<Vec<u8>>,
+    /// The msghdr to write back, its `msg_control` pointing at the rewritten
+    /// control buffer.
+    pub msghdr: Option<Vec<u8>>,
+}
+
+/// `sendmsg_unpack_control_and_len()`: the `msg_control` and `msg_controllen`
+/// fields of the msghdr read from the tracee, where they are at offset
+/// `offset` (16 on a 64-bit ABI, 12 on a 32-bit one).
+fn sendmsg_unpack_control_and_len(msghdr: &[u8], offset: usize, word_size: usize) -> (u64, usize) {
+    let read = |at: usize| -> u64 {
+        let mut bytes = [0u8; 8];
+        bytes[..word_size].copy_from_slice(&msghdr[at..at + word_size]);
+        u64::from_ne_bytes(bytes)
+    };
+    let control = read(offset);
+    let controllen = read(offset + word_size) as usize;
+    (control, controllen)
+}
+
+/// `sendmsg_pack_control()`: set the `msg_control` field of the msghdr, at
+/// offset `offset`, keeping the rest.
+fn sendmsg_pack_control(msghdr: &mut [u8], offset: usize, word_size: usize, control: u64) {
+    msghdr[offset..offset + word_size].copy_from_slice(&control.to_ne_bytes()[..word_size]);
+}
+
+/// The layout of a control message for the tracee ABI, as
+/// `handle_sendmsg_enter_end()` computes it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CmsgLayout {
+    /// Where `msg_control` is in the struct msghdr: 16 for a 32-bit ABI on a
+    /// 64-bit kernel, 32 otherwise (offsetof on the host msghdr).
+    pub control_offset: usize,
+    /// The size of a word of the ABI.
+    pub word_size: usize,
+    /// `sizeof(struct cmsghdr)`: 12 for a 32-bit ABI on a 64-bit kernel, 16
+    /// otherwise.
+    pub sizeof_cmsghdr: usize,
+    /// `sizeof(long) - 1`: 3 for a 32-bit ABI on a 64-bit kernel, 7 otherwise.
+    pub alignofmask_cmsghdr: usize,
+}
+
+impl CmsgLayout {
+    /// The layout of the tracee ABI: the 64-bit one, or the 32-bit one when
+    /// `is_32on64_mode`.
+    pub fn new(is_32on64_mode: bool) -> CmsgLayout {
+        if is_32on64_mode {
+            CmsgLayout {
+                control_offset: 16,
+                word_size: 4,
+                sizeof_cmsghdr: 12,
+                alignofmask_cmsghdr: 3,
+            }
+        } else {
+            CmsgLayout {
+                control_offset: std::mem::offset_of!(LibcMsghdr, msg_control),
+                word_size: std::mem::size_of::<usize>(),
+                sizeof_cmsghdr: std::mem::size_of::<LibcCmsghdr>(),
+                alignofmask_cmsghdr: std::mem::size_of::<std::ffi::c_long>() - 1,
+            }
+        }
+    }
+}
+
+/// `struct msghdr` of the C library, for its field offsets.
+#[repr(C)]
+struct LibcMsghdr {
+    msg_name: *mut std::ffi::c_void,
+    msg_namelen: u32,
+    msg_iov: *mut std::ffi::c_void,
+    msg_iovlen: usize,
+    msg_control: *mut std::ffi::c_void,
+    msg_controllen: usize,
+    msg_flags: i32,
+}
+
+/// `struct cmsghdr` of the C library, for its size.
+#[repr(C)]
+struct LibcCmsghdr {
+    cmsg_len: usize,
+    cmsg_level: i32,
+    cmsg_type: i32,
+}
+
+/// Port of `handle_sendmsg_enter_end()` (`extension/fake_id0/sendmsg.c`):
+/// rewrite the SCM_CREDENTIALS control messages of a sendmsg(2) with the uid
+/// and gid PRoot really has, since the tracee's are only emulated.
+///
+/// `msghdr` is the struct msghdr read from the tracee, `layout` the tracee
+/// ABI's sizes, and `read_control` reads `msg_controllen` bytes at
+/// `msg_control` from it (failing with -errno). `Err(status)` is the C's
+/// error return; the caller then gives up. The rewritten msghdr keeps its
+/// `msg_control`, which is where the caller writes the rewritten control
+/// buffer.
+pub fn sendmsg_rewrite(
+    msghdr: &[u8],
+    layout: CmsgLayout,
+    real_uid: u32,
+    real_gid: u32,
+    read_control: impl FnOnce(u64, usize) -> Result<Vec<u8>, i32>,
+) -> Result<SendmsgRewrite, i32> {
+    let mut rewrite = SendmsgRewrite::default();
+
+    let (msg_control, msg_controllen) =
+        sendmsg_unpack_control_and_len(msghdr, layout.control_offset, layout.word_size);
+    if msg_control == 0 || msg_controllen == 0 {
+        return Ok(rewrite);
+    }
+    if msg_controllen > MAX_CONTROLLEN {
+        // The C warns and leaves the message alone.
+        return Ok(rewrite);
+    }
+
+    let control = read_control(msg_control, msg_controllen)?;
+    let fixup = sendmsg_fixup_credentials(
+        &control,
+        layout.sizeof_cmsghdr,
+        layout.alignofmask_cmsghdr,
+        real_uid,
+        real_gid,
+    );
+    if !fixup.modified {
+        return Ok(rewrite);
+    }
+
+    let mut new_msghdr = msghdr.to_vec();
+    sendmsg_pack_control(
+        &mut new_msghdr,
+        layout.control_offset,
+        layout.word_size,
+        msg_control,
+    );
+    rewrite.msghdr = Some(new_msghdr);
+    rewrite.control = Some(fixup.control);
+    Ok(rewrite)
+}
+
 /// Port of `static void exchange_meta_files(char meta_path[PATH_MAX],
 /// char new_meta_path[PATH_MAX], Config *config)` (`extension/fake_id0/rename.c`):
 /// swap the meta files of the two paths a renameat2(RENAME_EXCHANGE)
@@ -3997,6 +4140,72 @@ mod tests {
             &fixup.control[16..24],
             &[1234u32.to_ne_bytes(), 4321u32.to_ne_bytes()].concat()
         );
+    }
+
+    #[test]
+    fn a_sendmsg_control_buffer_is_rewritten() {
+        // A 64-bit msghdr: msg_name, msg_namelen, msg_iov, msg_iovlen,
+        // msg_control, msg_controllen.
+        let layout = CmsgLayout::new(false);
+        let mut msghdr = vec![0u8; 64];
+        let control_offset = layout.control_offset;
+        msghdr[control_offset..control_offset + 8].copy_from_slice(&0x5000u64.to_ne_bytes());
+        msghdr[control_offset + 8..control_offset + 16].copy_from_slice(&28u64.to_ne_bytes());
+
+        let mut control = Vec::new();
+        control.extend_from_slice(&28usize.to_ne_bytes());
+        control.extend_from_slice(&1i32.to_ne_bytes()); // SOL_SOCKET
+        control.extend_from_slice(&2i32.to_ne_bytes()); // SCM_CREDENTIALS
+        control.extend_from_slice(&7i32.to_ne_bytes()); // pid
+        control.extend_from_slice(&1000u32.to_ne_bytes()); // uid
+        control.extend_from_slice(&1000u32.to_ne_bytes()); // gid
+
+        let rewrite = sendmsg_rewrite(&msghdr, layout, 1234, 4321, |address, len| {
+            assert_eq!((address, len), (0x5000, 28));
+            Ok(control.clone())
+        })
+        .unwrap();
+        // The control buffer carries PRoot's credentials, the msghdr is
+        // otherwise unchanged.
+        let rewritten = rewrite.control.unwrap();
+        assert_eq!(&rewritten[20..24], &1234u32.to_ne_bytes());
+        assert_eq!(&rewritten[24..28], &4321u32.to_ne_bytes());
+        assert_eq!(rewrite.msghdr.unwrap(), msghdr);
+
+        // No control buffer: nothing to do, and nothing is read.
+        let mut bare = msghdr.clone();
+        bare[control_offset..control_offset + 16].fill(0);
+        let rewrite =
+            sendmsg_rewrite(&bare, layout, 1234, 4321, |_, _| panic!("nothing to read")).unwrap();
+        assert_eq!(rewrite, SendmsgRewrite::default());
+
+        // A control buffer that can't be read: the error is the C's.
+        assert_eq!(
+            sendmsg_rewrite(&msghdr, layout, 1234, 4321, |_, _| Err(-14)),
+            Err(-14)
+        );
+
+        // A 32-bit msghdr: the control is at offset 16, four bytes each.
+        let layout = CmsgLayout::new(true);
+        assert_eq!(layout.control_offset, 16);
+        let mut msghdr32 = vec![0u8; 32];
+        msghdr32[16..20].copy_from_slice(&0x5000u32.to_ne_bytes());
+        msghdr32[20..24].copy_from_slice(&24u32.to_ne_bytes());
+        let mut control32 = Vec::new();
+        control32.extend_from_slice(&24u32.to_ne_bytes());
+        control32.extend_from_slice(&1i32.to_ne_bytes());
+        control32.extend_from_slice(&2i32.to_ne_bytes());
+        control32.extend_from_slice(&7i32.to_ne_bytes());
+        control32.extend_from_slice(&1000u32.to_ne_bytes());
+        control32.extend_from_slice(&1000u32.to_ne_bytes());
+        let rewrite = sendmsg_rewrite(&msghdr32, layout, 1234, 4321, |address, len| {
+            assert_eq!((address, len), (0x5000, 24));
+            Ok(control32.clone())
+        })
+        .unwrap();
+        assert!(rewrite.control.is_some());
+        // The control address is written back as a 32-bit word.
+        assert_eq!(&rewrite.msghdr.unwrap()[16..20], &0x5000u32.to_ne_bytes());
     }
 
     #[test]
