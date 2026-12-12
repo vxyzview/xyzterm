@@ -371,6 +371,26 @@ impl Bindings {
     }
 }
 
+impl Bindings {
+    /// Port of `static void remove_bindings(Bindings *bindings, Side side)`
+    /// (`path/binding.c`): unlink every binding of the `side` list and empty
+    /// the table, as the C's `bzero(bindings, sizeof(Bindings))` does.
+    ///
+    /// The C unlinks the list's entries one by one through `side`'s link;
+    /// since the table is cleared afterwards, the effect is that every
+    /// binding is dropped.  Returns the number of bindings that were in the
+    /// list.
+    pub fn remove_bindings(&mut self, side: Side) -> usize {
+        let removed = self.list_mut(side).len();
+        self.bindings.clear();
+        self.freed.clear();
+        self.pending.clear();
+        self.guest.clear();
+        self.host.clear();
+        removed
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -410,6 +430,24 @@ mod tests {
                 .binding,
             2
         );
+    }
+
+    #[test]
+    fn removing_a_side_empties_the_table() {
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        bindings.insort_binding3(b"/usr", b"/usr");
+        assert_eq!(bindings.len(Side::Guest), 2);
+
+        assert_eq!(bindings.remove_bindings(Side::Guest), 2);
+        assert_eq!(bindings.len(Side::Guest), 0);
+        assert_eq!(bindings.len(Side::Host), 0);
+        assert_eq!(bindings.len(Side::Pending), 0);
+        assert!(bindings.root().is_none());
+
+        // It can be filled again afterwards.
+        bindings.insort_binding3(b"/bin", b"/bin");
+        assert_eq!(bindings.len(Side::Guest), 1);
     }
 
     #[test]
