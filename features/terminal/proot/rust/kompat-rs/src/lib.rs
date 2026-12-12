@@ -1310,7 +1310,8 @@ mod tests {
             ..FakeTracee::default()
         };
         tracee.current.insert(SYSARG_2.0, EFD_SEMAPHORE);
-        let mut config = config(0, kernel_version(2, 6, 10));
+        // The virtual kernel has eventfd2(2): it is the one to emulate.
+        let mut config = config(0, kernel_version(2, 6, 30));
         // Where eventfd(2) does not exist (AArch64), nothing is modified,
         // so the flags are not checked.
         let expected = if sysnum_rs::port::has_arch_sysnum(
@@ -1330,21 +1331,21 @@ mod tests {
             sysnum_original: sysnum_rs::sysnum::Sysnum::newfstatat as i32,
             ..FakeTracee::default()
         };
-        tracee.current.insert(SYSARG_4.0, 0x1); // AT_SYMLINK_NOFOLLOW is allowed
-        let mut config = config(0, kernel_version(2, 6, 10));
-        // Where lstat(2) does not exist (AArch64), the C keeps newfstatat().
-        if !sysnum_rs::port::has_arch_sysnum(
-            abi_index(tracee.get_abi()) as i32,
-            sysnum_rs::sysnum::Sysnum::lstat,
-        ) {
-            assert_eq!(handle_sysenter_end(&mut tracee, &mut config), -EINVAL);
-            return;
-        }
+        tracee.current.insert(SYSARG_4.0, AT_SYMLINK_NOFOLLOW);
+        // The virtual kernel has newfstatat(2): it is the one to emulate.
+        let mut config = config(0, kernel_version(2, 6, 30));
         assert_eq!(handle_sysenter_end(&mut tracee, &mut config), 0);
-        assert_eq!(
-            tracee.sysnum_modified,
-            sysnum_rs::sysnum::Sysnum::lstat as i32
-        );
+        // Where lstat(2) does not exist (AArch64), the C keeps newfstatat().
+        let abi = abi_index(tracee.get_abi()) as i32;
+        if sysnum_rs::port::has_arch_sysnum(abi, sysnum_rs::sysnum::Sysnum::lstat) {
+            assert_eq!(
+                tracee.sysnum_modified,
+                sysnum_rs::sysnum::Sysnum::lstat as i32
+            );
+        } else {
+            // No lstat(2) to replace it with: the syscall is kept.
+            assert!(!tracee.modified_set);
+        }
 
         let mut tracee = FakeTracee {
             sysnum_original: sysnum_rs::sysnum::Sysnum::newfstatat as i32,
