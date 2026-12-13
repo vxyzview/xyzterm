@@ -24,6 +24,20 @@ pub const AT_REMOVEDIR: u64 = 0x200;
 /// `AT_EMPTY_PATH`.
 pub const AT_EMPTY_PATH: u64 = 0x1000;
 
+/// The host and guest paths of an unlinked file, as `translate_unlinked_path()`
+/// returns them.
+pub type UnlinkedPaths = (Vec<u8>, Vec<u8>);
+
+/// What `simple_case()` returns: the C's status, and the host/guest paths of
+/// an unlinked file to keep, if any.
+type SimpleCaseResult = Option<(i32, Option<UnlinkedPaths>)>;
+
+/// The size of the C `PATH_MAX` buffers.
+const PATH_MAX: usize = 4096;
+
+/// The C's `ENAMETOOLONG`, negated when returned as an error.
+const ENAMETOOLONG: i32 = 36;
+
 /// The type of a path argument, as `translate_path()` sees it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Type {
@@ -59,6 +73,17 @@ pub trait EnterHost {
     /// `keep_bound_file(tracee, unlinked_host, unlinked_guest)`: the C's
     /// status.
     fn keep_bound_file(&mut self, host_path: &[u8], guest_path: &[u8]) -> i32;
+    /// `translate_path_guest(tracee, host_path, guest_path, dir_fd, path,
+    /// deref_final)`: both paths, or -errno.
+    fn translate_path_guest(
+        &mut self,
+        dir_fd: i32,
+        path: &[u8],
+        deref_final: bool,
+    ) -> Result<(Vec<u8>, Vec<u8>), i32>;
+    /// `tracee->bind_mount_emulated`: whether the guest made a bind mount
+    /// (see `translate_unlinked_path()`).
+    fn bind_mount_emulated(&self) -> bool;
     /// The C's `case` for this syscall number, when it is one the host
     /// implements rather than the generic ones handled here: the C's status,
     /// or `None` for the `default:` case ("nothing to do").
@@ -113,9 +138,9 @@ fn matches_sysnum(sysnum: i32, name: &str) -> bool {
 /// arguments of the current syscall. Returns the C's status: -errno on
 /// error, 0 otherwise.
 pub fn translate_syscall_enter<H: EnterHost>(host: &mut H, regs: &mut dyn SyscallRegs) -> i32 {
-    let mut status = host.notify_extensions(EnterEvent::Start, 0);
+    let status = host.notify_extensions(EnterEvent::Start, 0);
     if status < 0 {
-        return finish(host, status, None);
+        return finish(host, regs, status, None);
     }
     if status > 0 {
         return 0;
@@ -132,16 +157,21 @@ pub fn translate_syscall_enter<H: EnterHost>(host: &mut H, regs: &mut dyn Syscal
 
     // The cases that only translate a path argument are handled here, the
     // others by the host.
-    status = match simple_case(host, regs, sysnum) {
-        Some(status) => status,
-        None => host.handle_specific(sysnum, regs).unwrap_or(0),
+    let (status, unlinked) = match simple_case(host, regs, sysnum) {
+        Some(result) => result,
+        None => (host.handle_specific(sysnum, regs).unwrap_or(0), None),
     };
 
-    finish(host, status, None)
+    finish(host, regs, status, unlinked)
 }
 
 /// The `end:` of the C, plus the `keep_bound_file()` of an unlinked file.
-fn finish<H: EnterHost>(host: &mut H, status: i32, unlinked: Option<(&[u8], &[u8])>) -> i32 {
+fn finish<H: EnterHost>(
+    host: &mut H,
+    regs: &mut dyn SyscallRegs,
+    status: i32,
+    unlinked: Option<(Vec<u8>, Vec<u8>)>,
+) -> i32 {
     let mut status = status;
     let status2 = host.notify_extensions(EnterEvent::End, status);
     if status2 < 0 {
@@ -151,9 +181,10 @@ fn finish<H: EnterHost>(host: &mut H, status: i32, unlinked: Option<(&[u8], &[u8
     // Only once the extensions let the guest remove the file, fake_id0
     // checks the permissions for instance.
     if let Some((host_path, guest_path)) = unlinked {
-        if status >= 0 && host.keep_bound_file(host_path, guest_path) > 0 {
-            // The caller pokes the result and voids the syscall.
-            let _ = (host_path, guest_path);
+        if status >= 0 && host.keep_bound_file(&host_path, &guest_path) > 0 {
+            // poke_reg(tracee, SYSARG_RESULT, 0); set_sysnum(tracee,
+            // PR_void);
+            host.void_syscall(regs);
         }
     }
 
@@ -161,25 +192,30 @@ fn finish<H: EnterHost>(host: &mut H, status: i32, unlinked: Option<(&[u8], &[u8
 }
 
 /// The cases of the C's switch that `syscall-enter-rs` handles itself:
-/// `None` when the host has to.
-fn simple_case<H: EnterHost>(host: &mut H, regs: &mut dyn SyscallRegs, sysnum: i32) -> Option<i32> {
+/// returns the C's status, and the host/guest paths of an unlinked file to
+/// keep, if any.
+fn simple_case<H: EnterHost>(
+    host: &mut H,
+    regs: &mut dyn SyscallRegs,
+    sysnum: i32,
+) -> SimpleCaseResult {
     // PR_getcwd: poke_reg(tracee, SYSARG_RESULT, 0); set_sysnum(tracee,
     // PR_void);
     if matches_sysnum(sysnum, "getcwd") {
         host.void_syscall(regs);
-        return Some(0);
+        return Some((0, None));
     }
 
     // The "special" cases of the C, which only need the registers.
     if matches_sysnum(sysnum, "accept") || matches_sysnum(sysnum, "accept4") {
         // Nothing special to do if no sockaddr was specified.
         if regs.peek(true, Reg::Arg2) == 0 {
-            return Some(0);
+            return Some((0, None));
         }
-        return Some(remember_sockaddr_size(regs));
+        return Some((remember_sockaddr_size(regs), None));
     }
     if matches_sysnum(sysnum, "getsockname") || matches_sysnum(sysnum, "getpeername") {
-        return Some(remember_sockaddr_size(regs));
+        return Some((remember_sockaddr_size(regs), None));
     }
 
     // The syscalls whose only path argument is translated.
@@ -209,7 +245,7 @@ fn simple_case<H: EnterHost>(host: &mut H, regs: &mut dyn SyscallRegs, sysnum: i
         "utimes",
     ];
     if regular.iter().any(|name| matches_sysnum(sysnum, name)) {
-        return Some(translate_sysarg(host, Reg::Arg1, Type::Regular));
+        return Some((translate_sysarg(host, Reg::Arg1, Type::Regular), None));
     }
 
     let symlink = [
@@ -226,7 +262,7 @@ fn simple_case<H: EnterHost>(host: &mut H, regs: &mut dyn SyscallRegs, sysnum: i
         "rmdir",
     ];
     if symlink.iter().any(|name| matches_sysnum(sysnum, name)) {
-        return Some(translate_sysarg(host, Reg::Arg1, Type::Symlink));
+        return Some((translate_sysarg(host, Reg::Arg1, Type::Symlink), None));
     }
 
     // The dir_fd-based syscalls whose path argument is followed. Only
@@ -236,10 +272,10 @@ fn simple_case<H: EnterHost>(host: &mut H, regs: &mut dyn SyscallRegs, sysnum: i
         || matches_sysnum(sysnum, "futimesat")
         || matches_sysnum(sysnum, "mknodat")
     {
-        return Some(translate_dir_fd_path(host, regs, None));
+        return Some((translate_dir_fd_path(host, regs, None), None));
     }
     if matches_sysnum(sysnum, "faccessat2") {
-        return Some(translate_dir_fd_path(host, regs, Some(Reg::Arg4)));
+        return Some((translate_dir_fd_path(host, regs, Some(Reg::Arg4)), None));
     }
 
     // The dir_fd-based syscalls with a flags argument: the final component
@@ -258,10 +294,324 @@ fn simple_case<H: EnterHost>(host: &mut H, regs: &mut dyn SyscallRegs, sysnum: i
             } else {
                 Reg::Arg4
             };
-        return Some(translate_dir_fd_path(host, regs, Some(flags)));
+        return Some((translate_dir_fd_path(host, regs, Some(flags)), None));
     }
 
+    // PR_inotify_add_watch: translate_path(tracee, path, dirfd,
+    // path, true)
+    if matches_sysnum(sysnum, "inotify_add_watch") {
+        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+        let path = match host.get_sysarg_path(Reg::Arg2) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        return Some((
+            translate_path2(host, dir_fd, &path, Reg::Arg2, Type::Regular),
+            None,
+        ));
+    }
+
+    // PR_unlink: translate_unlinked_path(tracee, AT_FDCWD, SYSARG_1,
+    // true, ...)
+    if matches_sysnum(sysnum, "unlink") {
+        return Some(translate_unlinked(host, AT_FDCWD, Reg::Arg1, true));
+    }
+
+    // PR_mkdir: the final component is created by the kernel, translate
+    // the parent only.
+    if matches_sysnum(sysnum, "mkdir") {
+        return Some((translate_parent(host, AT_FDCWD, Reg::Arg1), None));
+    }
+
+    // PR_linkat: the old path (followed with AT_SYMLINK_FOLLOW), then the
+    // parent of the new one.
+    if matches_sysnum(sysnum, "linkat") {
+        let olddirfd = regs.peek(false, Reg::Arg1) as i32;
+        let newdirfd = regs.peek(false, Reg::Arg3) as i32;
+        let flags = regs.peek(false, Reg::Arg5);
+
+        let mut oldpath = match host.get_sysarg_path(Reg::Arg2) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        let newpath = match host.get_sysarg_path(Reg::Arg4) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+
+        empty_path_at_cwd(regs, olddirfd, &mut oldpath, Reg::Arg2, flags);
+
+        let r#type = if flags & AT_SYMLINK_FOLLOW != 0 {
+            Type::Regular
+        } else {
+            Type::Symlink
+        };
+        let status = translate_path2(host, olddirfd, &oldpath, Reg::Arg2, r#type);
+        if status < 0 {
+            return Some((status, None));
+        }
+
+        return Some((
+            translate_path2_parent(host, newdirfd, &newpath, Reg::Arg4),
+            None,
+        ));
+    }
+
+    // PR_readlinkat: translate_path2(tracee, dirfd, path, SYSARG_2,
+    // SYMLINK)
+    if matches_sysnum(sysnum, "readlinkat") {
+        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+        let path = match host.get_sysarg_path(Reg::Arg2) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        return Some((
+            translate_path2(host, dir_fd, &path, Reg::Arg2, Type::Symlink),
+            None,
+        ));
+    }
+
+    // PR_unlinkat: a directory isn't kept.
+    if matches_sysnum(sysnum, "unlinkat") {
+        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+        let flags = regs.peek(false, Reg::Arg3);
+        return Some(translate_unlinked(
+            host,
+            dir_fd,
+            Reg::Arg2,
+            (flags & AT_REMOVEDIR) == 0,
+        ));
+    }
+
+    // PR_mkdirat: translate the parent only.
+    if matches_sysnum(sysnum, "mkdirat") {
+        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+        return Some((translate_parent(host, dir_fd, Reg::Arg2), None));
+    }
+
+    // PR_link and PR_rename: the first path is not followed, the second
+    // one is the parent of the (new) name, or the path itself.
+    if matches_sysnum(sysnum, "link") || matches_sysnum(sysnum, "rename") {
+        let status = translate_sysarg(host, Reg::Arg1, Type::Symlink);
+        if status < 0 {
+            return Some((status, None));
+        }
+        if matches_sysnum(sysnum, "link") {
+            return Some((translate_parent(host, AT_FDCWD, Reg::Arg2), None));
+        }
+        return Some((translate_sysarg(host, Reg::Arg2, Type::Symlink), None));
+    }
+
+    // PR_renameat and PR_renameat2: both paths, relative to their
+    // directory, are not followed.
+    if matches_sysnum(sysnum, "renameat") || matches_sysnum(sysnum, "renameat2") {
+        let olddirfd = regs.peek(false, Reg::Arg1) as i32;
+        let newdirfd = regs.peek(false, Reg::Arg3) as i32;
+
+        let oldpath = match host.get_sysarg_path(Reg::Arg2) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        let newpath = match host.get_sysarg_path(Reg::Arg4) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+
+        let status = translate_path2(host, olddirfd, &oldpath, Reg::Arg2, Type::Symlink);
+        if status < 0 {
+            return Some((status, None));
+        }
+        return Some((
+            translate_path2(host, newdirfd, &newpath, Reg::Arg4, Type::Symlink),
+            None,
+        ));
+    }
+
+    // PR_symlink: SYSARG_1 is the symlink's contents (not a path); only
+    // the linkpath in SYSARG_2 is created, so translate its parent only.
+    if matches_sysnum(sysnum, "symlink") {
+        return Some((translate_parent(host, AT_FDCWD, Reg::Arg2), None));
+    }
+
+    // PR_symlinkat: the same, the directory is in SYSARG_2.
+    if matches_sysnum(sysnum, "symlinkat") {
+        let newdirfd = regs.peek(false, Reg::Arg2) as i32;
+        return Some((translate_parent(host, newdirfd, Reg::Arg3), None));
+    }
+
+    // PR_statx: the path is followed unless AT_SYMLINK_NOFOLLOW.
+    if matches_sysnum(sysnum, "statx") {
+        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+        let flags = regs.peek(false, Reg::Arg3);
+        let mut path = match host.get_sysarg_path(Reg::Arg2) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        empty_path_at_cwd(regs, dir_fd, &mut path, Reg::Arg2, flags);
+        let r#type = if flags & AT_SYMLINK_NOFOLLOW != 0 {
+            Type::Symlink
+        } else {
+            Type::Regular
+        };
+        return Some((
+            translate_path2(host, dir_fd, &path, Reg::Arg2, r#type),
+            None,
+        ));
+    }
+
+    // The host handles the others.
     None
+}
+
+/// Port of `translate_path2_parent()`: translate `path` without touching
+/// its final component, then write it back at `reg`.
+fn translate_path2_parent<H: EnterHost>(host: &mut H, dir_fd: i32, path: &[u8], reg: Reg) -> i32 {
+    // Special case where the argument was NULL.
+    if path.is_empty() {
+        return 0;
+    }
+
+    if path.ends_with(b"/") {
+        return translate_path2(host, dir_fd, path, reg, Type::Symlink);
+    }
+
+    let last_slash = path.iter().rposition(|&byte| byte == b'/');
+    let (parent, leaf): (&[u8], &[u8]) = match last_slash {
+        None => (b".", path),
+        Some(0) => (b"/", &path[1..]),
+        Some(index) => {
+            if index >= PATH_MAX {
+                return -ENAMETOOLONG;
+            }
+            (&path[..index], &path[index + 1..])
+        }
+    };
+
+    if leaf.is_empty() || leaf == b"." || leaf == b".." {
+        return translate_path2(host, dir_fd, path, reg, Type::Symlink);
+    }
+
+    let translated_parent = match host.translate_path(dir_fd, parent, true) {
+        Ok(translated_parent) => translated_parent,
+        Err(status) => return status,
+    };
+
+    let mut translated_path = translated_parent;
+    if !translated_path.ends_with(b"/") {
+        translated_path.push(b'/');
+    }
+    translated_path.extend_from_slice(leaf);
+
+    match host.set_sysarg_path(&translated_path, reg) {
+        Ok(()) => 0,
+        Err(status) => status,
+    }
+}
+
+/// The `PR_mkdir`/`PR_mkdirat`/`PR_link`/`PR_symlink`/`PR_symlinkat` case:
+/// read the path and translate its parent.
+fn translate_parent<H: EnterHost>(host: &mut H, dir_fd: i32, reg: Reg) -> i32 {
+    let path = match host.get_sysarg_path(reg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+    translate_path2_parent(host, dir_fd, &path, reg)
+}
+
+/// Port of `translate_unlinked_path()`: translate the path of unlink(2) or
+/// unlinkat(2), and when `keep` allows it, the host and guest paths of the
+/// file to keep for `keep_bound_file()`.
+fn translate_unlinked<H: EnterHost>(
+    host: &mut H,
+    dir_fd: i32,
+    reg: Reg,
+    keep: bool,
+) -> (i32, Option<UnlinkedPaths>) {
+    let user_path = match host.get_sysarg_path(reg) {
+        Ok(path) => path,
+        Err(status) => return (status, None),
+    };
+
+    // Bind mounts are rare, unlinks are not: look for a binding to the
+    // file only once the guest made one. The bindings of the command
+    // line are left out until then.
+    if !keep || !host.bind_mount_emulated() || user_path.is_empty() {
+        return (
+            translate_path2(host, dir_fd, &user_path, reg, Type::Symlink),
+            None,
+        );
+    }
+
+    let (host_path, guest_path) = match host.translate_path_guest(dir_fd, &user_path, false) {
+        Ok(paths) => paths,
+        Err(status) => return (status, None),
+    };
+
+    match host.set_sysarg_path(&host_path, reg) {
+        Ok(()) => (0, Some((host_path, guest_path))),
+        Err(status) => (status, None),
+    }
+}
+
+/// Port of `translate_sysarg(Tracee *tracee, Reg reg, Type type)`: translate
+/// the path argument `reg` relative to the current working directory.
+fn translate_sysarg<H: EnterHost>(host: &mut H, reg: Reg, r#type: Type) -> i32 {
+    let path = match host.get_sysarg_path(reg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+
+    translate_path2(host, AT_FDCWD, &path, reg, r#type)
+}
+
+/// Port of `translate_path2(Tracee *tracee, int dir_fd, char path[PATH_MAX],
+/// Reg reg, Type type)`: translate `path`, relative to `dir_fd`, and write
+/// the result back at `reg`.
+fn translate_path2<H: EnterHost>(
+    host: &mut H,
+    dir_fd: i32,
+    path: &[u8],
+    reg: Reg,
+    r#type: Type,
+) -> i32 {
+    // Special case where the argument was NULL.
+    if path.is_empty() {
+        return 0;
+    }
+
+    let new_path = match host.translate_path(dir_fd, path, r#type != Type::Symlink) {
+        Ok(new_path) => new_path,
+        Err(status) => return status,
+    };
+
+    match host.set_sysarg_path(&new_path, reg) {
+        Ok(()) => 0,
+        Err(status) => status,
+    }
+}
+
+/// Port of `empty_path_at_cwd()`: with AT_EMPTY_PATH in `flags`, an empty
+/// path makes the kernel act on `dir_fd` itself, that is on the current
+/// working directory when `dir_fd` is AT_FDCWD. The tracee's actual cwd is
+/// still the host directory PRoot was launched from (the guest one is only
+/// emulated), so `path` is replaced with "." in that case. A NULL pointer,
+/// which get_sysarg_path() also reports as an empty path, is left as is for
+/// the kernel to reject.
+fn empty_path_at_cwd(
+    regs: &dyn SyscallRegs,
+    dir_fd: i32,
+    path: &mut Vec<u8>,
+    reg: Reg,
+    flags: u64,
+) {
+    let flags = flags as u32 as u64;
+    if path.is_empty()
+        && dir_fd == AT_FDCWD
+        && (flags & AT_EMPTY_PATH) != 0
+        && regs.peek(false, reg) != 0
+    {
+        *path = b".".to_vec();
+    }
 }
 
 /// Port of the `PR_fchmodat` ... `PR_mknodat` and `PR_fchownat` ...
@@ -290,67 +640,6 @@ fn translate_dir_fd_path<H: EnterHost>(
     }
 
     translate_path2(host, dir_fd, &path, Reg::Arg2, r#type)
-}
-
-/// Port of `empty_path_at_cwd()`: with AT_EMPTY_PATH in `flags`, an empty
-/// path makes the kernel act on `dir_fd` itself, that is on the current
-/// working directory when `dir_fd` is AT_FDCWD. The tracee's actual cwd is
-/// still the host directory PRoot was launched from (the guest one is only
-/// emulated), so `path` is replaced with "." in that case. A NULL pointer,
-/// which get_sysarg_path() also reports as an empty path, is left as is for
-/// the kernel to reject.
-fn empty_path_at_cwd(
-    regs: &dyn SyscallRegs,
-    dir_fd: i32,
-    path: &mut Vec<u8>,
-    reg: Reg,
-    flags: u64,
-) {
-    let flags = flags as u32 as u64;
-    if path.is_empty()
-        && dir_fd == AT_FDCWD
-        && (flags & AT_EMPTY_PATH) != 0
-        && regs.peek(false, reg) != 0
-    {
-        *path = b".".to_vec();
-    }
-}
-
-/// Port of `translate_sysarg(Tracee *tracee, Reg reg, Type type)`: translate
-/// the path argument `reg` relative to the current working directory.
-fn translate_sysarg<H: EnterHost>(host: &mut H, reg: Reg, r#type: Type) -> i32 {
-    let path = match host.get_sysarg_path(reg) {
-        Ok(path) => path,
-        Err(status) => return status,
-    };
-
-    translate_path2(host, AT_FDCWD, &path, reg, r#type)
-}
-
-/// Port of `translate_path2(Tracee *tracee, int dir_fd, char path[PATH_MAX],
-/// Reg reg, Type type)` of the enter stage: translate `path`, relative to
-/// `dir_fd`, and write the result back at `reg`.
-fn translate_path2<H: EnterHost>(
-    host: &mut H,
-    dir_fd: i32,
-    path: &[u8],
-    reg: Reg,
-    r#type: Type,
-) -> i32 {
-    // Special case where the argument was NULL.
-    if path.is_empty() {
-        return 0;
-    }
-
-    let new_path = match host.translate_path(dir_fd, path, r#type != Type::Symlink) {
-        Ok(new_path) => new_path,
-        Err(status) => return status,
-    };
-
-    match host.set_sysarg_path(&new_path, reg) {
-        Ok(()) => 0,
-        Err(status) => status,
-    }
 }
 
 /// The common tail of `accept(2)`/`accept4(2)`/`getsockname(2)`/

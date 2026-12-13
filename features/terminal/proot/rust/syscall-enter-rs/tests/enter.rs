@@ -52,6 +52,8 @@ struct Host {
     translations: Vec<(i32, Vec<u8>, bool)>,
     /// The paths written back, by register.
     written: Vec<(Reg, Vec<u8>)>,
+    /// Whether the guest made a bind mount.
+    bind_mount_emulated: bool,
 }
 
 impl EnterHost for Host {
@@ -92,7 +94,7 @@ impl EnterHost for Host {
         deref_final: bool,
     ) -> Result<Vec<u8>, i32> {
         self.translations.push((dir_fd, path.to_vec(), deref_final));
-        let mut translated = b"/host".to_vec();
+        let mut translated = b"/host/".to_vec();
         translated.extend_from_slice(path);
         Ok(translated)
     }
@@ -100,6 +102,23 @@ impl EnterHost for Host {
     fn keep_bound_file(&mut self, host_path: &[u8], guest_path: &[u8]) -> i32 {
         self.kept.push((host_path.to_vec(), guest_path.to_vec()));
         self.keep_result
+    }
+
+    fn translate_path_guest(
+        &mut self,
+        dir_fd: i32,
+        path: &[u8],
+        deref_final: bool,
+    ) -> Result<(Vec<u8>, Vec<u8>), i32> {
+        self.translations.push((dir_fd, path.to_vec(), deref_final));
+        Ok((
+            [b"/host/".as_slice(), path].concat(),
+            [b"/guest/".as_slice(), path].concat(),
+        ))
+    }
+
+    fn bind_mount_emulated(&self) -> bool {
+        self.bind_mount_emulated
     }
 
     fn handle_specific(&mut self, _sysnum: i32, _regs: &mut dyn SyscallRegs) -> Option<i32> {
@@ -151,6 +170,7 @@ fn the_open_like_calls_forget_the_closed_descriptors() {
     // Others don't.
     host.sysnum = pr("unlink");
     host.forgotten.clear();
+    host.paths = vec![(Reg::Arg1, b"file".to_vec())];
     assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
     assert!(host.forgotten.is_empty());
 }
@@ -202,6 +222,17 @@ fn an_error_start_notification_skips_the_translation() {
         }
         fn keep_bound_file(&mut self, host_path: &[u8], guest_path: &[u8]) -> i32 {
             self.0.keep_bound_file(host_path, guest_path)
+        }
+        fn translate_path_guest(
+            &mut self,
+            dir_fd: i32,
+            path: &[u8],
+            deref_final: bool,
+        ) -> Result<(Vec<u8>, Vec<u8>), i32> {
+            self.0.translate_path_guest(dir_fd, path, deref_final)
+        }
+        fn bind_mount_emulated(&self) -> bool {
+            self.0.bind_mount_emulated()
         }
         fn handle_specific(&mut self, sysnum: i32, regs: &mut dyn SyscallRegs) -> Option<i32> {
             self.0.handle_specific(sysnum, regs)
@@ -262,6 +293,17 @@ fn a_positive_start_notification_returns_zero() {
         }
         fn keep_bound_file(&mut self, host_path: &[u8], guest_path: &[u8]) -> i32 {
             self.0.keep_bound_file(host_path, guest_path)
+        }
+        fn translate_path_guest(
+            &mut self,
+            dir_fd: i32,
+            path: &[u8],
+            deref_final: bool,
+        ) -> Result<(Vec<u8>, Vec<u8>), i32> {
+            self.0.translate_path_guest(dir_fd, path, deref_final)
+        }
+        fn bind_mount_emulated(&self) -> bool {
+            self.0.bind_mount_emulated()
         }
         fn handle_specific(&mut self, sysnum: i32, regs: &mut dyn SyscallRegs) -> Option<i32> {
             self.0.handle_specific(sysnum, regs)
@@ -348,7 +390,7 @@ fn a_single_path_argument_is_translated_relative_to_the_cwd() {
 
     assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
     assert_eq!(host.translations, [(-100, b"file".to_vec(), true)]);
-    assert_eq!(host.written, [(Reg::Arg1, b"/hostfile".to_vec())]);
+    assert_eq!(host.written, [(Reg::Arg1, b"/host/file".to_vec())]);
 
     // lstat(2) does not follow the final component.
     host.sysnum = pr("lstat");
@@ -413,4 +455,127 @@ fn an_unreadable_path_is_an_error() {
     // No path in memory: -EFAULT, as the C.
     assert_eq!(translate_syscall_enter(&mut host, &mut regs), -14);
     assert!(host.translations.is_empty());
+}
+
+#[test]
+fn an_unlinked_bound_file_is_kept() {
+    let mut host = Host {
+        sysnum: pr("unlink"),
+        paths: vec![(Reg::Arg1, b"file".to_vec())],
+        bind_mount_emulated: true,
+        keep_result: 1,
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    // The host and guest paths were looked up, the host one translated...
+    assert_eq!(host.translations, [(-100, b"file".to_vec(), false)]);
+    assert_eq!(host.written, [(Reg::Arg1, b"/host/file".to_vec())]);
+    // ... and handed to keep_bound_file(), which kept it: the syscall is
+    // then voided.
+    assert_eq!(
+        host.kept,
+        [(b"/host/file".to_vec(), b"/guest/file".to_vec())]
+    );
+    assert_eq!(regs.sysnum, Some(syscall_rs::PR_VOID));
+    assert_eq!(regs.pokes, [(Reg::Result, 0)]);
+}
+
+#[test]
+fn an_unlinked_file_is_not_kept_without_bind_mounts() {
+    let mut host = Host {
+        sysnum: pr("unlinkat"),
+        paths: vec![(Reg::Arg2, b"file".to_vec())],
+        keep_result: 1,
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    // A plain translation, nothing handed to keep_bound_file().
+    assert_eq!(host.translations, [(0, b"file".to_vec(), false)]);
+    assert!(host.kept.is_empty());
+    assert_eq!(regs.sysnum, None);
+}
+
+#[test]
+fn a_new_name_is_created_through_its_parent() {
+    let mut host = Host {
+        sysnum: pr("mkdirat"),
+        paths: vec![(Reg::Arg2, b"/data/new".to_vec())],
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 4;
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    // Only the parent was translated, then the leaf was appended.
+    assert_eq!(host.translations, [(4, b"/data".to_vec(), true)]);
+    assert_eq!(host.written, [(Reg::Arg2, b"/host//data/new".to_vec())]);
+}
+
+#[test]
+fn the_symlink_contents_are_not_a_path() {
+    let mut host = Host {
+        sysnum: pr("symlink"),
+        paths: vec![(Reg::Arg2, b"link".to_vec())],
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.translations, [(-100, b".".to_vec(), true)]);
+    assert_eq!(host.written, [(Reg::Arg2, b"/host/./link".to_vec())]);
+}
+
+#[test]
+fn linkat_follows_the_old_path_with_at_symlink_follow() {
+    let mut host = Host {
+        sysnum: pr("linkat"),
+        paths: vec![(Reg::Arg2, b"old".to_vec()), (Reg::Arg4, b"new".to_vec())],
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg5)] = 0x400;
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    // The old path is followed, the new one's parent only is translated.
+    assert_eq!(
+        host.translations,
+        [(0, b"old".to_vec(), true), (0, b".".to_vec(), true)]
+    );
+}
+
+#[test]
+fn statx_is_followed_unless_at_symlink_nofollow() {
+    let mut host = Host {
+        sysnum: pr("statx"),
+        paths: vec![(Reg::Arg2, b"file".to_vec())],
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0x100;
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.translations, [(0, b"file".to_vec(), false)]);
+
+    host.translations.clear();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0;
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.translations, [(0, b"file".to_vec(), true)]);
+}
+
+#[test]
+fn inotify_add_watch_is_translated_like_a_regular_path() {
+    let mut host = Host {
+        sysnum: pr("inotify_add_watch"),
+        paths: vec![(Reg::Arg2, b"dir".to_vec())],
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 5;
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.translations, [(5, b"dir".to_vec(), true)]);
 }
