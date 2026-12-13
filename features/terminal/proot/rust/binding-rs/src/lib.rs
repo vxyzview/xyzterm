@@ -15,6 +15,8 @@
 //! the guest paths: they need a `Tracee`, a file system and the temp
 //! directory helpers.
 
+pub mod keep_bound_file;
+
 use path_rs::port::compare_paths2;
 use path_rs::port::join_paths_bytes;
 use path_rs::port::realpath2;
@@ -141,6 +143,11 @@ impl Bindings {
     /// The binding at `position` in `side`'s list.
     pub fn binding(&self, side: Side, position: usize) -> &Binding {
         &self.bindings[self.list(side)[position]]
+    }
+
+    /// The `index`-th binding, by its index in the table (not in a list).
+    pub fn binding_at(&self, index: usize) -> &Binding {
+        &self.bindings[index]
     }
 
     /// Port of `get_binding()`: the first binding of `side` whose path is a
