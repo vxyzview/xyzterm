@@ -453,6 +453,7 @@ pub struct SysExitStart {
 }
 
 /// [`handle_sysexit_start`]: the C's decisions, applied to `config`.
+#[allow(clippy::too_many_arguments)]
 pub fn handle_sysexit_start(
     _sysnum: Sysnum,
     result: i32,
@@ -6859,10 +6860,7 @@ mod sysexit_end_tests {
     /// `EINVAL` of the C's `errno`.
     const EFAULT: i32 = -14;
 
-    fn context<'a>(
-        memory: &'a mut FakeMemory,
-        config: &'a mut FakeId,
-    ) -> SysexitEndContext<'a> {
+    fn context<'a>(memory: &'a mut FakeMemory, config: &'a mut FakeId) -> SysexitEndContext<'a> {
         SysexitEndContext {
             original_sysnum: Sysnum::fstat,
             current_sysnum: Sysnum::fstat,
@@ -7013,10 +7011,7 @@ mod sysexit_end_tests {
         ctx.original_sysnum = Sysnum::umask;
         ctx.current_sysnum = Sysnum::umask;
         ctx.modified_arg1 = 0o077;
-        assert_eq!(
-            dispatch_sysexit_end(ctx),
-            SysexitEndAction::Answer(0o022)
-        );
+        assert_eq!(dispatch_sysexit_end(ctx), SysexitEndAction::Answer(0o022));
         assert_eq!(config.umask, 0o077);
     }
 }

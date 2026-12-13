@@ -1330,10 +1330,7 @@ mod translate_tests {
             guest_canonicalize(&mut host, "/bin", "/"),
             Ok("/".to_string())
         );
-        assert_eq!(
-            guest_canonicalize(&mut host, "/bin", "/no/such"),
-            Err(-2)
-        );
+        assert_eq!(guest_canonicalize(&mut host, "/bin", "/no/such"), Err(-2));
     }
 
     #[test]

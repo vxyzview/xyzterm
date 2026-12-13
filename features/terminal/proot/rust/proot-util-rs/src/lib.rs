@@ -242,7 +242,10 @@ pub fn get_dir_path(path: &str) -> String {
         // Cut the end of the string before the last component.
         bytes[offset] = 0;
     }
-    let end = bytes.iter().position(|&byte| byte == 0).unwrap_or(bytes.len());
+    let end = bytes
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(bytes.len());
     String::from_utf8(bytes[..end].to_vec()).unwrap_or_default()
 }
 
@@ -289,8 +292,14 @@ mod tests {
 
     #[test]
     fn kernel_releases_pack_like_the_c() {
-        assert_eq!(parse_kernel_release("5.10.0-android"), (5 << 16) + (10 << 8));
-        assert_eq!(parse_kernel_release("4.19.113"), (4 << 16) + (19 << 8) + 113);
+        assert_eq!(
+            parse_kernel_release("5.10.0-android"),
+            (5 << 16) + (10 << 8)
+        );
+        assert_eq!(
+            parse_kernel_release("4.19.113"),
+            (4 << 16) + (19 << 8) + 113
+        );
         assert_eq!(parse_kernel_release("6.1"), (6 << 16) + (1 << 8));
         assert_eq!(parse_kernel_release(""), 0);
         assert_eq!(parse_kernel_release(" 7.2x"), (7 << 16) + (2 << 8));
@@ -413,7 +422,10 @@ mod tests {
         assert_eq!(get_dir_path("a/b"), "a");
 
         // The meta file of "<dir>/<name>" is "<dir>/.proot-meta-file.<name>".
-        assert_eq!(get_meta_path("/usr/bin/sh").unwrap(), "/usr/bin/.proot-meta-file.sh");
+        assert_eq!(
+            get_meta_path("/usr/bin/sh").unwrap(),
+            "/usr/bin/.proot-meta-file.sh"
+        );
         assert_eq!(get_meta_path("/sh").unwrap(), "/.proot-meta-file.sh");
         // Without a '/', get_dir_path("sh") is "s", so the meta path is
         // "s/.proot-meta-file.sh" -- the C behaves the same way.

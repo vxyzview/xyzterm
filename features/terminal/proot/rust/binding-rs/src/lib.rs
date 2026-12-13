@@ -580,7 +580,8 @@ impl Bindings {
             ));
 
             let index = self.bindings.len();
-            self.bindings.push(Binding::new(&old_binding.host.path, &path2));
+            self.bindings
+                .push(Binding::new(&old_binding.host.path, &path2));
             self.freed.push(false);
             self.insort_binding2(index);
             induced.push(index);
@@ -770,7 +771,6 @@ mod tests {
         assert!(!bindings.freed[guest_and_host]);
         assert!(bindings.freed[host_only]);
     }
-
 
     #[test]
     fn a_reconfiguration_induces_bindings() {

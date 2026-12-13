@@ -259,11 +259,7 @@ mod tests {
     };
 
     fn options() -> Vec<&'static [Argument]> {
-        vec![
-            &[ROOTFS, ROOTFS_LONG],
-            &[VERBOSE],
-            &[BIND, BIND_LONG],
-        ]
+        vec![&[ROOTFS, ROOTFS_LONG], &[VERBOSE], &[BIND, BIND_LONG]]
     }
 
     fn argv(args: &[&str]) -> Vec<String> {
@@ -364,8 +360,8 @@ mod tests {
 
     #[test]
     fn the_first_non_option_is_the_command() {
-        let steps = parse_arguments(&argv(&["proot", "ls", "-r"]), &options())
-            .expect("valid command line");
+        let steps =
+            parse_arguments(&argv(&["proot", "ls", "-r"]), &options()).expect("valid command line");
         assert_eq!(steps, vec![Step::Command { index: 1 }]);
     }
 

@@ -6,8 +6,17 @@ version = 4
 name = "binding-rs"
 version = "0.1.0"
 dependencies = [
+ "path-canon-rs",
  "path-rs",
  "path-string-rs",
+]
+
+[[package]]
+name = "extension-rs"
+version = "0.1.0"
+dependencies = [
+ "note-rs",
+ "tracee-registry-rs",
 ]
 
 [[package]]
@@ -19,9 +28,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "note-rs"
+version = "0.1.0"
+
+[[package]]
+name = "path-canon-rs"
+version = "0.1.0"
+dependencies = [
+ "extension-rs",
+ "path-rs",
+ "path-string-rs",
+]
+
+[[package]]
 name = "path-rs"
 version = "0.1.0"
 
 [[package]]
 name = "path-string-rs"
+version = "0.1.0"
+dependencies = [
+ "note-rs",
+ "path-rs",
+]
+
+[[package]]
+name = "tracee-registry-rs"
 version = "0.1.0"

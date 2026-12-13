@@ -1207,17 +1207,23 @@ mod tests {
 
         // A 32-bit program, or a 64-bit word: nothing.
         assert_eq!(
-            check_architecture(&mut tracee, 8, |_| Some(elf_header(elf_rs::elf::ELFCLASS64))),
+            check_architecture(&mut tracee, 8, |_| Some(elf_header(
+                elf_rs::elf::ELFCLASS64
+            ))),
             None
         );
         assert_eq!(
-            check_architecture(&mut tracee, 4, |_| Some(elf_header(elf_rs::elf::ELFCLASS32))),
+            check_architecture(&mut tracee, 4, |_| Some(elf_header(
+                elf_rs::elf::ELFCLASS32
+            ))),
             None
         );
         assert!(tracee.notes.is_empty());
 
         // A 64-bit program on 32-bit words: the warning.
-        let _ = check_architecture(&mut tracee, 4, |_| Some(elf_header(elf_rs::elf::ELFCLASS64)));
+        let _ = check_architecture(&mut tracee, 4, |_| {
+            Some(elf_header(elf_rs::elf::ELFCLASS64))
+        });
         assert_eq!(tracee.notes.len(), 1);
         assert!(tracee.notes[0].contains("'/root/bin/ls' is a 64-bit program"));
         assert!(tracee.notes[0].contains("this version of proot"));
@@ -1226,7 +1232,9 @@ mod tests {
         tracee.exe = None;
         tracee.notes.clear();
         assert_eq!(
-            check_architecture(&mut tracee, 4, |_| Some(elf_header(elf_rs::elf::ELFCLASS64))),
+            check_architecture(&mut tracee, 4, |_| Some(elf_header(
+                elf_rs::elf::ELFCLASS64
+            ))),
             None
         );
         assert!(tracee.notes.is_empty());
@@ -1251,7 +1259,10 @@ mod tests {
         );
         // The C's switch is on (event & 0xfff00) >> 8.
         let fork_event = 0x7f | ((signal::SIGTRAP | ptrace::EVENT_FORK << 8) << 8);
-        assert_eq!(stringify_event(fork_event), "stopped: SIGTRAP: PTRACE_EVENT_FORK");
+        assert_eq!(
+            stringify_event(fork_event),
+            "stopped: SIGTRAP: PTRACE_EVENT_FORK"
+        );
         let stop = 0x7f | (signal::SIGSTOP << 8);
         assert_eq!(stringify_event(stop), "stopped: SIGSTOP");
         assert_eq!(stringify_event(0x7f | (9 << 8)), "stopped: unknown");
@@ -1403,12 +1414,8 @@ mod tests {
         let mut pair = FakePair::default();
         let mut ptracee = FakeRestart::default();
 
-        let (action, signal) = ptrace_exit_restart_request(
-            ptrace_request::SYSCALL,
-            11,
-            &mut ptracee,
-            &mut pair,
-        );
+        let (action, signal) =
+            ptrace_exit_restart_request(ptrace_request::SYSCALL, 11, &mut ptracee, &mut pair);
         assert_eq!((action, signal), (PtraceRequestAction::Restart, 11));
         assert_eq!(ptracee.ignore_syscalls, Some(false));
 

@@ -41,6 +41,10 @@ version = "0.1.0"
 [[package]]
 name = "path-string-rs"
 version = "0.1.0"
+dependencies = [
+ "note-rs",
+ "path-rs",
+]
 
 [[package]]
 name = "replace-rs"

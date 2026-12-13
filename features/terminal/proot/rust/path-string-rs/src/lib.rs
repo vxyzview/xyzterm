@@ -1259,7 +1259,10 @@ mod translate_tests {
             Ok(b"/host.!/new".to_vec())
         );
         // An empty path is left alone.
-        assert_eq!(translate_path_parent_of(b"", -100, translate), Ok(Vec::new()));
+        assert_eq!(
+            translate_path_parent_of(b"", -100, translate),
+            Ok(Vec::new())
+        );
         // A failed translation is reported.
         assert_eq!(
             translate_path_parent_of(b"/a/new", -100, |_, _, _| Err(-2)),
@@ -1977,7 +1980,9 @@ pub fn which<H: WhichHost>(
     }
 
     // Otherwise search the command in $PATH.
-    let from_env = paths.is_none().then(|| std::env::var("PATH").unwrap_or_default());
+    let from_env = paths
+        .is_none()
+        .then(|| std::env::var("PATH").unwrap_or_default());
     let paths = paths.or(from_env.as_deref());
     let Some(paths) = paths else {
         return Err(not_found(host, command, paths, &mut notes));
@@ -2017,9 +2022,7 @@ fn not_found<H: WhichHost>(
     paths: Option<&str>,
     notes: &mut Vec<note_rs::Note<'static>>,
 ) -> (i32, Vec<note_rs::Note<'static>>) {
-    let cwd = host
-        .cwd()
-        .unwrap_or_else(|_| b"<unknown>".to_vec());
+    let cwd = host.cwd().unwrap_or_else(|_| b"<unknown>".to_vec());
     notes.push(note_rs::Note::new(
         note_rs::Severity::Error,
         note_rs::Origin::User,
@@ -2065,7 +2068,11 @@ mod which_tests {
 
     impl WhichHost for FakeHost {
         fn realpath2(&mut self, path: &[u8], _deref_final: bool) -> Result<Vec<u8>, i32> {
-            let path = self.links.get(path).cloned().unwrap_or_else(|| path.to_vec());
+            let path = self
+                .links
+                .get(path)
+                .cloned()
+                .unwrap_or_else(|| path.to_vec());
             if self.files.contains_key(&path) {
                 Ok(path)
             } else {
@@ -2087,7 +2094,11 @@ mod which_tests {
             match self.links.get(&path) {
                 // A final link isn't dereferenced: it is a valid result.
                 Some(_) if !deref_final => Ok(path),
-                Some(target) => self.files.contains_key(target).then(|| target.clone()).ok_or(-2),
+                Some(target) => self
+                    .files
+                    .contains_key(target)
+                    .then(|| target.clone())
+                    .ok_or(-2),
                 None => Err(-2),
             }
         }
@@ -2107,9 +2118,13 @@ mod which_tests {
         host.files.insert(b"/bin/ls".to_vec(), REGULAR_EXEC);
         host.files.insert(b"/bin/dir".to_vec(), DIRECTORY);
         host.files.insert(b"/bin/data".to_vec(), REGULAR);
-        host.links.insert(b"/bin/link".to_vec(), b"/bin/ls".to_vec());
+        host.links
+            .insert(b"/bin/link".to_vec(), b"/bin/ls".to_vec());
 
-        assert_eq!(which(&mut host, None, b"/bin/ls").ok(), Some(b"/bin/ls".to_vec()));
+        assert_eq!(
+            which(&mut host, None, b"/bin/ls").ok(),
+            Some(b"/bin/ls".to_vec())
+        );
         // The final component is not dereferenced for argv0.
         assert_eq!(
             which(&mut host, None, b"/bin/link").ok(),
@@ -2155,9 +2170,11 @@ mod which_tests {
         let (status, notes) = which(&mut host, Some("/bin"), b"nope").unwrap_err();
         assert_eq!(status, -1);
         assert_eq!(notes.len(), 1);
-        assert!(notes[0]
-            .message
-            .contains("'nope' not found (cwd = /root/tmp, $PATH=/bin)"));
+        assert!(
+            notes[0]
+                .message
+                .contains("'nope' not found (cwd = /root/tmp, $PATH=/bin)")
+        );
 
         // A local program that exists but isn't in $PATH: the './' hint.
         host.files.insert(b"hello".to_vec(), REGULAR_EXEC);
@@ -2505,12 +2522,7 @@ mod deref_fd_link_tests {
     #[test]
     fn a_non_fd_link_is_left_alone() {
         let mut path = b"/etc/passwd".to_vec();
-        let status = deref_fd_link(
-            &mut path,
-            None,
-            |_| Ok(()),
-            |_, _| Ok(()),
-        );
+        let status = deref_fd_link(&mut path, None, |_| Ok(()), |_, _| Ok(()));
         assert_eq!(status, Ok(0));
         assert_eq!(path, b"/etc/passwd");
 
@@ -2656,10 +2668,7 @@ mod resolve_openat2_in_root_tests {
             },
         );
         assert_eq!(status, Ok(()));
-        assert_eq!(
-            *seen.borrow(),
-            ["root 7", "canon /guest-cwd /a/../b false"]
-        );
+        assert_eq!(*seen.borrow(), ["root 7", "canon /guest-cwd /a/../b false"]);
         assert_eq!(*written.borrow(), b"/resolved");
     }
 
@@ -2751,7 +2760,10 @@ mod translate_sysarg_tests {
             true,
             false,
             |dir_fd, path, r#type| {
-                assert_eq!((dir_fd, path, r#type), (-100, b"/file".as_slice(), Type::Symlink));
+                assert_eq!(
+                    (dir_fd, path, r#type),
+                    (-100, b"/file".as_slice(), Type::Symlink)
+                );
                 Ok(Some(b"/root/file".to_vec()))
             },
             |_, _, _| panic!("translate_path_guest must not be called"),
