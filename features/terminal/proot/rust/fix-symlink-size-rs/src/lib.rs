@@ -899,6 +899,36 @@ fn unlink_file(path: &[u8]) {
     let _ = std::fs::remove_file(std::ffi::OsStr::from_bytes(path));
 }
 
+/// `offsetof(struct stat, st_uid)` of the host ABI (x86_64: 28).
+pub const OFFSETOF_STAT_UID_64: i64 = 28;
+/// `offsetof(struct stat, st_gid)` of the host ABI (x86_64: 32).
+pub const OFFSETOF_STAT_GID_64: i64 = 32;
+/// `OFFSETOF_STAT_UID_32` of a 32-bit tracee on x86_64 and arm64 (24).
+pub const OFFSETOF_STAT_UID_32: i64 = 24;
+/// `OFFSETOF_STAT_GID_32` of a 32-bit tracee on x86_64 and arm64 (28).
+pub const OFFSETOF_STAT_GID_32: i64 = 28;
+
+/// Port of `offsetof_stat_uid()` (`tracee/abi.h`): the offset of the 'uid'
+/// field in a 'stat' structure according to the ABI currently used by the
+/// tracee, `thirty_two` being [`is_32on64_mode`] of it.
+pub fn offsetof_stat_uid(thirty_two: bool) -> i64 {
+    if thirty_two {
+        OFFSETOF_STAT_UID_32
+    } else {
+        OFFSETOF_STAT_UID_64
+    }
+}
+
+/// Port of `offsetof_stat_gid()` (`tracee/abi.h`): the offset of the 'gid'
+/// field, as [`offsetof_stat_uid`].
+pub fn offsetof_stat_gid(thirty_two: bool) -> i64 {
+    if thirty_two {
+        OFFSETOF_STAT_GID_32
+    } else {
+        OFFSETOF_STAT_GID_64
+    }
+}
+
 /// What [`override_stat_owner`] writes back: the ids of the stat structure.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct StatOwner {
@@ -6593,5 +6623,400 @@ mod sigsys_tests {
             dispatch_sysenter(Sysnum::openat, 0, false, None, &config, -1),
             SysenterAction::Nothing
         );
+    }
+}
+/// What [`dispatch_sysexit_end`] asks the caller to do for the exit stage of
+/// the syscall.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub enum SysexitEndAction {
+    /// Nothing else to do.
+    #[default]
+    Done,
+    /// Poke `result` in SYSARG_RESULT.
+    Answer(u64),
+    /// The getresuid/getresgid ids to write in memory, see
+    /// [`IdSysexitEnd::PokeResIds`].
+    PokeResIds {
+        addresses: [u64; 3],
+        ids: [u32; 3],
+        sixteen_bits: bool,
+    },
+    /// fstat(2) was turned into a readlinkat(2) by the enter stage, and the
+    /// link was read: poke 0 in SYSARG_RESULT, then either chain
+    /// `newfstatat(AT_FDCWD, path_address, statbuf_sysarg, 0)` after writing
+    /// `path` at `path_address` (`path` is `Some`), or chain the original
+    /// fstat again (`path` is `None`: the path is relative or deleted).
+    ChainStat {
+        path_address: u64,
+        path: Option<Vec<u8>>,
+        sysnum: Sysnum,
+        fd: u64,
+        statbuf_sysarg: u64,
+    },
+    /// Write the ids of `owner` in the stat structure at `address` (see
+    /// [`override_stat_owner`]).
+    OverrideStatOwner { address: u64, owner: StatOwner },
+}
+
+/// What [`dispatch_sysexit_end`] reads from the tracee.
+pub struct SysexitEndContext<'a> {
+    /// The ORIGINAL syscall number.
+    pub original_sysnum: Sysnum,
+    /// The CURRENT syscall number (the enter stage may have changed it).
+    pub current_sysnum: Sysnum,
+    /// The kernel's answer, SYSARG_RESULT of the CURRENT registers.
+    pub result: i32,
+    /// SYSARG_1..3 of the ORIGINAL registers.
+    pub original_args: [u64; 3],
+    /// SYSARG_1 of the MODIFIED registers (the new umask).
+    pub modified_arg1: u64,
+    /// SYSARG_2 of the ORIGINAL registers (the prctl argument).
+    pub original_arg2: u64,
+    /// SYSARG_3 of the MODIFIED registers (the path buffer of readlinkat).
+    pub modified_arg3: u64,
+    /// Whether fstat(2) was turned into a readlinkat(2) at enter, with the
+    /// address of the stat buffer (SYSARG_2 of the ORIGINAL registers).
+    pub fstat_to_readlinkat: Option<u64>,
+    /// Whether this is a 32-bit tracee (`is_32on64_mode`), for the ids.
+    pub thirty_two: bool,
+    /// The getresuid/getresgid 16-bit-ness (`is_16bit_id_syscall`).
+    pub sixteen_bits: bool,
+    /// `newfstatat` or `fstatat64`, the syscall the 64/32-bit fstat becomes.
+    pub newfstatat_sysnum: Sysnum,
+    /// `get_host_uid()`.
+    pub host_uid: u32,
+    /// `get_host_gid()`.
+    pub host_gid: u32,
+    /// The tracee's memory: `read_id(address, offset)` reads a 32-bit id at
+    /// `address + offset` (`None` on error), `read_data(address, size)` reads
+    /// bytes of it (-errno on error).
+    pub memory: &'a mut dyn SysexitEndMemory,
+    /// The config.
+    pub config: &'a mut FakeId,
+}
+
+/// The tracee's memory, for [`dispatch_sysexit_end`].
+pub trait SysexitEndMemory {
+    /// `peek_uint32(tracee, address + offset)`, `None` on error.
+    fn read_id(&mut self, address: u64, offset: i64) -> Option<u32>;
+    /// `read_data(tracee, address, size)`, -errno on error.
+    fn read_data(&mut self, address: u64, size: usize) -> Result<Vec<u8>, i32>;
+}
+
+/// Port of `static int handle_sysexit_end(Tracee *tracee, Config *config)`
+/// (`extension/fake_id0/fake_id0.c`) for the stat, id and prctl cases: the
+/// fstat(2) chaining and owner override, the getters, getresuid/getresgid,
+/// umask, the groups and the PR_SET_KEEPCAPS mirror.
+///
+/// The path handlers (rename, open, chmod, acl, ...) are ported separately:
+/// the caller runs them first, as the C switch does.
+pub fn dispatch_sysexit_end(context: SysexitEndContext) -> SysexitEndAction {
+    /// `PR_SET_KEEPCAPS`.
+    const PR_SET_KEEPCAPS: u64 = 8;
+    /// `strlen(" (deleted)")`.
+    const DELETED: &[u8] = b" (deleted)";
+
+    let SysexitEndContext {
+        original_sysnum,
+        current_sysnum,
+        result,
+        original_args,
+        modified_arg1,
+        original_arg2,
+        modified_arg3,
+        fstat_to_readlinkat,
+        thirty_two,
+        sixteen_bits,
+        newfstatat_sysnum,
+        host_uid,
+        host_gid,
+        memory,
+        config,
+    } = context;
+
+    let is_fstat = |sysnum: Sysnum| sysnum == Sysnum::fstat || sysnum == Sysnum::fstat64;
+
+    // fstat(2) succeeded: override the owner of the stat structure.
+    if is_fstat(current_sysnum) {
+        if result != 0 {
+            return SysexitEndAction::Done;
+        }
+        let address = original_args[1];
+        let owner = override_stat_owner(
+            config,
+            offsetof_stat_uid(thirty_two),
+            offsetof_stat_gid(thirty_two),
+            host_uid,
+            host_gid,
+            &mut |offset| memory.read_id(address, offset),
+        );
+        return match owner {
+            Some(owner) => SysexitEndAction::OverrideStatOwner { address, owner },
+            None => SysexitEndAction::Done,
+        };
+    }
+
+    // fstat(2) was turned into readlinkat(2) by the enter stage: chain a
+    // stat of the path it read, or the original fstat again.
+    if is_fstat(original_sysnum) && current_sysnum == Sysnum::readlinkat {
+        let Some(statbuf_sysarg) = fstat_to_readlinkat else {
+            return SysexitEndAction::Done;
+        };
+        // The result is the link length, and the C pokes 0 in it first.
+        if result <= 0 {
+            return SysexitEndAction::Answer(result as i64 as u64);
+        }
+        if result as usize >= PATH_MAX {
+            return SysexitEndAction::Answer(ENAMETOOLONG as i64 as u64);
+        }
+        let path = match memory.read_data(modified_arg3, result as usize) {
+            Ok(path) => path,
+            Err(status) => return SysexitEndAction::Answer(status as i64 as u64),
+        };
+        // A relative path (not in the guestfs) or a deleted file: the
+        // original fstat is chained instead.
+        let usable = path.first() == Some(&b'/')
+            && !(path.len() >= DELETED.len() && path.ends_with(DELETED));
+        return SysexitEndAction::ChainStat {
+            path_address: modified_arg3,
+            path: if usable { Some(path) } else { None },
+            sysnum: newfstatat_sysnum,
+            fd: original_args[0],
+            statbuf_sysarg,
+        };
+    }
+
+    if original_sysnum == Sysnum::prctl {
+        if result == 0 && original_args[0] == PR_SET_KEEPCAPS {
+            config.keep_caps = original_arg2 != 0;
+        }
+        return SysexitEndAction::Done;
+    }
+
+    match sysexit_end_id(
+        original_sysnum,
+        result,
+        modified_arg1,
+        [original_args[0], original_args[1], original_args[2]],
+        sixteen_bits,
+        config,
+    ) {
+        IdSysexitEnd::Done => SysexitEndAction::Done,
+        IdSysexitEnd::Answer(result) => SysexitEndAction::Answer(result),
+        IdSysexitEnd::PokeResIds {
+            addresses,
+            ids,
+            sixteen_bits,
+        } => SysexitEndAction::PokeResIds {
+            addresses,
+            ids,
+            sixteen_bits,
+        },
+    }
+}
+
+#[cfg(test)]
+mod sysexit_end_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// A tracee memory of sparse bytes.
+    #[derive(Default)]
+    struct FakeMemory {
+        bytes: BTreeMap<u64, Vec<u8>>,
+    }
+
+    impl FakeMemory {
+        fn with(address: u64, bytes: Vec<u8>) -> FakeMemory {
+            let mut memory = FakeMemory::default();
+            memory.bytes.insert(address, bytes);
+            memory
+        }
+    }
+
+    impl SysexitEndMemory for FakeMemory {
+        fn read_id(&mut self, address: u64, offset: i64) -> Option<u32> {
+            let start = address.checked_add_signed(offset)?;
+            let bytes = self
+                .bytes
+                .range(..=start)
+                .next_back()
+                .and_then(|(&base, bytes)| {
+                    let index = usize::try_from(start - base).ok()?;
+                    bytes.get(index..index + 4)
+                })?;
+            Some(u32::from_ne_bytes(bytes.try_into().unwrap()))
+        }
+        fn read_data(&mut self, address: u64, size: usize) -> Result<Vec<u8>, i32> {
+            let bytes = self.bytes.get(&address).ok_or(EFAULT)?;
+            if bytes.len() < size {
+                return Err(EFAULT);
+            }
+            Ok(bytes[..size].to_vec())
+        }
+    }
+
+    /// `EINVAL` of the C's `errno`.
+    const EFAULT: i32 = -14;
+
+    fn context<'a>(
+        memory: &'a mut FakeMemory,
+        config: &'a mut FakeId,
+    ) -> SysexitEndContext<'a> {
+        SysexitEndContext {
+            original_sysnum: Sysnum::fstat,
+            current_sysnum: Sysnum::fstat,
+            result: 0,
+            original_args: [7, 0x2000, 0],
+            modified_arg1: 0,
+            original_arg2: 0,
+            modified_arg3: 0x3000,
+            fstat_to_readlinkat: Some(0x2000),
+            thirty_two: false,
+            sixteen_bits: false,
+            newfstatat_sysnum: Sysnum::newfstatat,
+            host_uid: 1000,
+            host_gid: 1000,
+            memory,
+            config,
+        }
+    }
+
+    #[test]
+    fn a_successful_fstat_gets_its_owner_overridden() {
+        let mut config = FakeId {
+            suid: 42,
+            sgid: 43,
+            ..FakeId::default()
+        };
+        // uid and gid of the stat structure: the host ids.
+        let mut statbuf = vec![0u8; 136];
+        statbuf[28..32].copy_from_slice(&1000u32.to_ne_bytes());
+        statbuf[32..36].copy_from_slice(&1000u32.to_ne_bytes());
+        let mut memory = FakeMemory::with(0x2000, statbuf);
+        let action = dispatch_sysexit_end(context(&mut memory, &mut config));
+        assert_eq!(
+            action,
+            SysexitEndAction::OverrideStatOwner {
+                address: 0x2000,
+                owner: StatOwner { uid: 42, gid: 43 }
+            }
+        );
+        // A failed fstat has nothing to override.
+        let mut config = FakeId::default();
+        let mut memory = FakeMemory::default();
+        let mut ctx = context(&mut memory, &mut config);
+        ctx.result = -2;
+        assert_eq!(dispatch_sysexit_end(ctx), SysexitEndAction::Done);
+    }
+
+    #[test]
+    fn the_readlinkat_path_is_chained_when_absolute() {
+        let mut config = FakeId::default();
+        let mut memory = FakeMemory::with(0x3000, b"/work/file".to_vec());
+        let mut ctx = context(&mut memory, &mut config);
+        ctx.original_sysnum = Sysnum::fstat;
+        ctx.current_sysnum = Sysnum::readlinkat;
+        ctx.result = 10;
+        assert_eq!(
+            dispatch_sysexit_end(ctx),
+            SysexitEndAction::ChainStat {
+                path_address: 0x3000,
+                path: Some(b"/work/file".to_vec()),
+                sysnum: Sysnum::newfstatat,
+                fd: 7,
+                statbuf_sysarg: 0x2000,
+            }
+        );
+    }
+
+    #[test]
+    fn a_relative_or_deleted_path_chains_the_original_fstat() {
+        for path in [&b"work/file"[..], &b"/work/file (deleted)"[..]] {
+            let mut config = FakeId::default();
+            let mut memory = FakeMemory::with(0x3000, path.to_vec());
+            let mut ctx = context(&mut memory, &mut config);
+            ctx.original_sysnum = Sysnum::fstat64;
+            ctx.current_sysnum = Sysnum::readlinkat;
+            ctx.result = path.len() as i32;
+            assert_eq!(
+                dispatch_sysexit_end(ctx),
+                SysexitEndAction::ChainStat {
+                    path_address: 0x3000,
+                    path: None,
+                    sysnum: Sysnum::newfstatat,
+                    fd: 7,
+                    statbuf_sysarg: 0x2000,
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn the_readlinkat_result_is_checked_first() {
+        let mut config = FakeId::default();
+        // A failed readlinkat answers its error.
+        let mut memory = FakeMemory::default();
+        let mut ctx = context(&mut memory, &mut config);
+        ctx.original_sysnum = Sysnum::fstat;
+        ctx.current_sysnum = Sysnum::readlinkat;
+        ctx.result = -2;
+        assert_eq!(
+            dispatch_sysexit_end(ctx),
+            SysexitEndAction::Answer((-2i64) as u64)
+        );
+        // A link as long as PATH_MAX can't be a path.
+        let mut memory = FakeMemory::default();
+        let mut ctx = context(&mut memory, &mut config);
+        ctx.original_sysnum = Sysnum::fstat;
+        ctx.current_sysnum = Sysnum::readlinkat;
+        ctx.result = PATH_MAX as i32;
+        assert_eq!(
+            dispatch_sysexit_end(ctx),
+            SysexitEndAction::Answer(ENAMETOOLONG as i64 as u64)
+        );
+    }
+
+    #[test]
+    fn prctl_mirrors_keepcaps_only_on_success() {
+        let mut config = FakeId::default();
+        let mut memory = FakeMemory::default();
+        // prctl(PR_SET_KEEPCAPS, 0): the flag is cleared.
+        config.keep_caps = true;
+        let mut ctx = context(&mut memory, &mut config);
+        ctx.original_sysnum = Sysnum::prctl;
+        ctx.current_sysnum = Sysnum::prctl;
+        ctx.original_args = [8, 0, 0];
+        ctx.original_arg2 = 0;
+        assert_eq!(dispatch_sysexit_end(ctx), SysexitEndAction::Done);
+        assert!(!config.keep_caps);
+        // prctl(PR_SET_KEEPCAPS, 1) on a failed call: unchanged.
+        config.keep_caps = false;
+        let mut ctx = context(&mut memory, &mut config);
+        ctx.original_sysnum = Sysnum::prctl;
+        ctx.current_sysnum = Sysnum::prctl;
+        ctx.original_args = [8, 1, 0];
+        ctx.original_arg2 = 1;
+        ctx.result = -1;
+        assert_eq!(dispatch_sysexit_end(ctx), SysexitEndAction::Done);
+        assert!(!config.keep_caps);
+    }
+
+    #[test]
+    fn umask_is_answered_and_recorded() {
+        let mut config = FakeId {
+            umask: 0o022,
+            ..FakeId::default()
+        };
+        let mut memory = FakeMemory::default();
+        let mut ctx = context(&mut memory, &mut config);
+        ctx.original_sysnum = Sysnum::umask;
+        ctx.current_sysnum = Sysnum::umask;
+        ctx.modified_arg1 = 0o077;
+        assert_eq!(
+            dispatch_sysexit_end(ctx),
+            SysexitEndAction::Answer(0o022)
+        );
+        assert_eq!(config.umask, 0o077);
     }
 }
