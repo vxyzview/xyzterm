@@ -176,26 +176,189 @@ fn simple_case<H: EnterHost>(host: &mut H, regs: &mut dyn SyscallRegs, sysnum: i
         if regs.peek(true, Reg::Arg2) == 0 {
             return Some(0);
         }
-        return Some(remember_sockaddr_size(host, regs, true));
+        return Some(remember_sockaddr_size(regs));
     }
     if matches_sysnum(sysnum, "getsockname") || matches_sysnum(sysnum, "getpeername") {
-        return Some(remember_sockaddr_size(host, regs, false));
+        return Some(remember_sockaddr_size(regs));
+    }
+
+    // The syscalls whose only path argument is translated.
+    let regular = [
+        "access",
+        "acct",
+        "chmod",
+        "chown",
+        "chown32",
+        "getxattr",
+        "listxattr",
+        "mknod",
+        "oldstat",
+        "creat",
+        "removexattr",
+        "setxattr",
+        "stat",
+        "stat64",
+        "statfs",
+        "statfs64",
+        "swapoff",
+        "swapon",
+        "truncate",
+        "truncate64",
+        "uselib",
+        "utime",
+        "utimes",
+    ];
+    if regular.iter().any(|name| matches_sysnum(sysnum, name)) {
+        return Some(translate_sysarg(host, Reg::Arg1, Type::Regular));
+    }
+
+    let symlink = [
+        "readlink",
+        "lchown",
+        "lchown32",
+        "lgetxattr",
+        "llistxattr",
+        "lremovexattr",
+        "lsetxattr",
+        "lstat",
+        "lstat64",
+        "oldlstat",
+        "rmdir",
+    ];
+    if symlink.iter().any(|name| matches_sysnum(sysnum, name)) {
+        return Some(translate_sysarg(host, Reg::Arg1, Type::Symlink));
+    }
+
+    // The dir_fd-based syscalls whose path argument is followed. Only
+    // faccessat2 has a flags argument among them, and it is the 4th.
+    if matches_sysnum(sysnum, "fchmodat")
+        || matches_sysnum(sysnum, "faccessat")
+        || matches_sysnum(sysnum, "futimesat")
+        || matches_sysnum(sysnum, "mknodat")
+    {
+        return Some(translate_dir_fd_path(host, regs, None));
+    }
+    if matches_sysnum(sysnum, "faccessat2") {
+        return Some(translate_dir_fd_path(host, regs, Some(Reg::Arg4)));
+    }
+
+    // The dir_fd-based syscalls with a flags argument: the final component
+    // is not followed with AT_SYMLINK_NOFOLLOW.
+    if matches_sysnum(sysnum, "fchownat")
+        || matches_sysnum(sysnum, "fchmodat2")
+        || matches_sysnum(sysnum, "fstatat64")
+        || matches_sysnum(sysnum, "newfstatat")
+        || matches_sysnum(sysnum, "utimensat")
+        || matches_sysnum(sysnum, "name_to_handle_at")
+    {
+        // fchownat(2) and name_to_handle_at(2) have theirs in the 5th.
+        let flags =
+            if matches_sysnum(sysnum, "fchownat") || matches_sysnum(sysnum, "name_to_handle_at") {
+                Reg::Arg5
+            } else {
+                Reg::Arg4
+            };
+        return Some(translate_dir_fd_path(host, regs, Some(flags)));
     }
 
     None
+}
+
+/// Port of the `PR_fchmodat` ... `PR_mknodat` and `PR_fchownat` ...
+/// `PR_name_to_handle_at` cases: translate the path argument 2, relative to
+/// the directory of argument 1. `flags_reg` is where the flags are, when the
+/// syscall has some.
+fn translate_dir_fd_path<H: EnterHost>(
+    host: &mut H,
+    regs: &mut dyn SyscallRegs,
+    flags_reg: Option<Reg>,
+) -> i32 {
+    let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+
+    let mut path = match host.get_sysarg_path(Reg::Arg2) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+
+    let mut r#type = Type::Regular;
+    if let Some(flags_reg) = flags_reg {
+        let flags = regs.peek(false, flags_reg);
+        empty_path_at_cwd(regs, dir_fd, &mut path, Reg::Arg2, flags);
+        if flags & AT_SYMLINK_NOFOLLOW != 0 {
+            r#type = Type::Symlink;
+        }
+    }
+
+    translate_path2(host, dir_fd, &path, Reg::Arg2, r#type)
+}
+
+/// Port of `empty_path_at_cwd()`: with AT_EMPTY_PATH in `flags`, an empty
+/// path makes the kernel act on `dir_fd` itself, that is on the current
+/// working directory when `dir_fd` is AT_FDCWD. The tracee's actual cwd is
+/// still the host directory PRoot was launched from (the guest one is only
+/// emulated), so `path` is replaced with "." in that case. A NULL pointer,
+/// which get_sysarg_path() also reports as an empty path, is left as is for
+/// the kernel to reject.
+fn empty_path_at_cwd(
+    regs: &dyn SyscallRegs,
+    dir_fd: i32,
+    path: &mut Vec<u8>,
+    reg: Reg,
+    flags: u64,
+) {
+    let flags = flags as u32 as u64;
+    if path.is_empty()
+        && dir_fd == AT_FDCWD
+        && (flags & AT_EMPTY_PATH) != 0
+        && regs.peek(false, reg) != 0
+    {
+        *path = b".".to_vec();
+    }
+}
+
+/// Port of `translate_sysarg(Tracee *tracee, Reg reg, Type type)`: translate
+/// the path argument `reg` relative to the current working directory.
+fn translate_sysarg<H: EnterHost>(host: &mut H, reg: Reg, r#type: Type) -> i32 {
+    let path = match host.get_sysarg_path(reg) {
+        Ok(path) => path,
+        Err(status) => return status,
+    };
+
+    translate_path2(host, AT_FDCWD, &path, reg, r#type)
+}
+
+/// Port of `translate_path2(Tracee *tracee, int dir_fd, char path[PATH_MAX],
+/// Reg reg, Type type)` of the enter stage: translate `path`, relative to
+/// `dir_fd`, and write the result back at `reg`.
+fn translate_path2<H: EnterHost>(
+    host: &mut H,
+    dir_fd: i32,
+    path: &[u8],
+    reg: Reg,
+    r#type: Type,
+) -> i32 {
+    // Special case where the argument was NULL.
+    if path.is_empty() {
+        return 0;
+    }
+
+    let new_path = match host.translate_path(dir_fd, path, r#type != Type::Symlink) {
+        Ok(new_path) => new_path,
+        Err(status) => return status,
+    };
+
+    match host.set_sysarg_path(&new_path, reg) {
+        Ok(()) => 0,
+        Err(status) => status,
+    }
 }
 
 /// The common tail of `accept(2)`/`accept4(2)`/`getsockname(2)`/
 /// `getpeername(2)`: the size argument is both an input (the maximum) and an
 /// output (the actual size), so the exit stage is given the maximum in the
 /// 6th argument, which the kernel leaves alone.
-fn remember_sockaddr_size<H: EnterHost>(
-    _host: &mut H,
-    regs: &mut dyn SyscallRegs,
-    special: bool,
-) -> i32 {
+fn remember_sockaddr_size(regs: &mut dyn SyscallRegs) -> i32 {
     let size = regs.peek(true, Reg::Arg3) as i32;
-    let _ = special;
     regs.poke(Reg::Arg6, size as u64);
     0
 }

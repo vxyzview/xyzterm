@@ -45,6 +45,13 @@ struct Host {
     specific: Option<i32>,
     kept: Vec<(Vec<u8>, Vec<u8>)>,
     keep_result: i32,
+    /// The path arguments the C reads, by register.
+    paths: Vec<(Reg, Vec<u8>)>,
+    /// The host path each translation was given, with its dir_fd and whether
+    /// the final component was followed.
+    translations: Vec<(i32, Vec<u8>, bool)>,
+    /// The paths written back, by register.
+    written: Vec<(Reg, Vec<u8>)>,
 }
 
 impl EnterHost for Host {
@@ -65,21 +72,29 @@ impl EnterHost for Host {
         0
     }
 
-    fn get_sysarg_path(&mut self, _reg: Reg) -> Result<Vec<u8>, i32> {
-        Ok(Vec::new())
+    fn get_sysarg_path(&mut self, reg: Reg) -> Result<Vec<u8>, i32> {
+        self.paths
+            .iter()
+            .find(|(path_reg, _)| *path_reg == reg)
+            .map(|(_, path)| path.clone())
+            .ok_or(-14)
     }
 
-    fn set_sysarg_path(&mut self, _path: &[u8], _reg: Reg) -> Result<(), i32> {
+    fn set_sysarg_path(&mut self, path: &[u8], reg: Reg) -> Result<(), i32> {
+        self.written.push((reg, path.to_vec()));
         Ok(())
     }
 
     fn translate_path(
         &mut self,
-        _dir_fd: i32,
+        dir_fd: i32,
         path: &[u8],
-        _deref_final: bool,
+        deref_final: bool,
     ) -> Result<Vec<u8>, i32> {
-        Ok(path.to_vec())
+        self.translations.push((dir_fd, path.to_vec(), deref_final));
+        let mut translated = b"/host".to_vec();
+        translated.extend_from_slice(path);
+        Ok(translated)
     }
 
     fn keep_bound_file(&mut self, host_path: &[u8], guest_path: &[u8]) -> i32 {
@@ -320,4 +335,82 @@ fn the_host_handles_the_other_cases() {
     // Without a specific case, the C's default does nothing.
     host.specific = None;
     assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+}
+
+#[test]
+fn a_single_path_argument_is_translated_relative_to_the_cwd() {
+    let mut host = Host {
+        sysnum: pr("chmod"),
+        paths: vec![(Reg::Arg1, b"file".to_vec())],
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.translations, [(-100, b"file".to_vec(), true)]);
+    assert_eq!(host.written, [(Reg::Arg1, b"/hostfile".to_vec())]);
+
+    // lstat(2) does not follow the final component.
+    host.sysnum = pr("lstat");
+    host.translations.clear();
+    host.written.clear();
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.translations, [(-100, b"file".to_vec(), false)]);
+}
+
+#[test]
+fn a_dir_fd_path_is_translated_relative_to_its_directory() {
+    let mut host = Host {
+        sysnum: pr("newfstatat"),
+        paths: vec![(Reg::Arg2, b"name".to_vec())],
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 3;
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.translations, [(3, b"name".to_vec(), true)]);
+
+    // AT_SYMLINK_NOFOLLOW: the final component is not followed.
+    host.translations.clear();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg4)] = 0x100;
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.translations, [(3, b"name".to_vec(), false)]);
+}
+
+#[test]
+fn an_empty_path_with_at_empty_path_is_the_cwd() {
+    let mut host = Host {
+        sysnum: pr("faccessat2"),
+        // A NULL pointer reads as an empty path.
+        paths: vec![(Reg::Arg2, Vec::new())],
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = (-100i64) as u64;
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x2000;
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg4)] = 0x1000;
+
+    // The path becomes ".", and is translated as such.
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.translations, [(-100, b".".to_vec(), true)]);
+
+    // Without AT_EMPTY_PATH, the empty path is left alone.
+    host.translations.clear();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg4)] = 0;
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert!(host.translations.is_empty());
+}
+
+#[test]
+fn an_unreadable_path_is_an_error() {
+    let mut host = Host {
+        sysnum: pr("chmod"),
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+
+    // No path in memory: -EFAULT, as the C.
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), -14);
+    assert!(host.translations.is_empty());
 }
