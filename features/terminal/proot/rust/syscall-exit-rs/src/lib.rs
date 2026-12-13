@@ -160,6 +160,26 @@ pub fn getcwd_exit<T: ExitTracee>(tracee: &mut T) -> ExitAction {
     }
 }
 
+/// The syscalls of the `PR_fchdir`/`PR_chdir`/`PR_unshare`/`PR_setns`/
+/// `PR_mount`/`PR_umount`/`PR_umount2`/`PR_pivot_root` group of
+/// `translate_syscall_exit()`: fully emulated ones, whose result is always 0.
+pub fn is_fully_emulated_syscall(c_name: &str) -> bool {
+    matches!(
+        c_name,
+        "fchdir" | "chdir" | "unshare" | "setns" | "mount" | "umount" | "umount2" | "pivot_root"
+    )
+}
+
+/// Port of that group of cases: the tracee always sees a 0 return value,
+/// even on kernels where the `SYSCALL_AVOIDER` trick leaks `-ENOSYS`.
+pub fn fully_emulated_exit(c_name: &str) -> ExitAction {
+    if is_fully_emulated_syscall(c_name) {
+        ExitAction::UpdateResult(0)
+    } else {
+        ExitAction::Done
+    }
+}
+
 /// Port of the `PR_statfs`/`PR_statfs64` case of `translate_syscall_exit()`:
 /// possibly fake that /dev/shm is living on tmpfs. `is_statfs64` selects the
 /// 64-bit variant, whose structure address is the third argument.
@@ -346,11 +366,11 @@ where
     }
 
     // Update the virtual current working directory.
-    let cwd = match path_string_rs::substitute_path_prefix(&cwd, old_length, &new_path[..new_length])
-    {
-        Ok(cwd) => cwd,
-        Err(status) => return ExitAction::UpdateResult(status),
-    };
+    let cwd =
+        match path_string_rs::substitute_path_prefix(&cwd, old_length, &new_path[..new_length]) {
+            Ok(cwd) => cwd,
+            Err(status) => return ExitAction::UpdateResult(status),
+        };
     tracee.set_cwd(&cwd);
 
     ExitAction::UpdateResult(0)
@@ -843,6 +863,13 @@ mod tests {
         tracee.regs.original[index(ExitReg::Arg2)] = 0x1234;
         assert_eq!(ioctl_exit(&mut tracee, -13), ExitAction::Done);
         assert_eq!(tracee.regs.current[index(ExitReg::Result)], 7);
+    }
+
+    #[test]
+    fn a_fully_emulated_syscall_answers_zero() {
+        assert_eq!(fully_emulated_exit("chdir"), ExitAction::UpdateResult(0));
+        assert_eq!(fully_emulated_exit("mount"), ExitAction::UpdateResult(0));
+        assert_eq!(fully_emulated_exit("open"), ExitAction::Done);
     }
 
     #[test]
