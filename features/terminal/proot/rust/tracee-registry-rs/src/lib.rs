@@ -26,6 +26,8 @@ pub struct Tracee {
     pub terminated: bool,
     /// `killall_on_exit`.
     pub killall_on_exit: bool,
+    /// `clone`.
+    pub clone: bool,
     /// `extensions`: the number of extensions attached.  The list itself
     /// lives in extension-rs's `ExtensionRegistry`, keyed by pid: the
     /// registry only needs to know whether there is one (the C tests
@@ -159,6 +161,62 @@ impl Tracees {
     /// TALLOC_FREE runs `remove_tracee`'s destructor, which unlinks them).
     pub fn free_terminated_tracees(&mut self) {
         self.entries.retain(|tracee| !tracee.terminated);
+    }
+
+    /// `get_execve_tracee(leader)`: an execve(2) from a thread makes that
+    /// thread the process the leader was, then frees the leader.
+    ///
+    /// `former_pid` is the PTRACE_GETEVENTMSG answer (0 or an error when
+    /// the caller couldn't read it): the leader is returned as is when it
+    /// is 0, the leader itself, or a thread that isn't registered.
+    ///
+    /// Returns the pid of the tracee to use from now on.
+    pub fn get_execve_tracee(&mut self, leader_pid: i32, former_pid: i64) -> i32 {
+        if former_pid == 0 || former_pid as i32 == leader_pid {
+            return leader_pid;
+        }
+        let former_pid = former_pid as i32;
+        if !self.entries.iter().any(|tracee| tracee.pid == former_pid) {
+            return leader_pid;
+        }
+        let Some(leader) = self
+            .entries
+            .iter()
+            .find(|tracee| tracee.pid == leader_pid)
+            .cloned()
+        else {
+            return leader_pid;
+        };
+
+        // From now on, the thread is the process the leader was.  The C
+        // re-parents to the thread pointer; parents are pids here, and the
+        // thread takes the leader's pid below, so it stays `leader_pid`.
+        for relative in &mut self.entries {
+            if relative.parent == Some(leader_pid) {
+                relative.parent = Some(leader_pid);
+            }
+        }
+
+        let thread_index = self
+            .entries
+            .iter()
+            .position(|tracee| tracee.pid == former_pid)
+            .expect("found above");
+        let leader_index = self
+            .entries
+            .iter()
+            .position(|tracee| tracee.pid == leader_pid)
+            .expect("found above");
+        self.entries[thread_index].pid = leader.pid;
+        self.entries[thread_index].vpid = leader.vpid;
+        self.entries[thread_index].parent = leader.parent;
+        self.entries[thread_index].clone = leader.clone;
+        self.entries[thread_index].killall_on_exit = leader.killall_on_exit;
+
+        // Not terminate_tracee(): the process isn't over.  The leader is
+        // freed by identity: the thread now has the same pid.
+        self.entries.remove(leader_index);
+        leader_pid
     }
 
     /// The list part of `remove_tracee()` for one entry: unlink it, and
@@ -300,6 +358,36 @@ mod tests {
         assert_eq!(tracees.next_after(1).unwrap().pid, 2);
         assert_eq!(tracees.next_after(3), None);
         assert_eq!(tracees.next_after(42), None);
+    }
+
+    #[test]
+    fn execve_from_a_thread_hands_the_leader_over() {
+        let mut tracees = Tracees::new();
+        tracees.new_tracee(10);
+        tracees.new_tracee(11);
+        tracees.new_tracee(12);
+        // 12 is a child of the leader 10.
+        tracees.get_tracee(None, 12, false).unwrap().parent = Some(10);
+        // The leader's fields are the ones the thread takes over.
+        tracees.get_tracee(None, 11, false).unwrap().killall_on_exit = false;
+        tracees.get_tracee(None, 10, false).unwrap().clone = true;
+        tracees.get_tracee(None, 10, false).unwrap().killall_on_exit = true;
+
+        // No former pid, or the leader itself: nothing changes.
+        assert_eq!(tracees.get_execve_tracee(10, 0), 10);
+        assert_eq!(tracees.get_execve_tracee(10, 10), 10);
+        // An unknown thread: nothing changes.
+        assert_eq!(tracees.get_execve_tracee(10, 99), 10);
+
+        // The thread 11 becomes the process the leader 10 was.
+        assert_eq!(tracees.get_execve_tracee(10, 11), 10);
+        assert_eq!(tracees.len(), 2);
+        let thread = tracees.iter().find(|tracee| tracee.pid == 10).unwrap();
+        assert!(thread.clone);
+        assert!(thread.killall_on_exit);
+        let relative = tracees.iter().find(|tracee| tracee.pid == 12).unwrap();
+        assert_eq!(relative.parent, Some(10));
+        assert!(tracees.iter().all(|tracee| tracee.pid != 11));
     }
 
     #[test]

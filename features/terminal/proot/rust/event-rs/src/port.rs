@@ -1163,6 +1163,502 @@ pub fn restart_tracee(
     true
 }
 
+/// Expected wait options of a ptracee, for [`expected_wait_clone`]: the
+/// `__WALL | __WNOTHREAD` a `waitpid` of a clone needs.
+pub const WALL: u64 = 0x4000_0000;
+pub const WNOTHREAD: u64 = 0x2000_0000;
+
+/// `EXPECTED_WAIT_CLONE(options, ptracee)`: the ptracer's wait options
+/// match this ptracee (a clone is not waited for without `__WALL`).
+pub fn expected_wait_clone(options: u64, is_clone: bool) -> bool {
+    !is_clone || (options & (WALL | WNOTHREAD)) == (WALL | WNOTHREAD)
+}
+
+/// `PTRACEE.event4.*`: an event the ptracee has pending for someone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Event {
+    pub value: i32,
+    pub pending: bool,
+}
+
+/// What [`handle_ptracee_event`] asks the caller to do next.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum PtraceeEventAction {
+    /// The ptracee is kept stopped until its ptracer restarts it.
+    #[default]
+    KeepStopped,
+    /// The ptracee is let through: PRoot handles it as usual.
+    LetThrough,
+    /// The event was fully emulated: the ptracee was restarted, stop the loop
+    /// iteration on it.
+    Restarted,
+}
+
+/// The state [`handle_ptracee_event`] works on: one tracee that a guest
+/// ptracer traces.
+pub struct PtraceeEventContext<'a> {
+    /// `PTRACEE.event4.proot`.
+    pub event4_proot: &'a mut Event,
+    /// `PTRACEE.event4.ptracer`.
+    pub event4_ptracer: &'a mut Event,
+    /// `PTRACEE.options`.
+    pub options: u64,
+    /// `PTRACEE.ignore_syscalls`.
+    pub ignore_syscalls: bool,
+    /// `PTRACEE.ignore_loader_syscalls`.
+    pub ignore_loader_syscalls: bool,
+    /// `PTRACEE.tracing_started`.
+    pub tracing_started: &'a mut bool,
+    /// Whether the ptracee is in its sysexit stage (`IS_IN_SYSEXIT`).
+    pub in_sysexit: bool,
+    /// `ptracee->pid`.
+    pub ptracee_pid: i32,
+    /// `PTRACEE.clone` (from `ptracee->clone`).
+    pub is_clone: bool,
+    /// `PTRACER.wait_pid`.
+    pub wait_pid: i32,
+    /// `PTRACER.wait_options`.
+    pub wait_options: u64,
+    /// `ptracer->pid`.
+    pub ptracer_pid: i32,
+}
+
+/// What [`handle_ptracee_event`] needs from the rest of PRoot.
+pub trait PtraceeEventHooks {
+    /// `handle_tracee_event(ptracee, event)`: the computed signal.
+    fn handle_tracee_event(&mut self, event: i32) -> i32;
+    /// `seccomp_event_happens_after_enter_sigtrap()`.
+    fn seccomp_event_happens_after_enter_sigtrap(&self) -> bool;
+    /// `restart_tracee(ptracee, signal)`: whether it was restarted.
+    fn restart_tracee(&mut self, signal: i32) -> bool;
+    /// `kill(ptracer->pid, SIGCHLD)`.
+    fn kill_ptracer_sigchld(&mut self);
+    /// `update_wait_status(ptracer, ptracee)`: -errno on error, 0 when the
+    /// wait is restarted, otherwise the ptracee's pid.
+    fn update_wait_status(&mut self) -> Result<i32, i32>;
+    /// `chain_next_syscall(ptracer)`.
+    fn chain_next_syscall(&mut self);
+    /// `poke_reg(ptracer, SYSARG_RESULT, status)`.
+    fn poke_sysarg_result(&mut self, status: i32);
+    /// `push_regs(ptracer)`.
+    fn push_regs(&mut self);
+    /// `PTRACER.wait_pid = 0`.
+    fn clear_wait_pid(&mut self);
+    /// `restart_tracee(ptracer, 0)`: whether it was restarted.
+    fn restart_ptracer(&mut self) -> bool;
+}
+
+/// Port of `bool handle_ptracee_event(Tracee *ptracee, int event)`
+/// (`ptrace/wait.c`): the event of a ptracee a guest ptracer is tracing.
+///
+/// Returns what the event loop does next: keep the ptracee stopped, hand it
+/// over to PRoot's own event handling, or stop here (it was restarted).
+pub fn handle_ptracee_event(
+    context: &mut PtraceeEventContext,
+    hooks: &mut dyn PtraceeEventHooks,
+    event: i32,
+) -> PtraceeEventAction {
+    let mut event = event;
+    let mut handled_by_proot_first = false;
+    let mut handled_by_proot_first_may_suppress = false;
+
+    // Remember what the event initially was, PRoot handles it later.
+    context.event4_proot.value = event;
+    context.event4_proot.pending = true;
+
+    // By default, the ptracee is kept stopped until its ptracer restarts it.
+    let mut keep_stopped = true;
+
+    if wifstopped(event) {
+        match (event & 0xfff00) >> 8 {
+            s if s == signal::SIGTRAP + 0x80 => {
+                if context.ignore_syscalls || context.ignore_loader_syscalls {
+                    return PtraceeEventAction::LetThrough;
+                }
+                if (context.options & ptrace::O_TRACESYSGOOD) == 0 {
+                    event &= !(0x80 << 8);
+                }
+                handled_by_proot_first = context.in_sysexit;
+            }
+            s if s == (signal::SIGTRAP | ptrace::EVENT_FORK << 8)
+                || s == (signal::SIGTRAP | ptrace::EVENT_VFORK << 8)
+                || s == (signal::SIGTRAP | ptrace::EVENT_VFORK_DONE << 8)
+                || s == (signal::SIGTRAP | ptrace::EVENT_CLONE << 8)
+                || s == (signal::SIGTRAP | ptrace::EVENT_EXIT << 8)
+                || s == (signal::SIGTRAP | ptrace::EVENT_EXEC << 8) =>
+            {
+                let option = match s {
+                    s if s == (signal::SIGTRAP | ptrace::EVENT_FORK << 8) => ptrace::O_TRACEFORK,
+                    s if s == (signal::SIGTRAP | ptrace::EVENT_VFORK << 8) => ptrace::O_TRACEVFORK,
+                    s if s == (signal::SIGTRAP | ptrace::EVENT_VFORK_DONE << 8) => {
+                        ptrace::O_TRACEVFORKDONE
+                    }
+                    s if s == (signal::SIGTRAP | ptrace::EVENT_CLONE << 8) => ptrace::O_TRACECLONE,
+                    s if s == (signal::SIGTRAP | ptrace::EVENT_EXIT << 8) => ptrace::O_TRACEEXIT,
+                    _ => ptrace::O_TRACEEXEC,
+                };
+                if (context.options & option) == 0 {
+                    return PtraceeEventAction::LetThrough;
+                }
+                *context.tracing_started = true;
+                handled_by_proot_first = true;
+            }
+            s if s == (signal::SIGTRAP | ptrace::EVENT_SECCOMP2 << 8)
+                || s == (signal::SIGTRAP | ptrace::EVENT_SECCOMP << 8) =>
+            {
+                // Not supported [yet?] under ptrace emulation.
+                return PtraceeEventAction::LetThrough;
+            }
+            s if s == signal::SIGSYS => {
+                handled_by_proot_first = true;
+                handled_by_proot_first_may_suppress = true;
+            }
+            _ => {
+                *context.tracing_started = true;
+            }
+        }
+    }
+    // Not really alive anymore: restart it whether its ptracer waits for it
+    // or not, so it isn't left in limbo.
+    else if wifexited(event) || wifsignaled(event) {
+        *context.tracing_started = true;
+        keep_stopped = false;
+    }
+
+    // A process is traced from the first received signal, not from
+    // TRACEME.
+    if !*context.tracing_started {
+        return PtraceeEventAction::LetThrough;
+    }
+
+    // Under some circumstances, PRoot handles the event first.
+    if handled_by_proot_first {
+        let signal = hooks.handle_tracee_event(context.event4_proot.value);
+        context.event4_proot.value = signal;
+
+        if handled_by_proot_first_may_suppress {
+            // The seccomp policy blocked a syscall PRoot emulates: don't
+            // notify the ptracer and resume the ptracee.
+            if signal == 0 {
+                if hooks.seccomp_event_happens_after_enter_sigtrap() {
+                    if context.ignore_syscalls {
+                        hooks.restart_tracee(0);
+                        return PtraceeEventAction::Restarted;
+                    }
+                    // The ptracer was already notified about the entry
+                    // before it was known to be blocked: notify the exit.
+                    context.event4_proot.value = 0;
+                    event = if (context.options & ptrace::O_TRACESYSGOOD) != 0 {
+                        (signal::SIGTRAP | 0x80) << 8 | 0x7f
+                    } else {
+                        signal::SIGTRAP << 8 | 0x7f
+                    };
+                } else {
+                    hooks.restart_tracee(0);
+                    return PtraceeEventAction::Restarted;
+                }
+            }
+        }
+    }
+
+    // Remember the new event, the ptracer's translate_ptrace_exit()
+    // restarts the ptracee from it.
+    context.event4_ptracer.value = event;
+    context.event4_ptracer.pending = true;
+
+    // Notify the ptracer asynchronously, as the kernel does.
+    hooks.kill_ptracer_sigchld();
+
+    // wait_pid is set by translate_wait_exit() when no ptracee event was
+    // pending when the ptracer started to wait.
+    if (context.wait_pid == -1 || context.wait_pid == context.ptracee_pid)
+        && expected_wait_clone(context.wait_options, context.is_clone)
+    {
+        let status = hooks.update_wait_status();
+        match status {
+            Ok(0) => hooks.chain_next_syscall(),
+            Ok(status) => hooks.poke_sysarg_result(status),
+            Err(error) => hooks.poke_sysarg_result(error),
+        }
+
+        // Write the ptracer's register cache back.
+        hooks.push_regs();
+
+        // Restart the ptracer.
+        hooks.clear_wait_pid();
+        if !hooks.restart_ptracer() {
+            keep_stopped = false;
+        }
+
+        return if keep_stopped {
+            PtraceeEventAction::KeepStopped
+        } else {
+            PtraceeEventAction::LetThrough
+        };
+    }
+
+    if keep_stopped {
+        PtraceeEventAction::KeepStopped
+    } else {
+        PtraceeEventAction::LetThrough
+    }
+}
+
+#[cfg(test)]
+mod ptracee_event_tests {
+    use super::*;
+
+    struct Hooks {
+        handled: Vec<i32>,
+        computed: i32,
+        restarts: Vec<i32>,
+        kills: u32,
+        wait_status: Result<i32, i32>,
+        chained: u32,
+        poked: Vec<i32>,
+        pushes: u32,
+        wait_pid: i32,
+        restart_ptracer: bool,
+    }
+
+    impl Default for Hooks {
+        fn default() -> Self {
+            Self {
+                handled: Vec::new(),
+                computed: 0,
+                restarts: Vec::new(),
+                kills: 0,
+                wait_status: Ok(0),
+                chained: 0,
+                poked: Vec::new(),
+                pushes: 0,
+                wait_pid: 0,
+                restart_ptracer: false,
+            }
+        }
+    }
+
+    impl PtraceeEventHooks for Hooks {
+        fn handle_tracee_event(&mut self, event: i32) -> i32 {
+            self.handled.push(event);
+            self.computed
+        }
+        fn seccomp_event_happens_after_enter_sigtrap(&self) -> bool {
+            true
+        }
+        fn restart_tracee(&mut self, signal: i32) -> bool {
+            self.restarts.push(signal);
+            true
+        }
+        fn kill_ptracer_sigchld(&mut self) {
+            self.kills += 1;
+        }
+        fn update_wait_status(&mut self) -> Result<i32, i32> {
+            self.wait_status
+        }
+        fn chain_next_syscall(&mut self) {
+            self.chained += 1;
+        }
+        fn poke_sysarg_result(&mut self, status: i32) {
+            self.poked.push(status);
+        }
+        fn push_regs(&mut self) {
+            self.pushes += 1;
+        }
+        fn clear_wait_pid(&mut self) {
+            self.wait_pid = 0;
+        }
+        fn restart_ptracer(&mut self) -> bool {
+            self.restart_ptracer
+        }
+    }
+
+    fn setup<'a>(
+        event4_proot: &'a mut Event,
+        event4_ptracer: &'a mut Event,
+        tracing_started: &'a mut bool,
+    ) -> PtraceeEventContext<'a> {
+        PtraceeEventContext {
+            event4_proot,
+            event4_ptracer,
+            options: ptrace::O_TRACESYSGOOD | ptrace::O_TRACEFORK,
+            ignore_syscalls: false,
+            ignore_loader_syscalls: false,
+            tracing_started,
+            in_sysexit: false,
+            ptracee_pid: 20,
+            is_clone: false,
+            wait_pid: -1,
+            wait_options: 0,
+            ptracer_pid: 10,
+        }
+    }
+
+    #[test]
+    fn syscall_stops_are_handled_by_proot_first() {
+        let mut event4_proot = Event::default();
+        let mut event4_ptracer = Event::default();
+        let mut tracing_started = true;
+        let mut context = setup(&mut event4_proot, &mut event4_ptracer, &mut tracing_started);
+        context.in_sysexit = true;
+        let mut hooks = Hooks {
+            wait_status: Ok(0),
+            restart_ptracer: true,
+            ..Hooks::default()
+        };
+        let action = handle_ptracee_event(
+            &mut context,
+            &mut hooks,
+            (signal::SIGTRAP | 0x80) << 8 | 0x7f,
+        );
+        assert_eq!(action, PtraceeEventAction::KeepStopped);
+        assert_eq!(hooks.handled, vec![(signal::SIGTRAP | 0x80) << 8 | 0x7f]);
+        assert_eq!(event4_ptracer.value, (signal::SIGTRAP | 0x80) << 8 | 0x7f);
+        assert!(event4_ptracer.pending);
+        assert_eq!(hooks.kills, 1);
+        assert_eq!(hooks.chained, 1);
+        assert_eq!(hooks.pushes, 1);
+        assert_eq!(hooks.wait_pid, 0);
+    }
+
+    #[test]
+    fn ignored_syscalls_are_let_through() {
+        let mut event4_proot = Event::default();
+        let mut event4_ptracer = Event::default();
+        let mut tracing_started = true;
+        let mut context = setup(&mut event4_proot, &mut event4_ptracer, &mut tracing_started);
+        context.ignore_syscalls = true;
+        let mut hooks = Hooks::default();
+        assert_eq!(
+            handle_ptracee_event(
+                &mut context,
+                &mut hooks,
+                (signal::SIGTRAP | 0x80) << 8 | 0x7f
+            ),
+            PtraceeEventAction::LetThrough
+        );
+        assert!(hooks.handled.is_empty());
+    }
+
+    #[test]
+    fn untraced_events_are_let_through() {
+        let mut event4_proot = Event::default();
+        let mut event4_ptracer = Event::default();
+        let mut tracing_started = true;
+        let mut context = setup(&mut event4_proot, &mut event4_ptracer, &mut tracing_started);
+        // PTRACE_O_TRACEVFORK is not set.
+        let mut hooks = Hooks::default();
+        assert_eq!(
+            handle_ptracee_event(
+                &mut context,
+                &mut hooks,
+                ((signal::SIGTRAP | ptrace::EVENT_VFORK << 8) << 8) | 0x7f
+            ),
+            PtraceeEventAction::LetThrough
+        );
+    }
+
+    #[test]
+    fn trace_events_mark_tracing_started() {
+        let mut event4_proot = Event::default();
+        let mut event4_ptracer = Event::default();
+        let mut tracing_started = false;
+        let mut context = setup(&mut event4_proot, &mut event4_ptracer, &mut tracing_started);
+        let mut hooks = Hooks {
+            wait_status: Ok(20),
+            restart_ptracer: true,
+            ..Hooks::default()
+        };
+        // A stop status: (SIGTRAP | EVENT << 8) << 8 | 0x7f.
+        let event = ((signal::SIGTRAP | ptrace::EVENT_FORK << 8) << 8) | 0x7f;
+        assert_eq!(
+            handle_ptracee_event(&mut context, &mut hooks, event),
+            PtraceeEventAction::KeepStopped
+        );
+        assert!(tracing_started);
+        assert_eq!(hooks.handled, vec![event]);
+    }
+
+    #[test]
+    fn a_first_signal_starts_tracing() {
+        let mut event4_proot = Event::default();
+        let mut event4_ptracer = Event::default();
+        let mut tracing_started = false;
+        let mut context = setup(&mut event4_proot, &mut event4_ptracer, &mut tracing_started);
+        let mut hooks = Hooks {
+            wait_status: Ok(20),
+            restart_ptracer: true,
+            ..Hooks::default()
+        };
+        // SIGSTOP: the default case.
+        assert_eq!(
+            handle_ptracee_event(&mut context, &mut hooks, 19 | 0x7f),
+            PtraceeEventAction::KeepStopped
+        );
+        assert!(tracing_started);
+        assert!(hooks.handled.is_empty());
+        assert_eq!(event4_ptracer.value, 19 | 0x7f);
+    }
+
+    #[test]
+    fn an_unwaited_ptracee_keeps_the_ptracer_stopped() {
+        let mut event4_proot = Event::default();
+        let mut event4_ptracer = Event::default();
+        let mut tracing_started = true;
+        let mut context = setup(&mut event4_proot, &mut event4_ptracer, &mut tracing_started);
+        // The ptracer waits for another pid.
+        context.wait_pid = 21;
+        let mut hooks = Hooks::default();
+        assert_eq!(
+            handle_ptracee_event(&mut context, &mut hooks, 19 | 0x7f),
+            PtraceeEventAction::KeepStopped
+        );
+        assert_eq!(hooks.kills, 1);
+        assert_eq!(hooks.pushes, 0);
+    }
+
+    #[test]
+    fn a_failed_ptracer_restart_lets_it_through() {
+        let mut event4_proot = Event::default();
+        let mut event4_ptracer = Event::default();
+        let mut tracing_started = true;
+        let mut context = setup(&mut event4_proot, &mut event4_ptracer, &mut tracing_started);
+        let mut hooks = Hooks {
+            wait_status: Ok(20),
+            restart_ptracer: false,
+            ..Hooks::default()
+        };
+        assert_eq!(
+            handle_ptracee_event(&mut context, &mut hooks, 19 | 0x7f),
+            PtraceeEventAction::LetThrough
+        );
+    }
+
+    #[test]
+    fn seccomp_events_are_let_through() {
+        let mut event4_proot = Event::default();
+        let mut event4_ptracer = Event::default();
+        let mut tracing_started = true;
+        let mut context = setup(&mut event4_proot, &mut event4_ptracer, &mut tracing_started);
+        let mut hooks = Hooks::default();
+        assert_eq!(
+            handle_ptracee_event(
+                &mut context,
+                &mut hooks,
+                ((signal::SIGTRAP | ptrace::EVENT_SECCOMP << 8) << 8) | 0x7f
+            ),
+            PtraceeEventAction::LetThrough
+        );
+    }
+
+    #[test]
+    fn expected_wait_clone_needs_wall_for_clones() {
+        assert!(expected_wait_clone(0, false));
+        assert!(!expected_wait_clone(0, true));
+        assert!(expected_wait_clone(WALL | WNOTHREAD, true));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
