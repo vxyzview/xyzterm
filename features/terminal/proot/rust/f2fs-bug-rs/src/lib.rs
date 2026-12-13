@@ -302,3 +302,169 @@ fn random_suffix(attempt: u32) -> u32 {
     let count = COUNTER.fetch_add(1, Ordering::Relaxed);
     (nanos ^ std::process::id() ^ count.wrapping_mul(0x9e37) ^ attempt) & 0xff_ffff
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_base() -> PathBuf {
+        std::env::temp_dir()
+    }
+
+    #[test]
+    fn a_normal_filesystem_is_clean() {
+        let outcome = probe_f2fs_bug(&temp_base());
+        assert_eq!(outcome, ProbeOutcome::Clean, "{outcome:?}");
+        assert!(!outcome.is_bug());
+    }
+
+    #[test]
+    fn an_existing_third_name_is_the_bug() {
+        // A filesystem where "aA" already exists (case-insensitive) gives
+        // EEXIST when the third file is opened with O_CREAT.
+        let mut opens = 0;
+        let outcome = probe_f2fs_bug_with(&temp_base(), &mut |path, mode| {
+            opens += 1;
+            match opens {
+                1 | 2 => std_open(path, mode),
+                3 => Err(EEXIST),
+                _ => unreachable!(),
+            }
+        });
+        assert_eq!(outcome, ProbeOutcome::BugDetected);
+        assert!(outcome.is_bug());
+    }
+
+    #[test]
+    fn an_unexpected_errno_is_a_diagnostic() {
+        let mut opens = 0;
+        let outcome = probe_f2fs_bug_with(&temp_base(), &mut |path, mode| {
+            opens += 1;
+            match opens {
+                1 | 2 => std_open(path, mode),
+                3 => Err(13), // EACCES
+                _ => unreachable!(),
+            }
+        });
+        match outcome {
+            ProbeOutcome::Diagnostics(messages) => {
+                assert!(messages[0].contains("errno=13"), "{messages:?}");
+            }
+            other => panic!("unexpected outcome {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_second_file_failing_warns_about_case_insensitivity() {
+        let mut opens = 0;
+        let outcome = probe_f2fs_bug_with(&temp_base(), &mut |path, mode| {
+            opens += 1;
+            match opens {
+                1 => std_open(path, mode),
+                _ => Err(EEXIST),
+            }
+        });
+        match outcome {
+            ProbeOutcome::Diagnostics(messages) => {
+                assert!(messages[0].contains("case-insensitive"), "{messages:?}");
+            }
+            other => panic!("unexpected outcome {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_failing_first_file_is_reported() {
+        let outcome = probe_f2fs_bug_with(&temp_base(), &mut |_, _| Err(13));
+        match outcome {
+            ProbeOutcome::Diagnostics(messages) => {
+                assert!(messages[0].contains("first file"), "{messages:?}");
+            }
+            other => panic!("unexpected outcome {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_probe_cleans_up_after_itself() {
+        // A private base: the other tests create their directories in the
+        // shared temp directory at the same time.
+        let base = TempDirectory::create(&temp_base()).unwrap();
+        for _ in 0..3 {
+            assert_eq!(probe_f2fs_bug(base.path()), ProbeOutcome::Clean);
+        }
+        assert_eq!(fs::read_dir(base.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn the_workaround_reads_the_environment() {
+        // The variable is process-wide; this is the only test that sets it
+        // (edition 2021: set_var is safe).
+        std::env::set_var("PROOT_F2FS_WORKAROUND", "0");
+        let (workaround, outcome) = F2fsWorkaround::detect(&temp_base());
+        assert!(!workaround.is_enabled());
+        assert!(outcome.is_none());
+        std::env::remove_var("PROOT_F2FS_WORKAROUND");
+
+        std::env::set_var("PROOT_F2FS_WORKAROUND", "1");
+        let (workaround, outcome) = F2fsWorkaround::detect(&temp_base());
+        assert!(workaround.is_enabled());
+        assert!(outcome.is_none());
+        std::env::remove_var("PROOT_F2FS_WORKAROUND");
+
+        let (workaround, outcome) = F2fsWorkaround::detect(&temp_base());
+        assert!(!workaround.is_enabled());
+        assert_eq!(outcome, Some(ProbeOutcome::Clean));
+    }
+
+    #[test]
+    fn the_skip_needs_the_workaround_and_an_unlisted_name() {
+        let disabled = F2fsWorkaround { enabled: false };
+        assert!(!should_skip_file_access_due_to_f2fs_bug(
+            &disabled,
+            Path::new("/nonexistent/name")
+        ));
+
+        // A file that is listed is never skipped.
+        let dir = TempDirectory::create(&temp_base()).unwrap();
+        let path = dir.path().join("listed");
+        fs::write(&path, b"x").unwrap();
+        assert!(!should_skip_file_access_due_to_f2fs_bug(
+            &F2fsWorkaround { enabled: true },
+            &path
+        ));
+        assert!(should_skip_file_access_due_to_f2fs_bug(
+            &F2fsWorkaround { enabled: true },
+            &dir.path().join("not-listed")
+        ));
+
+        // An unlistable directory is not skipped either.
+        assert!(!should_skip_file_access_due_to_f2fs_bug(
+            &F2fsWorkaround { enabled: true },
+            Path::new("/definitely/not/a/directory/file")
+        ));
+    }
+
+    #[test]
+    fn dirname_and_basename_follow_libc() {
+        assert_eq!(dirname(Path::new("/a/b/c")), PathBuf::from("/a/b"));
+        assert_eq!(dirname(Path::new("/a")), PathBuf::from("/"));
+        assert_eq!(dirname(Path::new("a")), PathBuf::from("."));
+        assert_eq!(dirname(Path::new("///")), PathBuf::from("/"));
+        assert_eq!(dirname(Path::new("/a/b/")), PathBuf::from("/a"));
+
+        assert_eq!(basename(Path::new("/a/b/c")), std::ffi::OsString::from("c"));
+        assert_eq!(basename(Path::new("/a/b/")), std::ffi::OsString::from("b"));
+        assert_eq!(basename(Path::new("/")), std::ffi::OsString::from("/"));
+        assert_eq!(basename(Path::new("")), std::ffi::OsString::from("."));
+    }
+
+    #[test]
+    fn the_temp_directory_is_private_and_removed() {
+        let dir = TempDirectory::create(&temp_base()).unwrap();
+        let path = dir.path().to_path_buf();
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+        assert!(path.exists());
+        drop(dir);
+        assert!(!path.exists());
+    }
+}

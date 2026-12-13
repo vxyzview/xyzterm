@@ -77,7 +77,7 @@ pub fn match_argument(arg: &str, options: &[&[Argument]]) -> Result<Match, Parse
             }
 
             // Value coalesced with its option.
-            if rest.starts_with(argument.separator) {
+            if !rest.is_empty() && rest.starts_with(argument.separator) {
                 return Ok(Match::Value(argument));
             }
 
@@ -237,4 +237,186 @@ pub fn expand_front_variable(string: &str, getenv: impl Fn(&str) -> Option<Strin
     };
 
     format!("{expanded}{}", &string[suffix..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROOTFS: Argument = Argument {
+        name: "-r",
+        separator: ' ',
+        takes_value: true,
+    };
+    const ROOTFS_LONG: Argument = Argument {
+        name: "--rootfs",
+        separator: '=',
+        takes_value: true,
+    };
+    const VERBOSE: Argument = Argument {
+        name: "-v",
+        separator: '\0',
+        takes_value: false,
+    };
+    const BIND: Argument = Argument {
+        name: "-b",
+        separator: ' ',
+        takes_value: true,
+    };
+    const BIND_LONG: Argument = Argument {
+        name: "--bind",
+        separator: '=',
+        takes_value: true,
+    };
+
+    fn options() -> Vec<&'static [Argument]> {
+        vec![
+            &[ROOTFS, ROOTFS_LONG],
+            &[VERBOSE],
+            &[BIND, BIND_LONG],
+        ]
+    }
+
+    fn argv(args: &[&str]) -> Vec<String> {
+        args.iter().map(|arg| arg.to_string()).collect()
+    }
+
+    #[test]
+    fn matches_the_first_alias_in_table_order() {
+        assert_eq!(match_argument("-r", &options()), Ok(Match::NextArgument));
+        assert_eq!(match_argument("-v", &options()), Ok(Match::NoValue));
+        assert_eq!(
+            match_argument("--rootfs=/tmp", &options()),
+            Ok(Match::Value(ROOTFS_LONG))
+        );
+        // Coalesced: the value follows the separator itself.
+        assert_eq!(
+            match_argument("-r /tmp", &options()),
+            Ok(Match::Value(ROOTFS))
+        );
+        // A bare name of a valued option takes the next argument.
+        assert_eq!(match_argument("-r", &options()), Ok(Match::NextArgument));
+        // But a short option's value cannot be glued without its ' '.
+        assert_eq!(
+            match_argument("-r/tmp", &options()),
+            Err(ParseError::Separator(ROOTFS))
+        );
+    }
+
+    #[test]
+    fn rejects_a_missing_separator_and_unknown_options() {
+        // "-v" takes no value: "-vx" is an ambiguity error, not "-v".
+        assert_eq!(
+            match_argument("-vx", &options()),
+            Err(ParseError::Separator(VERBOSE))
+        );
+        // A '='-separated option needs its '='.
+        assert_eq!(
+            match_argument("--rootfs /tmp", &options()),
+            Err(ParseError::Separator(ROOTFS_LONG))
+        );
+        assert_eq!(match_argument("-x", &options()), Err(ParseError::Unknown));
+        assert_eq!(match_argument("", &options()), Err(ParseError::Unknown));
+    }
+
+    #[test]
+    fn a_space_separated_option_takes_the_next_argument() {
+        let steps = parse_arguments(&argv(&["proot", "-r", "/tmp", "-v", "ls"]), &options())
+            .expect("valid command line");
+        assert_eq!(
+            steps,
+            vec![
+                Step::Separated {
+                    arg: ROOTFS,
+                    index: 1
+                },
+                Step::SeparatedValue {
+                    arg: ROOTFS,
+                    index: 2
+                },
+                Step::NoValue { index: 3 },
+                Step::Command { index: 4 },
+            ]
+        );
+    }
+
+    #[test]
+    fn coalesced_and_no_value_options_need_no_next_argument() {
+        let steps = parse_arguments(&argv(&["proot", "--bind=/tmp", "-v"]), &options())
+            .expect("valid command line");
+        assert_eq!(
+            steps,
+            vec![
+                Step::Coalesced {
+                    arg: BIND_LONG,
+                    index: 1
+                },
+                Step::NoValue { index: 2 },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_short_option_as_last_argument_misses_its_value() {
+        assert_eq!(
+            parse_arguments(&argv(&["proot", "-r"]), &options()),
+            Err(StepError {
+                index: 1,
+                error: ParseError::MissingValue
+            })
+        );
+    }
+
+    #[test]
+    fn the_first_non_option_is_the_command() {
+        let steps = parse_arguments(&argv(&["proot", "ls", "-r"]), &options())
+            .expect("valid command line");
+        assert_eq!(steps, vec![Step::Command { index: 1 }]);
+    }
+
+    #[test]
+    fn errors_carry_their_argument_index() {
+        assert_eq!(
+            parse_arguments(&argv(&["proot", "-v", "-x"]), &options()),
+            Err(StepError {
+                index: 2,
+                error: ParseError::Unknown
+            })
+        );
+    }
+
+    #[test]
+    fn error_messages_follow_the_c_text() {
+        assert_eq!(
+            ParseError::Separator(ROOTFS_LONG).message("--rootfs /tmp"),
+            "option '--rootfs' and its value must be separated by '='."
+        );
+        assert_eq!(ParseError::Unknown.message("-x"), "unknown option '-x'.");
+        assert_eq!(
+            ParseError::MissingValue.message("-r"),
+            "missing value for option '-r'."
+        );
+    }
+
+    #[test]
+    fn integers_follow_strtol() {
+        assert_eq!(parse_integer("42"), Some(42));
+        assert_eq!(parse_integer(" -7"), Some(-7));
+        assert_eq!(parse_integer("+3x"), Some(3));
+        assert_eq!(parse_integer("x3"), None);
+        assert_eq!(parse_integer(""), None);
+        assert_eq!(parse_integer("99999999999999999999"), None);
+        // An int truncates the long, as the C assignment does.
+        assert_eq!(parse_integer_option("4294967298"), Some(2));
+    }
+
+    #[test]
+    fn front_variables_expand() {
+        let env = |name: &str| (name == "HOME").then(|| "/home/ced".to_string());
+        assert_eq!(expand_front_variable("$HOME", env), "/home/ced");
+        assert_eq!(expand_front_variable("$HOME/x", env), "/home/ced/x");
+        assert_eq!(expand_front_variable("$NOPE/x", env), "$NOPE/x");
+        assert_eq!(expand_front_variable("/x", env), "/x");
+        assert_eq!(expand_front_variable("$", env), "$");
+    }
 }

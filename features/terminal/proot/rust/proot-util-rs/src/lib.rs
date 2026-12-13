@@ -179,3 +179,109 @@ pub fn stack_limit_increase(tracee_stack_limit: u64, proot_stack: Rlimit64) -> O
         rlim_max: proot_stack.rlim_max,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kernel_releases_pack_like_the_c() {
+        assert_eq!(parse_kernel_release("5.10.0-android"), (5 << 16) + (10 << 8));
+        assert_eq!(parse_kernel_release("4.19.113"), (4 << 16) + (19 << 8) + 113);
+        assert_eq!(parse_kernel_release("6.1"), (6 << 16) + (1 << 8));
+        assert_eq!(parse_kernel_release(""), 0);
+        assert_eq!(parse_kernel_release(" 7.2x"), (7 << 16) + (2 << 8));
+        // The fields are unsigned: 256 is 0x100, so the minor's 0x100
+        // spills into the major's field.
+        assert_eq!(parse_kernel_release("1.256.1"), (2 << 16) + 1);
+        // And the packing is an int addition: ULONG_MAX saturates and wraps.
+        assert_eq!(
+            parse_kernel_release("18446744073709551616.1"),
+            ((u64::MAX as u32) << 16).wrapping_add(1 << 8) as i32
+        );
+    }
+
+    #[test]
+    fn prefixes_match_byte_by_byte() {
+        assert!(hasprefix("", "anything"));
+        assert!(hasprefix("/usr", "/usr/local"));
+        // A prefix, even without a separator, still matches.
+        assert!(hasprefix("/usr", "/usrlocal"));
+        assert!(!hasprefix("/us", "/"));
+        assert!(hasprefix("abc", "abc"));
+    }
+
+    #[test]
+    fn kompat_needs_an_expected_release_in_between() {
+        let actual = parse_kernel_release("4.14.0");
+        let virtual_release = parse_kernel_release("5.10.0");
+        assert!(needs_kompat(
+            actual,
+            virtual_release,
+            parse_kernel_release("5.4.0")
+        ));
+        // Already supported by the actual kernel.
+        assert!(!needs_kompat(
+            actual,
+            virtual_release,
+            parse_kernel_release("4.9.0")
+        ));
+        // Above what the tracee is told.
+        assert!(!needs_kompat(
+            actual,
+            virtual_release,
+            parse_kernel_release("6.0.0")
+        ));
+    }
+
+    #[test]
+    fn message_types_match_the_receiver_filter() {
+        // A zero filter takes any type.
+        assert!(sysvipc_msg_match(7, 0, 0));
+        // A positive filter takes exactly its type.
+        assert!(sysvipc_msg_match(7, 7, 0));
+        assert!(!sysvipc_msg_match(7, 8, 0));
+        // A negative filter takes every type up to its absolute value.
+        assert!(sysvipc_msg_match(3, -3, 0));
+        assert!(!sysvipc_msg_match(4, -3, 0));
+        // MSG_EXCEPT inverts the answer.
+        assert!(!sysvipc_msg_match(7, 0, MSG_EXCEPT));
+        assert!(sysvipc_msg_match(7, 8, MSG_EXCEPT));
+    }
+
+    #[test]
+    fn setrlimit_stack_limits() {
+        // Only RLIMIT_STACK is translated.
+        assert_eq!(tracee_stack_limit(true, 1, 0x1000, 8 << 20, false), None);
+        // prlimit with a NULL address has nothing to read.
+        assert_eq!(tracee_stack_limit(true, RLIMIT_STACK, 0, 0, false), None);
+        assert_eq!(
+            tracee_stack_limit(true, RLIMIT_STACK, 0x1000, 8 << 20, false),
+            Some(8 << 20)
+        );
+        // setrlimit: a 32-on-64 tracee's -1 is widened to RLIM_INFINITY.
+        assert_eq!(
+            tracee_stack_limit(false, RLIMIT_STACK, 0x1000, u64::from(u32::MAX), true),
+            Some(RLIM_INFINITY)
+        );
+        assert_eq!(
+            tracee_stack_limit(false, RLIMIT_STACK, 0x1000, u64::from(u32::MAX), false),
+            Some(u64::from(u32::MAX))
+        );
+
+        // PRoot's soft limit only grows, and the hard limit is kept.
+        let proot_stack = Rlimit64 {
+            rlim_cur: 8 << 20,
+            rlim_max: RLIM_INFINITY,
+        };
+        assert_eq!(stack_limit_increase(8 << 20, proot_stack), None);
+        assert_eq!(stack_limit_increase(1 << 20, proot_stack), None);
+        assert_eq!(
+            stack_limit_increase(16 << 20, proot_stack),
+            Some(Rlimit64 {
+                rlim_cur: 16 << 20,
+                rlim_max: RLIM_INFINITY
+            })
+        );
+    }
+}

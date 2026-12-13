@@ -75,46 +75,11 @@ pub fn join_paths(paths: &[Option<&str>]) -> Result<String, i32> {
 /// concatenation and the same `-ENAMETOOLONG` checks as [`join_paths`], for
 /// paths that are not UTF-8. `None` parts are skipped.
 pub fn join_paths_bytes(paths: &[Option<&[u8]>]) -> Result<Vec<u8>, i32> {
-    let mut result: Vec<u8> = Vec::new();
-    let mut status = 0;
-
-    for path in paths.iter().flatten() {
-        let path_length = path.len();
-        let length = result.len();
-
-        // A new path separator is needed.
-        if length > 0 && result.last() != Some(&b'/') && path.first() != Some(&b'/') {
-            if length + path_length + 1 + 1 >= PATH_MAX {
-                status = -36; // -ENAMETOOLONG
-                break;
-            }
-            result.push(b'/');
-            result.extend_from_slice(path);
-        }
-        // There are already two path separators.
-        else if length > 0 && result.last() == Some(&b'/') && path.first() == Some(&b'/') {
-            if length + path_length - 1 + 1 >= PATH_MAX {
-                status = -36; // -ENAMETOOLONG
-                break;
-            }
-            result.extend_from_slice(&path[1..]);
-        }
-        // There's already one path separator, or result is empty.
-        else {
-            if length + path_length + 1 >= PATH_MAX {
-                status = -36; // -ENAMETOOLONG
-                break;
-            }
-            result.extend_from_slice(path);
-        }
-
-        status = 0;
-    }
-
-    if status < 0 {
-        return Err(status);
-    }
-    Ok(result)
+    let paths: Vec<Option<&str>> = paths
+        .iter()
+        .map(|path| path.and_then(|path| std::str::from_utf8(path).ok()))
+        .collect();
+    join_paths(&paths).map(String::into_bytes)
 }
 
 /// Port of `substitute_path_prefix()`: replace the first `old_prefix_length`
