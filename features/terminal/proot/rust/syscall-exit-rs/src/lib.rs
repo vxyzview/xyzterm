@@ -81,6 +81,8 @@ pub trait ExitTracee {
     fn pid(&self) -> i32;
     /// `tracee->fs->cwd`, the guest current working directory.
     fn cwd(&self) -> &[u8];
+    /// Replace `tracee->fs->cwd` (the rename(2) exit stage follows it).
+    fn set_cwd(&mut self, cwd: &[u8]);
     /// `tracee->fs->covered_cwd`, when the working directory is covered by
     /// a mount point.
     fn covered_cwd(&self) -> Option<&[u8]>;
@@ -263,6 +265,96 @@ pub struct ProcFd {
 /// What the extension notification `READLINK_PROC_FD` may do to the noted
 /// descriptor, see link2symlink-rs's `readlink_proc_fd()`.
 pub type ReadlinkProcFdCallback<'a> = &'a mut dyn FnMut(&mut ProcFd) -> Result<(), i32>;
+
+/// Port of the `PR_rename`/`PR_renameat` case of `translate_syscall_exit()`:
+/// when the renamed path is the current working directory, follow it to its
+/// new name, so the guest cwd stays the directory it is.
+///
+/// `is_rename` tells rename(2) from renameat(2), `result` is the kernel's
+/// answer. `read_path(address)` is the C's `read_path()`, `detranslate_path`
+/// turns the host path back into the guest one (no referer), returning the C
+/// status (length including the NUL, or 0), and `compare_paths` is
+/// path-string-rs's.
+pub fn rename_exit<T, R, D>(
+    tracee: &mut T,
+    is_rename: bool,
+    result: i32,
+    mut read_path: R,
+    mut detranslate_path: D,
+) -> ExitAction
+where
+    T: ExitTracee,
+    R: FnMut(u64) -> Result<Vec<u8>, i32>,
+    D: FnMut(&mut Vec<u8>) -> Result<i32, i32>,
+{
+    use path_string_rs::Comparison;
+
+    // Error reported by the kernel.
+    if result < 0 {
+        return ExitAction::Done;
+    }
+
+    let (old_reg, new_reg) = if is_rename {
+        (ExitReg::Arg1, ExitReg::Arg2)
+    } else {
+        (ExitReg::Arg2, ExitReg::Arg4)
+    };
+
+    // Get the old path, then convert it to the same "point-of-view" as the
+    // guest cwd.
+    let mut old_path = match read_path(tracee.regs().peek(false, old_reg)) {
+        Ok(path) => path,
+        Err(status) => return ExitAction::UpdateResult(status),
+    };
+    let status = match detranslate_path(&mut old_path) {
+        Ok(status) => status,
+        Err(status) => return ExitAction::UpdateResult(status),
+    };
+    let old_length = if status > 0 {
+        status as usize - 1
+    } else {
+        old_path.len()
+    };
+
+    // Nothing special to do if the moved path is not the current working
+    // directory.
+    let cwd = tracee.cwd().to_vec();
+    let comparison = path_string_rs::compare_paths(&old_path, &cwd);
+    if comparison != Comparison::Path1IsPrefix && comparison != Comparison::PathsAreEqual {
+        return ExitAction::UpdateResult(0);
+    }
+
+    // Get the new path, then convert it to the same "point-of-view" as the
+    // guest cwd.
+    let mut new_path = match read_path(tracee.regs().peek(false, new_reg)) {
+        Ok(path) => path,
+        Err(status) => return ExitAction::UpdateResult(status),
+    };
+    let status = match detranslate_path(&mut new_path) {
+        Ok(status) => status,
+        Err(status) => return ExitAction::UpdateResult(status),
+    };
+    let new_length = if status > 0 {
+        status as usize - 1
+    } else {
+        new_path.len()
+    };
+
+    // Sanity check.
+    if cwd.len() >= PATH_MAX {
+        return ExitAction::UpdateResult(0);
+    }
+
+    // Update the virtual current working directory.
+    let cwd = match path_string_rs::substitute_path_prefix(&cwd, old_length, &new_path[..new_length])
+    {
+        Ok(cwd) => cwd,
+        Err(status) => return ExitAction::UpdateResult(status),
+    };
+    tracee.set_cwd(&cwd);
+
+    ExitAction::UpdateResult(0)
+}
 
 /// Port of the `PR_readlink`/`PR_readlinkat` case of `translate_syscall_exit()`.
 ///
@@ -532,6 +624,10 @@ mod tests {
             &self.cwd
         }
 
+        fn set_cwd(&mut self, cwd: &[u8]) {
+            self.cwd = cwd.to_vec();
+        }
+
         fn covered_cwd(&self) -> Option<&[u8]> {
             self.covered_cwd.as_deref()
         }
@@ -578,6 +674,72 @@ mod tests {
         fn shadow_new_pipe(&mut self, read_fd: i32) {
             self.pipes.push(read_fd);
         }
+    }
+
+    #[test]
+    fn renaming_the_cwd_follows_it() {
+        let mut tracee = Tracee {
+            cwd: b"/home/user".to_vec(),
+            ..Tracee::default()
+        };
+        // The two paths, one after the other in memory.
+        let old_at = 0u64;
+        let new_at = b"/root/home/user\0".len() as u64;
+        tracee.regs.current[index(ExitReg::Arg1)] = old_at;
+        tracee.regs.current[index(ExitReg::Arg2)] = new_at;
+        tracee.memory = b"/root/home/user\0/root/home/other\0".to_vec();
+
+        // The host paths are detranslated as they are (the root is "/").
+        fn read_path(memory: &[u8], address: u64) -> Result<Vec<u8>, i32> {
+            let rest = &memory[address as usize..];
+            let end = rest.iter().position(|&b| b == 0).unwrap();
+            Ok(rest[..end].to_vec())
+        }
+        fn detranslate(path: &mut Vec<u8>) -> Result<i32, i32> {
+            assert!(path.starts_with(b"/root"));
+            *path = path[5..].to_vec();
+            Ok(path.len() as i32 + 1)
+        }
+
+        let memory = tracee.memory.clone();
+        assert_eq!(
+            rename_exit(
+                &mut tracee,
+                true,
+                0,
+                |address| read_path(&memory, address),
+                detranslate
+            ),
+            ExitAction::UpdateResult(0)
+        );
+        assert_eq!(tracee.cwd, b"/home/other");
+
+        // Renaming something else leaves the cwd alone.
+        tracee.cwd = b"/home/user".to_vec();
+        let memory = b"/root/tmp/a\0/root/tmp/b\0".to_vec();
+        assert_eq!(
+            rename_exit(
+                &mut tracee,
+                true,
+                0,
+                |address| read_path(&memory, address),
+                detranslate
+            ),
+            ExitAction::UpdateResult(0)
+        );
+        assert_eq!(tracee.cwd, b"/home/user");
+
+        // A failed rename(2) is left alone.
+        assert_eq!(
+            rename_exit(
+                &mut tracee,
+                true,
+                -2,
+                |address| read_path(&memory, address),
+                detranslate
+            ),
+            ExitAction::Done
+        );
     }
 
     #[test]
