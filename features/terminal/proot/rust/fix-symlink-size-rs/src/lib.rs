@@ -6167,16 +6167,19 @@ pub fn sysexit_end_id_result(
     sysnum: Sysnum,
     result: i32,
     arg1: u64,
-    config: &FakeId,
+    _config: &FakeId,
 ) -> Option<u64> {
     match sysnum {
-        Sysnum::getuid | Sysnum::getuid32 => Some(config.ruid as u64),
-        Sysnum::getgid | Sysnum::getgid32 => Some(config.rgid as u64),
-        Sysnum::geteuid | Sysnum::geteuid32 => Some(config.euid as u64),
-        Sysnum::getegid | Sysnum::getegid32 => Some(config.egid as u64),
+        // The getters are answered at enter, see dispatch_sysenter(): the C
+        // has nothing to do here either.
+        Sysnum::getuid | Sysnum::getuid32 => None,
+        Sysnum::getgid | Sysnum::getgid32 => None,
+        Sysnum::geteuid | Sysnum::geteuid32 => None,
+        Sysnum::getegid | Sysnum::getegid32 => None,
         // getresuid/getresgid write three ids to memory, see poke_mem_id().
         Sysnum::getresuid | Sysnum::getresuid32 | Sysnum::getresgid | Sysnum::getresgid32 => None,
-        Sysnum::umask => Some(config.umask as u64),
+        // The old mask is the syscall's own answer, poked at enter.
+        Sysnum::umask => None,
         // The prctl(PR_SET_KEEPCAPS) mirror is a config side effect, left to
         // the caller (it needs arg2, not arg1), and it answers nothing.
         Sysnum::prctl => None,
@@ -6184,6 +6187,116 @@ pub fn sysexit_end_id_result(
             let _ = (result, arg1);
             None
         }
+    }
+}
+
+/// What [`dispatch_sysenter`] asks the caller to do for the syscall the
+/// tracee is entering.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SysenterAction {
+    /// Let the syscall run as is.
+    Nothing,
+    /// The syscall is fully emulated: set its number to `sysnum` (the C's
+    /// `PR_void`) and answer `result` at once (poked in SYSARG_RESULT).
+    AnswerAtEnter { sysnum: i32, result: u64 },
+    /// Force PRoot to intercept the exit stage of the syscall too.
+    RequestSysexit,
+}
+
+/// Port of the switch of `static int handle_sysenter_end(Tracee *tracee,
+/// Config *config)` (`extension/fake_id0/fake_id0.c`) for the syscalls that
+/// are not delegated to another handler: the id syscalls, prctl, socket,
+/// getsockopt, setgroups and getgroups.
+///
+/// `sysnum` is the ORIGINAL syscall number, `arg1` its SYSARG_1 (the prctl
+/// operation), `audit_socket` the answer of [`is_audit_socket`] for a socket
+/// (see [`peercred_optval`] with it for getsockopt), `void_sysnum` the
+/// syscall number of the C's `PR_void`.
+pub fn dispatch_sysenter(
+    sysnum: Sysnum,
+    arg1: u64,
+    audit_socket: bool,
+    peercred_optval: Option<u64>,
+    config: &FakeId,
+    void_sysnum: i32,
+) -> SysenterAction {
+    /// `PR_SET_KEEPCAPS`.
+    const PR_SET_KEEPCAPS: u64 = 8;
+
+    match sysnum {
+        // These syscalls are fully emulated: their SIGSYS handler does the
+        // work, see dispatch_sigsys().
+        Sysnum::setuid
+        | Sysnum::setuid32
+        | Sysnum::setgid
+        | Sysnum::setgid32
+        | Sysnum::setreuid
+        | Sysnum::setreuid32
+        | Sysnum::setregid
+        | Sysnum::setregid32
+        | Sysnum::setresuid
+        | Sysnum::setresuid32
+        | Sysnum::setresgid
+        | Sysnum::setresgid32
+        | Sysnum::setfsuid
+        | Sysnum::setfsuid32
+        | Sysnum::setfsgid
+        | Sysnum::setfsgid32
+        | Sysnum::umask => SysenterAction::AnswerAtEnter {
+            sysnum: void_sysnum,
+            result: 0,
+        },
+
+        // The id getters don't depend on the kernel either.
+        Sysnum::getuid | Sysnum::getuid32 => SysenterAction::AnswerAtEnter {
+            sysnum: void_sysnum,
+            result: config.ruid as u64,
+        },
+        Sysnum::getgid | Sysnum::getgid32 => SysenterAction::AnswerAtEnter {
+            sysnum: void_sysnum,
+            result: config.rgid as u64,
+        },
+        Sysnum::geteuid | Sysnum::geteuid32 => SysenterAction::AnswerAtEnter {
+            sysnum: void_sysnum,
+            result: config.euid as u64,
+        },
+        Sysnum::getegid | Sysnum::getegid32 => SysenterAction::AnswerAtEnter {
+            sysnum: void_sysnum,
+            result: config.egid as u64,
+        },
+
+        // Their exit stage has work to do in the cases below.
+        Sysnum::prctl => {
+            if arg1 == PR_SET_KEEPCAPS {
+                SysenterAction::RequestSysexit
+            } else {
+                SysenterAction::Nothing
+            }
+        }
+        Sysnum::socket => {
+            if audit_socket {
+                SysenterAction::RequestSysexit
+            } else {
+                SysenterAction::Nothing
+            }
+        }
+        Sysnum::getsockopt => {
+            if peercred_optval.is_some() {
+                SysenterAction::RequestSysexit
+            } else {
+                SysenterAction::Nothing
+            }
+        }
+
+        // TODO in the C: the groups are not emulated yet.
+        Sysnum::setgroups | Sysnum::setgroups32 | Sysnum::getgroups | Sysnum::getgroups32 => {
+            SysenterAction::AnswerAtEnter {
+                sysnum: void_sysnum,
+                result: 0,
+            }
+        }
+
+        _ => SysenterAction::Nothing,
     }
 }
 
@@ -6278,27 +6391,106 @@ mod sigsys_tests {
             umask: 0o022,
             ..FakeId::default()
         };
-        assert_eq!(
-            sysexit_end_id_result(Sysnum::getuid, 0, 0, &config),
-            Some(1000)
-        );
-        assert_eq!(
-            sysexit_end_id_result(Sysnum::geteuid32, 0, 0, &config),
-            Some(1001)
-        );
-        assert_eq!(
-            sysexit_end_id_result(Sysnum::getgid, 0, 0, &config),
-            Some(2000)
-        );
-        assert_eq!(
-            sysexit_end_id_result(Sysnum::getegid, 0, 0, &config),
-            Some(2001)
-        );
-        // getresuid writes to memory, umask answers the stored mask.
+        // getresuid writes to memory; the getters are answered at enter.
         assert_eq!(sysexit_end_id_result(Sysnum::getresuid, 0, 0, &config), None);
+        assert_eq!(sysexit_end_id_result(Sysnum::getuid, 0, 0, &config), None);
+    }
+
+    #[test]
+    fn dispatch_sysenter_answers_the_getters() {
+        let config = FakeId {
+            ruid: 1000,
+            euid: 1001,
+            rgid: 2000,
+            egid: 2001,
+            ..FakeId::default()
+        };
         assert_eq!(
-            sysexit_end_id_result(Sysnum::umask, 0, 0o077, &config),
-            Some(0o022)
+            dispatch_sysenter(Sysnum::getuid, 0, false, None, &config, -1),
+            SysenterAction::AnswerAtEnter {
+                sysnum: -1,
+                result: 1000
+            }
+        );
+        assert_eq!(
+            dispatch_sysenter(Sysnum::geteuid32, 0, false, None, &config, -1),
+            SysenterAction::AnswerAtEnter {
+                sysnum: -1,
+                result: 1001
+            }
+        );
+        assert_eq!(
+            dispatch_sysenter(Sysnum::getgid, 0, false, None, &config, -1),
+            SysenterAction::AnswerAtEnter {
+                sysnum: -1,
+                result: 2000
+            }
+        );
+        assert_eq!(
+            dispatch_sysenter(Sysnum::getegid32, 0, false, None, &config, -1),
+            SysenterAction::AnswerAtEnter {
+                sysnum: -1,
+                result: 2001
+            }
+        );
+    }
+
+    #[test]
+    fn dispatch_sysenter_voids_the_setid_family() {
+        let config = FakeId::default();
+        for sysnum in [
+            Sysnum::setuid,
+            Sysnum::setgid32,
+            Sysnum::setresuid32,
+            Sysnum::setfsgid,
+            Sysnum::umask,
+            // The groups are a TODO in the C, voided all the same.
+            Sysnum::getgroups32,
+        ] {
+            assert_eq!(
+                dispatch_sysenter(sysnum, 0, false, None, &config, -1),
+                SysenterAction::AnswerAtEnter {
+                    sysnum: -1,
+                    result: 0
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn dispatch_sysenter_requests_the_exit_stage_when_needed() {
+        let config = FakeId::default();
+        // prctl: only PR_SET_KEEPCAPS has an exit stage.
+        assert_eq!(
+            dispatch_sysenter(Sysnum::prctl, 8, false, None, &config, -1),
+            SysenterAction::RequestSysexit
+        );
+        assert_eq!(
+            dispatch_sysenter(Sysnum::prctl, 15, false, None, &config, -1),
+            SysenterAction::Nothing
+        );
+        // socket: only an audit socket.
+        assert_eq!(
+            dispatch_sysenter(Sysnum::socket, 0, true, None, &config, -1),
+            SysenterAction::RequestSysexit
+        );
+        assert_eq!(
+            dispatch_sysenter(Sysnum::socket, 0, false, None, &config, -1),
+            SysenterAction::Nothing
+        );
+        // getsockopt: only for the peer credentials.
+        assert_eq!(
+            dispatch_sysenter(Sysnum::getsockopt, 0, false, Some(0x1000), &config, -1),
+            SysenterAction::RequestSysexit
+        );
+        assert_eq!(
+            dispatch_sysenter(Sysnum::getsockopt, 0, false, None, &config, -1),
+            SysenterAction::Nothing
+        );
+        // Anything else runs as is.
+        assert_eq!(
+            dispatch_sysenter(Sysnum::openat, 0, false, None, &config, -1),
+            SysenterAction::Nothing
         );
     }
 }
