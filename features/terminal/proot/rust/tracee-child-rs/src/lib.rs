@@ -13,8 +13,8 @@
 //! `adopt_held_children()`, `resolve_pending_child()`, `new_child()` (with
 //! `attach_child()`), `unshare_fs()` and `swap_config()`.
 //!
-//! Not ported here: `remove_tracee()`'s zombie/ptracer handling,
-//! `get_execve_tracee()` and the extension hooks (`inherit_extensions()`).
+//! Not ported here: `get_execve_tracee()` (tracee-registry-rs) and the
+//! extension hooks (`inherit_extensions()`, extension-rs).
 
 #![forbid(unsafe_code)]
 
