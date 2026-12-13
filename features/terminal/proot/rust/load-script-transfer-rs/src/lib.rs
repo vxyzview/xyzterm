@@ -248,15 +248,8 @@ pub fn build_load_script(
     let mut strings = Vec::new();
     strings.extend(string1);
     strings.push(0);
-    if string2_size != 0 {
-        strings.extend(
-            load_info
-                .interp
-                .as_ref()
-                .expect("string2_size != 0")
-                .user_path
-                .as_bytes(),
-        );
+    if let Some(interp) = &load_info.interp {
+        strings.extend(interp.user_path.as_bytes());
         strings.push(0);
     }
     if string3_size != 0 {

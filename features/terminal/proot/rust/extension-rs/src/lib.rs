@@ -224,7 +224,7 @@ impl Extensions {
     /// `new_extension(tracee, callback)`: prepend a new extension.
     pub fn new_extension(&mut self, callback: ExtensionCallback) -> &mut Extension {
         self.entries.insert(0, Extension::new(callback));
-        self.entries.first_mut().expect("just inserted")
+        &mut self.entries[0]
     }
 
     /// `get_extension(tracee, callback)`: the index of the extension of
@@ -300,7 +300,9 @@ pub fn initialize_extension(
     callback: ExtensionCallback,
     cli: Option<&str>,
 ) -> i32 {
-    let extensions = registry.get(tracee.pid, true).expect("created");
+    let Some(extensions) = registry.get(tracee.pid, true) else {
+        return -1;
+    };
     extensions.new_extension(callback);
     // The C passes the cli string as intptr_t; here it is interned so the
     // callback can read it back.

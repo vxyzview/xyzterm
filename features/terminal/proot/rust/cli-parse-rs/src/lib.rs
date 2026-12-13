@@ -25,8 +25,9 @@ pub enum Match {
     /// The value is coalesced with the name (`-r/tmp`, `--rootfs=/tmp`); the
     /// handler gets the rest of the argument.
     Value(Argument),
-    /// The option takes the next argument as its value (`-r /tmp`).
-    NextArgument,
+    /// The option takes the next argument as its value (`-r /tmp`); the
+    /// handler gets that argument.
+    NextArgument { argument: Argument },
 }
 
 /// The errors the C code reports while matching, with its messages.
@@ -87,7 +88,7 @@ pub fn match_argument(arg: &str, options: &[&[Argument]]) -> Result<Match, Parse
             }
 
             // Short option with a separated value.
-            return Ok(Match::NextArgument);
+            return Ok(Match::NextArgument { argument });
         }
     }
 
@@ -157,19 +158,7 @@ pub fn parse_arguments(argv: &[String], options: &[&[Argument]]) -> Result<Vec<S
                 arg: argument,
                 index: i,
             }),
-            Ok(Match::NextArgument) => {
-                // The alias that matched: the ' '-separated one.
-                let argument = options
-                    .iter()
-                    .flat_map(|aliases| aliases.iter())
-                    .find(|argument| {
-                        argument.takes_value
-                            && argument.separator == ' '
-                            && arg.starts_with(argument.name)
-                            && arg.len() == argument.name.len()
-                    })
-                    .copied()
-                    .expect("a NextArgument match implies a ' '-separated alias");
+            Ok(Match::NextArgument { argument }) => {
                 steps.push(Step::Separated {
                     arg: argument,
                     index: i,
@@ -283,7 +272,10 @@ mod tests {
 
     #[test]
     fn matches_the_first_alias_in_table_order() {
-        assert_eq!(match_argument("-r", &options()), Ok(Match::NextArgument));
+        assert_eq!(
+            match_argument("-r", &options()),
+            Ok(Match::NextArgument { argument: ROOTFS })
+        );
         assert_eq!(match_argument("-v", &options()), Ok(Match::NoValue));
         assert_eq!(
             match_argument("--rootfs=/tmp", &options()),
@@ -295,7 +287,10 @@ mod tests {
             Ok(Match::Value(ROOTFS))
         );
         // A bare name of a valued option takes the next argument.
-        assert_eq!(match_argument("-r", &options()), Ok(Match::NextArgument));
+        assert_eq!(
+            match_argument("-r", &options()),
+            Ok(Match::NextArgument { argument: ROOTFS })
+        );
         // But a short option's value cannot be glued without its ' '.
         assert_eq!(
             match_argument("-r/tmp", &options()),

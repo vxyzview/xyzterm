@@ -71,7 +71,12 @@ fn the_c_answers_are_kept() {
 
     // proot -r: missing value for option '-r' (decided after the loop: the
     // match itself is a short option expecting the next argument).
-    assert_eq!(match_argument("-r", &opts), Ok(Match::NextArgument));
+    assert_eq!(
+        match_argument("-r", &opts),
+        Ok(Match::NextArgument {
+            argument: ROOTFS[0]
+        })
+    );
 
     // proot --bind /tmp:/x: option '--bind' and its value must be separated by '='.
     // A bare --bind is that error: its separator is '=', not ' '.
@@ -105,7 +110,12 @@ fn the_c_answers_are_kept() {
     assert_eq!(match_argument("-h", &opts), Ok(Match::NoValue));
 
     // proot -v abc: option `-v` expects an integer value.
-    assert_eq!(match_argument("-v", &opts), Ok(Match::NextArgument));
+    assert_eq!(
+        match_argument("-v", &opts),
+        Ok(Match::NextArgument {
+            argument: VERBOSE[0]
+        })
+    );
     assert_eq!(parse_integer("abc"), None);
     assert_eq!(parse_integer(""), None);
     // strtol reads a number prefix and stops at the first non-digit.

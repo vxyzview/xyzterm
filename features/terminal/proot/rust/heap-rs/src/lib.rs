@@ -254,11 +254,11 @@ pub fn translate_brk_enter(state: &mut HeapState) {
 
         // Put the heap right after the BSS: bss->addr + bss->length is
         // already page aligned (add_mapping() in execve/enter.c).
-        let bss = tracee
-            .mappings
-            .last()
-            .copied()
-            .expect("load_info has at least one mapping");
+        // The C indexes the last mapping of load_info: it has at least
+        // one (the executable itself), nothing is done without one.
+        let Some(bss) = tracee.mappings.last().copied() else {
+            return;
+        };
         let new_brk_address = bss.addr.wrapping_add(bss.length);
 
         // I don't understand yet why mmap(2) fails (EFAULT) on

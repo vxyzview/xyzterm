@@ -525,13 +525,15 @@ impl SocketTranslator {
             }
         }
 
-        if let Err(code) = &status {
-            if (*code == -2 || *code == -20) && user_path.starts_with('/') {
-                return Ok(None);
+        let mut host_path = match status {
+            Ok(host_path) => host_path,
+            Err(code) => {
+                if (code == -2 || code == -20) && user_path.starts_with('/') {
+                    return Ok(None);
+                }
+                return Err(code);
             }
-            return Err(*code);
-        }
-        let mut host_path = status.expect("checked just above");
+        };
 
         // sun_path doesn't have to be null-terminated.
         if host_path.len() > SIZEOF_PATH {
