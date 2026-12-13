@@ -192,6 +192,44 @@ pub fn fetch_elf_aux_vectors(
     Ok(vectors)
 }
 
+/// `AT_EXECFN`, the type of the path of the program executed.
+pub const AT_EXECFN: u64 = 31;
+
+/// The `AT_NULL`-terminated vector `data` holds a `AT_EXECFN` entry among its
+/// first `data.len()` bytes: replace its value with `execfn_addr`. Port of the
+/// loop the read(2) and prctl(PR_GET_AUXV) exit stages share
+/// (`for (offset = 0; offset + entry_size <= result; offset += entry_size)`).
+///
+/// Returns whether the entry was found and patched.
+pub fn patch_execfn(data: &mut [u8], execfn_addr: u64, word_size: usize) -> bool {
+    let entry_size = 2 * word_size;
+    let mut offset = 0;
+    while offset + entry_size <= data.len() {
+        let r#type = read_word_at(&data[offset..], word_size);
+        if r#type == AT_NULL {
+            break;
+        }
+        if r#type == AT_EXECFN {
+            write_word_at(&mut data[offset + word_size..], execfn_addr, word_size);
+            return true;
+        }
+        offset += entry_size;
+    }
+    false
+}
+
+/// The first word of `data`, of the tracee's ABI.
+fn read_word_at(data: &[u8], word_size: usize) -> u64 {
+    let mut bytes = [0u8; 8];
+    bytes[..word_size].copy_from_slice(&data[..word_size]);
+    u64::from_ne_bytes(bytes)
+}
+
+/// Stores `value` as the first word of `data`, of the tracee's ABI.
+fn write_word_at(data: &mut [u8], value: u64, word_size: usize) {
+    data[..word_size].copy_from_slice(&value.to_ne_bytes()[..word_size]);
+}
+
 /// `store_word(tracee, data, index, value)`: stores `value` as the `index`-th
 /// word of `data`, an array of words of the tracee's ABI.
 pub fn store_word(data: &mut [u8], index: usize, value: u64, word_size: usize) {
@@ -536,5 +574,26 @@ mod tests {
         let mut data = [0u8; 8];
         store_word(&mut data, 0, 0x1_0000_0002, 4);
         assert_eq!(u32::from_ne_bytes(data[0..4].try_into().unwrap()), 2);
+    }
+
+    #[test]
+    fn the_execfn_entry_is_patched() {
+        // AT_PHDR, then AT_EXECFN, then AT_NULL.
+        let mut data = vec![0u8; 6 * 8];
+        store_word(&mut data, 0, 3, 8);
+        store_word(&mut data, 1, 0x1000, 8);
+        store_word(&mut data, 2, AT_EXECFN, 8);
+        store_word(&mut data, 3, 0x2000, 8);
+        store_word(&mut data, 4, AT_NULL, 8);
+
+        assert!(patch_execfn(&mut data, 0xfeed, 8));
+        assert_eq!(read_word_at(&data[16..], 8), AT_EXECFN);
+        assert_eq!(read_word_at(&data[24..], 8), 0xfeed);
+
+        // No AT_EXECFN entry: nothing changes.
+        let mut data = vec![0u8; 4 * 8];
+        store_word(&mut data, 0, 3, 8);
+        store_word(&mut data, 2, AT_NULL, 8);
+        assert!(!patch_execfn(&mut data, 0xfeed, 8));
     }
 }
