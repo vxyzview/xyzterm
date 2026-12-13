@@ -6095,3 +6095,210 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// What [`dispatch_sigsys`] asks the caller to do with the tracee after it
+/// dispatched the syscall the seccomp filter trapped.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SigsysAction {
+    /// The syscall is not one fake_id0 emulates: the C returns 0 and the
+    /// SIGSYS is delivered to the tracee.
+    NotHandled,
+    /// The emulation answered: `result` is to be poked in SYSARG_RESULT
+    /// (0 for a successful set-id, -EPERM for a refused one, the previous
+    /// file-system id for setfsuid/setfsgid).
+    Answered(u64),
+    /// chroot(2): apply the emulated chroot at `address`, permitted only to
+    /// the emulated root.
+    EmulatedChroot { address: u64, permitted: bool },
+}
+/// Port of `static int handle_sigsys(Tracee *tracee, Config *config)`
+/// (`extension/fake_id0/fake_id0.c`): the syscall trapped by the seccomp
+/// filter, emulated by fake_id0 (the C always returns 0).
+///
+/// The set-id syscalls read their arguments from the CURRENT bank: `args`
+/// holds SYSARG_1..SYSARG_3 as the macros peek them, and `config` is updated
+/// as the C macros do (the caller pokes the answer).
+pub fn dispatch_sigsys(sysnum: Sysnum, args: &[u64; 3], config: &mut FakeId) -> SigsysAction {
+    let id = args[0] as u32;
+    let real = args[0] as u32;
+    let effective = args[1] as u32;
+    let saved = args[2] as u32;
+
+    let status = match sysnum {
+        Sysnum::setuid | Sysnum::setuid32 => set_xid(id, config),
+        Sysnum::setgid | Sysnum::setgid32 => set_xid(id, config),
+        Sysnum::setreuid | Sysnum::setreuid32 => set_rexid(real, effective, config),
+        Sysnum::setregid | Sysnum::setregid32 => set_rexid(real, effective, config),
+        Sysnum::setresuid | Sysnum::setresuid32 => set_resxid(real, effective, saved, config),
+        Sysnum::setresgid | Sysnum::setresgid32 => set_resxid(real, effective, saved, config),
+        Sysnum::setfsuid | Sysnum::setfsuid32 => {
+            return SigsysAction::Answered(set_fsxid(id, config) as u64)
+        }
+        Sysnum::setfsgid | Sysnum::setfsgid32 => {
+            return SigsysAction::Answered(set_fsgid(id, config) as u64)
+        }
+        Sysnum::chroot => {
+            return SigsysAction::EmulatedChroot {
+                address: args[0],
+                permitted: config.euid == 0,
+            }
+        }
+        _ => return SigsysAction::NotHandled,
+    };
+
+    // The C macros poke 0 in SYSARG_RESULT and return 0, or return -EPERM.
+    match status {
+        Ok(()) => SigsysAction::Answered(0),
+        Err(_) => SigsysAction::Answered((-1i64) as u64),
+    }
+}
+
+/// Port of the id answers of `static int handle_sysexit_end(Tracee *tracee,
+/// Config *config)` (`extension/fake_id0/fake_id0.c`): what the exit stage of
+/// the getter and set-id syscalls pokes in SYSARG_RESULT.
+///
+/// `sysnum` is the ORIGINAL syscall number, `result` the kernel's answer
+/// (CURRENT SYSARG_RESULT) and `arg1` the ORIGINAL SYSARG_1 (the prctl
+/// operation). The getresuid/getresgid memory writes and the umask/prctl side
+/// effects are left to the caller.
+///
+/// Returns the value to poke, if any.
+pub fn sysexit_end_id_result(
+    sysnum: Sysnum,
+    result: i32,
+    arg1: u64,
+    config: &FakeId,
+) -> Option<u64> {
+    match sysnum {
+        Sysnum::getuid | Sysnum::getuid32 => Some(config.ruid as u64),
+        Sysnum::getgid | Sysnum::getgid32 => Some(config.rgid as u64),
+        Sysnum::geteuid | Sysnum::geteuid32 => Some(config.euid as u64),
+        Sysnum::getegid | Sysnum::getegid32 => Some(config.egid as u64),
+        // getresuid/getresgid write three ids to memory, see poke_mem_id().
+        Sysnum::getresuid | Sysnum::getresuid32 | Sysnum::getresgid | Sysnum::getresgid32 => None,
+        Sysnum::umask => Some(config.umask as u64),
+        // The prctl(PR_SET_KEEPCAPS) mirror is a config side effect, left to
+        // the caller (it needs arg2, not arg1), and it answers nothing.
+        Sysnum::prctl => None,
+        _ => {
+            let _ = (result, arg1);
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod sigsys_tests {
+    use super::*;
+
+    #[test]
+    fn dispatch_sigsys_emulates_the_setid_family() {
+        // A non-root emulated process can't become someone else.
+        let mut config = FakeId {
+            ruid: 2000,
+            euid: 2000,
+            suid: 2000,
+            ..FakeId::default()
+        };
+        assert_eq!(
+            dispatch_sigsys(Sysnum::setuid, &[0, 0, 0], &mut config),
+            SigsysAction::Answered((-1i64) as u64)
+        );
+        // But it can become itself.
+        assert_eq!(
+            dispatch_sigsys(Sysnum::setuid, &[2000, 0, 0], &mut config),
+            SigsysAction::Answered(0)
+        );
+        // Emulated root may: setresuid(1, 2, 3).
+        let mut config = FakeId::default();
+        assert_eq!(
+            dispatch_sigsys(Sysnum::setresuid, &[1, 2, 3], &mut config),
+            SigsysAction::Answered(0)
+        );
+        assert_eq!(
+            (config.ruid, config.euid, config.fsuid, config.suid),
+            (1, 2, 2, 3)
+        );
+    }
+
+    #[test]
+    fn dispatch_sigsys_answers_the_previous_fs_id() {
+        let mut config = FakeId {
+            euid: 0,
+            fsuid: 1000,
+            ..FakeId::default()
+        };
+        // Root may set the file-system uid; the previous one is answered.
+        assert_eq!(
+            dispatch_sigsys(Sysnum::setfsuid, &[2000, 0, 0], &mut config),
+            SigsysAction::Answered(1000)
+        );
+        assert_eq!(config.fsuid, 2000);
+    }
+
+    #[test]
+    fn dispatch_sigsys_chroot_is_only_permitted_to_root() {
+        let mut user = FakeId {
+            euid: 2000,
+            ..FakeId::default()
+        };
+        assert_eq!(
+            dispatch_sigsys(Sysnum::chroot, &[0x1000, 0, 0], &mut user),
+            SigsysAction::EmulatedChroot {
+                address: 0x1000,
+                permitted: false
+            }
+        );
+        let mut root = FakeId::default();
+        assert_eq!(
+            dispatch_sigsys(Sysnum::chroot, &[0x1000, 0, 0], &mut root),
+            SigsysAction::EmulatedChroot {
+                address: 0x1000,
+                permitted: true
+            }
+        );
+    }
+
+    #[test]
+    fn dispatch_sigsys_leaves_other_syscalls_alone() {
+        let mut config = FakeId::default();
+        assert_eq!(
+            dispatch_sigsys(Sysnum::openat, &[0, 0, 0], &mut config),
+            SigsysAction::NotHandled
+        );
+    }
+
+    #[test]
+    fn the_getters_answer_the_emulated_ids() {
+        let config = FakeId {
+            ruid: 1000,
+            euid: 1001,
+            rgid: 2000,
+            egid: 2001,
+            umask: 0o022,
+            ..FakeId::default()
+        };
+        assert_eq!(
+            sysexit_end_id_result(Sysnum::getuid, 0, 0, &config),
+            Some(1000)
+        );
+        assert_eq!(
+            sysexit_end_id_result(Sysnum::geteuid32, 0, 0, &config),
+            Some(1001)
+        );
+        assert_eq!(
+            sysexit_end_id_result(Sysnum::getgid, 0, 0, &config),
+            Some(2000)
+        );
+        assert_eq!(
+            sysexit_end_id_result(Sysnum::getegid, 0, 0, &config),
+            Some(2001)
+        );
+        // getresuid writes to memory, umask answers the stored mask.
+        assert_eq!(sysexit_end_id_result(Sysnum::getresuid, 0, 0, &config), None);
+        assert_eq!(
+            sysexit_end_id_result(Sysnum::umask, 0, 0o077, &config),
+            Some(0o022)
+        );
+    }
+}
