@@ -180,6 +180,109 @@ pub fn stack_limit_increase(tracee_stack_limit: u64, proot_stack: Rlimit64) -> O
     })
 }
 
+/// Port of `dtoo()` (`extension/fake_id0/helper_functions.c`): read a number
+/// as decimal digits and give its octal representation as if it were octal --
+/// `dtoo(0o644) == 644`. The C loops on `n % 8`, so a negative input keeps C's
+/// truncating division semantics.
+pub fn dtoo(mut n: i32) -> i32 {
+    let mut octal = 0;
+    let mut i = 1;
+    while n != 0 {
+        let rem = n % 8;
+        n /= 8;
+        octal += rem * i;
+        i *= 10;
+    }
+    octal
+}
+
+/// Port of `otod()` (`extension/fake_id0/helper_functions.c`): the inverse of
+/// [`dtoo`] -- read the decimal digits of `n` as an octal number and give its
+/// value -- `otod(755) == 0o755`.
+pub fn otod(mut n: i32) -> i32 {
+    let mut decimal = 0;
+    let mut i = 0;
+    while n != 0 {
+        let rem = n % 10;
+        n /= 10;
+        let pow = 8i32.pow(i);
+        decimal += rem * pow;
+        i += 1;
+    }
+    decimal
+}
+
+/// Port of `get_name()`: the final component of `path` (after the last '/'),
+/// or the whole path when there is no '/'.
+pub fn get_name(path: &str) -> &str {
+    match path.rfind('/') {
+        Some(index) => &path[index + 1..],
+        None => path,
+    }
+}
+
+/// Port of `get_dir_path()`: `path` without its final component. Trailing
+/// separators are skipped first, and a path of one character (or "/") is left
+/// as is.
+pub fn get_dir_path(path: &str) -> String {
+    let mut bytes = path.as_bytes().to_vec();
+    let mut offset = bytes.len().wrapping_sub(1);
+    if bytes.is_empty() {
+        return String::new();
+    }
+    if offset > 0 {
+        // Skip trailing path separators.
+        while offset > 1 && bytes[offset] == b'/' {
+            offset -= 1;
+        }
+        // Search for the previous path separator.
+        while offset > 1 && bytes[offset] != b'/' {
+            offset -= 1;
+        }
+        // Cut the end of the string before the last component.
+        bytes[offset] = 0;
+    }
+    let end = bytes.iter().position(|&byte| byte == 0).unwrap_or(bytes.len());
+    String::from_utf8(bytes[..end].to_vec()).unwrap_or_default()
+}
+
+/// The tag between a path's directory and its final component for its meta
+/// file (`META_TAG` in `extension/fake_id0/helper_functions.h`).
+pub const META_TAG: &str = ".proot-meta-file.";
+
+/// The size of the C `PATH_MAX` buffers.
+const PATH_MAX: usize = 4096;
+
+/// Port of `get_meta_path()`: `orig_path` with [`META_TAG`] inserted before
+/// its final component -- the meta file of `<dir>/<name>` is
+/// `<dir>/.proot-meta-file.<name>`. Trailing separators are dropped first, so
+/// "dir/" names "dir". Returns `-ENAMETOOLONG` like the C when the result does
+/// not fit in `PATH_MAX`.
+pub fn get_meta_path(orig_path: &str) -> Result<String, i32> {
+    const ENAMETOOLONG: i32 = -36;
+
+    let mut trimmed = orig_path;
+    while trimmed.len() > 1 && trimmed.ends_with('/') {
+        trimmed = &trimmed[..trimmed.len() - 1];
+    }
+    if trimmed.len() >= PATH_MAX {
+        return Err(ENAMETOOLONG);
+    }
+
+    let mut meta_path = get_dir_path(trimmed);
+    let filename = get_name(trimmed);
+
+    if meta_path != "/" {
+        meta_path.push('/');
+    }
+    if meta_path.len() + filename.len() + META_TAG.len() >= PATH_MAX {
+        return Err(ENAMETOOLONG);
+    }
+    meta_path.push_str(META_TAG);
+    meta_path.push_str(filename);
+    Ok(meta_path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,6 +385,44 @@ mod tests {
                 rlim_cur: 16 << 20,
                 rlim_max: RLIM_INFINITY
             })
+        );
+    }
+
+    #[test]
+    fn fake_id0_paths_and_modes() {
+        // The C's dtoo/otod pair: modes are stored in decimal-looking octal.
+        assert_eq!(dtoo(0o644), 644);
+        assert_eq!(otod(644), 0o644);
+        assert_eq!(dtoo(0o755), 755);
+        assert_eq!(otod(755), 0o755);
+        assert_eq!(dtoo(0), 0);
+        assert_eq!(otod(0), 0);
+
+        // get_name is the part after the last '/', or the whole path.
+        assert_eq!(get_name("/usr/bin/sh"), "sh");
+        assert_eq!(get_name("sh"), "sh");
+        assert_eq!(get_name("/"), "");
+        assert_eq!(get_name("/usr/bin/"), "");
+
+        // get_dir_path drops the final component, skipping trailing '/'s.
+        assert_eq!(get_dir_path("/usr/bin/sh"), "/usr/bin");
+        assert_eq!(get_dir_path("/usr/bin/"), "/usr");
+        assert_eq!(get_dir_path("/usr"), "/");
+        assert_eq!(get_dir_path("/"), "/");
+        assert_eq!(get_dir_path("usr"), "u");
+        assert_eq!(get_dir_path("a/b"), "a");
+
+        // The meta file of "<dir>/<name>" is "<dir>/.proot-meta-file.<name>".
+        assert_eq!(get_meta_path("/usr/bin/sh").unwrap(), "/usr/bin/.proot-meta-file.sh");
+        assert_eq!(get_meta_path("/sh").unwrap(), "/.proot-meta-file.sh");
+        // Without a '/', get_dir_path("sh") is "s", so the meta path is
+        // "s/.proot-meta-file.sh" -- the C behaves the same way.
+        assert_eq!(get_meta_path("sh").unwrap(), "s/.proot-meta-file.sh");
+        assert_eq!(get_meta_path("/usr/").unwrap(), "/.proot-meta-file.usr");
+        assert_eq!(get_meta_path("/").unwrap(), "/.proot-meta-file.");
+        assert_eq!(
+            get_meta_path(&format!("/{}{}", "a".repeat(4000), "b".repeat(90))),
+            Err(-36)
         );
     }
 }

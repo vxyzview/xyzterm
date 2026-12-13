@@ -121,9 +121,15 @@ pub const DEFAULT_PTRACE_OPTIONS: u64 = ptrace::O_TRACESYSGOOD
     | ptrace::O_TRACECLONE
     | ptrace::O_TRACEEXIT;
 
-/// Records one bare SIGTRAP was delivered, as the C's `deliver_sigtrap`.
+/// The C's `deliver_sigtrap`: true once a bare SIGTRAP was seen, so the
+/// next ones are delivered as-is (they carry tracing information).
 pub fn take_deliver_sigtrap() -> bool {
     DELIVER_SIGTRAP.load(Ordering::Relaxed)
+}
+
+/// `deliver_sigtrap = true`.
+pub fn set_deliver_sigtrap() {
+    DELIVER_SIGTRAP.store(true, Ordering::Relaxed);
 }
 
 /// The C `seccomp` state of a tracee.
@@ -175,6 +181,11 @@ pub struct EventTracee {
     pub exe_is_null: bool,
     /// `regs_fetched_at_stop`.
     pub regs_fetched_at_stop: bool,
+    /// `running`.
+    pub running: bool,
+    /// `as_ptracer.wait_pid`: 0 when this tracee is not waiting for a
+    /// ptracee.
+    pub wait_pid: i32,
 }
 
 impl EventTracee {
@@ -198,6 +209,8 @@ impl EventTracee {
             sigstop: 0,
             exe_is_null: false,
             regs_fetched_at_stop: false,
+            running: false,
+            wait_pid: 0,
         }
     }
 
@@ -315,7 +328,7 @@ pub fn handle_tracee_event(
                 // Only the first bare SIGTRAP is the tracing loop's: the
                 // others carry TRACE*FORK/CLONE/EXEC information.
                 if !take_deliver_sigtrap() {
-                    DELIVER_SIGTRAP.store(true, Ordering::Relaxed);
+                    set_deliver_sigtrap();
                     // Try to enable seccomp mode 2...
                     let status =
                         context.ptrace_setoptions(DEFAULT_PTRACE_OPTIONS | ptrace::O_TRACESECCOMP);
@@ -1123,12 +1136,31 @@ pub fn last_exit_status() -> i32 {
 }
 
 /// Port of `restart_tracee()`: issue the restart, then forget the request.
-pub fn restart_tracee(tracee: &mut EventTracee, signal: i32, issue: &mut dyn FnMut(i32, i32)) {
+///
+/// Nothing is issued when the tracee is waiting for a ptracee
+/// (`wait_pid != 0`) or when `signal` is `-1`; a failed `ptrace()` leaves the
+/// state untouched ("the process likely died in a syscall"). Returns whether
+/// the tracee was really restarted.
+pub fn restart_tracee(
+    tracee: &mut EventTracee,
+    signal: i32,
+    issue: &mut dyn FnMut(i32, i32) -> bool,
+) -> bool {
+    if tracee.wait_pid != 0 || signal == -1 {
+        return false;
+    }
+
     let how = tracee.restart_how;
-    issue(how, signal);
+    debug_assert!(how != 0, "restart_tracee() without a restart request");
+    if !issue(how, signal) {
+        return false;
+    }
+
     tracee.last_restart_how = how;
     tracee.restart_how = 0;
+    tracee.running = true;
     tracee.regs_fetched_at_stop = false;
+    true
 }
 
 #[cfg(test)]
@@ -1423,5 +1455,46 @@ mod tests {
         assert!(seccomp_ptrace_event_is_supported());
         set_seccomp_ptrace_event_supported(false);
         assert!(!seccomp_ptrace_event_is_supported());
+    }
+
+    #[test]
+    fn restart_tracee_matches_the_c_guards() {
+        let mut tracee = EventTracee::new(42);
+        tracee.restart_how = ptrace::PTRACE_SYSCALL;
+        let mut issued = Vec::new();
+
+        // signal == -1: nothing is issued.
+        {
+            let mut issue = |how: i32, signal: i32| {
+                issued.push((how, signal));
+                true
+            };
+            assert!(!restart_tracee(&mut tracee, -1, &mut issue));
+            // Waiting for a ptracee: nothing is issued either.
+            tracee.wait_pid = 7;
+            assert!(!restart_tracee(&mut tracee, 0, &mut issue));
+        }
+        assert!(issued.is_empty());
+        assert_eq!(tracee.restart_how, ptrace::PTRACE_SYSCALL);
+        tracee.wait_pid = 0;
+
+        // A failed ptrace() leaves the request in place.
+        let mut failing = |_how: i32, _signal: i32| false;
+        assert!(!restart_tracee(&mut tracee, 0, &mut failing));
+        assert_eq!(tracee.restart_how, ptrace::PTRACE_SYSCALL);
+        assert!(!tracee.running);
+
+        // Success: the request is issued and forgotten.
+        {
+            let mut issue = |how: i32, signal: i32| {
+                issued.push((how, signal));
+                true
+            };
+            assert!(restart_tracee(&mut tracee, 9, &mut issue));
+        }
+        assert_eq!(issued, vec![(ptrace::PTRACE_SYSCALL, 9)]);
+        assert_eq!(tracee.last_restart_how, ptrace::PTRACE_SYSCALL);
+        assert_eq!(tracee.restart_how, 0);
+        assert!(tracee.running);
     }
 }

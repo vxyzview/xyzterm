@@ -195,6 +195,9 @@ pub struct RequestOutcome {
     pub forced_signal: Option<i32>,
     /// The C restarts the ptracee (`break` out of the switch).
     pub restart: bool,
+    /// `keep_stopped` after the restart: false when `restart_tracee()`
+    /// failed, so the ptracee is not kept stopped.
+    pub keep_stopped: bool,
     /// The C calls `handle_tracee_event()` and `restart_tracee()`.
     pub restart_with_event: bool,
     /// `PTRACEE.options = data`.
@@ -324,8 +327,9 @@ pub trait PtraceHooks {
     /// `handle_tracee_event(ptracee, event)`.
     fn handle_tracee_event(&mut self, ptracee: i32, event: i32) -> i32;
 
-    /// `restart_tracee(ptracee, signal)`.
-    fn restart_tracee(&mut self, ptracee: i32, signal: i32);
+    /// `restart_tracee(ptracee, signal)`: returns whether the ptracee was
+    /// really restarted.
+    fn restart_tracee(&mut self, ptracee: i32, signal: i32) -> bool;
 }
 
 /// Port of `translate_ptrace_enter()`: the ptrace syscall is emulated since
@@ -814,7 +818,8 @@ pub fn translate_ptrace_exit_request(
         // The restarting signal from the ptracer overrides the restarting
         // signal from PRoot.
         let signal = outcome.forced_signal.unwrap_or(signal);
-        hooks.restart_tracee(ptracee, signal);
+        // `restarted = restart_tracee(...); if (!restarted) keep_stopped = false;`
+        outcome.keep_stopped = hooks.restart_tracee(ptracee, signal);
     }
 
     let _ = ptracer;
@@ -876,6 +881,7 @@ mod tests {
         void_sysnum: bool,
         killed: Vec<i64>,
         last_poke_data: Option<u64>,
+        restart_succeeds: bool,
     }
 
     impl PtraceHooks for FakeHooks {
@@ -949,8 +955,9 @@ mod tests {
             self.handled.push((ptracee, event));
             self.event
         }
-        fn restart_tracee(&mut self, ptracee: i32, signal: i32) {
+        fn restart_tracee(&mut self, ptracee: i32, signal: i32) -> bool {
             self.restarted.push((ptracee, signal));
+            self.restart_succeeds
         }
         fn regs_size(&self) -> usize {
             USER64_NB_REGS * 8
@@ -1109,7 +1116,10 @@ mod tests {
 
     #[test]
     fn syscall_restart_clears_ignore_syscalls() {
-        let mut hooks = FakeHooks::default();
+        let mut hooks = FakeHooks {
+            restart_succeeds: true,
+            ..FakeHooks::default()
+        };
         let mut ptracer = Ptracer::default();
         let mut ptracee = Ptracee {
             ignore_syscalls: true,
@@ -1128,6 +1138,23 @@ mod tests {
         // The ptracer's signal overrides PRoot's.
         assert_eq!(hooks.restarted, vec![(42, 0x1234)]);
         assert_eq!(hooks.handled, vec![(42, 7)]);
+        assert!(outcome.keep_stopped);
+    }
+
+    #[test]
+    fn a_failed_restart_does_not_keep_the_ptracee_stopped() {
+        let mut hooks = FakeHooks {
+            restart_succeeds: false,
+            ..FakeHooks::default()
+        };
+        let mut ptracer = Ptracer::default();
+        let mut ptracee = Ptracee::default();
+        let request = Request::from_args(request::CONT, 42, 0, 0, false);
+        let outcome =
+            translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
+        // The C: `restarted = restart_tracee(...); if (!restarted)
+        // keep_stopped = false;`
+        assert!(!outcome.keep_stopped);
     }
 
     #[test]
