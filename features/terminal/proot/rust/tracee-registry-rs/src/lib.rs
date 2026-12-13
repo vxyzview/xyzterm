@@ -13,10 +13,9 @@
 //! [`Tracees::has_ptracees`]) and the zombie handling of `remove_tracee()`
 //! ([`Tracees::remove`]).
 //!
-//! Not ported here (they need the event loop and ptrace): `attach_child()`,
-//! `new_child()`, `resolve_pending_child()` and the ptracer wake-up of
-//! `remove_tracee()` (it restarts tracees: [`RemovedTracee::wake_ptracer`]
-//! reports it).
+//! Not ported here: `attach_child()`, `new_child()`, `resolve_pending_child()`
+//! (tracee-child-rs) and the ptracer wake-up of `remove_tracee()` (it restarts
+//! tracees: [`RemovedTracee::wake_ptracer`] reports it).
 
 #![forbid(unsafe_code)]
 
