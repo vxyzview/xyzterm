@@ -149,6 +149,23 @@ pub fn seccomp_event_happens_after_enter_sigtrap() -> bool {
     !SECCOMP_AFTER_PTRACE_ENTER.load(Ordering::Relaxed)
 }
 
+/// Port of `kernel_supports_ptrace_event_seccomp()` (`tracee/event.c:74`):
+/// whether the kernel is new enough for `PTRACE_EVENT_SECCOMP` stops
+/// (Linux >= 3.5), from a `uname()` release such as "3.1.10-android".
+///
+/// Old Android kernels backported `SECCOMP_MODE_FILTER` but silently accept
+/// the `PTRACE_O_TRACESECCOMP` option without implementing the event, so the
+/// version is checked too.  An unparsable release is assumed supported.
+pub fn kernel_supports_ptrace_event_seccomp(release: &str) -> bool {
+    let mut numbers = release
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|part| !part.is_empty())
+        .map(|part| part.parse::<u32>().unwrap_or(0));
+    let major = numbers.next().unwrap_or(0);
+    let minor = numbers.next().unwrap_or(0);
+    major > 3 || (major == 3 && minor >= 5)
+}
+
 /// Records whether the kernel supports `PTRACE_O_TRACESECCOMP`, as
 /// `handle_tracee_event()` finds it (`tracee/event.c:577`, `:584`).
 pub fn set_seccomp_ptrace_event_supported(supported: bool) {
@@ -2069,6 +2086,18 @@ mod tests {
         assert!(seccomp_ptrace_event_is_supported());
         set_seccomp_ptrace_event_supported(false);
         assert!(!seccomp_ptrace_event_is_supported());
+    }
+
+    #[test]
+    fn seccomp_support_follows_the_kernel_version() {
+        // Android 3.1: the option bit is accepted but the event never fires.
+        assert!(!kernel_supports_ptrace_event_seccomp("3.1.10-android7"));
+        assert!(!kernel_supports_ptrace_event_seccomp("2.6.32-754"));
+        assert!(kernel_supports_ptrace_event_seccomp("3.5.0"));
+        assert!(kernel_supports_ptrace_event_seccomp("6.8.0-45-generic"));
+        assert!(kernel_supports_ptrace_event_seccomp("4.4.223"));
+        // sscanf() would read nothing: major = minor = 0, unsupported.
+        assert!(!kernel_supports_ptrace_event_seccomp("unknown"));
     }
 
     #[test]

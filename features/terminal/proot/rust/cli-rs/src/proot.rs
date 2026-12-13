@@ -332,6 +332,7 @@ pub fn handle_option_V(_state: &mut ProotState, _value: ::core::option::Option<&
     // The C printf()s the version, the colophon and the licenses.
     println!("{text}");
     println!("\n{}", cli.colophon);
+    _state.config.exit_success = true;
     -1
 }
 
@@ -340,6 +341,7 @@ pub fn handle_option_V(_state: &mut ProotState, _value: ::core::option::Option<&
 pub fn handle_option_h(_state: &mut ProotState, _value: ::core::option::Option<&str>) -> Status {
     let cli = proot_cli();
     println!("{}", crate::print_usage(&cli, true));
+    _state.config.exit_success = true;
     -1
 }
 
@@ -973,6 +975,179 @@ pub fn tool_name() -> &'static str {
 }
 
 #[cfg(test)]
+mod startup_tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Hooks {
+        pid: i32,
+        created: Vec<i32>,
+        pids: Vec<(i32, i32)>,
+        verbose: Vec<(i32, i32)>,
+        extensions: Vec<(i32, ExtensionKind, ::core::option::Option<String>)>,
+        notes: Vec<(i32, String)>,
+        launched: Vec<Vec<String>>,
+        launch_status: i32,
+        launch_is_child: bool,
+        execve_help: Vec<(i32, i32)>,
+        loop_status: i32,
+        freed: Vec<i32>,
+    }
+
+    impl StartupHooks for Hooks {
+        fn create_first_tracee(&mut self) -> i32 {
+            self.created.push(0);
+            0
+        }
+        fn set_tracee_pid(&mut self, tracee: i32, pid: i32) {
+            self.pids.push((tracee, pid));
+        }
+        fn getpid(&self) -> i32 {
+            self.pid
+        }
+        fn set_verbose(&mut self, tracee: i32, level: i32) {
+            self.verbose.push((tracee, level));
+        }
+        fn initialize_extension(
+            &mut self,
+            tracee: i32,
+            callback: ExtensionKind,
+            cli: ::core::option::Option<&str>,
+        ) -> i32 {
+            self.extensions
+                .push((tracee, callback, cli.map(str::to_string)));
+            0
+        }
+        fn note(&mut self, tracee: i32, message: &str) {
+            self.notes.push((tracee, message.to_string()));
+        }
+        fn launch_process(&mut self, _tracee: i32, argv: &[String]) -> (i32, bool) {
+            self.launched.push(argv.to_vec());
+            (self.launch_status, self.launch_is_child)
+        }
+        fn print_execve_help(&mut self, tracee: i32, status: i32) {
+            self.execve_help.push((tracee, status));
+        }
+        fn event_loop(&mut self) -> i32 {
+            self.loop_status
+        }
+        fn free_tracee(&mut self, tracee: i32) {
+            self.freed.push(tracee);
+        }
+    }
+
+    fn argv(words: &[&str]) -> Vec<String> {
+        words.iter().map(|word| word.to_string()).collect()
+    }
+
+    fn state() -> ProotState {
+        ProotState::new("proot", Environment::from_vars(["HOME=/home/user"]))
+    }
+
+    #[test]
+    fn the_command_is_launched_and_the_event_loop_runs() {
+        let mut state = state();
+        let mut hooks = Hooks {
+            pid: 1234,
+            loop_status: 7,
+            ..Hooks::default()
+        };
+        let outcome = startup(
+            &mut state,
+            &mut hooks,
+            &argv(&["proot", "-v", "2", "-r", "/rootfs", "/bin/sh", "-c", "true"]),
+            &Environment::from_vars(Vec::<String>::new()),
+        );
+        assert_eq!(outcome, StartupOutcome::Exit(7));
+        assert_eq!(hooks.created, vec![0]);
+        assert_eq!(hooks.pids, vec![(0, 1234)]);
+        assert_eq!(hooks.extensions.len(), 1);
+        assert_eq!(hooks.extensions[0].1, ExtensionKind::Mountinfo);
+        assert_eq!(hooks.launched, vec![argv(&["/bin/sh", "-c", "true"])]);
+        assert!(hooks.execve_help.is_empty());
+        assert!(hooks.freed.is_empty());
+    }
+
+    #[test]
+    fn the_environment_sets_the_verboseness_and_the_mountinfo_extension() {
+        let mut state = state();
+        let mut hooks = Hooks {
+            pid: 1,
+            ..Hooks::default()
+        };
+        let environment = Environment::from_vars(["PROOT_VERBOSE=3", "PROOT_NO_MOUNTINFO=1"]);
+        let outcome = startup(
+            &mut state,
+            &mut hooks,
+            &argv(&["proot", "/bin/sh"]),
+            &environment,
+        );
+        assert_eq!(outcome, StartupOutcome::Exit(0));
+        assert_eq!(hooks.verbose, vec![(0, 3)]);
+        assert!(hooks.extensions.is_empty());
+    }
+
+    #[test]
+    fn a_parse_error_frees_the_tracee() {
+        let mut state = state();
+        let mut hooks = Hooks {
+            pid: 1,
+            ..Hooks::default()
+        };
+        let outcome = startup(
+            &mut state,
+            &mut hooks,
+            &argv(&["proot", "--not-an-option"]),
+            &Environment::from_vars(Vec::<String>::new()),
+        );
+        assert_eq!(outcome, StartupOutcome::Error { exit_failure: true });
+        assert_eq!(hooks.freed, vec![0]);
+        assert!(hooks.launched.is_empty());
+    }
+
+    #[test]
+    fn help_exits_successfully() {
+        let mut state = state();
+        let mut hooks = Hooks {
+            pid: 1,
+            ..Hooks::default()
+        };
+        let outcome = startup(
+            &mut state,
+            &mut hooks,
+            &argv(&["proot", "-h"]),
+            &Environment::from_vars(Vec::<String>::new()),
+        );
+        assert_eq!(
+            outcome,
+            StartupOutcome::Error {
+                exit_failure: false
+            }
+        );
+    }
+
+    #[test]
+    fn a_launch_error_in_the_child_is_fatal() {
+        let mut state = state();
+        let mut hooks = Hooks {
+            pid: 1,
+            launch_status: -2,
+            launch_is_child: true,
+            ..Hooks::default()
+        };
+        let outcome = startup(
+            &mut state,
+            &mut hooks,
+            &argv(&["proot", "/bin/sh"]),
+            &Environment::from_vars(Vec::<String>::new()),
+        );
+        assert_eq!(outcome, StartupOutcome::Error { exit_failure: true });
+        assert_eq!(hooks.execve_help, vec![(0, -2)]);
+        assert_eq!(hooks.freed, vec![0]);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1185,8 +1360,10 @@ mod tests {
     fn parse_argv_handles_help_and_version() {
         let mut state = new_state();
         assert_eq!(parse_argv(&mut state, &argv(&["proot", "-h"])), -2);
+        assert!(state.config.exit_success);
         let mut state = new_state();
         assert_eq!(parse_argv(&mut state, &argv(&["proot", "-V"])), -2);
+        assert!(state.config.exit_success);
     }
 
     #[test]
@@ -1377,4 +1554,128 @@ mod extension_tests {
             6
         );
     }
+}
+
+/// The environment variable that sets the verboseness before the options.
+pub const VERBOSE_ENV: &str = "PROOT_VERBOSE";
+/// The environment variable that disables the mountinfo extension.
+pub const NO_MOUNTINFO_ENV: &str = "PROOT_NO_MOUNTINFO";
+
+/// What the startup sequence of `main()` needs from the rest of PRoot: the
+/// registry of tracees, the extensions, the process.
+pub trait StartupHooks {
+    /// `get_tracee(NULL, 0, true)`: the first tracee, always there.
+    fn create_first_tracee(&mut self) -> i32;
+    /// `tracee->pid = getpid()`.
+    fn set_tracee_pid(&mut self, tracee: i32, pid: i32);
+    /// `getpid()`.
+    fn getpid(&self) -> i32;
+    /// `tracee->verbose = level; global_verbose_level = level`.
+    fn set_verbose(&mut self, tracee: i32, level: i32);
+    /// `initialize_extension(tracee, callback, cli)`: 0 or -1.
+    fn initialize_extension(
+        &mut self,
+        tracee: i32,
+        callback: ExtensionKind,
+        cli: ::core::option::Option<&str>,
+    ) -> i32;
+    /// `note(tracee, WARNING, INTERNAL, message)`.
+    fn note(&mut self, tracee: i32, message: &str);
+    /// `launch_process(tracee, argv)`: -errno on error, 0 otherwise, and
+    /// whether this is the child that couldn't execute the program (the
+    /// C compares `getpid()` with the pid it knew before the fork).
+    fn launch_process(&mut self, tracee: i32, argv: &[String]) -> (i32, bool);
+    /// `print_execve_help(tracee, tracee->exe, status)`.
+    fn print_execve_help(&mut self, tracee: i32, status: i32);
+    /// `event_loop()`: the exit status.
+    fn event_loop(&mut self) -> i32;
+    /// `TALLOC_FREE(tracee)`: the registry forgets it.
+    fn free_tracee(&mut self, tracee: i32);
+}
+
+/// The extensions `main()` may initialize.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExtensionKind {
+    /// `mountinfo_callback`.
+    Mountinfo,
+}
+
+/// `EXIT_FAILURE`.
+pub const EXIT_FAILURE: i32 = 1;
+/// `EXIT_SUCCESS`.
+pub const EXIT_SUCCESS: i32 = 0;
+
+/// What `main()` ends with.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum StartupOutcome {
+    /// `exit(event_loop())`.
+    Exit(i32),
+    /// `goto error`, then `exit(exit_failure ? EXIT_FAILURE : EXIT_SUCCESS)`.
+    Error {
+        /// The `exit_failure` flag: false when -h or -V was handled.
+        exit_failure: bool,
+    },
+}
+
+/// Port of the body of `main()` (`cli/cli.c:444`), once the command line is
+/// in `argv` (with the program name at index 0) and the first tracee
+/// exists.  `environment` is the process environment.
+///
+/// `--shm-helper` is handled by the caller: it runs another program.
+pub fn startup(
+    state: &mut ProotState,
+    hooks: &mut dyn StartupHooks,
+    argv: &[String],
+    environment: &Environment,
+) -> StartupOutcome {
+    // Pre-create the first tracee (pid == 0).
+    let tracee = hooks.create_first_tracee();
+    hooks.set_tracee_pid(tracee, hooks.getpid());
+
+    // Set verboseness from env variable, may be overridden by option.
+    if let Some(verbose_env) = environment.get(VERBOSE_ENV) {
+        if let Ok(level) = verbose_env.trim().parse::<i32>() {
+            hooks.set_verbose(tracee, level);
+        }
+    }
+
+    // Pre-configure the first tracee.
+    let status = parse_argv(state, argv);
+    if status < 0 {
+        hooks.free_tracee(tracee);
+        return StartupOutcome::Error {
+            exit_failure: !state.config.exit_success,
+        };
+    }
+
+    if environment.get(NO_MOUNTINFO_ENV).is_none() {
+        let status = hooks.initialize_extension(
+            tracee,
+            ExtensionKind::Mountinfo,
+            ::core::option::Option::None,
+        );
+        if status < 0 {
+            hooks.note(tracee, "can't create a new extension");
+        }
+    }
+
+    // Start the first tracee.
+    let (status, is_child) = hooks.launch_process(tracee, &argv[status as usize..]);
+    if status < 0 {
+        hooks.print_execve_help(tracee, status);
+
+        // This is the child of launch_process() if it couldn't execute
+        // the program: the parent removes what it created.
+        if is_child {
+            hooks.free_tracee(tracee);
+            return StartupOutcome::Error { exit_failure: true };
+        }
+        hooks.free_tracee(tracee);
+        return StartupOutcome::Error {
+            exit_failure: !state.config.exit_success,
+        };
+    }
+
+    // Start tracing the first tracee and all its children.
+    StartupOutcome::Exit(hooks.event_loop())
 }

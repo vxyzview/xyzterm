@@ -199,6 +199,8 @@ pub struct Config {
     pub notes: Vec<Note>,
     /// The name of the tool, for the diagnostics.
     pub tool_name: String,
+    /// The C's `exit_failure`: true until -h or -V is handled.
+    pub exit_success: bool,
 }
 
 /// An extension the options asked to initialize.
@@ -228,6 +230,7 @@ impl Config {
     pub fn new(tool_name: &str) -> Self {
         Self {
             tool_name: tool_name.to_string(),
+            exit_success: false,
             ..Self::default()
         }
     }
