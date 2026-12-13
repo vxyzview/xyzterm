@@ -81,9 +81,12 @@ pub fn readlink_proc(
     // The C compares base + strlen("/proc/"), that is, past "/proc/".
     const AFTER_PROC_SLASH: usize = PROC.len() + 1;
     let mut base = base_text;
-    if base.len() >= AFTER_PROC_SLASH + 4
-        && base.as_bytes()[AFTER_PROC_SLASH..].starts_with(b"self")
-        && matches!(base.as_bytes().get(AFTER_PROC_SLASH + 4), Some(b'/') | None)
+    // strncmp(base + strlen("/proc/"), "self", 4) == 0: only those 4 bytes are
+    // compared, so "/proc/selfish" is normalized too, as in the C.
+    let base_bytes = base.as_bytes();
+    if base_bytes.len() > AFTER_PROC_SLASH
+        && base_bytes[AFTER_PROC_SLASH..].len() >= 4
+        && &base_bytes[AFTER_PROC_SLASH..AFTER_PROC_SLASH + 4] == b"self"
     {
         base = format!("/proc/{pid}{}", &base[AFTER_PROC_SLASH + 4..]);
     }
@@ -320,6 +323,21 @@ mod tests {
             None
         )
         .is_ok());
+    }
+
+    #[test]
+    fn any_four_self_bytes_are_normalized() {
+        // "/proc/selfish/fd/3" is normalized to "/proc/<pid>ish/fd/3" like
+        // the C's strncmp() does, and then parsed for its pid.
+        let (action, _) = readlink_proc(
+            42,
+            b"/proc/selfish/fd/3",
+            b"7",
+            Comparison::Path1IsPrefix,
+            None,
+        )
+        .unwrap();
+        assert_eq!(action, Action::Default);
     }
 
     #[test]
