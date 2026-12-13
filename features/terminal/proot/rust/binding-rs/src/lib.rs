@@ -681,6 +681,18 @@ impl Bindings {
         freed
     }
 
+    /// Port of the destructors of the lists of bindings: `remove_bindings()`
+    /// of each side. The C has one per side (`remove_pending_bindings()`,
+    /// `remove_guest_bindings()`, `remove_host_bindings()`), each an
+    /// independent talloc destructor.
+    pub fn remove_all_bindings(&mut self) -> [usize; 3] {
+        [
+            self.remove_bindings(Side::Pending),
+            self.remove_bindings(Side::Guest),
+            self.remove_bindings(Side::Host),
+        ]
+    }
+
     /// Port of `remove_bindings()`, the destructor of one side's list: the C
     /// frees every binding of the list; here the list, and the bindings only
     /// it holds, are dropped.
