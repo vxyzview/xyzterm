@@ -281,8 +281,8 @@ pub fn shmget<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
     ipc_object_id(shm_index, namespace.shms[shm_index].generation)
 }
 
-/// `sysvipc_do_rmid()`: close the backing file and free the slot, only used
-/// when `shm_use_libandroid` is false and no mapping is left.
+/// Port of `sysvipc_do_rmid()`: close the backing file and free the slot,
+/// only used when `shm_use_libandroid` is false and no mapping is left.
 pub fn do_rmid<H: ShmHost>(host: &mut H, shm_index: usize, config: &Config) {
     let shm = {
         let namespace = config.ipc_namespace.borrow();
@@ -306,7 +306,8 @@ pub fn do_rmid<H: ShmHost>(host: &mut H, shm_index: usize, config: &Config) {
     shm.fd = -1;
 }
 
-/// `sysvipc_shm_memmap_destructor()`: unlink a mapping from both lists and,
+/// Port of `sysvipc_shm_memmap_destructor()`: unlink a mapping from both
+/// lists and,
 /// when it was the last one, complete a pending IPC_RMID.
 pub fn memmap_destructor<H: ShmHost>(host: &mut H, mapping: usize, config: &Config) {
     let (shm_index, shm_use_libandroid) = {
@@ -697,7 +698,7 @@ pub fn shmdt<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
     }
 }
 
-/// `sysvipc_shm_update_stats()`.
+/// Port of `sysvipc_shm_update_stats()`: the number of attached mappings.
 pub fn update_stats(shm: &mut SharedMem) {
     shm.stats.shm_nattch = shm.mappings.len() as u64;
 }
