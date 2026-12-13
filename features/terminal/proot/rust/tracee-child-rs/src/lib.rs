@@ -41,6 +41,19 @@ pub const CLONE_PTRACE: u64 = 0x0000_2000;
 pub const CLONE_VFORK: u64 = 0x0000_4000;
 /// `CLONE_NEWNET`.
 pub const CLONE_NEWNET: u64 = 0x4000_0000;
+/// `CLONE_NS_MASK`: the name-space flags proot strips from
+/// clone(2)/clone3(2) when the host disallows their creation.
+pub const CLONE_NS_MASK: u64 = CLONE_NEWNS | CLONE_NEWNET;
+
+/// Port of the `clone_stripped_newns`/`clone_stripped_newnet` bookkeeping
+/// of `attach_child()`: the child enters the network namespace its parent
+/// asked for with this very clone(2), or stays in the one the parent
+/// already believes it lives in; either way both flags are consumed.
+pub fn consume_namespace_flags(parent: &mut crate::Child, child: &mut crate::Child) {
+    child.fake_netns = parent.fake_netns || parent.clone_stripped_newnet;
+    parent.clone_stripped_newns = false;
+    parent.clone_stripped_newnet = false;
+}
 
 /// `PTRACE_O_TRACEFORK`, `PTRACE_O_TRACEVFORK`, `PTRACE_O_TRACECLONE`,
 /// `PTRACE_O_TRACEEXEC`, `PTRACE_O_TRACEEXIT`, `PTRACE_O_TRACESYSGOOD`,
@@ -234,14 +247,20 @@ pub struct Child {
     pub fork_rewritten_after_seccomp: bool,
     /// `restore_regs_at_first_stop`.
     pub restore_regs_at_first_stop: bool,
-    /// `fake_netns`.
-    pub fake_netns: bool,
     /// `clone`.
     pub clone: bool,
     /// `parent`.
     pub parent: Option<i32>,
     /// `verbose`.
     pub verbose: i32,
+    /// `fake_netns`: the tracee gets rtnetlink answers for a namespace of
+    /// its own.
+    pub fake_netns: bool,
+    /// `clone_stripped_newns`: the parent asked for CLONE_NEWNS, which PRoot
+    /// stripped.
+    pub clone_stripped_newns: bool,
+    /// `clone_stripped_newnet`: the same for CLONE_NEWNET.
+    pub clone_stripped_newnet: bool,
 }
 
 impl Child {
@@ -261,10 +280,12 @@ impl Child {
             tracing_started: false,
             fork_rewritten_after_seccomp: false,
             restore_regs_at_first_stop: false,
-            fake_netns: false,
             clone: false,
             parent: None,
             verbose: 0,
+            fake_netns: false,
+            clone_stripped_newns: false,
+            clone_stripped_newnet: false,
         }
     }
 }
@@ -951,6 +972,26 @@ mod tests {
         );
         assert!(!pending.is_empty());
         assert!(lifecycle.is_empty());
+    }
+
+    #[test]
+    fn a_child_of_a_stripped_netns_parent_gets_a_fake_one() {
+        let mut parent = Child::new(Tracee::default());
+        let mut child = Child::new(Tracee::default());
+        parent.clone_stripped_newnet = true;
+        parent.clone_stripped_newns = true;
+        consume_namespace_flags(&mut parent, &mut child);
+        assert!(child.fake_netns);
+        // Both flags are consumed, whichever branch was taken.
+        assert!(!parent.clone_stripped_newns);
+        assert!(!parent.clone_stripped_newnet);
+
+        // A parent already in a fake namespace passes it on.
+        let mut parent = Child::new(Tracee::default());
+        let mut child = Child::new(Tracee::default());
+        parent.fake_netns = true;
+        consume_namespace_flags(&mut parent, &mut child);
+        assert!(child.fake_netns);
     }
 
     #[test]

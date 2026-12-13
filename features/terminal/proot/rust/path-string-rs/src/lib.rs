@@ -2834,3 +2834,5 @@ mod translate_sysarg_tests {
         assert_eq!(kept, Err(-2));
     }
 }
+
+pub mod open_path;

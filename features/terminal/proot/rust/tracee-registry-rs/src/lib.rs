@@ -73,6 +73,14 @@ pub struct Tracee {
     /// The position of the C's `as_ptracer.zombies` list, for the tracees
     /// that are on it: the zombies come first, and in list order.
     pub zombie: Option<usize>,
+    /// `fake_netns`: the tracee gets rtnetlink answers for a network
+    /// namespace of its own.
+    pub fake_netns: bool,
+    /// `clone_stripped_newns`: the tracee asked for CLONE_NEWNS, which PRoot
+    /// stripped, so its next child gets isolated bindings.
+    pub clone_stripped_newns: bool,
+    /// `clone_stripped_newnet`: the same for CLONE_NEWNET.
+    pub clone_stripped_newnet: bool,
 }
 
 /// The C's `static Tracees tracees` plus `next_vpid`.
