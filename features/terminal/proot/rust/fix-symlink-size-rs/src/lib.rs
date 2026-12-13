@@ -454,7 +454,7 @@ pub struct SysExitStart {
 
 /// [`handle_sysexit_start`]: the C's decisions, applied to `config`.
 pub fn handle_sysexit_start(
-    sysnum: i32,
+    _sysnum: Sysnum,
     result: i32,
     status: i32,
     is_chroot: bool,
@@ -473,7 +473,6 @@ pub fn handle_sysexit_start(
         }
         return out;
     }
-    let _ = sysnum;
 
     if result < 0 || status < 0 || !is_execve {
         return out;
@@ -6163,29 +6162,74 @@ pub fn dispatch_sigsys(sysnum: Sysnum, args: &[u64; 3], config: &mut FakeId) -> 
 /// effects are left to the caller.
 ///
 /// Returns the value to poke, if any.
-pub fn sysexit_end_id_result(
+/// What the id part of the C's `handle_sysexit_end()` asks the caller to do.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub enum IdSysexitEnd {
+    /// Nothing else to do.
+    #[default]
+    Done,
+    /// Poke `result` in SYSARG_RESULT.
+    Answer(u64),
+    /// The getresuid/getresgid addresses (SYSARG_1..3 of the ORIGINAL
+    /// registers) to write the ids in: `(address, id)` per argument, the id
+    /// encoded by [`poke_mem_id`] with `sixteen_bits`.
+    PokeResIds {
+        addresses: [u64; 3],
+        ids: [u32; 3],
+        sixteen_bits: bool,
+    },
+}
+
+/// Port of the id part of `static int handle_sysexit_end(Tracee *tracee,
+/// Config *config)` (`extension/fake_id0/fake_id0.c`): the getters, umask
+/// and the groups (a TODO in the C, answered 0).
+///
+/// `sysnum` is the ORIGINAL syscall number, `result` the kernel's answer,
+/// `arg1` SYSARG_1 of the MODIFIED registers (the new umask), `res_addresses`
+/// SYSARG_1..3 of the ORIGINAL ones (where getresuid/getresgid write), and
+/// `sixteen_bits` the answer of [`is_16bit_id_syscall`] for them.///
+/// The set-id syscalls are not there: the C's SETXID macros run at enter
+/// (see [`dispatch_sigsys`]), their exit stage only re-pokes what it already
+/// did.
+pub fn sysexit_end_id(
     sysnum: Sysnum,
     result: i32,
     arg1: u64,
-    _config: &FakeId,
-) -> Option<u64> {
+    res_addresses: [u64; 3],
+    sixteen_bits: bool,
+    config: &mut FakeId,
+) -> IdSysexitEnd {
     match sysnum {
-        // The getters are answered at enter, see dispatch_sysenter(): the C
-        // has nothing to do here either.
-        Sysnum::getuid | Sysnum::getuid32 => None,
-        Sysnum::getgid | Sysnum::getgid32 => None,
-        Sysnum::geteuid | Sysnum::geteuid32 => None,
-        Sysnum::getegid | Sysnum::getegid32 => None,
-        // getresuid/getresgid write three ids to memory, see poke_mem_id().
-        Sysnum::getresuid | Sysnum::getresuid32 | Sysnum::getresgid | Sysnum::getresgid32 => None,
-        // The old mask is the syscall's own answer, poked at enter.
-        Sysnum::umask => None,
-        // The prctl(PR_SET_KEEPCAPS) mirror is a config side effect, left to
-        // the caller (it needs arg2, not arg1), and it answers nothing.
-        Sysnum::prctl => None,
+        // Already answered at the enter stage, their exit stage is
+        // reached only when it is needed anyway, eg. ARM's avoider is
+        // a syscall the kernel really runs.
+        Sysnum::getuid | Sysnum::getuid32 => IdSysexitEnd::Answer(config.ruid as u64),
+        Sysnum::getgid | Sysnum::getgid32 => IdSysexitEnd::Answer(config.rgid as u64),
+        Sysnum::geteuid | Sysnum::geteuid32 => IdSysexitEnd::Answer(config.euid as u64),
+        Sysnum::getegid | Sysnum::getegid32 => IdSysexitEnd::Answer(config.egid as u64),
+        Sysnum::getresuid | Sysnum::getresuid32 => IdSysexitEnd::PokeResIds {
+            addresses: res_addresses,
+            ids: [config.ruid, config.euid, config.suid],
+            sixteen_bits,
+        },
+        Sysnum::getresgid | Sysnum::getresgid32 => IdSysexitEnd::PokeResIds {
+            addresses: res_addresses,
+            ids: [config.rgid, config.egid, config.sgid],
+            sixteen_bits,
+        },
+        Sysnum::umask => {
+            // Answer the old mask, then record the new one.
+            let old = config.umask;
+            config.umask = arg1 as u32;
+            IdSysexitEnd::Answer(old as u64)
+        }
+        // TODO in the C: the groups are not really emulated.
+        Sysnum::setgroups | Sysnum::setgroups32 | Sysnum::getgroups | Sysnum::getgroups32 => {
+            IdSysexitEnd::Answer(0)
+        }
         _ => {
-            let _ = (result, arg1);
-            None
+            let _ = result;
+            IdSysexitEnd::Done
         }
     }
 }
@@ -6383,17 +6427,74 @@ mod sigsys_tests {
 
     #[test]
     fn the_getters_answer_the_emulated_ids() {
-        let config = FakeId {
+        let mut config = FakeId {
             ruid: 1000,
             euid: 1001,
+            suid: 1002,
             rgid: 2000,
             egid: 2001,
+            sgid: 2002,
             umask: 0o022,
             ..FakeId::default()
         };
-        // getresuid writes to memory; the getters are answered at enter.
-        assert_eq!(sysexit_end_id_result(Sysnum::getresuid, 0, 0, &config), None);
-        assert_eq!(sysexit_end_id_result(Sysnum::getuid, 0, 0, &config), None);
+        assert_eq!(
+            sysexit_end_id(Sysnum::getuid, 0, 0, [0; 3], false, &mut config),
+            IdSysexitEnd::Answer(1000)
+        );
+        assert_eq!(
+            sysexit_end_id(Sysnum::geteuid32, 0, 0, [0; 3], false, &mut config),
+            IdSysexitEnd::Answer(1001)
+        );
+        assert_eq!(
+            sysexit_end_id(Sysnum::getgid, 0, 0, [0; 3], false, &mut config),
+            IdSysexitEnd::Answer(2000)
+        );
+        assert_eq!(
+            sysexit_end_id(Sysnum::getegid, 0, 0, [0; 3], false, &mut config),
+            IdSysexitEnd::Answer(2001)
+        );
+        // getresuid/getresgid write the three ids in memory.
+        assert_eq!(
+            sysexit_end_id(
+                Sysnum::getresuid,
+                0,
+                0,
+                [0x10, 0x20, 0x30],
+                false,
+                &mut config
+            ),
+            IdSysexitEnd::PokeResIds {
+                addresses: [0x10, 0x20, 0x30],
+                ids: [1000, 1001, 1002],
+                sixteen_bits: false,
+            }
+        );
+        assert_eq!(
+            sysexit_end_id(
+                Sysnum::getresgid32,
+                0,
+                0,
+                [0x10, 0x20, 0x30],
+                true,
+                &mut config
+            ),
+            IdSysexitEnd::PokeResIds {
+                addresses: [0x10, 0x20, 0x30],
+                ids: [2000, 2001, 2002],
+                sixteen_bits: true,
+            }
+        );
+        // umask answers the old mask and records the new one.
+        assert_eq!(
+            sysexit_end_id(Sysnum::umask, 0, 0o077, [0; 3], false, &mut config),
+            IdSysexitEnd::Answer(0o022)
+        );
+        assert_eq!(config.umask, 0o077);
+        // The groups are a TODO in the C: answered 0.
+        assert_eq!(
+            sysexit_end_id(Sysnum::getgroups32, 0, 0, [0; 3], false, &mut config),
+            IdSysexitEnd::Answer(0)
+        );
     }
 
     #[test]
