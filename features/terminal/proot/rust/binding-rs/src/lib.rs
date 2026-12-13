@@ -2,7 +2,8 @@
 //! path paired, kept in two sorted lists so the longest matching prefix wins.
 //!
 //! Ported: `get_binding()`, `get_path_binding()`, `get_root()`,
-//! `substitute_binding()` and the ordering of `insort_binding()` /
+//! `substitute_binding()`, `remove_binding_from_all_lists()`,
+//! `add_induced_bindings()` and the ordering of `insort_binding()` /
 //! `insort_binding2()`. The C keeps the bindings in talloc-owned CIRCLEQ
 //! lists through three link fields (pending, guest, host); here a [`Binding`]
 //! is a plain value and the lists are [`Vec`]s of indices into
@@ -511,12 +512,99 @@ impl Bindings {
         }
     }
 
-    /// The removal half of the C `free_binding()`: drop a binding from every
-    /// list it is linked in.
-    fn remove_from_all_lists(&mut self, index: usize) {
-        for side in [Side::Pending, Side::Guest, Side::Host] {
-            self.list_mut(side).retain(|&i| i != index);
+    /// Port of `add_induced_bindings()`: add the bindings induced by
+    /// `new_binding` when the tracee is being sub-reconfigured.
+    ///
+    /// For example, if the previous configuration ("-r /rootfs1") contains
+    /// `-b /home/ced:/usr/local/ced` and the current one ("-r /rootfs2")
+    /// introduces `-b /usr:/media`, then `-b /home/ced:/media/local/ced` is
+    /// induced.
+    ///
+    /// `old` holds the bindings of the tracee being reconfigured; its guest
+    /// list is walked. `detranslate_path` turns a host path into a guest one
+    /// (the C's `detranslate_path(tracee->reconf.tracee, path, NULL)`), and
+    /// `verbose` gets the level-2 messages. Returns the indices of the
+    /// induced bindings.
+    pub fn add_induced_bindings<D>(
+        &mut self,
+        new_binding: usize,
+        old: &Bindings,
+        mut detranslate_path: D,
+        mut verbose: impl FnMut(&str),
+    ) -> Vec<usize>
+    where
+        D: FnMut(&mut Vec<u8>) -> Result<isize, i32>,
+    {
+        let mut induced = Vec::new();
+
+        // PRoot has already converted "-b /usr:/media" into
+        // "-b /rootfs1/usr:/media" so the host part is really a host path.
+        // Here it is converted back to "/usr", as the comparison can't be
+        // made on "/rootfs1/usr".
+        let mut path = self.bindings[new_binding].host.path.clone();
+        if detranslate_path(&mut path).is_err() {
+            return induced;
         }
+
+        for old_binding in old.entries(Side::Guest) {
+            // A common path prefix between the new and old bindings:
+            //
+            //   -b /home/ced:[/usr]/local/ced
+            //   -b [/usr]:/media
+            if compare_paths2(&path, &old_binding.guest.path) != Comparison::Path1IsPrefix {
+                continue;
+            }
+
+            // Convert the path of the induced binding to the new namespace:
+            // "/usr/local/ced" becomes "/media/local/ced".
+            let mut prefix_length = path.len();
+            if prefix_length == 1 {
+                prefix_length = 0;
+            }
+
+            let Ok(path2) = join_paths_bytes(
+                &self.bindings[new_binding].guest.path,
+                &old_binding.guest.path[prefix_length..],
+            ) else {
+                continue;
+            };
+
+            verbose(&format!(
+                "induced binding: {}:{} (old) & {}:{} (new) -> {}:{} (induced)",
+                String::from_utf8_lossy(&old_binding.host.path),
+                String::from_utf8_lossy(&old_binding.guest.path),
+                String::from_utf8_lossy(&path),
+                String::from_utf8_lossy(&self.bindings[new_binding].guest.path),
+                String::from_utf8_lossy(&old_binding.host.path),
+                String::from_utf8_lossy(&path2),
+            ));
+
+            let index = self.bindings.len();
+            self.bindings.push(Binding::new(&old_binding.host.path, &path2));
+            self.freed.push(false);
+            self.insort_binding2(index);
+            induced.push(index);
+        }
+
+        induced
+    }
+
+    /// Port of `remove_binding_from_all_lists()`: unlink a binding from
+    /// the pending, guest and host lists (the C frees it afterwards).
+    /// Returns how many lists it was linked in.
+    pub fn remove_binding_from_all_lists(&mut self, index: usize) -> usize {
+        let mut removed = 0;
+        for side in [Side::Pending, Side::Guest, Side::Host] {
+            let list = self.list_mut(side);
+            let before = list.len();
+            list.retain(|&i| i != index);
+            removed += before - list.len();
+        }
+        removed
+    }
+
+    fn remove_from_all_lists(&mut self, index: usize) {
+        self.remove_binding_from_all_lists(index);
     }
 }
 
@@ -681,6 +769,55 @@ mod tests {
         assert_eq!(bindings.len(Side::Host), 1);
         assert!(!bindings.freed[guest_and_host]);
         assert!(bindings.freed[host_only]);
+    }
+
+
+    #[test]
+    fn a_reconfiguration_induces_bindings() {
+        // The previous configuration: -b /home/ced:/usr/local/ced.
+        let mut old = Bindings::new();
+        old.insort_binding3(b"/", b"/");
+        old.insort_binding3(b"/home/ced", b"/usr/local/ced");
+
+        let mut bindings = Bindings::new();
+        bindings.insort_binding3(b"/", b"/");
+        let usr = bindings.insort_binding3(b"/rootfs2/usr", b"/media");
+
+        // The host part is converted back to "/usr" in the old namespace.
+        let mut messages = Vec::new();
+        let induced = bindings.add_induced_bindings(
+            usr,
+            &old,
+            |path| {
+                let text = String::from_utf8_lossy(path).into_owned();
+                if let Some(rest) = text.strip_prefix("/rootfs2") {
+                    *path = rest.as_bytes().to_vec();
+                    Ok(0)
+                } else {
+                    Err(-1)
+                }
+            },
+            |message| messages.push(message.to_string()),
+        );
+
+        assert_eq!(induced.len(), 1);
+        let binding = &bindings.bindings[induced[0]];
+        assert_eq!(binding.host.path.as_slice(), b"/home/ced");
+        assert_eq!(binding.guest.path.as_slice(), b"/media/local/ced");
+        assert!(messages[0].contains("/media/local/ced"));
+
+        // Without a common prefix, nothing is induced.
+        let mut old = Bindings::new();
+        old.insort_binding3(b"/", b"/");
+        old.insort_binding3(b"/home/ced", b"/opt/ced");
+        assert!(bindings
+            .add_induced_bindings(usr, &old, |_| Ok(0), |_| {})
+            .is_empty());
+
+        // A host path that can't be detranslated stops everything.
+        assert!(bindings
+            .add_induced_bindings(usr, &old, |_| Err(-1), |_| {})
+            .is_empty());
     }
 
     #[test]

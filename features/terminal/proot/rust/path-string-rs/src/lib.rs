@@ -71,6 +71,52 @@ pub fn join_paths(paths: &[Option<&str>]) -> Result<String, i32> {
     Ok(result)
 }
 
+/// Port of `join_paths()` (the variadic C) over byte paths: the same
+/// concatenation and the same `-ENAMETOOLONG` checks as [`join_paths`], for
+/// paths that are not UTF-8. `None` parts are skipped.
+pub fn join_paths_bytes(paths: &[Option<&[u8]>]) -> Result<Vec<u8>, i32> {
+    let mut result: Vec<u8> = Vec::new();
+    let mut status = 0;
+
+    for path in paths.iter().flatten() {
+        let path_length = path.len();
+        let length = result.len();
+
+        // A new path separator is needed.
+        if length > 0 && result.last() != Some(&b'/') && path.first() != Some(&b'/') {
+            if length + path_length + 1 + 1 >= PATH_MAX {
+                status = -36; // -ENAMETOOLONG
+                break;
+            }
+            result.push(b'/');
+            result.extend_from_slice(path);
+        }
+        // There are already two path separators.
+        else if length > 0 && result.last() == Some(&b'/') && path.first() == Some(&b'/') {
+            if length + path_length - 1 + 1 >= PATH_MAX {
+                status = -36; // -ENAMETOOLONG
+                break;
+            }
+            result.extend_from_slice(&path[1..]);
+        }
+        // There's already one path separator, or result is empty.
+        else {
+            if length + path_length + 1 >= PATH_MAX {
+                status = -36; // -ENAMETOOLONG
+                break;
+            }
+            result.extend_from_slice(path);
+        }
+
+        status = 0;
+    }
+
+    if status < 0 {
+        return Err(status);
+    }
+    Ok(result)
+}
+
 /// Port of `substitute_path_prefix()`: replace the first `old_prefix_length`
 /// bytes of `path` with `new_prefix`, returning the new length, or
 /// `Err(-ENAMETOOLONG)` when the result would not fit a `PATH_MAX` buffer.
@@ -1980,7 +2026,7 @@ pub fn which<H: WhichHost>(
         if dir.len() >= PATH_MAX || dir.len() + command.len() + 2 >= PATH_MAX {
             continue;
         }
-        let Ok(path) = join_paths_bytes(dir.as_bytes(), command) else {
+        let Ok(path) = join_paths_base(dir.as_bytes(), command) else {
             continue;
         };
         let host_path = host.realpath2(&path, true);
@@ -2036,7 +2082,7 @@ fn not_found<H: WhichHost>(
     (-1, std::mem::take(notes))
 }
 
-fn join_paths_bytes(base: &[u8], path: &[u8]) -> Result<Vec<u8>, i32> {
+fn join_paths_base(base: &[u8], path: &[u8]) -> Result<Vec<u8>, i32> {
     path_rs::port::join_paths_bytes(base, path)
 }
 
