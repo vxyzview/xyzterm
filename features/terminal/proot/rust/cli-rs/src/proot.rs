@@ -549,7 +549,9 @@ pub fn initialize_cwd<H: Host>(state: &mut ProotState, host: &mut H) -> Status {
     }
     let path = path_string_rs::chop_finality(&path);
 
-    state.config.cwd = Some(path);
+    state.config.cwd = Some(path.clone());
+    // Keep this special environment variable consistent (setenv in the C).
+    state.environment.vars.insert("PWD".to_string(), path);
     0
 }
 
@@ -1379,6 +1381,8 @@ mod tests {
         state.config.cwd = Some("/tmp/../usr".to_string());
         assert_eq!(initialize_cwd(&mut state, &mut host), 0);
         assert_eq!(state.config.cwd.as_deref(), Some("/usr"));
+        // PWD follows the cwd.
+        assert_eq!(state.environment.get("PWD"), Some("/usr"));
 
         // A missing directory: the warning and the fallback to "/".
         let mut state = new_state();
