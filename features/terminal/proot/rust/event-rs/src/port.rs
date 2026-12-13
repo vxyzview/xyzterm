@@ -16,15 +16,126 @@ static DELIVER_SIGTRAP: AtomicBool = AtomicBool::new(false);
 static SECCOMP_AFTER_PTRACE_ENTER_CHECKED: AtomicBool = AtomicBool::new(false);
 static LAST_EXIT_STATUS: AtomicI32 = AtomicI32::new(0);
 
-/// Port of `int event_loop()` (`tracee/event.c:305`).
+/// What [`event_loop`] needs from the rest of PRoot: the tracee list, the
+/// ptrace calls and the shadow pipes.
+pub trait EventLoopHooks {
+    /// `free_terminated_tracees()`.
+    fn free_terminated_tracees(&mut self);
+    /// `shadow_pipes_reap()`.
+    fn shadow_pipes_reap(&mut self);
+    /// `shadow_pipes_held()`.
+    fn shadow_pipes_held(&self) -> bool;
+    /// `shadow_pipes_set_timer(value)`.
+    fn shadow_pipes_set_timer(&mut self, value: bool);
+    /// `waitpid(-1, &status, __WALL)`:
+    /// `Ok((pid, status))`, `Err(-EINTR)` or `Err(-ECHILD)` (the other
+    /// errors are noted and fatal).  The timer is disarmed right after.
+    fn wait_any_tracee(&mut self) -> Result<(i32, i32), i32>;
+    /// `get_tracee(NULL, pid, true)`: the pid of the tracee, always there.
+    fn get_or_create_tracee(&mut self, pid: i32) -> i32;
+    /// `get_execve_tracee(leader)`: the pid to use from now on.
+    fn get_execve_tracee(&mut self, leader_pid: i32) -> i32;
+    /// `tracee->running = false`.
+    fn set_running(&mut self, pid: i32, running: bool);
+    /// `restore_child_regs_after_seccomp(tracee)`.
+    fn restore_child_regs_after_seccomp(&mut self, pid: i32);
+    /// `notify_extensions(tracee, NEW_STATUS, tracee_status, 0)`: whether it
+    /// returned 0.
+    fn notify_extensions_new_status(&mut self, pid: i32, tracee_status: i32) -> bool;
+    /// `tracee->as_ptracee.ptracer != NULL`.
+    fn has_ptracer(&self, pid: i32) -> bool;
+    /// `handle_ptracee_event(tracee, tracee_status)`: whether to keep it
+    /// stopped.
+    fn handle_ptracee_event(&mut self, pid: i32, tracee_status: i32) -> bool;
+    /// `handle_tracee_event(tracee, tracee_status)`: the signal to restart
+    /// with.
+    fn handle_tracee_event(&mut self, pid: i32, tracee_status: i32) -> i32;
+    /// `restart_tracee(tracee, signal)`.
+    fn restart_tracee(&mut self, pid: i32, signal: i32);
+    /// `note(NULL, ERROR, SYSTEM, "waitpid()")`.
+    fn note_waitpid_error(&mut self);
+}
+
+/// `EINTR`, as `-errno`.
+pub const EINTR: i32 = 4;
+/// `EXIT_FAILURE`.
+pub const EXIT_FAILURE: i32 = 1;
+/// `SIGTRAP | PTRACE_EVENT_EXEC << 8`, the value `waitpid` reports for an
+/// execve(2) (with a `0x7f` stop status).
+pub const EXEC_EVENT: i32 = signal::SIGTRAP | ptrace::EVENT_EXEC << 8;
+
+/// Port of `int event_loop()` (`tracee/event.c:305`): the main loop.
 ///
-/// The loop drives the whole ptrace session (waitpid, signal handling, one
-/// global tracee list): that state belongs to the C tracee layer, so this
-/// stays in C until tracee is ported. The recorded case sees it run with no
-/// tracee: waitpid fails with ECHILD, the C notes it and returns -1.
-pub fn event_loop() -> std::ffi::c_int {
-    // waitpid(-1, &status, __WALL) with no child: ECHILD.
-    -1
+/// The signal handlers (atexit, the sigaction table, SIGALRM) are the
+/// caller's: they belong to the process setup, see the C body.  The loop
+/// itself is:
+///
+/// - free the terminated tracees, reap the shadow pipes and arm their timer;
+/// - wait for the next tracee stop (disarming the timer);
+/// - EINTR: go on; ECHILD: return [`last_exit_status`]; any other error is
+///   noted and returns [`EXIT_FAILURE`];
+/// - get the tracee, follow an execve(2) of one of its threads, mark it not
+///   running, restore the registers of a new child;
+/// - let the extensions see the new status, then the ptracer (which may keep
+///   it stopped), then PRoot: handle the event and restart the tracee.
+///
+/// Returns the exit status of the last tracee.
+pub fn event_loop(hooks: &mut dyn EventLoopHooks) -> i32 {
+    loop {
+        // This is the only safe place to free tracees.
+        hooks.free_terminated_tracees();
+
+        // Release shadow pipe read ends that are of no use anymore.
+        hooks.shadow_pipes_reap();
+
+        // The timer is disarmed as soon as waitpid() returns, so SIGALRM
+        // cannot interfere with the ptrace helpers that wait themselves.
+        let held = hooks.shadow_pipes_held();
+        hooks.shadow_pipes_set_timer(held);
+
+        let waited = hooks.wait_any_tracee();
+        hooks.shadow_pipes_set_timer(false);
+
+        let (pid, tracee_status) = match waited {
+            Ok(stopped) => stopped,
+            Err(EINTR) => continue,
+            Err(ECHILD) => break,
+            Err(_) => {
+                hooks.note_waitpid_error();
+                return EXIT_FAILURE;
+            }
+        };
+
+        // Get information about this tracee.
+        let mut tracee = hooks.get_or_create_tracee(pid);
+
+        // The execve(2) of a thread other than the leader of its process is
+        // reported with the PID of the leader.
+        if wifstopped(tracee_status) && (tracee_status & 0xfff00) >> 8 == EXEC_EVENT {
+            tracee = hooks.get_execve_tracee(tracee);
+        }
+
+        hooks.set_running(tracee, false);
+
+        // Fix up the registers of a new child at its first stop, before
+        // anything looks at them, its ptracer included.
+        if wifstopped(tracee_status) {
+            hooks.restore_child_regs_after_seccomp(tracee);
+        }
+
+        if !hooks.notify_extensions_new_status(tracee, tracee_status) {
+            continue;
+        }
+
+        if hooks.has_ptracer(tracee) && hooks.handle_ptracee_event(tracee, tracee_status) {
+            continue;
+        }
+
+        let signal = hooks.handle_tracee_event(tracee, tracee_status);
+        hooks.restart_tracee(tracee, signal);
+    }
+
+    last_exit_status()
 }
 
 /// Records that `PROOT_ASSUME_NEW_SECCOMP` was set, as `handle_tracee_event()`
@@ -1999,5 +2110,130 @@ mod tests {
         assert_eq!(tracee.last_restart_how, ptrace::PTRACE_SYSCALL);
         assert_eq!(tracee.restart_how, 0);
         assert!(tracee.running);
+    }
+
+    #[derive(Default)]
+    struct FakeLoop {
+        waits: Vec<Result<(i32, i32), i32>>,
+        timer: Vec<bool>,
+        execve: Option<i32>,
+        tell: Vec<String>,
+        ptracer: bool,
+        keep_stopped: bool,
+        signal: i32,
+        waitpid_error: bool,
+        freed: u32,
+    }
+
+    impl EventLoopHooks for FakeLoop {
+        fn free_terminated_tracees(&mut self) {
+            self.freed += 1;
+        }
+        fn shadow_pipes_reap(&mut self) {}
+        fn shadow_pipes_held(&self) -> bool {
+            true
+        }
+        fn shadow_pipes_set_timer(&mut self, value: bool) {
+            self.timer.push(value);
+        }
+        fn wait_any_tracee(&mut self) -> Result<(i32, i32), i32> {
+            if self.waits.is_empty() {
+                return Err(ECHILD);
+            }
+            self.waits.remove(0)
+        }
+        fn get_or_create_tracee(&mut self, pid: i32) -> i32 {
+            pid
+        }
+        fn get_execve_tracee(&mut self, leader_pid: i32) -> i32 {
+            self.execve.unwrap_or(leader_pid)
+        }
+        fn set_running(&mut self, _pid: i32, running: bool) {
+            self.tell.push(format!("running={running}"));
+        }
+        fn restore_child_regs_after_seccomp(&mut self, _pid: i32) {
+            self.tell.push("restore".to_string());
+        }
+        fn notify_extensions_new_status(&mut self, _pid: i32, _status: i32) -> bool {
+            true
+        }
+        fn has_ptracer(&self, _pid: i32) -> bool {
+            self.ptracer
+        }
+        fn handle_ptracee_event(&mut self, _pid: i32, _status: i32) -> bool {
+            self.tell.push("ptracee".to_string());
+            self.keep_stopped
+        }
+        fn handle_tracee_event(&mut self, _pid: i32, _status: i32) -> i32 {
+            self.tell.push("event".to_string());
+            self.signal
+        }
+        fn restart_tracee(&mut self, _pid: i32, signal: i32) {
+            self.tell.push(format!("restart {signal}"));
+        }
+        fn note_waitpid_error(&mut self) {
+            self.waitpid_error = true;
+        }
+    }
+
+    #[test]
+    fn the_event_loop_handles_one_stop() {
+        let mut hooks = FakeLoop {
+            // A stopped tracee (0x7f), then ECHILD ends the loop.
+            waits: vec![Ok((20, (19 << 8) | 0x7f))],
+            signal: 9,
+            ..FakeLoop::default()
+        };
+        // The last exit status is a process-wide leftover of other tests:
+        // only the loop's own effects are checked.
+        event_loop(&mut hooks);
+        // Two iterations: the stop, then the ECHILD that breaks out before
+        // the timer is armed.
+        assert_eq!(hooks.freed, 2);
+        assert_eq!(hooks.timer, vec![true, false, true, false]);
+        assert_eq!(
+            hooks.tell,
+            vec![
+                "running=false".to_string(),
+                "restore".to_string(),
+                "event".to_string(),
+                "restart 9".to_string()
+            ]
+        );
+        assert!(!hooks.waitpid_error);
+    }
+
+    #[test]
+    fn the_event_loop_follows_an_execve_and_the_ptracer() {
+        let exec_status = (EXEC_EVENT << 8) | 0x7f;
+        let mut hooks = FakeLoop {
+            waits: vec![Ok((20, exec_status))],
+            execve: Some(21),
+            ptracer: true,
+            keep_stopped: true,
+            ..FakeLoop::default()
+        };
+        event_loop(&mut hooks);
+        // The leader was replaced by the thread, and the ptracer kept it
+        // stopped: PRoot's own event handling is skipped.
+        assert_eq!(
+            hooks.tell,
+            vec![
+                "running=false".to_string(),
+                "restore".to_string(),
+                "ptracee".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn the_event_loop_retries_on_eintr_and_gives_up_on_errors() {
+        let mut hooks = FakeLoop {
+            waits: vec![Err(EINTR), Err(5)],
+            ..FakeLoop::default()
+        };
+        assert_eq!(event_loop(&mut hooks), EXIT_FAILURE);
+        assert!(hooks.waitpid_error);
+        assert_eq!(hooks.freed, 2);
     }
 }
