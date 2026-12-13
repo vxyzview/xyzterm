@@ -1149,22 +1149,33 @@ pub fn link_symbolic_link(original: &[u8], link_target: &[u8]) -> i32 {
     }
 }
 
+/// What [`decrement_intermediate_count`] did, for the notifications the C
+/// sends to the extensions.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Decremented {
+    /// The renames done: `(from, to)`, for LINK2SYMLINK_RENAME.
+    pub renames: Vec<(Vec<u8>, Vec<u8>)>,
+    /// The finals unlinked, for LINK2SYMLINK_UNLINK.
+    pub unlinked: Vec<Vec<u8>>,
+}
+
 /// Port of `decrement_intermediate_count()`: decrement the count of the file
 /// the intermediate `intermediate` points to, deleting both when it was the
-/// last link.
+/// last link. `original` only names the intermediate in the C's verbose
+/// message for a broken link, which is skipped silently.
 pub fn decrement_intermediate_count(
     l2s: Option<&L2sDirectory>,
     original: &[u8],
     intermediate: &[u8],
     lost: &mut LostIntermediates,
-) -> Result<Vec<Vec<u8>>, i32> {
+) -> Result<Decremented, i32> {
     let _ = original;
-    let mut unlinked = Vec::new();
+    let mut done = Decremented::default();
 
     // A broken link2symlink is silently skipped, as we were removing it.
     let mut final_path = match read_intermediate(intermediate, lost) {
         Ok(final_path) => final_path,
-        Err(_) => return Ok(unlinked),
+        Err(_) => return Ok(done),
     };
 
     let link_count = get_link_count(&final_path) - 1;
@@ -1186,13 +1197,17 @@ pub fn decrement_intermediate_count(
                 }
             }
         };
+        let old_final = final_path.clone();
         match rename {
             // The name is in the way: the count is left as is.
-            Err(-17) => return Ok(unlinked),
+            Err(-17) => return Ok(done),
             Err(status) => return Err(status),
             Ok(()) => {}
         }
         final_path = new_final;
+        // The C notifies here and stops on a refusal: the caller's
+        // extension would then not rename the intermediate either.
+        done.renames.push((old_final, final_path.clone()));
 
         // Symlink the intermediate to the final file.
         let status = unlink(l2s, intermediate);
@@ -1220,10 +1235,10 @@ pub fn decrement_intermediate_count(
         if status < 0 {
             return Err(status);
         }
-        unlinked.push(final_path);
+        done.unlinked.push(final_path);
     }
 
-    Ok(unlinked)
+    Ok(done)
 }
 
 /// Port of `replace_symlink()`: point the symbolic link at `path` to
@@ -3446,7 +3461,7 @@ pub fn decrement_removed_link_count(
     link: &[u8],
     intermediate: &[u8],
     lost: &mut LostIntermediates,
-) -> Result<Vec<Vec<u8>>, i32> {
+) -> Result<Decremented, i32> {
     let status = decrement_intermediate_count(l2s, link, intermediate, lost);
     match status {
         Err(-13) => {} // -EACCES

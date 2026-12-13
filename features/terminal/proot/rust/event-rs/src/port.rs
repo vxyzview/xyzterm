@@ -1034,9 +1034,9 @@ pub trait PtraceeRestart {
     fn set_options(&mut self, options: u64);
 }
 
-/// The early part of the request switch: what the C does before the requests
-/// that need data buffers. Returns the action and the forced signal
-/// (`forced_signal`, -1 when none).
+/// Port of the early part of `translate_ptrace_exit()`'s request switch:
+/// what the C does before the requests that need data buffers. Returns the
+/// action and the forced signal (`forced_signal`, -1 when none).
 pub fn ptrace_exit_restart_request(
     request: u64,
     data: u64,
@@ -1122,8 +1122,7 @@ pub fn last_exit_status() -> i32 {
     LAST_EXIT_STATUS.load(Ordering::Relaxed)
 }
 
-/// `restart_tracee(tracee, signal)`: issue the restart, then forget the
-/// request.
+/// Port of `restart_tracee()`: issue the restart, then forget the request.
 pub fn restart_tracee(tracee: &mut EventTracee, signal: i32, issue: &mut dyn FnMut(i32, i32)) {
     let how = tracee.restart_how;
     issue(how, signal);
