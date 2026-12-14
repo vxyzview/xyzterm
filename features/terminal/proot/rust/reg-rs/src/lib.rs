@@ -468,6 +468,24 @@ impl Tracee {
             || (self.restore_original_regs && self.restore_original_regs_after_seccomp_event)
     }
 
+    /// The syscall number to write on arm64, where it has its own regset:
+    /// `Some(current)` when `including_sysnum` and CURRENT differs from
+    /// ORIGINAL (the C writes it through `NT_ARM_SYSTEM_CALL` before the
+    /// other registers).  Never on the other architectures, where it is a
+    /// field of the main register file.
+    pub fn sysnum_regset(&self, including_sysnum: bool) -> Option<Word> {
+        let current = self.bank(RegVersion::Current);
+        if current.arch != Arch::Arm64 {
+            return None;
+        }
+        let current_sysnum = current.peek_reg(Reg::Num);
+        if including_sysnum && current_sysnum != self.peek_reg(RegVersion::Original, Reg::Num) {
+            Some(current_sysnum)
+        } else {
+            None
+        }
+    }
+
     /// `restore_child_regs_after_seccomp(child)`: give a child stopped for the
     /// first time the registers its parent had before PRoot rewrote the
     /// syscall that created it.  `fetch` loads the child's current bank.
@@ -799,5 +817,24 @@ mod tests {
         let mut io = FakeIo::default();
         push_regs(&mut io, &mut tracee).unwrap();
         assert_eq!(io.pushed, vec![true]);
+    }
+
+    #[test]
+    fn the_sysnum_regset_is_arm64_only_and_only_when_overridden() {
+        // x86_64: the syscall number is part of the main register file.
+        let mut tracee = Tracee::new(Arch::X86_64);
+        tracee.poke_reg(Reg::Num, 7);
+        assert_eq!(tracee.sysnum_regset(true), None);
+
+        // arm64: written separately when it differs from ORIGINAL.
+        let mut tracee = Tracee::new(Arch::Arm64);
+        tracee.save_current_regs(RegVersion::Original);
+        tracee.poke_reg(Reg::Num, 7);
+        assert_eq!(tracee.sysnum_regset(true), Some(7));
+        // With `including_sysnum` false it is left to the main file.
+        assert_eq!(tracee.sysnum_regset(false), None);
+        // Same as ORIGINAL: nothing to write.
+        tracee.save_current_regs(RegVersion::Original);
+        assert_eq!(tracee.sysnum_regset(true), None);
     }
 }
