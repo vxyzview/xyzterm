@@ -6,9 +6,14 @@ version = 4
 name = "fix-symlink-size-rs"
 version = "0.1.0"
 dependencies = [
+ "replace-rs",
  "statx-rs",
  "sysnum-rs",
 ]
+
+[[package]]
+name = "replace-rs"
+version = "0.1.0"
 
 [[package]]
 name = "statx-rs"

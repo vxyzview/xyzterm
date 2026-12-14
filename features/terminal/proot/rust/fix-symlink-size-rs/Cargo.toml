@@ -8,3 +8,4 @@ description = "Rust port of proot's fix_symlink_size extension (correct lstat si
 [dependencies]
 statx-rs = { path = "../statx-rs" }
 sysnum-rs = { path = "../sysnum-rs" }
+replace-rs = { path = "../replace-rs" }

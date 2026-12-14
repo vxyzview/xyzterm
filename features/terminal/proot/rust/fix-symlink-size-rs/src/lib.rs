@@ -19,6 +19,56 @@ pub const DELETED_SUFFIX: &str = " (deleted)";
 /// `PATH_MAX`.
 pub const PATH_MAX: usize = 4096;
 
+/// The `Config` of the C's fake_id0 extension, as `INITIALIZATION` fills it
+/// in, for a tracee launched with `fake_root` ("uid:gid").
+pub fn init_config(fake_root: &str, real_ids: (u32, u32)) -> FakeId {
+    let (host_uid, host_gid) = real_ids;
+    // strtol(uid_string, NULL, 10), no error (errno) unless out of range:
+    // nothing read is 0, not an error.
+    let uid = match replace_rs::strtoll(fake_root.as_bytes(), 10) {
+        (value, _) if in_range(fake_root.as_bytes(), value) => value as u32,
+        _ => host_uid,
+    };
+    // strchr(uid_string, ':'): without one, errno is EINVAL, fallback.
+    let gid = match fake_root.find(':') {
+        Some(colon) => {
+            let gid_string = &fake_root.as_bytes()[colon + 1..];
+            match replace_rs::strtoll(gid_string, 10) {
+                (value, _) if in_range(gid_string, value) => value as u32,
+                _ => host_gid,
+            }
+        }
+        None => host_gid,
+    };
+
+    FakeId {
+        ruid: uid,
+        euid: uid,
+        suid: uid,
+        fsuid: uid,
+        rgid: gid,
+        egid: gid,
+        sgid: gid,
+        fsgid: gid,
+        umask: 0o022,
+        caps_active: uid == 0,
+        keep_caps: false,
+    }
+}
+
+/// Whether `strtol` of `string` sets errno (ERANGE): it saturated, or read
+/// nothing and the string has no digits to read.
+fn in_range(string: &[u8], value: i64) -> bool {
+    let saturated = value == i64::MAX || value == i64::MIN;
+    let digits = string
+        .iter()
+        .skip_while(|c| c.is_ascii_whitespace())
+        .skip_while(|c| matches!(c, b'+' | b'-'))
+        .any(u8::is_ascii_digit);
+    // No digits is not an error: strtol reads nothing and returns 0.
+    !(digits && saturated)
+}
+
 /// The meta file tag: the meta file of `<dir>/<name>` is
 /// `<dir>/.proot-meta-file.<name>` (META_TAG), as fake_id0's
 /// `helper_functions.h` defines it.
@@ -6454,6 +6504,37 @@ mod sigsys_tests {
             dispatch_sigsys(Sysnum::openat, &[0, 0, 0], &mut config),
             SigsysAction::NotHandled
         );
+    }
+
+    #[test]
+    fn init_config_parses_the_fake_root() {
+        // "uid:gid".
+        let config = init_config("1000:1000", (0, 0));
+        assert_eq!(
+            (config.ruid, config.euid, config.suid, config.fsuid),
+            (1000, 1000, 1000, 1000)
+        );
+        assert_eq!(
+            (config.rgid, config.egid, config.sgid, config.fsgid),
+            (1000, 1000, 1000, 1000)
+        );
+        assert!(!config.caps_active);
+        assert_eq!(config.umask, 0o022);
+
+        // Fake root: 0:0.
+        let config = init_config("0:0", (1000, 1000));
+        assert_eq!(config.euid, 0);
+        assert!(config.caps_active);
+
+        // A missing ':' falls back to the host gid, junk parses as strtol
+        // does: 12abc is 12.
+        let config = init_config("12abc", (1000, 2000));
+        assert_eq!((config.euid, config.egid), (12, 2000));
+        let config = init_config("5:7xyz", (1000, 2000));
+        assert_eq!((config.euid, config.egid), (5, 7));
+        // Nothing readable: 0? No, strtol answers 0 with no error, so 0.
+        let config = init_config(":3", (1000, 2000));
+        assert_eq!((config.euid, config.egid), (0, 3));
     }
 
     #[test]
