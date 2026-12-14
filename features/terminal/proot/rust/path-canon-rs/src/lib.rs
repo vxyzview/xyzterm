@@ -155,6 +155,14 @@ pub trait Host {
     /// part from a host path, in place. Errors are `-errno`.
     fn detranslate_path(&mut self, path: &mut String, referrer: &str) -> Result<(), i32>;
 
+    /// `get_fd_guest_path(tracee, fd, path)`: the guest path of what the
+    /// descriptor is open on. The default answers `-ENOTDIR`, for a caller
+    /// without descriptors (no tracee): the C reads
+    /// `/proc/<pid>/fd/<fd>` and needs a live process.
+    fn fd_guest_path(&mut self, _fd: i32) -> Result<String, i32> {
+        Err(-20) // -ENOTDIR
+    }
+
     /// The tracee's extensions, for `notify_extensions()`: `None` when the
     /// caller has none (no notification is sent then).
     fn extensions(&mut self) -> Option<&mut Extensions> {
@@ -688,12 +696,9 @@ pub fn translate_path_guest<H: Host>(
     // It is relative to a directory referred by a descriptor, see
     // openat(2) for details.
     else if dir_fd != AT_FDCWD {
-        // The descriptor's guest path is the caller's business: the C
-        // calls get_fd_guest_path() here.
-        match fd_guest_path(dir_fd) {
-            Some(path) => result = path.to_string(),
-            None => return Err(-20), // -ENOTDIR
-        }
+        // It is relative to a directory referred by a descriptor: its guest
+        // path, through /proc/@pid/fd/@fd, is the host's business.
+        result = host.fd_guest_path(dir_fd)?;
     }
     // It is relative to the current working directory.
     else {
@@ -768,13 +773,6 @@ fn notify_translated<H: Host>(host: &mut H, translated: &mut Translated) {
         let handle = extensions.intern_string(&translated.host_path);
         let _ = extensions.notify(ExtensionEvent::TranslatedPath, handle, 0);
     }
-}
-
-/// The guest path of the descriptor `dir_fd`: the embedding program
-/// (`translate-path` in the full port) resolves it through
-/// `/proc/<pid>/fd/...`; here there is no tracee, so it is unknown.
-fn fd_guest_path(_dir_fd: i32) -> Option<String> {
-    None
 }
 
 #[cfg(test)]
