@@ -53,7 +53,7 @@ class ZipFileObject(
             if (!zipFile.exists()) return@withContext emptyList()
 
             val children = mutableSetOf<String>()
-            runCatching {
+            try {
                 ZipFile(zipFile).use { zip ->
                     zip.entries().asSequence().forEach { entry ->
                         val name = entry.name
@@ -66,6 +66,7 @@ class ZipFileObject(
                         }
                     }
                 }
+            } catch (e: Exception) {
             }
             children.map { ZipFileObject(zipFileObject, it) }
         }

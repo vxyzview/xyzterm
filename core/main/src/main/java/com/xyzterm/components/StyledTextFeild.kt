@@ -13,7 +13,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.takeOrElse
@@ -22,15 +21,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-private fun TextFieldColors.textColor(enabled: Boolean, isError: Boolean, focused: Boolean): Color =
-    when {
-        !enabled -> disabledTextColor
-        isError -> errorTextColor
-        focused -> focusedTextColor
-        else -> unfocusedTextColor
-    }
+// TextFieldColors.textColor(enabled, isError, focused) is a member in current Material3; the local extension
+// that used to provide it was shadowed by that member and has been removed.
 
 @OptIn(ExperimentalMaterial3Api::class)
+// shortcut: value-based BasicTextField overloads; migrate when the state/OutputTransformation APIs stabilize.
+@Suppress("DEPRECATION")
 @Composable
 fun StyledTextField(
     value: String,
@@ -105,6 +101,8 @@ fun StyledTextField(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+// shortcut: value-based BasicTextField overloads; migrate when the state/OutputTransformation APIs stabilize.
+@Suppress("DEPRECATION")
 @Composable
 fun StyledTextField(
     value: TextFieldValue,

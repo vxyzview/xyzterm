@@ -99,7 +99,7 @@ private fun buildSystemBindings(): List<Binding> {
         bind("/plat_property_contexts", "/property_contexts")
         bind("${getTempDir().absolutePath}", "/dev/shm")
     }
-    list.toList()
+    return list.toList()
 }
 
 fun getDefaultBindings(): List<Binding> {

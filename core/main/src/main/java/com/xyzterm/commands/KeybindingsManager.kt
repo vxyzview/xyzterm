@@ -75,7 +75,7 @@ object KeybindingsManager {
     @Deprecated("This is temporary migration code.")
     @Suppress("DEPRECATION") // uses deprecated legacy keybindings storage on purpose
     fun migrate() {
-        runCatching {
+        try {
             val old = Preference.getString(KEY_KEYBINDINGS, "")
             if (old.isEmpty()) return
 
@@ -90,6 +90,7 @@ object KeybindingsManager {
             keybindingsFile.writeText(json.encodeToString(serializer, migrated))
 
             Preference.removeKey(KEY_KEYBINDINGS)
+        } catch (e: Exception) {
         }
     }
 

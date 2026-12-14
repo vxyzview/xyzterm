@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -111,6 +112,12 @@ private fun ValueSliderImpl(
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
     var sliderPosition by remember(default) { mutableIntStateOf(default) }
+    val valueRange =
+        if (max > min) min.toFloat()..max.toFloat() else min.toFloat()..(min + 1).toFloat()
+    val sliderState =
+        remember(default, steps, valueRange) {
+            SliderState(value = sliderPosition.toFloat(), steps = steps, trackRange = valueRange)
+        }
 
     // Flush pending debounced writes when leaving the screen, otherwise the
     // last drag is silently dropped.
@@ -153,8 +160,9 @@ private fun ValueSliderImpl(
 
             PreferenceTemplate(title = {}, carded = false) {
                 Slider(
-                    value = sliderPosition.toFloat(),
+                    state = sliderState,
                     onValueChange = {
+                        sliderState.value = it
                         sliderPosition = valueMapper(it)
 
                         job?.cancel()
@@ -164,8 +172,6 @@ private fun ValueSliderImpl(
                         }
                     },
                     enabled = enabled,
-                    steps = steps,
-                    valueRange = if (max > min) min.toFloat()..max.toFloat() else min.toFloat()..(min + 1).toFloat(),
                 )
             }
         }

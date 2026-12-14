@@ -45,7 +45,10 @@ class LogcatService : Service() {
             val intent = Intent(context, LogcatService::class.java)
             // A foreground service must be started with startForegroundService.
             // From a background process the OS may refuse; never crash the caller.
-            runCatching { ContextCompat.startForegroundService(context, intent) }
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: Exception) {
+            }
         }
 
         fun stop(context: Context) {

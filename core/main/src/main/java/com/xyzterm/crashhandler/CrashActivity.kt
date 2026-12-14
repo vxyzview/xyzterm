@@ -153,13 +153,14 @@ class CrashActivity : ComponentActivity() {
                                         IconButton(
                                             onClick = {
                                                 if (mainThreadCrashed) {
-                                                    runCatching {
+                                                    try {
                                                         // Close all activities
                                                         finishAffinity()
 
                                                         // Kill the app process
                                                         Process.killProcess(Process.myPid())
                                                         exitProcess(0)
+                                                    } catch (e: Exception) {
                                                     }
                                                 } else {
                                                     onBackPressedDispatcher.onBackPressed()
@@ -223,7 +224,10 @@ class CrashActivity : ComponentActivity() {
             .onFailure {
                 logErrorOrExit(it)
                 it.printStackTrace()
-                runCatching { finishAffinity() }
+                try {
+                    finishAffinity()
+                } catch (e: Exception) {
+                }
                 exitProcess(1)
             }
     }
