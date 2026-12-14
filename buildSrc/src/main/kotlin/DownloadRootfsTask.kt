@@ -22,7 +22,6 @@ import org.gradle.api.tasks.TaskAction
 /** Package data that a terminal shell never reads; see the rootfs lean-up in the task below. */
 private val TRIMMABLE =
     listOf(
-        "usr/share/man",
         "usr/share/doc",
         "usr/share/info",
     )
@@ -419,7 +418,8 @@ private fun grantBuildUser(path: Path) {
         val permissions = Files.getPosixFilePermissions(path).toMutableSet()
         permissions += PosixFilePermission.OWNER_READ
         permissions += PosixFilePermission.OWNER_WRITE
-        permissions += PosixFilePermission.OWNER_EXECUTE
+        // Only directories: these modes ship in the manifest, so +x on files leaks onto the device.
+        if (Files.isDirectory(path)) permissions += PosixFilePermission.OWNER_EXECUTE
         Files.setPosixFilePermissions(path, permissions)
     }
 }

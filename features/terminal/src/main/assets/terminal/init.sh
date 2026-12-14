@@ -9,6 +9,9 @@ export SHELL="${DEFAULT_SHELL:-bash}"
 export TERMINAL_MODE=debian
 source "$LOCAL/bin/utils"
 
+# Configure the base system before anything reads users or runs apt.
+[ -f /var/lib/dpkg/.xyz-configured ] || bash "$LOCAL/bin/setup-base"
+
 if [ -f "$LOCAL/.sandbox_degraded" ]; then
     warn "Running in degraded mode. Some features may not work. Please reinstall the terminal"
 fi
@@ -26,6 +29,9 @@ if [[ -f ~/.bashrc ]]; then
     source ~/.bashrc
 fi
 
+# Show debian@xyz instead of user@host; custom prompts without \u@\h are kept.
+PS1="${PS1//'\u@\h'/debian@xyz}"
+
 # Starship prompt (installed in the rootfs) with the bundled compact config:
 # single line, ASCII only, so missing Nerd Font glyphs cannot leave gaps.
 # A user's own config ($STARSHIP_CONFIG or ~/.config/starship.toml) wins.
@@ -35,10 +41,6 @@ if command -v starship >/dev/null 2>&1; then
     fi
     eval "$(starship init bash)"
 fi
-
-# Keep Debian's native prompt. The shell is
-# the product; no branded PS1 override here.
-
 
 alias ls='ls --color=auto'
 alias grep='grep --color=auto'
