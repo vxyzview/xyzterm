@@ -110,8 +110,8 @@ fun SetupFlow(
         transitionSpec = {
             val forward = targetState.ordinal > initialState.ordinal
             (slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) {
-                if (forward) it / 12 else -it / 12
-            } + fadeIn(tween(200)))
+                    if (forward) it / 12 else -it / 12
+                } + fadeIn(tween(200)))
                 .togetherWith(
                     slideOutVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) {
                         if (forward) -it / 16 else it / 16
@@ -381,8 +381,8 @@ private fun PermissionStatus(granted: Boolean) {
 }
 
 /**
- * The installation stage, driven live by the copy callbacks: a contained expressive loading indicator morphing
- * with progress, the percentage, the wavy bar and the size label. No staged or artificial waiting anywhere.
+ * The installation stage, driven live by the copy callbacks: a contained expressive loading indicator morphing with
+ * progress, the percentage, the wavy bar and the size label. No staged or artificial waiting anywhere.
  */
 @Composable
 fun InstallCopyingScreen(
