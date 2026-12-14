@@ -335,6 +335,152 @@ pub fn add_xpaths<R: Read + Seek>(
     Ok(())
 }
 
+/// The C `getenv()` of `rebuild_host_ldso_paths()`: the initial
+/// LD_LIBRARY_PATH, `"/"` when it is not set.
+fn getenv_ldso_paths() -> Vec<u8> {
+    std::env::var_os("LD_LIBRARY_PATH")
+        .map(|value| {
+            use std::os::unix::ffi::OsStrExt;
+            value.as_bytes().to_vec()
+        })
+        .unwrap_or_else(|| b"/".to_vec())
+}
+
+/// The default library paths for an ELF class: the C's compile-time
+/// concatenation, for the host (Android, 64-bit), plus the 32-bit one.
+fn default_ldso_paths(is_class32: bool) -> &'static [u8] {
+    if is_class32 {
+        b"/lib32:/usr/lib32:/usr/local/lib32:/lib:/usr/lib:/usr/local/lib:/system/lib"
+    } else {
+        b"/lib/aarch64-linux-gnu:/usr/lib/aarch64-linux-gnu:/lib64:/usr/lib64:/usr/local/lib64:/lib:/usr/lib:/usr/local/lib:/system/lib64"
+    }
+}
+
+/// Port of `int rebuild_host_ldso_paths(Tracee *tracee, const char
+/// host_path[PATH_MAX], ArrayOfXPointers *envp)` (`execve/ldso.c:451`):
+/// rebuild the LD_LIBRARY_PATH of `envp` for the host program `host_path`
+/// from its RPATH/RUNPATH, the initial LD_LIBRARY_PATH and the default
+/// library paths. Returns 1 when RPATH/RUNPATH entries were found, 0
+/// otherwise (and on every non-fatal error, as the C does).
+///
+/// `initial_ldso_paths` is the C's `getenv("LD_LIBRARY_PATH") ?: "/"`,
+/// read once by the C (`static`); pass [`std::env`]'s value, or `None`
+/// to let this read it.
+pub fn rebuild_host_ldso_paths(
+    tracee: &mut Tracee,
+    host_path: &[u8],
+    envp: &mut StringArray,
+    initial_ldso_paths: Option<&[u8]>,
+) -> i32 {
+    let mut elf_header = elf_rs::elf::ElfHeader::default();
+    let Ok(mut file) = elf_rs::port::open_elf(host_path, &mut elf_header) else {
+        return 0;
+    };
+
+    let mut rpaths = None;
+    let mut runpaths = None;
+    // The iteration callback re-seeks the same descriptor, as in the C:
+    // try_clone() is a dup(2), so both handles share its offset.
+    let Ok(mut iteration) = file.try_clone() else {
+        return 0;
+    };
+    let status = elf_rs::port::read_ldso_rpaths(
+        &mut file,
+        &elf_header,
+        &mut rpaths,
+        &mut runpaths,
+        |elf_header, callback| {
+            elf_rs::port::iterate_program_headers(&mut iteration, elf_header, callback)
+        },
+    );
+    if status.is_err() {
+        // The C returns the error; the caller treats it as not fatal.
+        return 0;
+    }
+
+    let mut host_ldso_paths: Vec<u8> = Vec::new();
+    let mut rpath_found = false;
+
+    // 1. DT_RPATH
+    if let (Some(rpaths), None) = (&rpaths, &runpaths) {
+        if add_host_ldso_paths(&mut host_ldso_paths, rpaths).is_err() {
+            return 0; // Not fatal.
+        }
+        rpath_found = true;
+    }
+
+    // 2. LD_LIBRARY_PATH
+    let initial = match initial_ldso_paths {
+        Some(paths) => paths.to_vec(),
+        None => getenv_ldso_paths(),
+    };
+    if !initial.is_empty() && add_host_ldso_paths(&mut host_ldso_paths, &initial).is_err() {
+        return 0; // Not fatal.
+    }
+
+    // 3. DT_RUNPATH
+    if let Some(runpaths) = &runpaths {
+        if add_host_ldso_paths(&mut host_ldso_paths, runpaths).is_err() {
+            return 0; // Not fatal.
+        }
+        rpath_found = true;
+    }
+
+    // 4. /etc/ld.so.cache NYI.
+
+    // 5. and 6. the default library paths.
+    if add_host_ldso_paths(
+        &mut host_ldso_paths,
+        default_ldso_paths(elf_header.is_class32()),
+    )
+    .is_err()
+    {
+        return 0; // Not fatal.
+    }
+
+    // find_xpointee() with compare_xpointee_env(): the name of the
+    // variable, not its whole value, is compared.
+    let mut index = envp.length();
+    for i in 0..envp.length() {
+        if let Some(value) = envp.read_xpointee_as_string(i)
+            && is_env_name(Some(value), Some(b"LD_LIBRARY_PATH"))
+        {
+            index = i;
+            break;
+        }
+    }
+
+    if index == envp.length() {
+        // Allocate a new entry at the end of envp[] when LD_LIBRARY_PATH
+        // was not found.
+        index = envp.length().saturating_sub(1);
+        if envp.resize_array_of_xpointers(index, 1).is_err() {
+            return 0; // Not fatal.
+        }
+    } else if tracee.guest_ldso_paths.is_none() {
+        // Remember the guest LD_LIBRARY_PATH, to restore it later.
+        if let Some(env) = envp.read_xpointee_as_string(index) {
+            tracee.guest_ldso_paths = Some(env.to_vec());
+        }
+    }
+
+    // Forge the new LD_LIBRARY_PATH variable from host_ldso_paths.
+    const PREFIX: &[u8] = b"LD_LIBRARY_PATH=";
+    if ARG_MAX - host_ldso_paths.len() - 1 < PREFIX.len() {
+        return 0; // Not fatal.
+    }
+    let mut variable = PREFIX.to_vec();
+    variable.extend_from_slice(&host_ldso_paths);
+    envp.write_xpointee_as_string(index, &variable);
+
+    // Remember the initial host LD_LIBRARY_PATH, to restore it later.
+    if tracee.host_ldso_paths.is_none() {
+        tracee.host_ldso_paths = Some(variable);
+    }
+
+    i32::from(rpath_found)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -540,6 +686,72 @@ mod tests {
         assert_eq!(read_xpaths(b"a:b\0", 100, None), (0, Some(Vec::new())));
         let long = [b"a".repeat(2000), vec![0]].concat();
         assert_eq!(read_xpaths(&long, 0, None), (0, Some(b"a".repeat(2000))));
+    }
+
+    #[test]
+    fn host_ldso_paths_are_rebuilt() {
+        // A real ELF file of the host, with LD_LIBRARY_PATH in envp.
+        let mut tracee = Tracee::default();
+        let mut envp = StringArray::from(vec![
+            Some(b"HOME=/".to_vec()),
+            Some(b"LD_LIBRARY_PATH=/guest/lib".to_vec()),
+            None,
+        ]);
+
+        let status =
+            rebuild_host_ldso_paths(&mut tracee, b"/bin/sh", &mut envp, Some(b"/init/lib"));
+        // Whether /bin/sh has a RUNPATH is the system's business; what
+        // matters is the forged variable.
+        assert!(status == 0 || status == 1);
+
+        let forged = envp.read_xpointee_as_string(1).unwrap();
+        assert!(forged.starts_with(b"LD_LIBRARY_PATH="));
+        // The initial LD_LIBRARY_PATH and the default paths are there,
+        // absolute ones under HOST_ROOTFS.
+        let contains = |needle: &[u8]| forged.windows(needle.len()).any(|w| w == needle);
+        assert!(contains(b"/host-rootfs/init/lib:"));
+        assert!(contains(b"/host-rootfs/lib:"));
+        assert!(!contains(b":/init/lib"));
+        // The guest value was remembered: the whole variable, as the C
+        // stores the string read from envp.
+        assert_eq!(
+            tracee.guest_ldso_paths.as_deref(),
+            Some(&b"LD_LIBRARY_PATH=/guest/lib"[..])
+        );
+        assert_eq!(tracee.host_ldso_paths.as_deref(), Some(forged));
+    }
+
+    #[test]
+    fn a_missing_library_path_is_appended() {
+        let mut tracee = Tracee::default();
+        let mut envp = StringArray::from(vec![Some(b"HOME=/".to_vec()), None]);
+
+        let _ = rebuild_host_ldso_paths(&mut tracee, b"/bin/sh", &mut envp, Some(b"/init/lib"));
+        // A new entry was inserted before the terminating NULL.
+        assert_eq!(envp.length(), 3);
+        assert!(
+            envp.read_xpointee_as_string(1)
+                .unwrap()
+                .starts_with(b"LD_LIBRARY_PATH=")
+        );
+        assert_eq!(envp.read_xpointee_as_string(2), None);
+        // No guest value to remember.
+        assert_eq!(tracee.guest_ldso_paths, None);
+    }
+
+    #[test]
+    fn a_non_elf_file_is_not_fatal() {
+        let mut tracee = Tracee::default();
+        let mut envp = StringArray::from(vec![Some(b"LD_LIBRARY_PATH=/".to_vec()), None]);
+        assert_eq!(
+            rebuild_host_ldso_paths(&mut tracee, b"/etc/hostname", &mut envp, Some(b"/")),
+            0
+        );
+        // Nothing was touched.
+        assert_eq!(
+            envp.read_xpointee_as_string(0),
+            Some(&b"LD_LIBRARY_PATH=/"[..])
+        );
     }
 
     #[test]
