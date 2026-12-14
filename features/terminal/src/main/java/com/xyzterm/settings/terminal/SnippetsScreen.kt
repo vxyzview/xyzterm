@@ -35,8 +35,6 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.Snippet
 import com.xyzterm.terminal.SnippetStore
-import com.xyzterm.terminal.TerminalWidgetProvider
-import com.xyzterm.utils.application
 import com.xyzterm.utils.toast
 
 @Composable
@@ -53,8 +51,6 @@ fun SnippetsScreen() {
     fun persist(list: List<Snippet>) {
         Settings.terminal_snippets = SnippetStore.encode(list)
         refreshTrigger++
-        // The home-screen widget mirrors the first snippets as buttons.
-        TerminalWidgetProvider.refresh(application!!)
     }
 
     PreferenceLayoutLazyColumn(

@@ -42,6 +42,7 @@ import com.xyzterm.utils.dialog
 import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.dpToPx
 import com.xyzterm.utils.openUrl
+import com.xyzterm.utils.XyzNotifications
 import com.xyzterm.utils.toast
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -139,8 +140,6 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
 
     override fun onTextChanged(changedSession: TerminalSession) {
         terminalView.get()?.onScreenUpdated()
-        // Mirror the active shell on the home-screen widget while the app is in the background.
-        TerminalWidgetProvider.onSessionOutput()
         // A plain `cd` does not change the title, so refresh on output too.
         if (Terminal.visibleSession === changedSession) refreshCwd(changedSession)
     }
@@ -265,6 +264,9 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
         val notification =
             Notification.Builder(context, BELL_CHANNEL_ID)
                 .setSmallIcon(drawables.terminal)
+                .setLargeIcon(XyzNotifications.largeIcon(context))
+                .setColor(XyzNotifications.accentColor(context))
+                .setCategory(Notification.CATEGORY_MESSAGE)
                 .setContentTitle(strings.bell_notification.getString())
                 .setContentText(id)
                 .setContentIntent(pendingIntent)
@@ -306,11 +308,20 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                 Intent(Intent.ACTION_VIEW, Uri.parse("xyzterm://session/${Uri.encode(id)}")),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+        val body = "$id · exit $status"
         val notification =
             Notification.Builder(context, FINISHED_CHANNEL_ID)
                 .setSmallIcon(drawables.terminal)
+                .setLargeIcon(XyzNotifications.largeIcon(context))
+                .setColor(XyzNotifications.accentColor(context))
+                .setCategory(Notification.CATEGORY_MESSAGE)
                 .setContentTitle(strings.command_finished.getString())
-                .setContentText("$id · exit $status")
+                .setContentText(body)
+                .setStyle(
+                    Notification.BigTextStyle()
+                        .setBigContentTitle(strings.command_finished.getString())
+                        .bigText(body),
+                )
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
                 .build()

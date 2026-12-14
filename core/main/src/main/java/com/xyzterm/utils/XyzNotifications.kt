@@ -1,0 +1,70 @@
+package com.xyzterm.utils
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.ContextCompat
+import com.xyzterm.resources.drawables
+import com.xyzterm.theme.currentTheme
+
+/**
+ * Shared Material 3 Expressive treatment for every xyzterm notification: the current theme's primary as the
+ * accent color, and a large icon drawn as a tonal squircle tile (primaryContainer background, terminal glyph in
+ * onPrimaryContainer) so the expanded shade shows a designed app tile instead of the bare small icon.
+ */
+object XyzNotifications {
+    @Volatile private var cachedIcon: Bitmap? = null
+
+    @Volatile private var cachedContainerColor: Int = 0
+
+    @Volatile private var cachedGlyphColor: Int = 0
+
+    private fun scheme(context: Context): ColorScheme {
+        val holder = currentTheme.value
+        return if (isDarkTheme(context)) holder.darkScheme else holder.lightScheme
+    }
+
+    /** Theme primary as an Android color int, for `setColor` accents on notification builders. */
+    fun accentColor(context: Context): Int = scheme(context).primary.toArgb()
+
+    /** Squircle-tile large icon in current theme colors; rebuilt only when the theme colors change. */
+    fun largeIcon(context: Context): Bitmap {
+        val colors = scheme(context)
+        val container = colors.primaryContainer.toArgb()
+        val glyph = colors.onPrimaryContainer.toArgb()
+        cachedIcon?.let {
+            if (cachedContainerColor == container && cachedGlyphColor == glyph) return it
+        }
+        synchronized(this) {
+            cachedIcon?.let {
+                if (cachedContainerColor == container && cachedGlyphColor == glyph) return it
+            }
+            val built = buildLargeIcon(context, container, glyph)
+            cachedContainerColor = container
+            cachedGlyphColor = glyph
+            cachedIcon = built
+            return built
+        }
+    }
+
+    private fun buildLargeIcon(context: Context, containerColor: Int, glyphColor: Int): Bitmap {
+        val size = 192
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = containerColor }
+        val corner = size * 0.28f
+        canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), corner, corner, paint)
+        val drawable = ContextCompat.getDrawable(context, drawables.terminal)
+        if (drawable != null) {
+            val inset = size / 4
+            drawable.mutate().setTint(glyphColor)
+            drawable.setBounds(inset, inset, size - inset, size - inset)
+            drawable.draw(canvas)
+        }
+        return bitmap
+    }
+}

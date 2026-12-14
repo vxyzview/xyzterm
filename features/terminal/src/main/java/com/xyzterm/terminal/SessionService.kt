@@ -25,6 +25,7 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
+import com.xyzterm.utils.XyzNotifications
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
@@ -45,7 +46,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 class SessionService : Service() {
-    // Read from terminal reader/widget threads (sessionIdFor, getLiveSession) and
+    // Read from terminal reader threads (sessionIdFor, getLiveSession) and
     // written on Main; a plain HashMap is not safe under that.
     private val sessions = ConcurrentHashMap<SessionId, TerminalSession>()
     private val sessionWorkDirs = ConcurrentHashMap<SessionId, SessionPwd>()
@@ -283,7 +284,7 @@ class SessionService : Service() {
     /** True while shells are running or being restored — backups and restores must wait. */
     fun hasActiveWork(): Boolean = restorePending || sessionList.isNotEmpty()
 
-    /** Live session by id; the widget writes its quick commands into the active shell through this. */
+    /** Live session by id; the inline-reply receiver writes typed commands into the active shell through this. */
     fun getLiveSession(id: SessionId): TerminalSession? = sessions[id]
 
     /** Runs [callback] once the in-flight session restore has published, or immediately. */
@@ -447,6 +448,10 @@ class SessionService : Service() {
             .setContentTitle(strings.notification_title.getString())
             .setContentText(getNotificationContentText(wakeLock?.isHeld == true))
             .setSmallIcon(drawables.terminal)
+            .setLargeIcon(XyzNotifications.largeIcon(this))
+            .setColor(XyzNotifications.accentColor(this))
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(pendingIntent)
             .addAction(NotificationCompat.Action.Builder(null, strings.exit.getString(), exitPendingIntent).build())
             .addAction(
@@ -484,12 +489,7 @@ class SessionService : Service() {
     }
 
     private val notificationHandler = Handler(Looper.getMainLooper())
-    // The widget costs an IPC per update, so it shares the notification's
-    // coalescing window instead of refreshing on every session change.
-    private val notificationRunnable = Runnable {
-        postNotificationNow()
-        TerminalWidgetProvider.refresh(applicationContext)
-    }
+    private val notificationRunnable = Runnable { postNotificationNow() }
 
     private fun updateNotification() {
         // Coalesce bursts (a script spawning many shells) into a single post.

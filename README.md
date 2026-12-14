@@ -49,7 +49,6 @@ Tap the icon and you are in a shell. No code editor, no file manager, no extensi
 | | |
 |---|---|
 | **Multiple named sessions** | Add, rename, delete, switch from the drawer or the tab strip; sessions persist across restarts and survive backgrounding. |
-| **Home-screen widget** | Mirrors the active shell, sends quick keys and runs your first three snippets without opening the app. |
 | **Snippets** | One-tap command chips with `$CWD`, `$CLIP` and `$DATE` expanded at insertion time. |
 | **SSH profiles** | Save `user@host:port` destinations and open a session running `ssh` with one tap. |
 | **Custom binds** | Expose any host folder inside the Debian environment at a guest path of your choosing (Settings → Terminal → Custom binds). |
@@ -114,7 +113,6 @@ apt-get update && apt-get upgrade   # if that's your thing
 - Long-press / drawer (<kbd>☰</kbd>) manages sessions - spin up one per project
 - The gear icon opens terminal settings: fonts, cursor, scrollback, backups
 - Broken your extra-keys JSON? The editor validates live and *Reset all* restores defaults
-- Place the widget on your home screen for a live mirror of the active shell
 
 </details>
 

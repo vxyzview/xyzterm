@@ -19,6 +19,7 @@ import com.xyzterm.resources.drawables
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
+import com.xyzterm.utils.XyzNotifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -213,6 +214,10 @@ class LogcatService : Service() {
             .setContentTitle(strings.logcat_running.getString())
             .setContentText(strings.logcat_running_desc.getString())
             .setSmallIcon(drawables.terminal)
+            .setLargeIcon(XyzNotifications.largeIcon(this))
+            .setColor(XyzNotifications.accentColor(this))
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(pendingIntent)
             .addAction(NotificationCompat.Action.Builder(null, strings.stop.getString(), stopPendingIntent).build())
             .setOngoing(true)
