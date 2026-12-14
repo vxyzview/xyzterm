@@ -134,6 +134,66 @@ impl RegisterIo for LiveRegisterIo {
     }
 }
 
+/// `kill(pid, signal)`: the C's `kill(pid, SIGSTOP)`, `kill(ptracer->pid,
+/// SIGCHLD)` and `kill_all_tracees()`.  Returns 0 or -errno.
+pub fn kill(pid: i32, signal: i32) -> i32 {
+    // SAFETY: kill(2) with plain integers.
+    let result = unsafe { libc::kill(pid, signal) };
+    if result < 0 {
+        -libc_errno()
+    } else {
+        0
+    }
+}
+
+/// `waitpid(-1, &status, __WALL)`: the event loop's wait, returning
+/// `Ok((pid, status))`, `Err(-EINTR)` or `Err(-ECHILD)`, like
+/// [`event_rs::EventLoopHooks::wait_any_tracee`].
+pub fn wait_any_tracee() -> Result<(i32, i32), i32> {
+    let mut status = 0;
+    // SAFETY: waiting for any traced child, status is a live buffer.
+    let pid = unsafe { libc::waitpid(-1, &mut status, libc::__WALL) };
+    if pid < 0 {
+        let errno = libc_errno();
+        if errno == libc::EINTR {
+            return Err(-libc::EINTR);
+        }
+        if errno == libc::ECHILD {
+            return Err(-libc::ECHILD);
+        }
+        return Err(-errno);
+    }
+    Ok((pid, status))
+}
+
+/// `ptrace(PTRACE_SETOPTIONS, pid, NULL, options)`: 0 or -errno, as
+/// [`event_rs::EventContext::ptrace_setoptions`] expects.
+pub fn ptrace_setoptions(pid: i32, options: u64) -> i32 {
+    let result = ptrace(
+        ptrace_rs::request::SETOPTIONS as u32,
+        pid,
+        std::ptr::null_mut(),
+        options as usize as *mut c_void,
+    );
+    if result < 0 {
+        -libc_errno()
+    } else {
+        0
+    }
+}
+
+/// The `(how, signal)` restart of a tracee: the C's `ptrace(how, pid, NULL,
+/// signal)` in `restart_tracee()`.  Returns whether it succeeded.
+pub fn restart_tracee(pid: i32, how: i32, signal: i32) -> bool {
+    let result = ptrace(
+        how as u32,
+        pid,
+        std::ptr::null_mut(),
+        signal as usize as *mut c_void,
+    );
+    result >= 0
+}
+
 fn libc_errno() -> i32 {
     std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
 }
@@ -235,6 +295,33 @@ mod tests {
         unsafe {
             libc::kill(pid, libc::SIGKILL);
             libc::waitpid(pid, std::ptr::null_mut(), 0);
+        }
+    }
+
+    #[test]
+    fn a_real_child_is_waited_for_and_restarted() {
+        let _live = live_guard();
+        let pid = traced_child();
+
+        // Restart the child with a signal it ignores: it runs on.
+        let how = ptrace_rs::request::CONT as i32;
+        assert!(restart_tracee(pid, how, 0));
+
+        // It stops again on the next signal we send.
+        assert_eq!(kill(pid, libc::SIGSTOP), 0);
+        let (waited, status) = wait_any_tracee().expect("a stopped child");
+        assert_eq!(waited, pid);
+        // WIFSTOPPED: 0x7f, and the stop signal in the next byte.
+        assert!(libc::WIFSTOPPED(status));
+        assert_eq!(libc::WSTOPSIG(status), libc::SIGSTOP);
+
+        // And it is gone once killed.
+        assert_eq!(kill(pid, libc::SIGKILL), 0);
+        while let Ok((waited, status)) = wait_any_tracee() {
+            assert_eq!(waited, pid);
+            if libc::WIFEXITED(status) || libc::WIFSIGNALED(status) {
+                break;
+            }
         }
     }
 
