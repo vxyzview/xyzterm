@@ -57,13 +57,13 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                     // Seccomp mode 2 = filters active (proot's fast path); mode 0 = full ptrace fallback, which
                     // makes typing and output noticeably laggier on that device. Diagnostic only, never gating.
                     runCatching {
-                            ShellUtils.runSandbox(
-                                "sh",
-                                "-c",
-                                "grep ^Seccomp: /proc/self/status",
-                                timeoutSeconds = CHECK_TIMEOUT_SECONDS,
-                            )
-                        }
+                        ShellUtils.runSandbox(
+                            "sh",
+                            "-c",
+                            "grep ^Seccomp: /proc/self/status",
+                            timeoutSeconds = CHECK_TIMEOUT_SECONDS,
+                        )
+                    }
                         .getOrNull()
                         ?.let { printLog("Guest seccomp: ${it.output.lineSequence().firstOrNull() ?: "unknown"}") }
                     libproot.exists() && result?.exitCode == 0 && result.timedOut.not()
