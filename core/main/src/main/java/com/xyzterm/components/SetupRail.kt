@@ -35,8 +35,8 @@ import androidx.compose.ui.unit.dp
 import com.xyzterm.resources.strings
 
 /**
- * Expressive step pills for the setup flow: one pill per step, completed steps fill with a check, the current step
- * is filled tonal, upcoming steps stay quiet. The step label stays small so the content owns the screen.
+ * Expressive step pills for the setup flow: one pill per step, completed steps fill with a check, the current step is
+ * filled tonal, upcoming steps stay quiet. The step label stays small so the content owns the screen.
  */
 @Composable
 fun SetupProgressLine(
