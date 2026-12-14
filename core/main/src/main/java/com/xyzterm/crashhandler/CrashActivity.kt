@@ -160,8 +160,7 @@ class CrashActivity : ComponentActivity() {
                                                         // Kill the app process
                                                         Process.killProcess(Process.myPid())
                                                         exitProcess(0)
-                                                    } catch (e: Exception) {
-                                                    }
+                                                    } catch (e: Exception) {}
                                                 } else {
                                                     onBackPressedDispatcher.onBackPressed()
                                                 }
@@ -226,8 +225,7 @@ class CrashActivity : ComponentActivity() {
                 it.printStackTrace()
                 try {
                     finishAffinity()
-                } catch (e: Exception) {
-                }
+                } catch (e: Exception) {}
                 exitProcess(1)
             }
     }

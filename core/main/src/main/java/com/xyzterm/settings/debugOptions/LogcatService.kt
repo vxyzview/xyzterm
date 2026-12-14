@@ -47,8 +47,7 @@ class LogcatService : Service() {
             // From a background process the OS may refuse; never crash the caller.
             try {
                 ContextCompat.startForegroundService(context, intent)
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
         }
 
         fun stop(context: Context) {

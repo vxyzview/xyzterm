@@ -90,8 +90,7 @@ object KeybindingsManager {
             keybindingsFile.writeText(json.encodeToString(serializer, migrated))
 
             Preference.removeKey(KEY_KEYBINDINGS)
-        } catch (e: Exception) {
-        }
+        } catch (e: Exception) {}
     }
 
     fun saveKeybindings() {

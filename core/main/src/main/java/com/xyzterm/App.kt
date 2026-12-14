@@ -53,8 +53,7 @@ open class App : Application() {
         appScope.launch(Dispatchers.IO) {
             try {
                 Settings.current_lang
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
         }
         // Tracks the resumed activity; toast() and dialogs() read it. Without this
         // registration currentActivity stays null forever and every toast is dropped.

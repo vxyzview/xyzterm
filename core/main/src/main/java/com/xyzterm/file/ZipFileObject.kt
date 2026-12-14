@@ -66,8 +66,7 @@ class ZipFileObject(
                         }
                     }
                 }
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
             children.map { ZipFileObject(zipFileObject, it) }
         }
 

@@ -94,8 +94,7 @@ fun Context.openUrl(url: String) {
         // FLAG_ACTIVITY_NEW_TASK is required when the context is not an Activity.
         if (this !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivity(intent)
-    } catch (e: Exception) {
-    }
+    } catch (e: Exception) {}
 }
 
 @Suppress("DEPRECATION")

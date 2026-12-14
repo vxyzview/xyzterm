@@ -112,8 +112,7 @@ private fun ValueSliderImpl(
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
     var sliderPosition by remember(default) { mutableIntStateOf(default) }
-    val valueRange =
-        if (max > min) min.toFloat()..max.toFloat() else min.toFloat()..(min + 1).toFloat()
+    val valueRange = if (max > min) min.toFloat()..max.toFloat() else min.toFloat()..(min + 1).toFloat()
     val sliderState =
         remember(default, steps, valueRange) {
             SliderState(value = sliderPosition.toFloat(), steps = steps, trackRange = valueRange)

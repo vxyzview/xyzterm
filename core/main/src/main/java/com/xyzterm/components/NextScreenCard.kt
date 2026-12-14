@@ -57,8 +57,7 @@ fun NextScreenCard(
                     // ghost layer over the previous one.
                     launchSingleTop = true
                 }
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
         },
     )
 }

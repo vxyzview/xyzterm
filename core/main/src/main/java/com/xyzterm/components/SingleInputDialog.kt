@@ -29,7 +29,8 @@ import com.xyzterm.icons.Error
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 
-// shortcut: value-based OutlinedTextField + PasswordVisualTransformation; migrate to the state-based secure field when it stabilizes.
+// shortcut: value-based OutlinedTextField + PasswordVisualTransformation; migrate to the state-based secure field when
+// it stabilizes.
 @Suppress("DEPRECATION")
 @Composable
 fun SingleInputDialog(
