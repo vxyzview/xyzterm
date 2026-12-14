@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -248,8 +249,8 @@ private fun PermissionProgress(
                 Box(
                     modifier =
                         Modifier.weight(1f)
-                            .height(6.dp)
-                            .clip(MaterialTheme.shapes.extraSmall)
+                            .height(10.dp)
+                            .clip(CircleShape)
                             .background(
                                 if (filled) {
                                     MaterialTheme.colorScheme.primary
@@ -344,6 +345,7 @@ private fun PermissionRow(
 @Composable
 private fun PermissionStatus(granted: Boolean) {
     Surface(
+        modifier = Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)),
         shape = CircleShape,
         color =
             if (granted) {
@@ -401,44 +403,54 @@ fun InstallCopyingScreen(
         Column(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             if (progress != null) {
-                ContainedLoadingIndicator(progress = { progress }, modifier = Modifier.size(112.dp))
+                ContainedLoadingIndicator(progress = { progress }, modifier = Modifier.size(132.dp))
             } else {
-                LoadingIndicator(modifier = Modifier.size(112.dp))
+                LoadingIndicator(modifier = Modifier.size(132.dp))
             }
             Text(
                 text = "$percent%",
-                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
             )
             if (progress != null) {
                 LinearWavyProgressIndicator(
                     progress = { progress },
                     modifier =
-                        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).semantics(mergeDescendants = true) {
+                        Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).semantics(mergeDescendants = true) {
                             contentDescription = installStatus
                         },
                 )
             } else {
                 LinearWavyProgressIndicator(
                     modifier =
-                        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).semantics(mergeDescendants = true) {
+                        Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).semantics(mergeDescendants = true) {
                             contentDescription = installStatus
                         },
                 )
             }
-            Text(
-                text =
-                    if (totalBytes > 0) {
-                        "${formatFileSize(downloadedBytes)} / ${formatFileSize(totalBytes)}"
-                    } else {
-                        stringResource(strings.installing)
-                    },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (totalBytes > 0) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    InstallStatChip(text = formatFileSize(downloadedBytes), container = true)
+                    Text(
+                        text = "/",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    InstallStatChip(text = formatFileSize(totalBytes), container = false)
+                }
+            } else {
+                Text(
+                    text = stringResource(strings.installing),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Text(
             text = stringResource(strings.warn_dont_leave_setup),
@@ -446,6 +458,36 @@ fun InstallCopyingScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** One live size readout on the install screen: downloaded size filled, total size tonal. */
+@Composable
+private fun InstallStatChip(
+    text: String,
+    container: Boolean,
+) {
+    Surface(
+        shape = CircleShape,
+        color =
+            if (container) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+            color =
+                if (container) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
         )
     }
 }

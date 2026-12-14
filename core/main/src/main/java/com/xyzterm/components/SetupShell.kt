@@ -94,7 +94,7 @@ fun SetupHeading(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.ExtraBold,
         )
         Text(
@@ -221,19 +221,41 @@ fun SetupStateHero(
 }
 
 /**
- * Ambient backdrop: one oversized tonal shape clipped by the window. Static (no animation) so it costs one draw per
- * frame at most.
+ * Ambient backdrop: soft layered tonal blobs plus a faint terminal dot grid, clipped by the window. Static (no
+ * animation) so it costs one draw per frame at most.
  */
 @Composable
 private fun SetupAmbientBackdrop() {
     val scheme = MaterialTheme.colorScheme
+    val dotColor = scheme.onSurface.copy(alpha = 0.05f)
     Canvas(modifier = Modifier.fillMaxSize()) {
         val min = size.minDimension
         drawCircle(
-            color = scheme.primaryContainer.copy(alpha = 0.5f),
+            color = scheme.primaryContainer.copy(alpha = 0.55f),
             radius = min * 0.7f,
             center = Offset(size.width * 1.12f, -size.height * 0.08f),
         )
+        drawCircle(
+            color = scheme.tertiaryContainer.copy(alpha = 0.4f),
+            radius = min * 0.55f,
+            center = Offset(-size.width * 0.18f, size.height * 1.02f),
+        )
+        drawCircle(
+            color = scheme.secondaryContainer.copy(alpha = 0.35f),
+            radius = min * 0.32f,
+            center = Offset(size.width * 0.92f, size.height * 0.82f),
+        )
+        val spacing = 28.dp.toPx()
+        val dotRadius = 1.6.dp.toPx()
+        var x = spacing / 2
+        while (x < size.width) {
+            var y = spacing / 2
+            while (y < size.height) {
+                drawCircle(color = dotColor, radius = dotRadius, center = Offset(x, y))
+                y += spacing
+            }
+            x += spacing
+        }
     }
 }
 
