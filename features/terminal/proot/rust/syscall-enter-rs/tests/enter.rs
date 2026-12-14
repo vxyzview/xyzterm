@@ -128,6 +128,23 @@ impl EnterHost for Host {
     fn request_sysexit(&mut self) {
         self.sysexit += 1;
     }
+
+    fn translate_open_path(
+        &mut self,
+        dir_fd: i32,
+        path: &[u8],
+        reg: Reg,
+        flags: u64,
+        _remember: bool,
+    ) -> i32 {
+        self.translations.push((dir_fd, path.to_vec(), flags != 0));
+        let mut translated = b"/host/".to_vec();
+        translated.extend_from_slice(path);
+        match self.set_sysarg_path(&translated, reg) {
+            Ok(()) => 0,
+            Err(status) => status,
+        }
+    }
 }
 
 /// The C number of a `PR_<name>`.
@@ -163,6 +180,8 @@ fn the_open_like_calls_forget_the_closed_descriptors() {
         ..Host::default()
     };
     let mut regs = Regs::default();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x1000;
+    host.paths = vec![(Reg::Arg2, b"file".to_vec())];
 
     assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
     assert_eq!(host.forgotten, [42]);
@@ -366,7 +385,7 @@ fn accept_remembers_the_sockaddr_size() {
 #[test]
 fn the_host_handles_the_other_cases() {
     let mut host = Host {
-        sysnum: pr("chdir"),
+        sysnum: pr("personality"),
         specific: Some(-2),
         ..Host::default()
     };

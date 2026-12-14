@@ -23,6 +23,34 @@ pub const AT_SYMLINK_FOLLOW: u64 = 0x400;
 pub const AT_REMOVEDIR: u64 = 0x200;
 /// `AT_EMPTY_PATH`.
 pub const AT_EMPTY_PATH: u64 = 0x1000;
+/// `PR_SET_DUMPABLE`.
+pub const PR_SET_DUMPABLE: u64 = 4;
+/// `PR_SET_SECCOMP`.
+pub const PR_SET_SECCOMP: u64 = 22;
+/// `PR_GET_NO_NEW_PRIVS`.
+pub const PR_GET_NO_NEW_PRIVS: u64 = 39;
+/// `PR_SET_NO_NEW_PRIVS`.
+pub const PR_SET_NO_NEW_PRIVS: u64 = 38;
+/// `PR_GET_AUXV`.
+pub const PR_GET_AUXV: u64 = 0x4155_5856;
+/// `SECCOMP_MODE_FILTER`.
+pub const SECCOMP_MODE_FILTER: u64 = 2;
+/// `RLIMIT_STACK`.
+pub const RLIMIT_STACK: u64 = 3;
+/// `CLONE_NEWNS`.
+pub const CLONE_NEWNS: u64 = 0x0002_0000;
+/// `CLONE_NEWNET`.
+pub const CLONE_NEWNET: u64 = 0x4000_0000;
+/// `CLONE_NS_MASK`.
+pub const CLONE_NS_MASK: u64 = CLONE_NEWNS | CLONE_NEWNET;
+/// `OPEN_TREE_CLONE`.
+pub const OPEN_TREE_CLONE: u64 = 0x0000_0001;
+/// The name of the memfd Qt/QML uses for executable code.
+pub const JIT_CODE_PREFIX: &[u8] = b"JITCode:";
+/// The name of the memfd php uses as a lock.
+pub const OPCACHE_LOCK: &[u8] = b"opcache_lock";
+/// The prefix of the memfd names apk-tools v3 executes.
+pub const APK_EXEC_PREFIX: &[u8] = b"lib/apk/exec/";
 
 /// The host and guest paths of an unlinked file, as `translate_unlinked_path()`
 /// returns them.
@@ -56,6 +84,11 @@ pub trait EnterHost {
     fn pid(&self) -> i32;
     /// `forget_closed_fd_paths(tracee->pid)`.
     fn forget_closed_fd_paths(&mut self, pid: i32);
+    /// `forget_fd_path(tracee->pid, fd)` and `forget_netlink_fd(tracee, fd)`
+    /// of the close(2) case.
+    fn forget_closed_fd_paths_for_fd(&mut self, fd: i32) {
+        let _ = fd;
+    }
     /// `notify_extensions(tracee, event, ...)`: the C's status.
     fn notify_extensions(&mut self, event: EnterEvent, status: i32) -> i32;
     /// `get_sysarg_path(tracee, path, reg)`: the path argument, or -errno.
@@ -96,6 +129,135 @@ pub trait EnterHost {
     }
     /// `request_sysexit(tracee)`: the exit stage is needed.
     fn request_sysexit(&mut self);
+    /// `read_string(tracee, buffer, address, size)`: the string at
+    /// `address`, at most `size - 1` bytes, or -errno.
+    fn read_string(&mut self, address: u64, size: usize) -> Result<Vec<u8>, i32> {
+        let _ = (address, size);
+        Err(-38)
+    }
+    /// `read_data(tracee, buffer, address, size)`: `size` bytes of the
+    /// tracee's memory, or -errno.
+    fn read_data(&mut self, address: u64, size: usize) -> Result<Vec<u8>, i32> {
+        let _ = (address, size);
+        Err(-38)
+    }
+    /// `poke_word(tracee, address, value)`: the C's errno through `Err`.
+    fn poke_word(&mut self, address: u64, value: u64) -> Result<(), i32> {
+        let _ = (address, value);
+        Err(-38)
+    }
+    /// `peek_word(tracee, address)`: the C's errno through `Err`.
+    fn peek_word(&mut self, address: u64) -> Result<u64, i32> {
+        let _ = address;
+        Err(-38)
+    }
+    /// `translate_open_path(tracee, dirfd, path, reg, flags, remember)`: the
+    /// C's status.
+    fn translate_open_path(
+        &mut self,
+        dirfd: i32,
+        path: &[u8],
+        reg: Reg,
+        flags: u64,
+        remember: bool,
+    ) -> i32 {
+        let _ = (dirfd, path, reg, flags, remember);
+        -38
+    }
+    /// `is_open_path(flags)`.
+    fn is_open_path(&self, _flags: u64) -> bool {
+        false
+    }
+    /// `is_opening_with_openat2(flags, opening_with_openat2)`, then
+    /// `tracee->opening_with_openat2 = false`.
+    fn take_opening_with_openat2(&mut self, _flags: u64) -> bool {
+        false
+    }
+    /// `maybe_redirect_userns_file(tracee, reg, flags)`.
+    fn maybe_redirect_userns_file(&mut self, reg: Reg, flags: u64) {
+        let _ = (reg, flags);
+    }
+    /// `tracee->execfn_addr != 0`, then `tracee->sysexit_pending = true` and
+    /// `tracee->restart_how = PTRACE_SYSCALL` when `auxv` is set.
+    fn note_auxv_open(&mut self, path: &[u8]) {
+        let _ = path;
+    }
+    /// `resolve_openat2_in_root(tracee, flags, resolve)`: the C's status.
+    fn resolve_openat2_in_root(&mut self, _flags: u64, _resolve: u64) -> i32 {
+        0
+    }
+    /// `translate_execve_enter(tracee)`: the C's status.
+    fn execve_enter(&mut self) -> i32 {
+        0
+    }
+    /// `note(tracee, ERROR, SYSTEM, message)`.
+    fn note_error(&mut self, _message: &str) {}
+    /// `translate_ptrace_enter(tracee)`: the C's status.
+    fn ptrace_enter(&mut self) -> i32 {
+        0
+    }
+    /// `translate_wait_enter(tracee)`: the C's status.
+    fn wait_enter(&mut self) -> i32 {
+        0
+    }
+    /// `translate_brk_enter(tracee)`.
+    fn brk_enter(&mut self) {}
+    /// `translate_socketcall_enter(tracee, &address, size, is_bind)`: the
+    /// C's status, and the new address and size when positive.
+    fn socketcall_enter(&mut self, address: u64, size: u64, is_bind: bool) -> (i32, u64, u64) {
+        let _ = (address, size, is_bind);
+        (0, address, size)
+    }
+    /// `fake_netlink_socket(tracee, fd)`: whether it was substituted.
+    fn fake_netlink_socket(&mut self, _fd: i32) -> bool {
+        false
+    }
+    /// `connect_fake_netlink_socket(tracee, sock, fd, socketcall)`.
+    fn connect_fake_netlink_socket(&mut self, _fd: i32, _socketcall: bool) {}
+    /// `prepare_long_bind()`, then `sysexit_pending` and `restart_how`.
+    fn note_long_bind(&mut self) {}
+    /// `detranslate_path(tracee, path, NULL)`: the guest path, or -errno.
+    fn detranslate_path(&mut self, path: &[u8]) -> Result<Vec<u8>, i32> {
+        Ok(path.to_vec())
+    }
+    /// `lstat(path, &statl)`: the mode, or -errno.
+    fn lstat_mode(&mut self, path: &[u8]) -> Result<u32, i32> {
+        let _ = path;
+        Err(-2)
+    }
+    /// Sets `tracee->fs->cwd` (and forgets the covered one).
+    fn set_cwd(&mut self, path: &[u8]) {
+        let _ = path;
+    }
+    /// `set_sysarg_data(tracee, data, size, reg)`: the C's status.
+    fn set_sysarg_data(&mut self, data: &[u8], reg: Reg) -> i32 {
+        let _ = (data, reg);
+        -38
+    }
+    /// `apply_emulated_unshare(tracee)`: the C's status.
+    fn apply_emulated_unshare(&mut self) -> i32 {
+        0
+    }
+    /// `apply_emulated_umount(tracee)`.
+    fn apply_emulated_umount(&mut self) {}
+    /// `apply_emulated_mount(tracee)`.
+    fn apply_emulated_mount(&mut self) {}
+    /// `apply_emulated_pivot_root(tracee)`.
+    fn apply_emulated_pivot_root(&mut self) {}
+    /// `force_fork_sysexit(tracee)`: the exit stage is needed.
+    fn force_fork_sysexit(&mut self) {
+        self.request_sysexit();
+    }
+    /// `seccomp_ptrace_event_is_supported()`.
+    fn seccomp_ptrace_event_is_supported(&self) -> bool {
+        true
+    }
+    /// `tracee->no_new_privs`.
+    fn no_new_privs(&self) -> bool {
+        false
+    }
+    /// Sets `tracee->no_new_privs` at the exit of PR_SET_NO_NEW_PRIVS.
+    fn set_no_new_privs_pending(&mut self, _value: bool) {}
 }
 
 /// `SYSCALL_ENTER_START` and `SYSCALL_ENTER_END`, the events around the
@@ -459,6 +621,374 @@ fn simple_case<H: EnterHost>(
         ));
     }
 
+    // PR_execve and PR_execveat: the execveat(2) of AT_FDCWD is turned
+    // into execve(2), the others are not supported.
+    if matches_sysnum(sysnum, "execve") {
+        return Some((host.execve_enter(), None));
+    }
+    if matches_sysnum(sysnum, "execveat") {
+        if regs.peek(true, Reg::Arg1) as i32 != AT_FDCWD {
+            host.note_error("execveat() with non-AT_FDCWD fd is not currently supported");
+            return Some((-38, None));
+        }
+        regs.set_sysnum(sysnum_rs::sysnum::Sysnum::execve as i32);
+        let arg2 = regs.peek(false, Reg::Arg2);
+        let arg3 = regs.peek(false, Reg::Arg3);
+        let arg4 = regs.peek(false, Reg::Arg4);
+        regs.poke(Reg::Arg1, arg2);
+        regs.poke(Reg::Arg2, arg3);
+        regs.poke(Reg::Arg3, arg4);
+        return Some((host.execve_enter(), None));
+    }
+
+    if matches_sysnum(sysnum, "ptrace") {
+        return Some((host.ptrace_enter(), None));
+    }
+    if matches_sysnum(sysnum, "wait4") || matches_sysnum(sysnum, "waitpid") {
+        return Some((host.wait_enter(), None));
+    }
+    if matches_sysnum(sysnum, "brk") {
+        host.brk_enter();
+        return Some((0, None));
+    }
+
+    // PR_chdir and PR_fchdir: the path is translated with a trailing "."
+    // so a missing or non-directory path is an error, checked with lstat,
+    // then the guest directory becomes the remembered cwd.
+    if matches_sysnum(sysnum, "chdir") || matches_sysnum(sysnum, "fchdir") {
+        let (oldpath, dirfd): (Vec<u8>, i32) = if matches_sysnum(sysnum, "chdir") {
+            if regs.peek(false, Reg::Arg1) == 0 {
+                return Some((-14, None));
+            }
+            let mut path = match host.get_sysarg_path(Reg::Arg1) {
+                Ok(path) => path,
+                Err(status) => return Some((status, None)),
+            };
+            if path.is_empty() {
+                return Some((-2, None));
+            }
+            path.push(b'.');
+            if path.first() != Some(&b'/') {
+                path.insert(0, b'.');
+                path.insert(1, b'/');
+            }
+            (path, AT_FDCWD)
+        } else {
+            (b".".to_vec(), regs.peek(false, Reg::Arg1) as i32)
+        };
+
+        let path = match host.translate_path(dirfd, &oldpath, true) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        let mode = match host.lstat_mode(&path) {
+            Ok(mode) => mode,
+            Err(status) => return Some((status, None)),
+        };
+        // Check this directory is accessible.
+        if mode & 0o100 == 0 {
+            return Some((-13, None));
+        }
+
+        let mut guest_path = match host.detranslate_path(&path) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        chop_finality(&mut guest_path);
+        host.set_cwd(&guest_path);
+        host.void_syscall(regs);
+        return Some((0, None));
+    }
+
+    // The netlink socket emulation of bind(2) and connect(2).
+    if matches_sysnum(sysnum, "bind") || matches_sysnum(sysnum, "connect") {
+        let fd = regs.peek(false, Reg::Arg1);
+        if host.fake_netlink_socket(fd as i32) {
+            host.connect_fake_netlink_socket(fd as i32, false);
+            return Some((0, None));
+        }
+        let address = regs.peek(false, Reg::Arg2);
+        let size = regs.peek(false, Reg::Arg3);
+        let (status, new_address, new_size) =
+            host.socketcall_enter(address, size, matches_sysnum(sysnum, "bind"));
+        if status <= 0 {
+            return Some((status, None));
+        }
+        regs.poke(Reg::Arg2, new_address);
+        regs.poke(Reg::Arg3, new_size);
+        host.note_long_bind();
+        return Some((0, None));
+    }
+
+    // PR_chroot: the kernel never changes the root of a tracee, it is
+    // emulated at the exit stage; chroot("/") changes nothing and only
+    // tells whether the tracee may make it.
+    if matches_sysnum(sysnum, "chroot") {
+        return Some((host.set_sysarg_data(b"/\0", Reg::Arg1), None));
+    }
+
+    // The namespace syscalls are pretended to succeed.
+    if matches_sysnum(sysnum, "unshare") {
+        let status = host.apply_emulated_unshare();
+        if status < 0 {
+            return Some((status, None));
+        }
+        host.void_syscall(regs);
+        return Some((0, None));
+    }
+    if matches_sysnum(sysnum, "setns")
+        || matches_sysnum(sysnum, "umount")
+        || matches_sysnum(sysnum, "umount2")
+    {
+        if matches_sysnum(sysnum, "umount") || matches_sysnum(sysnum, "umount2") {
+            host.apply_emulated_umount();
+        }
+        host.void_syscall(regs);
+        return Some((0, None));
+    }
+
+    // clone(2)/clone3(2)/fork(2)/vfork(2): the namespace flags are
+    // stripped (remembering CLONE_NEWNS and CLONE_NEWNET), the exit stage
+    // is always needed.
+    if matches_sysnum(sysnum, "clone") {
+        let flags = regs.peek(false, Reg::Arg1);
+        if flags & CLONE_NS_MASK != 0 {
+            regs.poke(Reg::Arg1, flags & !CLONE_NS_MASK);
+        }
+        host.force_fork_sysexit();
+        return Some((0, None));
+    }
+    if matches_sysnum(sysnum, "clone3") {
+        let args_addr = regs.peek(false, Reg::Arg1);
+        if args_addr != 0 {
+            if let Ok(flags) = host.peek_word(args_addr) {
+                if flags & CLONE_NS_MASK != 0 {
+                    let _ = host.poke_word(args_addr, flags & !CLONE_NS_MASK);
+                }
+            }
+        }
+        host.force_fork_sysexit();
+        return Some((0, None));
+    }
+    if matches_sysnum(sysnum, "fork") || matches_sysnum(sysnum, "vfork") {
+        host.force_fork_sysexit();
+        return Some((0, None));
+    }
+
+    if matches_sysnum(sysnum, "mount") {
+        host.apply_emulated_mount();
+        host.void_syscall(regs);
+        return Some((0, None));
+    }
+    if matches_sysnum(sysnum, "pivot_root") {
+        host.apply_emulated_pivot_root();
+        host.void_syscall(regs);
+        return Some((0, None));
+    }
+
+    // The file-descriptor based mount API has no emulation: report it as
+    // missing like old kernels do.
+    if [
+        "fsopen",
+        "fsconfig",
+        "fsmount",
+        "fspick",
+        "move_mount",
+        "mount_setattr",
+        "open_tree_attr",
+    ]
+    .iter()
+    .any(|name| matches_sysnum(sysnum, name))
+    {
+        return Some((-38, None));
+    }
+
+    // PR_open_tree: a cloned tree is only good for move_mount(2), which is
+    // missing too; without OPEN_TREE_CLONE the path is translated like an
+    // O_PATH open.
+    if matches_sysnum(sysnum, "open_tree") {
+        let dirfd = regs.peek(false, Reg::Arg1) as i32;
+        let flags = regs.peek(false, Reg::Arg3);
+        if flags & OPEN_TREE_CLONE != 0 {
+            return Some((-38, None));
+        }
+        let mut path = match host.get_sysarg_path(Reg::Arg2) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        empty_path_at_cwd(regs, dirfd, &mut path, Reg::Arg2, flags);
+        let r#type = if flags & AT_SYMLINK_NOFOLLOW != 0 {
+            Type::Symlink
+        } else {
+            Type::Regular
+        };
+        return Some((translate_path2(host, dirfd, &path, Reg::Arg2, r#type), None));
+    }
+
+    // PR_open: the path is translated with the open flags, and an auxv
+    // open of the tracee's own program asks the exit stage.
+    if matches_sysnum(sysnum, "open") {
+        let flags = regs.peek(false, Reg::Arg2);
+        let path = match host.get_sysarg_path(Reg::Arg1) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        host.note_auxv_open(&path);
+        let remember = host.is_open_path(flags);
+        let status = host.translate_open_path(AT_FDCWD, &path, Reg::Arg1, flags, remember);
+        if status >= 0 {
+            host.maybe_redirect_userns_file(Reg::Arg1, flags);
+        }
+        return Some((status, None));
+    }
+
+    // PR_openat2 is rewritten into openat(2): the open flags live in the
+    // open_how struct, moved into SYSARG_3, and the resolve flags are
+    // dropped (RESOLVE_IN_ROOT is applied right here).
+    if matches_sysnum(sysnum, "openat2") {
+        let how_size = regs.peek(false, Reg::Arg4).min(24) as usize;
+        let how_addr = regs.peek(false, Reg::Arg3);
+        let how = match host.read_data(how_addr, how_size) {
+            Ok(how) => how,
+            Err(status) => return Some((status, None)),
+        };
+        let read_word = |offset: usize| -> u64 {
+            let mut word = [0u8; 8];
+            let end = (offset + 8).min(how.len());
+            if offset < end {
+                word[..end - offset].copy_from_slice(&how[offset..end]);
+            }
+            u64::from_le_bytes(word)
+        };
+        let flags = read_word(0);
+        let mode = read_word(8);
+        let resolve = read_word(16);
+        regs.set_sysnum(sysnum_rs::sysnum::Sysnum::openat as i32);
+        regs.poke(Reg::Arg3, flags);
+        regs.poke(Reg::Arg4, mode);
+        let status = host.resolve_openat2_in_root(flags, resolve);
+        if status < 0 {
+            return Some((status, None));
+        }
+        // Fall through to the openat handling, remembering that it is
+        // opening with openat2.
+        let dirfd = regs.peek(false, Reg::Arg1) as i32;
+        let path = match host.get_sysarg_path(Reg::Arg2) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        host.note_auxv_open(&path);
+        let status = host.translate_open_path(dirfd, &path, Reg::Arg2, flags, true);
+        if status >= 0 {
+            host.maybe_redirect_userns_file(Reg::Arg2, flags);
+        }
+        return Some((status, None));
+    }
+
+    if matches_sysnum(sysnum, "openat") {
+        let dirfd = regs.peek(false, Reg::Arg1) as i32;
+        let flags = regs.peek(false, Reg::Arg3);
+        let remember = host.take_opening_with_openat2(flags);
+        let path = match host.get_sysarg_path(Reg::Arg2) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        host.note_auxv_open(&path);
+        let status = host.translate_open_path(dirfd, &path, Reg::Arg2, flags, remember);
+        if status >= 0 {
+            host.maybe_redirect_userns_file(Reg::Arg2, flags);
+        }
+        return Some((status, None));
+    }
+
+    // PR_prctl: the dumpable flag is hidden, a seccomp filter is refused
+    // when the kernel lacks the ptrace event, no_new_privs is answered by
+    // PRoot, and the auxv and no_new_privs exits are observed.
+    if matches_sysnum(sysnum, "prctl") {
+        let option = regs.peek(false, Reg::Arg1);
+        if option == PR_SET_DUMPABLE {
+            host.void_syscall(regs);
+        }
+        if option == PR_SET_SECCOMP
+            && regs.peek(false, Reg::Arg2) == SECCOMP_MODE_FILTER
+            && !host.seccomp_ptrace_event_is_supported()
+        {
+            regs.poke(Reg::Result, (-1i64) as u64);
+            regs.set_sysnum(syscall_rs::PR_VOID);
+        }
+        if option == PR_GET_NO_NEW_PRIVS {
+            regs.poke(Reg::Result, host.no_new_privs() as u64);
+            regs.set_sysnum(syscall_rs::PR_VOID);
+        }
+        if option == PR_GET_AUXV {
+            host.request_sysexit();
+        }
+        if option == PR_SET_NO_NEW_PRIVS {
+            host.set_no_new_privs_pending(true);
+            host.request_sysexit();
+        }
+        return Some((0, None));
+    }
+
+    // PR_ioctl: a rewritten request is given its original value back at
+    // the exit stage, and the EACCES of FICLONE is remapped there.
+    if matches_sysnum(sysnum, "ioctl") {
+        let cmd = regs.peek(false, Reg::Arg2);
+        let before = cmd;
+        if cmd == _IOW(0x94, 9, 4) {
+            host.request_sysexit();
+        }
+        if regs.peek(false, Reg::Arg2) != before {
+            host.request_sysexit();
+        }
+        return Some((0, None));
+    }
+
+    // PR_setrlimit and PR_prlimit64: only a new stack limit needs the
+    // exit stage.
+    if matches_sysnum(sysnum, "setrlimit") || matches_sysnum(sysnum, "prlimit64") {
+        let sysarg = if matches_sysnum(sysnum, "prlimit64") {
+            Reg::Arg2
+        } else {
+            Reg::Arg1
+        };
+        let limit = regs.peek(false, sysarg);
+        let value_reg = match sysarg {
+            Reg::Arg1 => Reg::Arg2,
+            _ => Reg::Arg3,
+        };
+        if limit == RLIMIT_STACK && regs.peek(false, value_reg) != 0 {
+            host.request_sysexit();
+        }
+        return Some((0, None));
+    }
+
+    // PR_memfd_create: the memfds of JIT code, of php's lock and of
+    // apk-tools' executables are denied, the program falls back.
+    if matches_sysnum(sysnum, "memfd_create") {
+        let address = regs.peek(false, Reg::Arg1);
+        let mut status = 0;
+        if let Ok(name) = host.read_string(address, 20) {
+            if name.starts_with(JIT_CODE_PREFIX) {
+                status = -13;
+            }
+            if name == OPCACHE_LOCK {
+                status = -13;
+            }
+            if name.starts_with(APK_EXEC_PREFIX) {
+                status = -13;
+            }
+        }
+        return Some((status, None));
+    }
+
+    // PR_close: stop tracking the descriptor's path and netlink socket.
+    if matches_sysnum(sysnum, "close") {
+        let fd = regs.peek(false, Reg::Arg1) as i32;
+        host.forget_closed_fd_paths_for_fd(fd);
+        return Some((0, None));
+    }
+
     // The host handles the others.
     None
 }
@@ -650,6 +1180,21 @@ fn remember_sockaddr_size(regs: &mut dyn SyscallRegs) -> i32 {
     let size = regs.peek(true, Reg::Arg3) as i32;
     regs.poke(Reg::Arg6, size as u64);
     0
+}
+
+/// `chop_finality(path)`: remove the trailing "/" or "/.".
+fn chop_finality(path: &mut Vec<u8>) {
+    if path.ends_with(b"/") {
+        path.pop();
+    } else if path.ends_with(b"/.") {
+        path.truncate(path.len() - 2);
+    }
+}
+
+/// The C `_IOW(type, nr, size)`.
+#[allow(non_snake_case)]
+const fn _IOW(r#type: u64, nr: u64, size: u64) -> u64 {
+    (1 << 30) | (r#type << 8) | nr | (size << 16)
 }
 
 /// The index of a register in the C's `regs[]`, for the hosts that peek
