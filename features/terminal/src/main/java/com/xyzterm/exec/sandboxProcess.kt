@@ -183,8 +183,7 @@ suspend fun sandboxProcess(
         reaperScope.launch {
             try {
                 process.waitFor()
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
             tmpDir.deleteRecursively()
         }
 

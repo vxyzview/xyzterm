@@ -87,8 +87,7 @@ internal object BackupSettings {
                     "Float" -> put(key, value.asFloat)
                     else -> Unit
                 }
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
         }
     }
 }

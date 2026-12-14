@@ -48,16 +48,14 @@ class AutoBackupJobService : JobService() {
                     .build()
             try {
                 scheduler.schedule(job)
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
         }
 
         fun cancel(context: Context) {
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
             try {
                 scheduler.cancel(JOB_ID)
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
         }
     }
 }

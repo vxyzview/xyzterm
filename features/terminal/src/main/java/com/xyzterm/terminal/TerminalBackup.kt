@@ -151,8 +151,7 @@ object TerminalBackup {
                 val drain = Thread {
                     try {
                         process.inputStream.bufferedReader().useLines { lines -> lines.forEach { /* drain */ } }
-                    } catch (e: Exception) {
-                    }
+                    } catch (e: Exception) {}
                 }
                 drain.start()
                 val timedOut = !process.waitFor(TAR_TIMEOUT_MINUTES, TimeUnit.MINUTES)

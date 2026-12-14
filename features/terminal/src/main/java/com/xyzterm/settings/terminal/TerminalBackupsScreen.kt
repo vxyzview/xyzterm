@@ -146,7 +146,9 @@ fun TerminalBackupsScreen() {
                         }
 
                         withContext(Dispatchers.Main + NonCancellable) {
-                            try { loading.hide() } catch (e: Exception) {}
+                            try {
+                                loading.hide()
+                            } catch (e: Exception) {}
                             when {
                                 copied -> toast(strings.success)
                                 ok -> toast(strings.export_failed)
@@ -157,7 +159,9 @@ fun TerminalBackupsScreen() {
                         throw e
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main + NonCancellable) {
-                            try { loading.hide() } catch (e: Exception) {}
+                            try {
+                                loading.hide()
+                            } catch (e: Exception) {}
                             toast(strings.setup_failed.getFilledString(e.message))
                         }
                     } finally {
@@ -199,7 +203,9 @@ fun TerminalBackupsScreen() {
                     if (BackupCrypto.isEncrypted(tempFile)) {
                         handedOff = true
                         withContext(Dispatchers.Main) {
-                            try { loading.hide() } catch (e: Exception) {}
+                            try {
+                                loading.hide()
+                            } catch (e: Exception) {}
                             pendingRestoreFile = tempFile
                             restorePassphrase = ""
                         }
@@ -211,7 +217,9 @@ fun TerminalBackupsScreen() {
                     val error = TerminalBackup.restore(tempFile)
 
                     withContext(Dispatchers.Main + NonCancellable) {
-                        try { loading.hide() } catch (e: Exception) {}
+                        try {
+                            loading.hide()
+                        } catch (e: Exception) {}
                         if (error == null) {
                             // Running sessions keep the old rootfs mapped.
                             toast(strings.restart_required)
@@ -223,7 +231,9 @@ fun TerminalBackupsScreen() {
                     throw e
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main + NonCancellable) {
-                        try { loading.hide() } catch (e: Exception) {}
+                        try {
+                            loading.hide()
+                        } catch (e: Exception) {}
                         toast(strings.setup_failed.getFilledString(e.message))
                     }
                 } finally {
@@ -267,7 +277,9 @@ fun TerminalBackupsScreen() {
                                     false
                                 }
                             withContext(Dispatchers.Main + NonCancellable) {
-                                try { loading.hide() } catch (e: Exception) {}
+                                try {
+                                    loading.hide()
+                                } catch (e: Exception) {}
                                 if (ok) {
                                     toast(strings.success)
                                 } else {
@@ -389,7 +401,9 @@ fun TerminalBackupsScreen() {
                                         }
                                             .getOrElse { it.message ?: "restore failed" }
                                         withContext(Dispatchers.Main + NonCancellable) {
-                                            try { loading.hide() } catch (e: Exception) {}
+                                            try {
+                                                loading.hide()
+                                            } catch (e: Exception) {}
                                             if (error == null) {
                                                 // Running sessions keep the old rootfs mapped.
                                                 toast(strings.restart_required)
@@ -448,7 +462,9 @@ fun TerminalBackupsScreen() {
                         }
                             .getOrElse { it.message ?: "restore failed" }
                         withContext(Dispatchers.Main + NonCancellable) {
-                            try { loading.hide() } catch (e: Exception) {}
+                            try {
+                                loading.hide()
+                            } catch (e: Exception) {}
                             if (error == null) {
                                 toast(strings.restart_required)
                             } else {
@@ -506,7 +522,9 @@ fun TerminalBackupsScreen() {
                         }
                             .getOrElse { it.message ?: "restore failed" }
                         withContext(Dispatchers.Main + NonCancellable) {
-                            try { loading.hide() } catch (e: Exception) {}
+                            try {
+                                loading.hide()
+                            } catch (e: Exception) {}
                             if (error == null) {
                                 toast(strings.restart_required)
                             } else {

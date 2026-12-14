@@ -269,15 +269,13 @@ fun TerminalDataSettings(navController: NavController) {
                                     localLibDir().deleteRecursively()
                                     sandboxDir().deleteRecursively()
                                     localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").delete()
-                                } catch (e: Exception) {
-                                }
+                                } catch (e: Exception) {}
                                 resetTerminalFiles()
                                 Terminal.instance?.sessionBinder?.get()?.getService()?.clearSavedSessions()
                                 withContext(Dispatchers.Main + NonCancellable) {
                                     try {
                                         loading.hide()
-                                    } catch (e: Exception) {
-                                    }
+                                    } catch (e: Exception) {}
                                     toast(strings.success)
                                 }
                             }

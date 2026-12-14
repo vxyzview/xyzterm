@@ -128,14 +128,12 @@ object RootfsInstaller {
                 if (entry.mode != 0) {
                     try {
                         Os.chmod(dir.absolutePath, entry.mode)
-                    } catch (e: Exception) {
-                    }
+                    } catch (e: Exception) {}
                 }
             }
         try {
             Os.chmod(root.absolutePath, 493)
-        } catch (e: Exception) {
-        }
+        } catch (e: Exception) {}
 
         // Files first: a malicious symlink must never redirect a later write outside the rootfs.
         var copied = 0L
@@ -191,8 +189,7 @@ object RootfsInstaller {
                 }
                 try {
                     Os.symlink(target, File(root, entry.path).absolutePath)
-                } catch (e: Exception) {
-                }
+                } catch (e: Exception) {}
             }
         writeContainerConfig(root)
         marker.createNewFile()

@@ -24,16 +24,14 @@ object ShellUtils {
                 process.inputStream.bufferedReader().forEachLine { line ->
                     synchronized(output) { output.appendLine(line) }
                 }
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
         }
         val errorThread = Thread {
             try {
                 process.errorStream.bufferedReader().forEachLine { line ->
                     synchronized(error) { error.appendLine(line) }
                 }
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
         }
 
         outputThread.start()
