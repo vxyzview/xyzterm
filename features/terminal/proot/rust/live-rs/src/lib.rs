@@ -241,10 +241,10 @@ mod tests {
     use reg_rs::Reg;
     use std::sync::Mutex;
 
-    /// ptrace(2) is per-thread: the live tests run one at a time.
-    static LIVE: Mutex<()> = Mutex::new(());
-
+    /// The live tests share the process's children: they run one at a time,
+    /// from a single test, so waitpid(-1) never reaps another one's child.
     fn live_guard() -> std::sync::MutexGuard<'static, ()> {
+        static LIVE: Mutex<()> = Mutex::new(());
         LIVE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
@@ -275,76 +275,76 @@ mod tests {
     }
 
     #[test]
-    fn fetch_and_push_the_registers_of_a_real_tracee() {
+    fn the_live_layer_works_on_real_tracees() {
         let _live = live_guard();
-        let pid = traced_child();
-        let tracee = LiveTracee { pid };
-        let mut io = LiveRegisterIo::new(tracee, Arch::Arm64);
+        // fetch_and_push_the_registers_of_a_real_tracee
+        {
+            let pid = traced_child();
+            let tracee = LiveTracee { pid };
+            let mut io = LiveRegisterIo::new(tracee, Arch::Arm64);
 
-        let mut regs = Tracee::new(Arch::Arm64);
-        assert_eq!(io.fetch_regs(&mut regs), Ok(()));
+            let mut regs = Tracee::new(Arch::Arm64);
+            assert_eq!(io.fetch_regs(&mut regs), Ok(()));
 
-        // The syscall number of a stopped process is readable; change one
-        // argument and write the registers back.
-        let value = regs.peek_reg(RegVersion::Current, Reg::Arg1);
-        regs.poke_reg(Reg::Arg1, value);
-        assert_eq!(io.push_specific_regs(&mut regs, true), Ok(()));
+            // The syscall number of a stopped process is readable; change one
+            // argument and write the registers back.
+            let value = regs.peek_reg(RegVersion::Current, Reg::Arg1);
+            regs.poke_reg(Reg::Arg1, value);
+            assert_eq!(io.push_specific_regs(&mut regs, true), Ok(()));
 
-        // Let it go: a traced child stops again on signals, so kill it.
-        // SAFETY: our own traced child.
-        unsafe {
-            libc::kill(pid, libc::SIGKILL);
-            libc::waitpid(pid, std::ptr::null_mut(), 0);
+            // Let it go: a traced child stops again on signals, so kill it.
+            // SAFETY: our own traced child.
+            unsafe {
+                libc::kill(pid, libc::SIGKILL);
+                libc::waitpid(pid, std::ptr::null_mut(), 0);
+            }
         }
-    }
+        // the_memory_of_a_real_tracee_is_readable
+        {
+            let pid = traced_child();
+            let tracee = LiveTracee { pid };
 
-    #[test]
-    fn a_real_child_is_waited_for_and_restarted() {
-        let _live = live_guard();
-        let pid = traced_child();
+            // Read the child's executable header: /proc/<pid>/exe is mapped at a
+            // known address?  Instead read the stack word at sp, which is mapped.
+            let mut io = LiveRegisterIo::new(tracee, Arch::Arm64);
+            let mut regs = Tracee::new(Arch::Arm64);
+            assert_eq!(io.fetch_regs(&mut regs), Ok(()));
+            let sp = regs.peek_reg(RegVersion::Current, Reg::StackPointer);
+            let mut word = [0u8; 8];
+            assert_eq!(read_vm(tracee, sp, &mut word), Ok(()));
+            assert_eq!(write_vm(tracee, sp, &word), Ok(()));
 
-        // Restart the child with a signal it ignores: it runs on.
-        let how = ptrace_rs::request::CONT as i32;
-        assert!(restart_tracee(pid, how, 0));
+            // SAFETY: our own traced child.
+            unsafe {
+                libc::kill(pid, libc::SIGKILL);
+                libc::waitpid(pid, std::ptr::null_mut(), 0);
+            }
+        }
+        // a_real_child_is_waited_for_and_restarted
+        {
+            let pid = traced_child();
 
-        // It stops again on the next signal we send.
-        assert_eq!(kill(pid, libc::SIGSTOP), 0);
-        let (waited, status) = wait_any_tracee().expect("a stopped child");
-        assert_eq!(waited, pid);
-        // WIFSTOPPED: 0x7f, and the stop signal in the next byte.
-        assert!(libc::WIFSTOPPED(status));
-        assert_eq!(libc::WSTOPSIG(status), libc::SIGSTOP);
+            // Restart the child with a signal it ignores: it runs on.
+            let how = ptrace_rs::request::CONT as i32;
+            assert!(restart_tracee(pid, how, 0));
 
-        // And it is gone once killed.
-        assert_eq!(kill(pid, libc::SIGKILL), 0);
-        while let Ok((waited, status)) = wait_any_tracee() {
+            // It stops again on the next signal we send.
+            assert_eq!(kill(pid, libc::SIGSTOP), 0);
+            let (waited, status) = wait_any_tracee().expect("a stopped child");
             assert_eq!(waited, pid);
-            if libc::WIFEXITED(status) || libc::WIFSIGNALED(status) {
-                break;
+            // WIFSTOPPED: 0x7f, and the stop signal in the next byte.
+            assert!(libc::WIFSTOPPED(status));
+            assert_eq!(libc::WSTOPSIG(status), libc::SIGSTOP);
+
+            // And it is gone once killed.
+            assert_eq!(kill(pid, libc::SIGKILL), 0);
+            while let Ok((waited, status)) = wait_any_tracee() {
+                assert_eq!(waited, pid);
+                if libc::WIFEXITED(status) || libc::WIFSIGNALED(status) {
+                    break;
+                }
             }
         }
     }
-
-    #[test]
-    fn the_memory_of_a_real_tracee_is_readable() {
-        let _live = live_guard();
-        let pid = traced_child();
-        let tracee = LiveTracee { pid };
-
-        // Read the child's executable header: /proc/<pid>/exe is mapped at a
-        // known address?  Instead read the stack word at sp, which is mapped.
-        let mut io = LiveRegisterIo::new(tracee, Arch::Arm64);
-        let mut regs = Tracee::new(Arch::Arm64);
-        assert_eq!(io.fetch_regs(&mut regs), Ok(()));
-        let sp = regs.peek_reg(RegVersion::Current, Reg::StackPointer);
-        let mut word = [0u8; 8];
-        assert_eq!(read_vm(tracee, sp, &mut word), Ok(()));
-        assert_eq!(write_vm(tracee, sp, &word), Ok(()));
-
-        // SAFETY: our own traced child.
-        unsafe {
-            libc::kill(pid, libc::SIGKILL);
-            libc::waitpid(pid, std::ptr::null_mut(), 0);
-        }
-    }
 }
+pub mod event_loop;

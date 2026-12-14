@@ -9,3 +9,6 @@ description = "The live host layer of proot: the real ptrace(2) calls behind reg
 reg-rs = { path = "../reg-rs" }
 ptrace-rs = { path = "../ptrace-rs" }
 libc = "0.2"
+event-rs = { path = "../event-rs" }
+tracee-registry-rs = { path = "../tracee-registry-rs" }
+ptrace-wait-rs = { path = "../ptrace-wait-rs" }
