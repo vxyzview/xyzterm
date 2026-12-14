@@ -132,6 +132,7 @@ object RootfsInstaller {
         // Files first: a malicious symlink must never redirect a later write outside the rootfs.
         var copied = 0L
         var lastEmit = 0L
+        var lastParent: String? = null
         // One buffer for all entries: copyTo allocated 64 KB per file, ~7k times.
         val copyBuffer = ByteArray(64 * 1024)
         context.assets.open(zipName).use { raw ->
@@ -145,16 +146,22 @@ object RootfsInstaller {
                         continue
                     }
                     val target = File(root, name)
-                    target.parentFile?.mkdirs()
+                    // Entries walk in tree order, so parents repeat consecutively; only mkdir on change
+                    // (and count bytes as they are read instead of stat-ing every finished file).
+                    val parent = target.parentFile
+                    if (parent != null && parent.absolutePath != lastParent) {
+                        parent.mkdirs()
+                        lastParent = parent.absolutePath
+                    }
                     FileOutputStream(target).use { out ->
                         var read = zip.read(copyBuffer)
                         while (read != -1) {
                             out.write(copyBuffer, 0, read)
+                            copied += read
                             read = zip.read(copyBuffer)
                         }
                     }
                     modes[name]?.let { mode -> if (mode != 0) runCatching { Os.chmod(target.absolutePath, mode) } }
-                    copied += target.length()
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastEmit >= 250L) {
                         lastEmit = now

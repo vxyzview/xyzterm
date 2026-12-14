@@ -48,6 +48,9 @@ open class App : Application() {
         super.onCreate()
         application = this
         Res.application = this
+        // Warm the preferences file off the main thread: the first Settings read below (and every later
+        // one) would otherwise synchronously load it from disk on the main thread during startup.
+        appScope.launch(Dispatchers.IO) { runCatching { Settings.current_lang } }
         // Tracks the resumed activity; toast() and dialogs() read it. Without this
         // registration currentActivity stays null forever and every toast is dropped.
         registerActivityLifecycleCallbacks(ActivityProvider)

@@ -40,7 +40,30 @@ fun List<Binding>.attachTo(list: MutableList<String>, excludeMounts: List<String
     }
 }
 
-fun getDefaultBindings(): List<Binding> {
+/**
+ * System binds are rebuilt only when the sandbox-mode setting flips: the paths are fixed at boot, and attachTo()
+ * re-checks existence at spawn time anyway, so a path unmounted mid-process is still skipped correctly.
+ */
+@Volatile private var cachedSandboxFlag: Boolean? = null
+
+@Volatile private var cachedSystemBindings: List<Binding> = emptyList()
+
+private fun systemBindings(): List<Binding> {
+    val flag = Settings.sandbox
+    if (cachedSandboxFlag == flag) return cachedSystemBindings
+    val built = buildSystemBindings()
+    synchronized(sandboxProcessLock) {
+        if (cachedSandboxFlag != flag) {
+            cachedSandboxFlag = flag
+            cachedSystemBindings = built
+        }
+    }
+    return cachedSystemBindings
+}
+
+private val sandboxProcessLock = Any()
+
+private fun buildSystemBindings(): List<Binding> {
     fun MutableList<Binding>.bind(outside: String, inside: String? = null) {
         if (File(outside).exists()) {
             add(Binding(outside, inside))
@@ -74,9 +97,13 @@ fun getDefaultBindings(): List<Binding> {
         bind("/linkerconfig/ld.config.txt")
         bind("/linkerconfig/com.android.art/ld.config.txt")
         bind("/plat_property_contexts", "/property_contexts")
-        bind("/sys")
         bind("${getTempDir().absolutePath}", "/dev/shm")
     }
+    list.toList()
+}
+
+fun getDefaultBindings(): List<Binding> {
+    val list = systemBindings().toMutableList()
 
     // User-defined binds come last: built-in mounts keep priority, and any entry
     // shadowing an existing guest target (or duplicating another user entry) is

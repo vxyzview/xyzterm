@@ -10,7 +10,25 @@ import org.json.JSONObject
  * is writable from the guest; the settings screen warns about this.
  */
 object UserBindings {
-    fun decode(json: String): List<Binding> = runCatching {
+    // decode() runs on every session spawn; the persisted string almost never changes between spawns,
+    // so keep the last parse and only re-parse when the stored JSON actually changes.
+    @Volatile private var cachedJson: String? = null
+
+    @Volatile private var cachedResult: List<Binding> = emptyList()
+
+    fun decode(json: String): List<Binding> {
+        if (cachedJson == json) return cachedResult
+        val result = decodeUncached(json)
+        synchronized(this) {
+            if (cachedJson != json) {
+                cachedJson = json
+                cachedResult = result
+            }
+        }
+        return result
+    }
+
+    private fun decodeUncached(json: String): List<Binding> = runCatching {
         val array = JSONArray(json)
         val seenGuests = mutableSetOf<String>()
         (0 until array.length()).mapNotNull { i ->

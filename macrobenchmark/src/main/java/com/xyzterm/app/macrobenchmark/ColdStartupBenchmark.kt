@@ -1,6 +1,7 @@
 package com.xyzterm.app.macrobenchmark
 
 import androidx.benchmark.macro.CompilationMode
+import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
@@ -38,7 +39,9 @@ class ColdStartupBenchmark {
     private fun startup(compilationMode: CompilationMode) =
         benchmarkRule.measureRepeated(
             packageName = "com.xyzterm.app",
-            metrics = listOf(StartupTimingMetric()),
+            // FrameTimingMetric watches first-frame jank (setup screens, theme/font load) while
+            // StartupTimingMetric watches time-to-first-frame; together they catch launch regressions.
+            metrics = listOf(StartupTimingMetric(), FrameTimingMetric()),
             compilationMode = compilationMode,
             startupMode = StartupMode.COLD,
             iterations = 10,

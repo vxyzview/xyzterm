@@ -25,8 +25,10 @@ class StartupBenchmark {
             pressHome()
             startActivityAndWait()
 
-            // Let the restored/first session spawn and draw its first frames.
-            device.waitForIdle(3_000)
+            // Let the first screen draw its frames. On a fresh emulator install this is the
+            // setup/install screens (the rootfs copy runs for a while); on a warm one it is the
+            // restored session. Either way the startup path classes get exercised.
+            device.waitForIdle(10_000)
 
             // Exercise the terminal view's scroll/fling path and the redraw that follows.
             val w = device.displayWidth

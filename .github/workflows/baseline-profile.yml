@@ -52,13 +52,19 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
+      # Generate only the x86_64 flavor: the all-variant generateBaselineProfile task
+      # tries to install the arm variants on this x86_64 emulator and silently
+      # captures no app classes (the previous generated profile had zero
+      # com.xyzterm rules). The per-variant task profile is flavor-identical for
+      # the shared startup path; the hand-written wildcard starter in
+      # src/main/baselineProfiles covers the other flavors.
       - name: Generate baseline profiles
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           target: aosp_atd
           arch: x86_64
-          script: ./gradlew :app:generateBaselineProfile --no-daemon --no-configuration-cache
+          script: ./gradlew :app:generateX86_64ReleaseBaselineProfile --no-daemon --no-configuration-cache
 
       - name: Upload profile artifact
         uses: actions/upload-artifact@v7
@@ -69,23 +75,22 @@ jobs:
       - name: Collect generated profile into src
         run: |
           mkdir -p app/src/main/generated/baselineProfiles
-          # The plugin's copy task can restore a stale cache hit; collect
-          # deterministically from this run's build outputs instead.
-          # Generated files use the ART name (baseline-prof.txt); the source
-          # set expects baselineprof.txt. Prefer the merged profile.
-          FOUND=$(find baselineprofile app -path "*build*" -name "baseline-prof.txt" 2>/dev/null | grep -i "merged_art_profile" | head -n 1)
-          if [ -z "$FOUND" ]; then
-            FOUND=$(find baselineprofile app -path "*build*" \( -name "baseline-prof.txt" -o -name "baselineprof.txt" \) 2>/dev/null | grep -i release | head -n 1)
-          fi
-          if [ -z "$FOUND" ]; then
-            FOUND=$(find baselineprofile app -path "*build*" \( -name "baseline-prof.txt" -o -name "baselineprof.txt" \) 2>/dev/null | head -n 1)
-          fi
+          # Pick the first generated profile that actually contains app rules.
+          # (merged_art_profile only carries dependency rules, which is how the
+          # previous committed profile ended up with zero com.xyzterm rules.)
+          FOUND=""
+          for cand in $(find app/src baselineprofile app -name "baseline-prof.txt" -o -name "baselineprof.txt" 2>/dev/null | grep -v "src/main/baselineProfiles" | grep -v "src/main/generated"); do
+            if grep -q "^HSPLcom/xyzterm" "$cand"; then
+              FOUND="$cand"
+              break
+            fi
+          done
           if [ -n "$FOUND" ]; then
             echo "Copying $FOUND"
             cp "$FOUND" app/src/main/generated/baselineProfiles/baselineprof.txt
             wc -l app/src/main/generated/baselineProfiles/baselineprof.txt
           else
-            echo "No profile under any build/ dir."
+            echo "No generated profile with com.xyzterm rules found; refusing to commit an empty one."
             exit 1
           fi
 
