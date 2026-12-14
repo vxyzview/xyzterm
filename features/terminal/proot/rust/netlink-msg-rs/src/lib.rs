@@ -1101,6 +1101,69 @@ pub fn handle_netlink_reply_exit(reply: &[u8], ack_seq: u32) -> AckResult {
     AckResult::None
 }
 
+/// What the tracee read in [`handle_netlink_reply_exit`]: the buffer it was
+/// read into (`address`, `length` bytes) and the syscall's result.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct NetlinkReplyBuffer {
+    pub address: u64,
+    pub length: u64,
+    pub result: i32,
+}
+
+/// Port of the reading part of `handle_netlink_reply_exit()`: from
+/// `socket` (a real one, with an ack pending) and the syscall's result,
+/// what of the reply to inspect.  `None` when there is nothing to do: a
+/// failed or empty receive, or a bad buffer.
+///
+/// MSG_TRUNC reports the untruncated length, so the buffer may hold less
+/// than the result says; MSG_PEEK leaves the reply in the socket, so it
+/// stays pending.
+pub fn netlink_reply_to_inspect(
+    is_real_socket: bool,
+    ack_pending: bool,
+    buffer: NetlinkReplyBuffer,
+    buffer_length: u64,
+    msghdr: bool,
+    msghdr_buffer: Option<(u64, u64)>,
+) -> Option<(NetlinkReplyBuffer, bool)> {
+    /// `sizeof(reply)`, the C's stack buffer.
+    const REPLY_MAX: u64 = 512;
+
+    if !is_real_socket || !ack_pending {
+        return None;
+    }
+    if buffer.result <= 0 {
+        return None;
+    }
+
+    let (mut address, mut length) = (buffer.address, buffer_length);
+    if msghdr {
+        let (first_address, first_length) = msghdr_buffer?;
+        address = first_address;
+        length = first_length;
+    }
+
+    let mut len = buffer.result as u64;
+    if len > length {
+        len = length;
+    }
+    if len > REPLY_MAX {
+        len = REPLY_MAX;
+    }
+    if address == 0 || len < (NLMSG_HDRLEN as u64 + 4) {
+        return None;
+    }
+
+    Some((
+        NetlinkReplyBuffer {
+            address,
+            length: len,
+            result: buffer.result,
+        },
+        true,
+    ))
+}
+
 /// What [`handle_netlink_reply_exit`] found.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AckResult {
@@ -2208,6 +2271,70 @@ mod tests {
         );
         // The buffers were too small: MSG_TRUNC is reported.
         assert_eq!(answer.msg_flags, Some(MSG_TRUNC));
+    }
+
+    #[test]
+    fn only_a_real_reply_with_an_ack_is_inspected() {
+        let buffer = NetlinkReplyBuffer {
+            address: 0x2000,
+            length: 1024,
+            result: 40,
+        };
+        // Nothing to inspect: a fake socket, no ack pending, a failed or
+        // empty receive, no buffer.
+        assert_eq!(
+            netlink_reply_to_inspect(false, true, buffer, 1024, false, None),
+            None
+        );
+        assert_eq!(
+            netlink_reply_to_inspect(true, false, buffer, 1024, false, None),
+            None
+        );
+        let failed = NetlinkReplyBuffer {
+            result: -1,
+            ..buffer
+        };
+        assert_eq!(
+            netlink_reply_to_inspect(true, true, failed, 1024, false, None),
+            None
+        );
+        let empty = NetlinkReplyBuffer {
+            address: 0,
+            ..buffer
+        };
+        assert_eq!(
+            netlink_reply_to_inspect(true, true, empty, 1024, false, None),
+            None
+        );
+
+        // The length is the result, capped by the buffer and by 512.
+        let (inspected, pending) =
+            netlink_reply_to_inspect(true, true, buffer, 1024, false, None).unwrap();
+        assert_eq!(inspected.length, 40);
+        assert!(pending);
+        let (inspected, _) = netlink_reply_to_inspect(true, true, buffer, 32, false, None).unwrap();
+        assert_eq!(inspected.length, 32);
+        // A buffer too short for a header and an error is not inspected.
+        assert_eq!(
+            netlink_reply_to_inspect(true, true, buffer, 16, false, None),
+            None
+        );
+        let big = NetlinkReplyBuffer {
+            result: 2000,
+            ..buffer
+        };
+        let (inspected, _) = netlink_reply_to_inspect(true, true, big, 4000, false, None).unwrap();
+        assert_eq!(inspected.length, 512);
+
+        // For a recvmsg(2), the first iovec is inspected.
+        let (inspected, _) =
+            netlink_reply_to_inspect(true, true, buffer, 1024, true, Some((0x3000, 64))).unwrap();
+        assert_eq!(inspected.address, 0x3000);
+        assert_eq!(inspected.length, 40);
+        assert_eq!(
+            netlink_reply_to_inspect(true, true, buffer, 1024, true, None),
+            None
+        );
     }
 
     #[test]
