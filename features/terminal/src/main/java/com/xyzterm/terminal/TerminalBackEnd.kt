@@ -215,8 +215,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
         val vibrator = context.getSystemService(Vibrator::class.java) ?: return
         try {
             vibrator.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE))
-        } catch (e: Exception) {
-        }
+        } catch (e: Exception) {}
     }
 
     // Throttle: a job that rings repeatedly (e.g. `while true; echo -e '\a'`)
@@ -244,8 +243,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ),
             )
-        } catch (e: Exception) {
-        }
+        } catch (e: Exception) {}
 
         if (
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
@@ -275,8 +273,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
 
         try {
             nm.notify(BELL_NOTIFICATION_ID, notification)
-        } catch (e: Exception) {
-        }
+        } catch (e: Exception) {}
     }
 
     private fun notifyFinishedInBackground(session: TerminalSession, status: Int) {
@@ -301,8 +298,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ),
             )
-        } catch (e: Exception) {
-        }
+        } catch (e: Exception) {}
         val pendingIntent =
             PendingIntent.getActivity(
                 context,
@@ -320,8 +316,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                 .build()
         try {
             nm.notify(FINISHED_NOTIFICATION_ID, notification)
-        } catch (e: Exception) {
-        }
+        } catch (e: Exception) {}
     }
 
     override fun onColorsChanged(session: TerminalSession) {}

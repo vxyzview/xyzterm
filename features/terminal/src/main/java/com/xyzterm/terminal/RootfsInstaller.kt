@@ -171,8 +171,7 @@ object RootfsInstaller {
                         if (mode != 0) {
                             try {
                                 Os.chmod(target.absolutePath, mode)
-                            } catch (e: Exception) {
-                            }
+                            } catch (e: Exception) {}
                         }
                     }
                     val now = SystemClock.elapsedRealtime()
@@ -221,8 +220,7 @@ object RootfsInstaller {
         if (Files.isSymbolicLink(toPath())) {
             try {
                 Files.delete(toPath())
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
         }
         writeText(text)
     }
@@ -232,8 +230,7 @@ object RootfsInstaller {
         root.child("tmp").mkdirs()
         try {
             Os.chmod(root.child("tmp").absolutePath, 0b1000000000 or 0b111111111)
-        } catch (e: Exception) {
-        }
+        } catch (e: Exception) {}
         root.child("etc/hostname").writeGuestConfig("xyz\n")
         val dns = systemDns().ifEmpty { listOf("8.8.8.8", "8.8.4.4") }
         root.child("etc/resolv.conf").writeGuestConfig(dns.joinToString("\n") { "nameserver $it" } + "\n")

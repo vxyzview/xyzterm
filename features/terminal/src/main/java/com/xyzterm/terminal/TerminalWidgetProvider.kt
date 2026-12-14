@@ -208,8 +208,7 @@ class TerminalWidgetProvider : AppWidgetProvider() {
                 }
             try {
                 context.startActivity(intent)
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
         }
     }
 }
