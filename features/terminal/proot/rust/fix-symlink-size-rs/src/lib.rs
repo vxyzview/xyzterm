@@ -6818,6 +6818,10 @@ pub enum SysexitEndAction {
     /// Write the ids of `owner` in the stat structure at `address` (see
     /// [`override_stat_owner`]).
     OverrideStatOwner { address: u64, owner: StatOwner },
+    /// getsockopt(2) succeeded on SO_PEERCRED: write back the credentials
+    /// at `address` with the ids of `credentials` (see
+    /// [`peer_credentials`]).
+    OverridePeerCredentials { address: u64, credentials: Ucred },
 }
 
 /// What [`dispatch_sysexit_end`] reads from the tracee.
@@ -6855,6 +6859,13 @@ pub struct SysexitEndContext<'a> {
     pub memory: &'a mut dyn SysexitEndMemory,
     /// The config.
     pub config: &'a mut FakeId,
+    /// Where getsockopt(2) reports the peer credentials, when it asked for
+    /// them (see [`is_peercred_getsockopt`]).
+    pub peercred_optval: Option<u64>,
+    /// The fake_id0 config of the peer, if it has one.
+    pub peer_config: Option<FakeId>,
+    /// `getuid()`, for the peer that runs as the real uid.
+    pub real_uid: u32,
 }
 
 /// The tracee's memory, for [`dispatch_sysexit_end`].
@@ -6894,6 +6905,9 @@ pub fn dispatch_sysexit_end(context: SysexitEndContext) -> SysexitEndAction {
         host_gid,
         memory,
         config,
+        peercred_optval,
+        peer_config,
+        real_uid,
     } = context;
 
     let is_fstat = |sysnum: Sysnum| sysnum == Sysnum::fstat || sysnum == Sysnum::fstat64;
@@ -6945,6 +6959,31 @@ pub fn dispatch_sysexit_end(context: SysexitEndContext) -> SysexitEndAction {
             sysnum: newfstatat_sysnum,
             fd: original_args[0],
             statbuf_sysarg,
+        };
+    }
+
+    if original_sysnum == Sysnum::getsockopt {
+        if result != 0 {
+            return SysexitEndAction::Done;
+        }
+        let Some(address) = peercred_optval else {
+            return SysexitEndAction::Done;
+        };
+        // sizeof(struct ucred): 12 bytes.
+        let Ok(data) = memory.read_data(address, 12) else {
+            return SysexitEndAction::Done;
+        };
+        let cred = Ucred {
+            pid: i32::from_ne_bytes([data[0], data[1], data[2], data[3]]),
+            uid: u32::from_ne_bytes([data[4], data[5], data[6], data[7]]),
+            gid: u32::from_ne_bytes([data[8], data[9], data[10], data[11]]),
+        };
+        return match peer_credentials(cred, peer_config.as_ref(), config, real_uid) {
+            Some(credentials) => SysexitEndAction::OverridePeerCredentials {
+                address,
+                credentials,
+            },
+            None => SysexitEndAction::Done,
         };
     }
 
@@ -7038,7 +7077,78 @@ mod sysexit_end_tests {
             host_gid: 1000,
             memory,
             config,
+            peercred_optval: None,
+            peer_config: None,
+            real_uid: 1000,
         }
+    }
+
+    #[test]
+    fn the_peer_credentials_are_overridden() {
+        // getsockopt(sock, SOL_SOCKET, SO_PEERCRED) succeeded: the peer's
+        // ids are reported as its fake ids.
+        let mut config = FakeId {
+            euid: 2000,
+            egid: 2000,
+            ..FakeId::default()
+        };
+        let mut cred = vec![0u8; 12];
+        cred[0..4].copy_from_slice(&1234i32.to_ne_bytes());
+        cred[4..8].copy_from_slice(&5000u32.to_ne_bytes());
+        cred[8..12].copy_from_slice(&5001u32.to_ne_bytes());
+        let mut memory = FakeMemory::with(0x4000, cred);
+
+        let mut ctx = context(&mut memory, &mut config);
+        ctx.original_sysnum = Sysnum::getsockopt;
+        ctx.current_sysnum = Sysnum::getsockopt;
+        ctx.peercred_optval = Some(0x4000);
+        ctx.peer_config = Some(FakeId {
+            euid: 3000,
+            egid: 3001,
+            ..FakeId::default()
+        });
+        assert_eq!(
+            dispatch_sysexit_end(ctx),
+            SysexitEndAction::OverridePeerCredentials {
+                address: 0x4000,
+                credentials: Ucred {
+                    pid: 1234,
+                    uid: 3000,
+                    gid: 3001
+                }
+            }
+        );
+
+        // A peer without a config that runs as the real uid: this tracee's
+        // fake ids.
+        let mut ctx = context(&mut memory, &mut config);
+        ctx.original_sysnum = Sysnum::getsockopt;
+        ctx.current_sysnum = Sysnum::getsockopt;
+        ctx.peercred_optval = Some(0x4000);
+        ctx.real_uid = 5000;
+        assert_eq!(
+            dispatch_sysexit_end(ctx),
+            SysexitEndAction::OverridePeerCredentials {
+                address: 0x4000,
+                credentials: Ucred {
+                    pid: 1234,
+                    uid: 2000,
+                    gid: 2000
+                }
+            }
+        );
+
+        // Not asking for the credentials, or a failure: nothing to do.
+        let mut ctx = context(&mut memory, &mut config);
+        ctx.original_sysnum = Sysnum::getsockopt;
+        ctx.current_sysnum = Sysnum::getsockopt;
+        assert_eq!(dispatch_sysexit_end(ctx), SysexitEndAction::Done);
+        let mut ctx = context(&mut memory, &mut config);
+        ctx.original_sysnum = Sysnum::getsockopt;
+        ctx.current_sysnum = Sysnum::getsockopt;
+        ctx.result = -2;
+        ctx.peercred_optval = Some(0x4000);
+        assert_eq!(dispatch_sysexit_end(ctx), SysexitEndAction::Done);
     }
 
     #[test]
