@@ -264,16 +264,20 @@ fun TerminalDataSettings(navController: NavController) {
                             DefaultScope.launch(Dispatchers.IO) {
                                 val loading = LoadingPopup(activity, null)
                                 withContext(Dispatchers.Main) { runCatching { loading.show() } }
-                                runCatching {
+                                try {
                                     localBinDir().deleteRecursively()
                                     localLibDir().deleteRecursively()
                                     sandboxDir().deleteRecursively()
                                     localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").delete()
+                                } catch (e: Exception) {
                                 }
                                 resetTerminalFiles()
                                 Terminal.instance?.sessionBinder?.get()?.getService()?.clearSavedSessions()
                                 withContext(Dispatchers.Main + NonCancellable) {
-                                    runCatching { loading.hide() }
+                                    try {
+                                        loading.hide()
+                                    } catch (e: Exception) {
+                                    }
                                     toast(strings.success)
                                 }
                             }

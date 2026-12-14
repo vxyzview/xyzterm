@@ -181,7 +181,10 @@ suspend fun sandboxProcess(
         // The per-invocation PROOT_TMP_DIR binding is never reused; reap it once
         // the process is gone instead of leaking one temp dir per spawn.
         reaperScope.launch {
-            runCatching { process.waitFor() }
+            try {
+                process.waitFor()
+            } catch (e: Exception) {
+            }
             tmpDir.deleteRecursively()
         }
 

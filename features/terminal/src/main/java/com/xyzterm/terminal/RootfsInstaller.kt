@@ -125,9 +125,17 @@ object RootfsInstaller {
             .forEach { entry ->
                 val dir = File(root, entry.path)
                 dir.mkdirs()
-                if (entry.mode != 0) runCatching { Os.chmod(dir.absolutePath, entry.mode) }
+                if (entry.mode != 0) {
+                    try {
+                        Os.chmod(dir.absolutePath, entry.mode)
+                    } catch (e: Exception) {
+                    }
+                }
             }
-        runCatching { Os.chmod(root.absolutePath, 493) }
+        try {
+            Os.chmod(root.absolutePath, 493)
+        } catch (e: Exception) {
+        }
 
         // Files first: a malicious symlink must never redirect a later write outside the rootfs.
         var copied = 0L
@@ -181,7 +189,10 @@ object RootfsInstaller {
                 if (target == null || !isSafeEntryPath(entry.path) || !isSafeLinkTarget(entry.path, target)) {
                     return@forEach
                 }
-                runCatching { Os.symlink(target, File(root, entry.path).absolutePath) }
+                try {
+                    Os.symlink(target, File(root, entry.path).absolutePath)
+                } catch (e: Exception) {
+                }
             }
         writeContainerConfig(root)
         marker.createNewFile()

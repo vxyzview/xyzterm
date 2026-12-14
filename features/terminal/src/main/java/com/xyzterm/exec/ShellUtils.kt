@@ -20,17 +20,19 @@ object ShellUtils {
         val error = StringBuilder()
 
         val outputThread = Thread {
-            runCatching {
+            try {
                 process.inputStream.bufferedReader().forEachLine { line ->
                     synchronized(output) { output.appendLine(line) }
                 }
+            } catch (e: Exception) {
             }
         }
         val errorThread = Thread {
-            runCatching {
+            try {
                 process.errorStream.bufferedReader().forEachLine { line ->
                     synchronized(error) { error.appendLine(line) }
                 }
+            } catch (e: Exception) {
             }
         }
 

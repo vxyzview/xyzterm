@@ -38,7 +38,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Settings
@@ -198,7 +198,7 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
                             showPalette = false
                             showSearch = true
                         },
-                        PaletteAction(Icons.Default.Send, pasteLabel) {
+                        PaletteAction(Icons.AutoMirrored.Filled.Send, pasteLabel) {
                             showPalette = false
                             val text = clipboard?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
                             if (text.isEmpty()) {

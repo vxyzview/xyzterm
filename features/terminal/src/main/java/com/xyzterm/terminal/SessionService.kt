@@ -192,7 +192,7 @@ class SessionService : Service() {
                         activePublishedLocally = true
                         val callbacks = restoreCallbacks.toList()
                         restoreCallbacks.clear()
-                        callbacks.forEach { runCatching { it() } }
+                        callbacks.forEach { try { it() } catch (e: Exception) {} }
                     }
                     if (firstBuilt == null || !daemonRunning) return@launch
 
@@ -210,7 +210,7 @@ class SessionService : Service() {
                         if (!activePublishedLocally) {
                             val callbacks = restoreCallbacks.toList()
                             restoreCallbacks.clear()
-                            callbacks.forEach { runCatching { it() } }
+                            callbacks.forEach { try { it() } catch (e: Exception) {} }
                         }
                     }
                 }

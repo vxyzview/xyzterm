@@ -46,12 +46,18 @@ class AutoBackupJobService : JobService() {
                     .setRequiresStorageNotLow(true)
                     .setPeriodic(6 * 60 * 60 * 1000L)
                     .build()
-            runCatching { scheduler.schedule(job) }
+            try {
+                scheduler.schedule(job)
+            } catch (e: Exception) {
+            }
         }
 
         fun cancel(context: Context) {
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
-            runCatching { scheduler.cancel(JOB_ID) }
+            try {
+                scheduler.cancel(JOB_ID)
+            } catch (e: Exception) {
+            }
         }
     }
 }

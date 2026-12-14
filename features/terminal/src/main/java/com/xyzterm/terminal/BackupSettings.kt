@@ -78,7 +78,7 @@ internal object BackupSettings {
             if (key in DEVICE_BOUND_SETTINGS) return@forEach
             val type = schema[key] ?: return@forEach
             val value = element.takeIf { it.isJsonObject }?.asJsonObject?.get("value") ?: return@forEach
-            runCatching {
+            try {
                 when (type) {
                     "String" -> put(key, value.asString)
                     "Boolean" -> put(key, value.asBoolean)
@@ -87,6 +87,7 @@ internal object BackupSettings {
                     "Float" -> put(key, value.asFloat)
                     else -> Unit
                 }
+            } catch (e: Exception) {
             }
         }
     }

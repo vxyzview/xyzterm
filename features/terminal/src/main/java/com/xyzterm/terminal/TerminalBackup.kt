@@ -149,8 +149,9 @@ object TerminalBackup {
                 // blocking drain here would make the timeout unreachable.
                 var createOk = false
                 val drain = Thread {
-                    runCatching {
+                    try {
                         process.inputStream.bufferedReader().useLines { lines -> lines.forEach { /* drain */ } }
+                    } catch (e: Exception) {
                     }
                 }
                 drain.start()
