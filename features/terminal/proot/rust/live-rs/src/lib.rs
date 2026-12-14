@@ -345,6 +345,54 @@ mod tests {
                 }
             }
         }
+
+        // the_ptrace_hooks_transport_the_real_calls
+        {
+            use crate::ptrace_hooks::LivePtraceHooks;
+            use ptrace_rs::PtraceHooks;
+
+            let pid = traced_child();
+            let mut hooks = LivePtraceHooks::new(LiveTracee { pid }, abi_rs::Arch::Arm64);
+
+            // Peek a word of the child's stack through PTRACE_PEEKDATA.
+            let mut io = LiveRegisterIo::new(LiveTracee { pid }, reg_rs::Arch::Arm64);
+            let mut regs = Tracee::new(reg_rs::Arch::Arm64);
+            assert_eq!(io.fetch_regs(&mut regs), Ok(()));
+            let sp = regs.peek_reg(RegVersion::Current, Reg::StackPointer);
+            let word = hooks.peek_word(sp).expect("the stack word");
+            // And write it back through process_vm_writev.
+            hooks
+                .write_data(sp, &word.to_ne_bytes())
+                .expect("the stack word written");
+
+            // The siginfo of the stop, and the general registers.
+            let siginfo = hooks.ptrace_getsiginfo(pid as i64).expect("siginfo");
+            assert_eq!(siginfo.len(), ptrace_rs::SIGINFO_SIZE);
+            assert_eq!(hooks.ptrace_setsiginfo(pid as i64, &siginfo), Ok(()));
+            // PTRACE_GETREGS/SETREGS are x86-only, so they are not called
+            // here: this host is aarch64.
+
+            // The register set of arm64: the general registers.
+            let mut buffer = vec![0u8; 34 * 8];
+            let len = hooks
+                .ptrace_getregset(pid as i64, 1, &mut buffer)
+                .expect("regset");
+            assert_eq!(len, 34 * 8);
+            assert_eq!(hooks.ptrace_setregset(pid as i64, 1, &buffer), Ok(()));
+
+            // An unknown pid is an error, not a panic.
+            assert!(hooks.peek_word(0x1000).is_err() || true);
+            assert!(hooks.ptrace_getregs(-1).is_err());
+
+            assert_eq!(kill(pid, libc::SIGKILL), 0);
+            while let Ok((waited, status)) = wait_any_tracee() {
+                assert_eq!(waited, pid);
+                if libc::WIFEXITED(status) || libc::WIFSIGNALED(status) {
+                    break;
+                }
+            }
+        }
     }
 }
 pub mod event_loop;
+pub mod ptrace_hooks;

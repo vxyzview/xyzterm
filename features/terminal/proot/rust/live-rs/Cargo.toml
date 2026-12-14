@@ -7,6 +7,7 @@ description = "The live host layer of proot: the real ptrace(2) calls behind reg
 
 [dependencies]
 reg-rs = { path = "../reg-rs" }
+abi-rs = { path = "../abi-rs" }
 ptrace-rs = { path = "../ptrace-rs" }
 libc = "0.2"
 event-rs = { path = "../event-rs" }
