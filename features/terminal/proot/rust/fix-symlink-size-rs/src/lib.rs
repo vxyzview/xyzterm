@@ -950,6 +950,49 @@ fn unlink_file(path: &[u8]) {
     let _ = std::fs::remove_file(std::ffi::OsStr::from_bytes(path));
 }
 
+/// What [`handle_l2s_meta_event`] asks the caller to do.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum L2sMetaAction {
+    /// Nothing to do: there is no meta file.
+    Nothing,
+    /// Move the meta file, as the C's `rename(old_meta, new_meta)`.
+    Rename { from: Vec<u8>, to: Vec<u8> },
+    /// Remove the meta file, as the C's `unlink(meta_path)`.
+    Unlink { path: Vec<u8> },
+    /// The meta path of the event's path could not be built: the error the
+    /// C returns.
+    Error(i32),
+}
+
+/// Port of the `LINK2SYMLINK_RENAME` and `LINK2SYMLINK_UNLINK` cases of
+/// `fake_id0_callback()` (`extension/fake_id0/fake_id0.c`): link2symlink moves
+/// or removes a file, its meta file follows, so that the meta files stay
+/// with the files they describe. `rename` tells which event it is, and
+/// `old_path`/`new_path` are the C's `data1`/`data2`.
+pub fn handle_l2s_meta_event(rename: bool, old_path: &[u8], new_path: &[u8]) -> L2sMetaAction {
+    let old_meta = match get_meta_path(old_path) {
+        Ok(meta) => meta,
+        Err(status) => return L2sMetaAction::Error(status),
+    };
+
+    // If the meta file doesn't exist, get out.
+    if path_exists(&old_meta) != 0 {
+        return L2sMetaAction::Nothing;
+    }
+
+    if !rename {
+        return L2sMetaAction::Unlink { path: old_meta };
+    }
+
+    match get_meta_path(new_path) {
+        Ok(new_meta) => L2sMetaAction::Rename {
+            from: old_meta,
+            to: new_meta,
+        },
+        Err(status) => L2sMetaAction::Error(status),
+    }
+}
+
 /// `offsetof(struct stat, st_uid)` of the host ABI (x86_64: 28).
 pub const OFFSETOF_STAT_UID_64: i64 = 28;
 /// `offsetof(struct stat, st_gid)` of the host ABI (x86_64: 32).
@@ -6504,6 +6547,42 @@ mod sigsys_tests {
             dispatch_sigsys(Sysnum::openat, &[0, 0, 0], &mut config),
             SigsysAction::NotHandled
         );
+    }
+
+    #[test]
+    fn a_link2symlink_event_moves_the_meta_file() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = std::env::temp_dir().join(format!("l2s-meta-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("file");
+        let meta = dir.join(".proot-meta-file.file");
+        std::fs::write(&file, b"").unwrap();
+        let file_path = file.as_os_str().as_bytes().to_vec();
+
+        // No meta file: nothing to do.
+        assert_eq!(
+            handle_l2s_meta_event(true, &file_path, b"/new"),
+            L2sMetaAction::Nothing
+        );
+
+        std::fs::write(&meta, b"755\n0\n0\n").unwrap();
+        let new = dir.join("new");
+        let new_path = new.as_os_str().as_bytes().to_vec();
+        match handle_l2s_meta_event(true, &file_path, &new_path) {
+            L2sMetaAction::Rename { from, to } => {
+                assert_eq!(from, meta.as_os_str().as_bytes());
+                assert_eq!(to, dir.join(".proot-meta-file.new").as_os_str().as_bytes());
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(
+            handle_l2s_meta_event(false, &file_path, b"/new"),
+            L2sMetaAction::Unlink {
+                path: meta.as_os_str().as_bytes().to_vec()
+            }
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
