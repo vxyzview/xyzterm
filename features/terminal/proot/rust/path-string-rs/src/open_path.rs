@@ -4,7 +4,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::{open_derefs_final, Type};
+use crate::{Type, open_derefs_final};
 
 /// What `translate_open_path()` needs from the tracee and its namespace.
 pub trait OpenPathTracee {
@@ -42,7 +42,7 @@ pub trait OpenPathTracee {
 pub fn translate_open_path<T: OpenPathTracee>(
     tracee: &mut T,
     dir_fd: i32,
-    path: &mut Vec<u8>,
+    path: &[u8],
     flags: u64,
     remember: bool,
 ) -> Result<(), i32> {
@@ -52,7 +52,11 @@ pub fn translate_open_path<T: OpenPathTracee>(
     let deref_final = open_derefs_final(flags);
 
     if !remember {
-        let kind = if deref_final { Type::Regular } else { Type::Symlink };
+        let kind = if deref_final {
+            Type::Regular
+        } else {
+            Type::Symlink
+        };
         let translated = tracee.translate_path2(dir_fd, path, kind)?;
         return tracee.set_sysarg_path(&translated);
     }
