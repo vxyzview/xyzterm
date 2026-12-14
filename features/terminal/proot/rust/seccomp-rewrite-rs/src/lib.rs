@@ -305,6 +305,26 @@ pub fn set_original_regs_after_seccomp(context: &mut dyn SeccompRewriteContext) 
     context.copy_current_to_original_regs();
 }
 
+/// Port of `fix_and_restart_enosys_syscall()`: a rewritten syscall returned
+/// -ENOSYS, the kernel doesn't know it: drop the exit-stage state and try
+/// the next rewrite of it.
+///
+/// The C copies the ORIGINAL registers into CURRENT, then saves those as
+/// the new ORIGINAL_SECCOMP_REWRITE, before calling
+/// `handle_seccomp_event_common()` again.
+pub fn fix_and_restart_enosys_syscall(
+    context: &mut dyn SeccompRewriteContext,
+    state: &mut SeccompRewriteState,
+) {
+    // Reset tracee state so we're not handling syscall exit.
+    state.status = 0;
+    state.restore_original_regs = false;
+
+    // Restore and save original registers.
+    context.copy_original_to_current_regs();
+    context.save_current_regs();
+}
+
 /// Port of `handle_seccomp_event_common()`: after the registers were saved
 /// (see [`SeccompRewriteState`]) and the extensions were offered the event,
 /// either set a result or rewrite the syscall.
@@ -1192,11 +1212,15 @@ mod tests {
         fn restore_syscall_number(&mut self) {
             self.calls.push("restore_syscall_number".into());
         }
-        fn save_current_regs(&mut self) {}
+        fn save_current_regs(&mut self) {
+            self.calls.push("save_current_regs".into());
+        }
         fn copy_current_to_original_regs(&mut self) {
             self.calls.push("copy_current_to_original".into());
         }
-        fn copy_original_to_current_regs(&mut self) {}
+        fn copy_original_to_current_regs(&mut self) {
+            self.calls.push("copy_original_to_current".into());
+        }
         fn read_data(&mut self, _src: u64, data: &mut [u8]) -> i32 {
             data.fill(0);
             0
@@ -1604,6 +1628,31 @@ mod tests {
         assert_eq!(context.pokes[2], (Reg::Arg3 as u8, 0));
         assert_eq!(context.pokes[3], (Reg::Arg4 as u8, 0));
         assert_eq!(context.pokes[4], (Reg::Arg5 as u8, 0));
+    }
+
+    #[test]
+    fn an_enosys_rewrite_is_restarted() {
+        // A rewritten syscall the kernel doesn't know: the exit-stage state
+        // is dropped and the ORIGINAL registers are restored, then saved.
+        let mut context = FakeContext::default();
+        let mut state = SeccompRewriteState {
+            status: 4,
+            restore_original_regs: true,
+            restore_original_regs_after_seccomp_event: true,
+            ..SeccompRewriteState::default()
+        };
+
+        fix_and_restart_enosys_syscall(&mut context, &mut state);
+
+        assert_eq!(state.status, 0);
+        assert!(!state.restore_original_regs);
+        assert_eq!(
+            context.calls,
+            vec![
+                "copy_original_to_current".to_string(),
+                "save_current_regs".to_string()
+            ]
+        );
     }
 
     #[test]
