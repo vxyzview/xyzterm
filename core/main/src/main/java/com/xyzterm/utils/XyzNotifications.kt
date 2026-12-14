@@ -12,8 +12,8 @@ import com.xyzterm.resources.drawables
 import com.xyzterm.theme.currentTheme
 
 /**
- * Shared Material 3 Expressive treatment for every xyzterm notification: the current theme's primary as the
- * accent color, and a large icon drawn as a tonal squircle tile (primaryContainer background, terminal glyph in
+ * Shared Material 3 Expressive treatment for every xyzterm notification: the current theme's primary as the accent
+ * color, and a large icon drawn as a tonal squircle tile (primaryContainer background, terminal glyph in
  * onPrimaryContainer) so the expanded shade shows a designed app tile instead of the bare small icon.
  */
 object XyzNotifications {

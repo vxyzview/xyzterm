@@ -38,11 +38,11 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.settings.terminal.TerminalCursorStyle
 import com.xyzterm.terminal.virtualkeys.SpecialButton
+import com.xyzterm.utils.XyzNotifications
 import com.xyzterm.utils.dialog
 import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.dpToPx
 import com.xyzterm.utils.openUrl
-import com.xyzterm.utils.XyzNotifications
 import com.xyzterm.utils.toast
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -318,9 +318,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                 .setContentTitle(strings.command_finished.getString())
                 .setContentText(body)
                 .setStyle(
-                    Notification.BigTextStyle()
-                        .setBigContentTitle(strings.command_finished.getString())
-                        .bigText(body),
+                    Notification.BigTextStyle().setBigContentTitle(strings.command_finished.getString()).bigText(body),
                 )
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
