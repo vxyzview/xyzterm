@@ -365,6 +365,8 @@ private fun installDebootstrap(mirror: String, workDir: File): Pair<File, File> 
             .findAll(index)
             .map { it.value }
             .distinct()
+            // Backports sort after their release numerically; never bootstrap with one.
+            .filter { !it.contains("~bpo") }
             .maxWithOrNull(Comparator { a, b -> compareVersionNumbers(a, b) })
             ?: error("debootstrap package not found at $pool")
     val debFile = File(workDir, debName)
@@ -381,12 +383,11 @@ private fun installDebootstrap(mirror: String, workDir: File): Pair<File, File> 
 }
 
 /** Runs [command] and returns its combined output, failing the build with the tail of the log on error. */
-private fun runChecked(command: List<String>, dir: File?, env: Map<String, String> = emptyMap()): String {
+private fun runChecked(command: List<String>, dir: File?): String {
     val process =
         ProcessBuilder(command)
             .apply {
                 if (dir != null) directory(dir)
-                environment().putAll(env)
                 redirectErrorStream(true)
             }
             .start()
