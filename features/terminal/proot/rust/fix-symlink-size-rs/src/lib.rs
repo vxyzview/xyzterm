@@ -530,7 +530,8 @@ pub fn handle_sysexit_start(
     }
 
     // This has to be done before PRoot pushes the load script into the
-    // tracee's stack.
+    // tracee's stack.  The vectors are on the tracee's stack, which this
+    // pure part cannot read: adjust_elf_auxv() does it, see the caller.
     out.adjust_elf_auxv = !skip_proot_loader;
 
     // Linux clears PR_SET_KEEPCAPS on execve.
