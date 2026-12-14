@@ -31,8 +31,8 @@ private val TRIMMABLE =
  * Debian mirror, and ships the extracted tree as a zip + manifest so the app never runs tar or proot on first
  * launch.
  *
- * The suite is a floating alias (`stable`), so every build gets the latest Debian stable. No extra packages are
- * installed: the tree is exactly what debootstrap's default base installation produces.
+ * The suite is a floating alias (`stable`), so every build gets the latest Debian stable. The only extra package is
+ * Debian's `starship`, the default shell prompt. *
  *
  * Only debootstrap's first (foreign) stage runs: it downloads and extracts the base .debs without executing any
  * target binaries, so it works for every architecture on any build host. debootstrap itself insists on running as
@@ -124,7 +124,7 @@ abstract class DownloadRootfsTask : DefaultTask() {
             mutableListOf<String>().apply {
                 if (sudo) add("sudo")
                 addAll(listOf("env", "DEBOOTSTRAP_DIR=${debootstrap.second.absolutePath}"))
-                addAll(listOf("sh", debootstrap.first.absolutePath, "--foreign", "--arch=$debianArch"))
+                addAll(listOf("sh", debootstrap.first.absolutePath, "--foreign", "--arch=$debianArch", "--include=starship"))
             }
         // Without gpgv on the build host debootstrap cannot verify the signed
         // Release file; the mirror is still fetched over HTTPS.
