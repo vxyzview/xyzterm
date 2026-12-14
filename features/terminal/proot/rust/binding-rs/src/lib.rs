@@ -652,6 +652,29 @@ impl Bindings {
         copy
     }
 
+    /// Port of `static void print_bindings(const Tracee *tracee)`
+    /// (`path/binding.c`): the guest list of bindings, one per line, as
+    /// `binding = host` when the host and guest paths are equal and
+    /// `binding = host:guest` otherwise.
+    pub fn print_bindings(&self) -> Vec<String> {
+        self.entries(Side::Guest)
+            .into_iter()
+            .map(|binding| {
+                if path_rs::port::compare_paths2(&binding.host.path, &binding.guest.path)
+                    == path_rs::port::Comparison::PathsAreEqual
+                {
+                    format!("binding = {}", String::from_utf8_lossy(&binding.host.path))
+                } else {
+                    format!(
+                        "binding = {}:{}",
+                        String::from_utf8_lossy(&binding.host.path),
+                        String::from_utf8_lossy(&binding.guest.path)
+                    )
+                }
+            })
+            .collect()
+    }
+
     /// Port of `initialize_bindings()`: canonicalize each pending binding
     /// (the one to "/" first, since it bootstraps the canonicalization) and
     /// insert it in the guest and host lists, adding the induced bindings
@@ -691,6 +714,17 @@ impl Bindings {
             // last entry here is the same order.
             self.list_mut(Side::Pending).pop();
         }
+
+        // TALLOC_FREE(tracee->fs->bindings.pending);
+        // The list is already empty here (the entries were popped); the C
+        // frees the list itself, which a Vec doesn't need.
+
+        // if (tracee->verbose > 0) print_bindings(tracee); the caller decides
+        // from the verbosity, the lines are its to print.
+        for line in self.print_bindings() {
+            verbose(&line);
+        }
+
         Ok(())
     }
 }
@@ -955,7 +989,12 @@ mod tests {
         assert_eq!(bindings.len(Side::Host), 2);
         // Sorted by decreasing path length: "/usr" first.
         assert_eq!(paths(&bindings, Side::Host), vec![b"/usr".as_slice(), b"/"]);
-        assert!(logs.borrow().is_empty());
+        // print_bindings(): the guest list, "binding = host" for the ones
+        // whose host and guest paths are equal.
+        let logs = logs.borrow();
+        assert_eq!(logs.len(), 2);
+        assert!(logs.contains(&"binding = /usr".to_string()));
+        assert!(logs.contains(&"binding = /".to_string()));
     }
 
     #[test]
