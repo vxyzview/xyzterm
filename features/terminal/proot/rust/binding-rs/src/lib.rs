@@ -615,6 +615,43 @@ impl Bindings {
         self.remove_binding_from_all_lists(index);
     }
 
+    /// Port of `insort_host_only_binding()`: make a binding that stays in
+    /// the host list only (see [`copy_bindings()`]).
+    pub fn insort_host_only_binding(&mut self, host_path: &[u8], guest_path: &[u8]) -> usize {
+        let index = self.bindings.len();
+        self.bindings.push(Binding::new(host_path, guest_path));
+        self.freed.push(false);
+        self.bindings[index].need_substitution = compare_paths2(
+            &self.bindings[index].host.path,
+            &self.bindings[index].guest.path,
+        ) != Comparison::PathsAreEqual;
+        self.insort_binding(Side::Host, index);
+        index
+    }
+
+    /// Port of `copy_bindings()`: a new table with a copy of each binding of
+    /// `from`'s host list, in the same order. A binding that is in the host
+    /// list only stays there only.
+    ///
+    /// The copies belong to the new table's guest list, so that removing
+    /// them from the lists (as `free_binding()`) does not free the
+    /// originals: they are independent entries here.
+    pub fn copy_bindings(from: &Bindings) -> Bindings {
+        let mut copy = Bindings::new();
+        for binding in from.entries(Side::Host) {
+            if from
+                .list(Side::Guest)
+                .iter()
+                .any(|&i| std::ptr::eq(&from.bindings[i], binding))
+            {
+                copy.insort_binding3(&binding.host.path, &binding.guest.path);
+            } else {
+                copy.insort_host_only_binding(&binding.host.path, &binding.guest.path);
+            }
+        }
+        copy
+    }
+
     /// Port of `initialize_bindings()`: canonicalize each pending binding
     /// (the one to "/" first, since it bootstraps the canonicalization) and
     /// insert it in the guest and host lists, adding the induced bindings
@@ -828,6 +865,41 @@ mod tests {
             *path = stripped.to_string();
             Ok(())
         }
+    }
+
+    #[test]
+    fn a_copy_keeps_the_host_order_and_host_only_bindings() {
+        let mut from = Bindings::new();
+        from.insort_binding3(b"/usr", b"/usr");
+        from.insort_binding3(b"/data", b"/mnt");
+        // A binding of the host list only.
+        from.insort_host_only_binding(b"/proc", b"/proc");
+
+        let copy = Bindings::copy_bindings(&from);
+        assert_eq!(copy.len(Side::Host), 3);
+        // The host-only one is not in the guest list of the copy either.
+        assert_eq!(copy.len(Side::Guest), 2);
+        assert!(copy
+            .entries(Side::Guest)
+            .iter()
+            .all(|b| b.host.path != b"/proc"));
+
+        // Of the bindings of the same host path, the first inserted stays
+        // first, so get_binding() picks the same one as in `from`.
+        let mut from = Bindings::new();
+        from.insort_binding3(b"/", b"/");
+        from.insort_binding3(b"/data", b"/mnt/one");
+        from.insort_binding3(b"/data", b"/mnt/two");
+        let copy = Bindings::copy_bindings(&from);
+        assert_eq!(
+            copy.get_binding(Side::Host, b"/data/x").unwrap().position,
+            from.get_binding(Side::Host, b"/data/x").unwrap().position
+        );
+
+        // The copies are independent of the originals.
+        let mut copy = copy;
+        copy.free_binding(0);
+        assert_eq!(from.len(Side::Host), 3);
     }
 
     #[test]
