@@ -165,6 +165,26 @@ pub fn new_netlink_fds(tracee: &mut NetlinkTracee) -> SharedNetlinkFds {
 /// `fd_inode()`: put in `inode` the inode of the socket behind `fd` of
 /// `pid`, or 0 if that descriptor refers to something else. `-ENOENT` when
 /// there is no such descriptor.
+/// Port of `is_netns_netlink_socket(const Tracee *tracee, const
+/// NetlinkSocket *socket)` (`syscall/enter.c`): true for a real
+/// NETLINK_ROUTE socket in the hands of a tracee that believes it
+/// configures a network namespace of its own.
+pub fn is_netns_netlink_socket(fake_netns: bool, socket: Option<&NetlinkSocket>) -> bool {
+    fake_netns && socket.is_some_and(|socket| !socket.fake)
+}
+
+/// Port of `note_netns_netlink_reply(const Tracee *tracee, const
+/// NetlinkSocket *socket)` (`syscall/enter.c`): whether the exit stage of
+/// the recvfrom(2) / recvmsg(2) about to run on `socket` has to inspect its
+/// result, because it is the one that reads the reply to a request that
+/// reconfigured the network namespace the tracee believes it owns.
+///
+/// The C sets `tracee->sysexit_pending = true` and `tracee->restart_how =
+/// PTRACE_SYSCALL`; the caller does that when this returns true.
+pub fn note_netns_netlink_reply(socket: Option<&NetlinkSocket>) -> bool {
+    socket.is_some_and(|socket| !socket.fake && socket.ack_pending)
+}
+
 pub fn fd_inode<O: NetlinkOs>(os: &mut O, pid: i32, fd: i32) -> Result<u64, i32> {
     let link = os.fd_link(pid, fd)?;
     // sscanf(link, "socket:[%llu%c", &value, &end) == 2 && end == ']'
@@ -647,5 +667,33 @@ mod tests {
         let length = read_netlink_peer(&mut os, &socket, &mut buffer).expect("a datagram");
         assert_eq!(length, 16);
         assert_eq!(&buffer[..4], b"ours");
+    }
+
+    #[test]
+    fn only_a_real_netns_socket_is_noted() {
+        // A tracee that believes it owns a network namespace: only its
+        // real sockets are its own.
+        let mut real = NetlinkSocket::new();
+        assert!(is_netns_netlink_socket(true, Some(&real)));
+        assert!(!is_netns_netlink_socket(false, Some(&real)));
+        assert!(!is_netns_netlink_socket(true, None));
+
+        let fake = NetlinkSocket {
+            fake: true,
+            ..NetlinkSocket::new()
+        };
+        assert!(!is_netns_netlink_socket(true, Some(&fake)));
+
+        // The reply is noted only for a real socket with an ack pending.
+        assert!(!note_netns_netlink_reply(Some(&real)));
+        assert!(!note_netns_netlink_reply(None));
+        real.ack_pending = true;
+        assert!(note_netns_netlink_reply(Some(&real)));
+        let fake = NetlinkSocket {
+            fake: true,
+            ack_pending: true,
+            ..NetlinkSocket::new()
+        };
+        assert!(!note_netns_netlink_reply(Some(&fake)));
     }
 }
