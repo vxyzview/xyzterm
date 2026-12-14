@@ -167,7 +167,14 @@ object RootfsInstaller {
                             read = zip.read(copyBuffer)
                         }
                     }
-                    modes[name]?.let { mode -> if (mode != 0) runCatching { Os.chmod(target.absolutePath, mode) } }
+                    modes[name]?.let { mode ->
+                        if (mode != 0) {
+                            try {
+                                Os.chmod(target.absolutePath, mode)
+                            } catch (e: Exception) {
+                            }
+                        }
+                    }
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastEmit >= 250L) {
                         lastEmit = now
@@ -211,14 +218,22 @@ object RootfsInstaller {
 
     /** Never write through a symlink planted at a config path: host writes must stay in the rootfs. */
     private fun File.writeGuestConfig(text: String) {
-        if (Files.isSymbolicLink(toPath())) runCatching { Files.delete(toPath()) }
+        if (Files.isSymbolicLink(toPath())) {
+            try {
+                Files.delete(toPath())
+            } catch (e: Exception) {
+            }
+        }
         writeText(text)
     }
 
     private fun writeContainerConfig(root: File) {
         root.child("etc").mkdirs()
         root.child("tmp").mkdirs()
-        runCatching { Os.chmod(root.child("tmp").absolutePath, 0b1000000000 or 0b111111111) }
+        try {
+            Os.chmod(root.child("tmp").absolutePath, 0b1000000000 or 0b111111111)
+        } catch (e: Exception) {
+        }
         root.child("etc/hostname").writeGuestConfig("xyz\n")
         val dns = systemDns().ifEmpty { listOf("8.8.8.8", "8.8.4.4") }
         root.child("etc/resolv.conf").writeGuestConfig(dns.joinToString("\n") { "nameserver $it" } + "\n")

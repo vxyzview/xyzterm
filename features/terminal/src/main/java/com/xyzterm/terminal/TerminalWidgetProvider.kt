@@ -206,7 +206,10 @@ class TerminalWidgetProvider : AppWidgetProvider() {
                         data = Uri.parse("xyzterm://action/new-session")
                     }
                 }
-            runCatching { context.startActivity(intent) }
+            try {
+                context.startActivity(intent)
+            } catch (e: Exception) {
+            }
         }
     }
 }

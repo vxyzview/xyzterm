@@ -213,7 +213,10 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
         if (!Settings.bell_vibration) return
         val context = terminalView.get()?.context ?: return
         val vibrator = context.getSystemService(Vibrator::class.java) ?: return
-        runCatching { vibrator.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE)) }
+        try {
+            vibrator.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE))
+        } catch (e: Exception) {
+        }
     }
 
     // Throttle: a job that rings repeatedly (e.g. `while true; echo -e '\a'`)
@@ -233,7 +236,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
         if (!isValidSessionName(id)) return
 
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        runCatching {
+        try {
             nm.createNotificationChannel(
                 NotificationChannel(
                     BELL_CHANNEL_ID,
@@ -241,6 +244,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ),
             )
+        } catch (e: Exception) {
         }
 
         if (
@@ -269,7 +273,10 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                 .setAutoCancel(true)
                 .build()
 
-        runCatching { nm.notify(BELL_NOTIFICATION_ID, notification) }
+        try {
+            nm.notify(BELL_NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+        }
     }
 
     private fun notifyFinishedInBackground(session: TerminalSession, status: Int) {
@@ -286,7 +293,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
             return
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        runCatching {
+        try {
             nm.createNotificationChannel(
                 NotificationChannel(
                     FINISHED_CHANNEL_ID,
@@ -294,6 +301,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ),
             )
+        } catch (e: Exception) {
         }
         val pendingIntent =
             PendingIntent.getActivity(
@@ -310,7 +318,10 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
                 .build()
-        runCatching { nm.notify(FINISHED_NOTIFICATION_ID, notification) }
+        try {
+            nm.notify(FINISHED_NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+        }
     }
 
     override fun onColorsChanged(session: TerminalSession) {}
