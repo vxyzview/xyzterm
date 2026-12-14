@@ -1306,11 +1306,20 @@ impl L2sDirectory {
     /// opened -- O_NOFOLLOW, so a symbolic link under that name is a refusal.
     /// Trailing slashes are dropped (but for a lone "/").
     pub fn open() -> Result<Option<Self>, i32> {
-        let Some(value) = std::env::var_os("PROOT_L2S_DIR") else {
-            return Ok(None);
-        };
+        match std::env::var_os("PROOT_L2S_DIR") {
+            Some(value) => {
+                use std::os::unix::ffi::OsStrExt;
+                Self::open_path(value.as_bytes())
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// The part of [`L2sDirectory::open`] after the variable was read: what
+    /// `get_l2s_directory()` does to its value, then opening it.
+    fn open_path(value: &[u8]) -> Result<Option<Self>, i32> {
         use std::os::unix::ffi::OsStrExt;
-        let mut path = value.as_bytes().to_vec();
+        let mut path = value.to_vec();
         if path.is_empty() || path.len() >= 4096 {
             return Ok(None);
         }
@@ -2659,6 +2668,11 @@ mod move_and_symlink_tests {
         std::path::PathBuf::from(std::ffi::OsStr::from_bytes(path))
     }
 
+    /// A path as bytes, for the functions that take them.
+    fn sl_to_bytes(path: &[u8]) -> Vec<u8> {
+        path.to_vec()
+    }
+
     /// A path as the link functions take it.
     fn p(path: &[u8]) -> &std::path::Path {
         use std::os::unix::ffi::OsStrExt;
@@ -2808,6 +2822,30 @@ mod move_and_symlink_tests {
         assert_eq!(link_symbolic_link(&original, &link), 0);
         assert_eq!(std::fs::read_link(p(&link)).unwrap(), sl(b"target"));
         assert_eq!(std::fs::read_link(p(&original)).unwrap(), sl(b"target"));
+    }
+
+    #[test]
+    fn the_l2s_directory_path_is_normalized() {
+        let dir = TempDir::new("l2snorm");
+        let l2s_path = dir.join("l2s");
+        std::fs::create_dir(sl(&l2s_path)).unwrap();
+
+        // Trailing slashes are dropped, but for a lone "/".
+        let mut with_slashes = sl_to_bytes(&l2s_path);
+        with_slashes.extend_from_slice(b"///");
+        let l2s = L2sDirectory::open_path(&with_slashes).unwrap().unwrap();
+        assert_eq!(l2s.path(), sl_to_bytes(&l2s_path));
+
+        // An empty value is no directory.
+        assert!(L2sDirectory::open_path(b"").unwrap().is_none());
+
+        // A symbolic link under that name is refused (O_NOFOLLOW).
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(sl(&l2s_path), sl(&link)).unwrap();
+        assert!(L2sDirectory::open_path(&sl_to_bytes(&link)).is_err());
+
+        // A missing one can't be opened.
+        assert!(L2sDirectory::open_path(b"/nonexistent-l2s-dir").is_err());
     }
 
     #[test]
