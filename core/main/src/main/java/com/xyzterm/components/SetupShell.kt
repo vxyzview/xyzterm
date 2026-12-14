@@ -55,7 +55,7 @@ fun SetupBrand(
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Surface(
             modifier = Modifier.size(if (compact) 34.dp else 42.dp),
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.primaryContainer,
         ) {
             Icon(
@@ -110,7 +110,7 @@ fun SetupHeading(
 fun SetupCard(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape: Shape = MaterialTheme.shapes.large,
+    shape: Shape = MaterialTheme.shapes.extraLarge,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -134,10 +134,15 @@ fun SetupPrimaryAction(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 60.dp),
         shape = CircleShape,
     ) {
-        Text(text = text, maxLines = 1)
+        Text(
+            text = text,
+            maxLines = 1,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 

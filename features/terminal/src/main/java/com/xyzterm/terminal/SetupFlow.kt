@@ -7,12 +7,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -38,15 +34,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +55,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -80,9 +76,7 @@ import com.xyzterm.components.SetupHeading
 import com.xyzterm.components.SetupPrimaryAction
 import com.xyzterm.components.SetupSecondaryAction
 import com.xyzterm.components.SetupShell
-import com.xyzterm.components.SetupStateHero
 import com.xyzterm.file.FilePermission
-import com.xyzterm.resources.drawables
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.formatFileSize
@@ -115,9 +109,14 @@ fun SetupFlow(
         targetState = step,
         transitionSpec = {
             val forward = targetState.ordinal > initialState.ordinal
-            (slideInVertically(tween(280)) { if (forward) it / 12 else -it / 12 } + fadeIn(tween(260))).togetherWith(
-                slideOutVertically(tween(200)) { if (forward) -it / 16 else it / 16 } + fadeOut(tween(160)),
-            )
+            (slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) {
+                if (forward) it / 12 else -it / 12
+            } + fadeIn(tween(200)))
+                .togetherWith(
+                    slideOutVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) {
+                        if (forward) -it / 16 else it / 16
+                    } + fadeOut(tween(140)),
+                )
         },
         label = "setupStep",
     ) { current ->
@@ -138,56 +137,6 @@ fun SetupFlow(
                 )
 
             SetupStep.Install -> installContent()
-        }
-    }
-}
-
-/** Final step after the install finishes: one check, one sentence, one action. */
-@Composable
-fun SetupCompleteScreen(
-    onOpen: () -> Unit,
-    onHome: () -> Unit,
-) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
-    val scale by
-        animateFloatAsState(
-            targetValue = if (visible) 1f else 0.86f,
-            animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
-            label = "completeScale",
-        )
-    val alpha by
-        animateFloatAsState(
-            targetValue = if (visible) 1f else 0f,
-            animationSpec = tween(300),
-            label = "completeAlpha",
-        )
-
-    SetupShell(step = 3) {
-        Column(
-            modifier =
-                Modifier.fillMaxWidth().graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    this.alpha = alpha
-                },
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            SetupStateHero(
-                icon = Icons.Default.Check,
-                title = stringResource(strings.setup_complete_title),
-                message = stringResource(strings.setup_complete_desc),
-            ) {
-                Text(
-                    text = stringResource(strings.setup_complete_info),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                )
-                SetupPrimaryAction(text = stringResource(strings.setup_complete_open), onClick = onOpen)
-                SetupSecondaryAction(text = stringResource(strings.back_to_home), onClick = onHome)
-            }
         }
     }
 }
@@ -299,7 +248,7 @@ private fun PermissionProgress(
                 Box(
                     modifier =
                         Modifier.weight(1f)
-                            .height(3.dp)
+                            .height(6.dp)
                             .clip(MaterialTheme.shapes.extraSmall)
                             .background(
                                 if (filled) {
@@ -354,12 +303,30 @@ private fun PermissionRow(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(24.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Surface(
+            modifier = Modifier.size(44.dp),
+            shape = MaterialTheme.shapes.small,
+            color =
+                if (granted) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint =
+                        if (granted) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                )
+            }
+        }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(text = label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -414,8 +381,8 @@ private fun PermissionStatus(granted: Boolean) {
 }
 
 /**
- * The copying stage: a calm alpine mark with a soft pulsing halo, a tabular percentage, one thin progress bar and the
- * size label. Nothing moves except the halo and the bar.
+ * The installation stage, driven live by the copy callbacks: a contained expressive loading indicator morphing
+ * with progress, the percentage, the wavy bar and the size label. No staged or artificial waiting anywhere.
  */
 @Composable
 fun InstallCopyingScreen(
@@ -425,14 +392,6 @@ fun InstallCopyingScreen(
 ) {
     val percent = ((progress ?: 0f) * 100).toInt()
     val installStatus = "${stringResource(strings.installing)} $percent%"
-    val haloTransition = rememberInfiniteTransition(label = "installHalo")
-    val halo by
-        haloTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(animation = tween(1800), repeatMode = RepeatMode.Restart),
-            label = "installHaloAlpha",
-        )
 
     SetupShell(step = 3) {
         SetupHeading(
@@ -442,39 +401,34 @@ fun InstallCopyingScreen(
         Column(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Surface(
-                    modifier = Modifier.size(120.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f + 0.22f * (1f - halo)),
-                ) {}
-                Surface(
-                    modifier = Modifier.size(80.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Icon(
-                        painter = painterResource(drawables.alpine_linux),
-                        contentDescription = null,
-                        modifier = Modifier.padding(18.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
+            if (progress != null) {
+                ContainedLoadingIndicator(progress = { progress }, modifier = Modifier.size(112.dp))
+            } else {
+                LoadingIndicator(modifier = Modifier.size(112.dp))
             }
             Text(
                 text = "$percent%",
                 style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
             )
-            LinearWavyProgressIndicator(
-                progress = { progress ?: 0f },
-                modifier =
-                    Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).semantics(mergeDescendants = true) {
-                        contentDescription = installStatus
-                    },
-            )
+            if (progress != null) {
+                LinearWavyProgressIndicator(
+                    progress = { progress },
+                    modifier =
+                        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).semantics(mergeDescendants = true) {
+                            contentDescription = installStatus
+                        },
+                )
+            } else {
+                LinearWavyProgressIndicator(
+                    modifier =
+                        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).semantics(mergeDescendants = true) {
+                            contentDescription = installStatus
+                        },
+                )
+            }
             Text(
                 text =
                     if (totalBytes > 0) {

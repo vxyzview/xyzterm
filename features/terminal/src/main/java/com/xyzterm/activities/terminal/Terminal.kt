@@ -67,7 +67,6 @@ import com.xyzterm.terminal.InstallCopyingScreen
 import com.xyzterm.terminal.InstallFailure
 import com.xyzterm.terminal.RootfsInstaller
 import com.xyzterm.terminal.SessionService
-import com.xyzterm.terminal.SetupCompleteScreen
 import com.xyzterm.terminal.SetupFlow
 import com.xyzterm.terminal.TerminalBackEnd
 import com.xyzterm.terminal.TerminalScreen
@@ -628,18 +627,8 @@ class Terminal : AppCompatActivity() {
                     }
                 }
 
-                InstallStage.Ready ->
-                    if (Settings.shown_setup_complete) {
-                        TerminalScreen(terminalActivity = this@Terminal)
-                    } else {
-                        SetupCompleteScreen(
-                            onOpen = { Settings.shown_setup_complete = true },
-                            onHome = {
-                                Settings.shown_setup_complete = true
-                                finishAffinity()
-                            },
-                        )
-                    }
+                // Installation finished: straight into the shell, no extra screen.
+                InstallStage.Ready -> TerminalScreen(terminalActivity = this@Terminal)
 
                 InstallStage.Failed -> {
                     SetupShell(step = 3) {

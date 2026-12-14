@@ -97,30 +97,32 @@ fun DisclaimerScreen(
             }
         }
 
-        // Consent as a plain checkbox row: nothing else competes with it.
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .toggleable(value = consentChecked, role = Role.Checkbox) { consentChecked = it }
-                    .padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(
-                checked = consentChecked,
-                onCheckedChange = null,
-                modifier = Modifier.clearAndSetSemantics {},
-            )
-            Text(
-                text = stringResource(strings.consent_statement),
-                style = MaterialTheme.typography.bodyMedium,
-                color =
-                    if (consentChecked) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                modifier = Modifier.weight(1f).padding(vertical = 4.dp),
-            )
+        // Consent as its own tonal card: nothing else competes with it.
+        SetupCard {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .toggleable(value = consentChecked, role = Role.Checkbox) { consentChecked = it }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = consentChecked,
+                    onCheckedChange = null,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+                Text(
+                    text = stringResource(strings.consent_statement),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color =
+                        if (consentChecked) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                )
+            }
         }
         val hintColor by
             animateColorAsState(

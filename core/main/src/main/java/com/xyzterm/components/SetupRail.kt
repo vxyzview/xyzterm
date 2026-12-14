@@ -56,7 +56,7 @@ fun SetupProgressLine(
                 Box(
                     modifier =
                         Modifier.weight(1f)
-                            .height(3.dp)
+                            .height(6.dp)
                             .clip(MaterialTheme.shapes.extraSmall)
                             .background(
                                 if (filled) {
