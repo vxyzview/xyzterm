@@ -614,6 +614,48 @@ impl Bindings {
     fn remove_from_all_lists(&mut self, index: usize) {
         self.remove_binding_from_all_lists(index);
     }
+
+    /// Port of `initialize_bindings()`: canonicalize each pending binding
+    /// (the one to "/" first, since it bootstraps the canonicalization) and
+    /// insert it in the guest and host lists, adding the induced bindings
+    /// of a sub-reconfiguration as it goes. The pending list is emptied.
+    ///
+    /// `old` is the configuration being reconfigured (`tracee->reconf.tracee`),
+    /// with `detranslate_path` turning a host path into its guest one;
+    /// `verbose` gets the level-2 messages.
+    pub fn initialize_bindings<H: path_canon_rs::Host, D>(
+        &mut self,
+        host: &mut H,
+        mut host_mode: impl FnMut(&[u8]) -> Option<u32>,
+        old: Option<&Bindings>,
+        mut detranslate_path: D,
+        mut verbose: impl FnMut(&str),
+    ) -> Result<(), i32>
+    where
+        D: FnMut(&mut Vec<u8>) -> Result<isize, i32>,
+    {
+        // The binding to "/" has to be installed before the others, as it is
+        // required to canonicalize them.
+        while let Some(&index) = self.list(Side::Pending).last() {
+            // The last pending binding is the one to "/" (see
+            // insort_binding()); it bootstraps the canonicalization.
+
+            let mode = host_mode(&self.bindings[index].host.path);
+            let mut glue_type = mode.unwrap_or(0o100000);
+            let _ = self.initialize_binding(index, host, mode, &mut glue_type);
+
+            // Add induced bindings on sub-reconfiguration.
+            if let Some(old) = old {
+                self.add_induced_bindings(index, old, &mut detranslate_path, &mut verbose);
+            }
+
+            // The C walks the list backwards and unlinks nothing until the
+            // end (TALLOC_FREE of the pending list afterwards); popping the
+            // last entry here is the same order.
+            self.list_mut(Side::Pending).pop();
+        }
+        Ok(())
+    }
 }
 
 impl Bindings {
@@ -746,6 +788,102 @@ mod tests {
                 .binding,
             2
         );
+    }
+
+    /// A host whose tree is a list of existing directories.
+    struct FakeHost {
+        tree: Vec<String>,
+    }
+
+    impl path_canon_rs::Host for FakeHost {
+        fn substitute_binding(&mut self, guest_path: &mut String) -> Result<(), i32> {
+            *guest_path = format!("/rootfs{guest_path}");
+            Ok(())
+        }
+
+        fn lstat(&mut self, host_path: &str) -> Result<u32, i32> {
+            if self.tree.iter().any(|path| path == host_path) {
+                Ok(0o040755)
+            } else {
+                Err(-2)
+            }
+        }
+
+        fn readlink(&mut self, _host_path: &str) -> Option<String> {
+            None
+        }
+
+        fn readlink_proc(
+            &mut self,
+            _scratch_path: &str,
+            _proc_base: &str,
+            _component: &str,
+            _comparison: path_rs::port::Comparison,
+        ) -> (i32, Option<String>) {
+            (0, None)
+        }
+
+        fn detranslate_path(&mut self, path: &mut String, _referrer: &str) -> Result<(), i32> {
+            let stripped = path.strip_prefix("/rootfs").unwrap_or(path);
+            *path = stripped.to_string();
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_pending_bindings_are_initialized_root_first() {
+        let mut bindings = Bindings::new();
+        let cwd = || Ok(b"/".to_vec());
+        bindings
+            .new_binding(b"/usr", Some(b"/usr"), cwd, true)
+            .unwrap();
+        bindings.new_binding(b"/", Some(b"/"), cwd, true).unwrap();
+
+        let mut host = FakeHost {
+            tree: vec![
+                "/rootfs".to_string(),
+                "/rootfs/usr".to_string(),
+                "/usr".to_string(),
+                "/".to_string(),
+            ],
+        };
+        // Modes read from the tree by the same host.
+        let modes: std::collections::BTreeMap<Vec<u8>, Option<u32>> = host
+            .tree
+            .clone()
+            .into_iter()
+            .map(|path| (path.into_bytes(), Some(0o040755)))
+            .collect();
+        let mode = |path: &[u8]| modes.get(path).copied().flatten();
+        let logs = std::cell::RefCell::new(Vec::new());
+
+        bindings
+            .initialize_bindings(
+                &mut host,
+                mode,
+                None,
+                |_| Err(-2),
+                |message| {
+                    logs.borrow_mut().push(message.to_string());
+                },
+            )
+            .unwrap();
+
+        // The pending list is emptied, both bindings are in the lists.
+        assert!(bindings.entries(Side::Pending).is_empty());
+        // The binding to "/" was initialized first, the other next to it.
+        let roots: Vec<&[u8]> = bindings
+            .entries(Side::Guest)
+            .iter()
+            .map(|b| b.guest.path.as_slice())
+            .collect();
+        assert!(roots.contains(&b"/usr".as_slice()));
+        assert!(roots.contains(&b"/".as_slice()));
+        assert_eq!(bindings.len(Side::Guest), 2);
+        assert_eq!(bindings.len(Side::Host), 2);
+        // Sorted by decreasing path length: "/usr" first.
+        assert_eq!(paths(&bindings, Side::Host), vec![b"/usr".as_slice(), b"/"]);
+        assert!(logs.borrow().is_empty());
     }
 
     #[test]
