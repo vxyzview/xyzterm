@@ -7,6 +7,7 @@ import java.nio.file.SimpleFileVisitor
 import java.nio.file.FileVisitResult
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -144,6 +145,7 @@ abstract class DownloadRootfsTask : DefaultTask() {
 
         registerDpkgDatabase(tree, staging)
         generateCaBundle(tree)
+        installSetupScript(tree)
 
         // Build residue that must not ship: debootstrap's own log dir and the
         // apt caches (the .deb archives were consumed above).
@@ -316,6 +318,18 @@ abstract class DownloadRootfsTask : DefaultTask() {
                     cert.inputStream().use { input -> out.write(input.readBytes().toString(Charsets.UTF_8)) }
                 }
         }
+    }
+
+    /**
+     * Ships the optional `setup-vanilla` command inside the rootfs at /usr/local/bin: the base system stays
+     * vanilla, and the user installs the common toolset on demand by running it in the shell.
+     */
+    private fun installSetupScript(tree: File) {
+        val scriptFile = File(tree, "usr/local/bin/setup-vanilla")
+        scriptFile.parentFile.mkdirs()
+        val input = javaClass.getResourceAsStream("/setup-vanilla.sh") ?: error("setup-vanilla.sh resource missing")
+        input.use { stream -> scriptFile.outputStream().use { output -> stream.copyTo(output) } }
+        Files.setPosixFilePermissions(scriptFile.toPath(), PosixFilePermissions.fromString("rwxr-xr-x"))
     }
 
     private fun hasGpgv(): Boolean = probe("command -v gpgv >/dev/null")
