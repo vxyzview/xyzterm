@@ -265,7 +265,11 @@ abstract class DownloadRootfsTask : DefaultTask() {
                 .listFiles()
                 .orEmpty()
                 .filter { it.isFile && it.name != "control" }
-                .forEach { it.copyTo(File(infoDir, "$pkg.${it.name}"), overwrite = true) }
+                .forEach {
+                    val script = it.copyTo(File(infoDir, "$pkg.${it.name}"), overwrite = true)
+                    // copyTo drops the mode, and debconf needs `.config` to be executable.
+                    script.setExecutable(it.canExecute(), false)
+                }
 
             val files =
                 runChecked(listOf("tar", "-tf", dataTar.absolutePath), null)

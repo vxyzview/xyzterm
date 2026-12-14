@@ -17,6 +17,11 @@ echo "Finishing first-time Debian setup (runs once)..."
 [ -s /etc/group ] || cp /usr/share/base-passwd/group.master /etc/group
 [ -e /usr/bin/awk ] || ln -s mawk /usr/bin/awk
 
+# Some builds shipped maintainer scripts without the exec bit; debconf needs it.
+for script in /var/lib/dpkg/info/*.{config,preinst,postinst,prerm,postrm}; do
+    [ -f "$script" ] && chmod +x "$script"
+done
+
 # proot cannot really drop privileges, so apt downloads as root.
 mkdir -p /etc/apt/apt.conf.d /etc/tmpfiles.d
 echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99xyz-sandbox
@@ -35,8 +40,8 @@ ln -sf /dev/null /etc/tmpfiles.d/journal-nocow.conf
 {
     dpkg --force-depends --configure base-passwd
     dpkg --force-depends --configure base-files
-} >"$LOG" 2>&1
-if dpkg --configure -a >>"$LOG" 2>&1; then
+} >/dev/null 2>&1
+if dpkg --configure -a >"$LOG" 2>&1; then
     touch "$MARK"
     echo "Setup complete."
 else

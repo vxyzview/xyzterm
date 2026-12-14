@@ -394,8 +394,4 @@
     <string name="package_list_installed">List installed packages</string>
     <string name="package_running">Running…</string>
     <string name="package_terminal_missing">Install the terminal environment first</string>
-
-    <!-- Home screen widget -->
-    <string name="type_command">Type command</string>
-    <string name="terminal_input_hint">Command for the active session</string>
 </resources>

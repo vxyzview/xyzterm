@@ -15,7 +15,6 @@ import android.os.PowerManager
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
-import androidx.core.app.RemoteInput
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.xyzterm.activities.terminal.Terminal
@@ -46,7 +45,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 class SessionService : Service() {
-    // Read from terminal reader threads (sessionIdFor, getLiveSession) and
+    // Read from terminal reader threads (sessionIdFor) and
     // written on Main; a plain HashMap is not safe under that.
     private val sessions = ConcurrentHashMap<SessionId, TerminalSession>()
     private val sessionWorkDirs = ConcurrentHashMap<SessionId, SessionPwd>()
@@ -284,9 +283,6 @@ class SessionService : Service() {
     /** True while shells are running or being restored — backups and restores must wait. */
     fun hasActiveWork(): Boolean = restorePending || sessionList.isNotEmpty()
 
-    /** Live session by id; the inline-reply receiver writes typed commands into the active shell through this. */
-    fun getLiveSession(id: SessionId): TerminalSession? = sessions[id]
-
     /** Runs [callback] once the in-flight session restore has published, or immediately. */
     fun onRestored(callback: () -> Unit) {
         if (restorePending && !activePublished) {
@@ -430,20 +426,6 @@ class SessionService : Service() {
                 wakeLockIntent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-        // Inline reply: type a command here instead of opening the app. RemoteInput
-        // fills in the result, so this PendingIntent has to stay mutable.
-        val replyPendingIntent =
-            PendingIntent.getBroadcast(
-                this,
-                3,
-                Intent(this, TerminalInputReceiver::class.java).apply { action = TerminalInputReceiver.ACTION_REPLY },
-                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-        val remoteInput =
-            RemoteInput.Builder(TerminalInputReceiver.KEY_TEXT)
-                .setLabel(strings.terminal_input_hint.getString())
-                .build()
-
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(strings.notification_title.getString())
             .setContentText(getNotificationContentText(wakeLock?.isHeld == true))
@@ -454,11 +436,6 @@ class SessionService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(pendingIntent)
             .addAction(NotificationCompat.Action.Builder(null, strings.exit.getString(), exitPendingIntent).build())
-            .addAction(
-                NotificationCompat.Action.Builder(null, strings.type_command.getString(), replyPendingIntent)
-                    .addRemoteInput(remoteInput)
-                    .build(),
-            )
             .addAction(
                 NotificationCompat.Action.Builder(
                         null,

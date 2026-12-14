@@ -20,10 +20,6 @@
             </intent-filter>
         </receiver>
 
-        <receiver
-            android:name="com.xyzterm.terminal.TerminalInputReceiver"
-            android:exported="false" />
-
         <service
             android:name="com.xyzterm.terminal.TerminalTileService"
             android:exported="true"
