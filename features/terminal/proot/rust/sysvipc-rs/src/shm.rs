@@ -487,6 +487,63 @@ pub const PROT_READ_WRITE: u64 = 0x1 | 0x2;
 /// `MAP_SHARED`.
 pub const MAP_SHARED: u64 = 0x01;
 
+/// What the main loop of the `--shm-helper` process asks its host to do for
+/// one request.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum HelperAction {
+    /// `SHMHELPER_ALLOC`: allocate a backing file of `size` bytes for the
+    /// object `shmid`, and answer the descriptor (or -errno).
+    Allocate { size: usize, shmid: i32 },
+    /// `SHMHELPER_FREE`: close the backing file `fd`.
+    Free { fd: i32 },
+    /// `SHMHELPER_DISTRIBUTE`: send the backing file `fd` to the next
+    /// client that accepted on the helper socket.
+    Distribute { fd: i32 },
+    /// libandroid-shmem shmget: `shmget(key, size, fd)`, answered with the
+    /// id or -errno.
+    LibandroidShmget { key: u64, size: usize, fd: i32 },
+    /// libandroid-shmem shmat: answered with a [`HelperShmatResponse`].
+    LibandroidShmat { key: u64 },
+    /// libandroid-shmem shmdt: detach the mapping of `fd`.
+    LibandroidShmdt { fd: i32 },
+    /// libandroid-shmem shmctl(IPC_RMID): remove `key`.
+    LibandroidShmctlRmid { key: u64 },
+    /// libandroid-shmem shmctl(IPC_STAT): answered with a
+    /// [`HelperShctlStatResponse`].
+    LibandroidShmctlStat { key: u64 },
+    /// The request op is unknown: "proot-shm-helper: Bad request".
+    BadRequest,
+}
+
+/// Port of the switch of the `--shm-helper` main loop
+/// (`sysvipc_shm_helper_main()` in `sysvipc_shm.c`): what to do for
+/// `request`.  The host owns the process and socket plumbing; the answers
+/// are written to the pipe as the C does (`write(1, &fd, sizeof(int))`,
+/// `write(1, &response, sizeof(response))`).
+pub fn helper_action(request: &HelperRequest) -> HelperAction {
+    match request.op {
+        HelperRequestOp::Alloc => HelperAction::Allocate {
+            size: request.size,
+            shmid: request.fd,
+        },
+        HelperRequestOp::Free => HelperAction::Free { fd: request.fd },
+        HelperRequestOp::Distribute => HelperAction::Distribute { fd: request.fd },
+        HelperRequestOp::LibandroidShmget => HelperAction::LibandroidShmget {
+            key: request.key,
+            size: request.size,
+            fd: request.fd,
+        },
+        HelperRequestOp::LibandroidShmat => HelperAction::LibandroidShmat { key: request.key },
+        HelperRequestOp::LibandroidShmdt => HelperAction::LibandroidShmdt { fd: request.fd },
+        HelperRequestOp::LibandroidShmctlRmid => {
+            HelperAction::LibandroidShmctlRmid { key: request.key }
+        }
+        HelperRequestOp::LibandroidShmctlStat => {
+            HelperAction::LibandroidShmctlStat { key: request.key }
+        }
+    }
+}
+
 /// `sysvipc_shmat_chain()`: continue the shmat operation through its chain
 /// of syscalls.
 pub fn shmat_chain<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
@@ -919,5 +976,62 @@ pub fn namespace_destructor(namespace: &mut crate::Namespace) {
             // so a later free does not touch the namespace.
             let _ = &shm.mappings;
         }
+    }
+}
+
+#[cfg(test)]
+mod helper_tests {
+    use super::*;
+
+    fn request(op: HelperRequestOp) -> HelperRequest {
+        HelperRequest {
+            op,
+            fd: 7,
+            size: 4096,
+            key: 0x1234,
+        }
+    }
+
+    #[test]
+    fn every_helper_request_op_is_dispatched() {
+        assert_eq!(
+            helper_action(&request(HelperRequestOp::Alloc)),
+            HelperAction::Allocate {
+                size: 4096,
+                shmid: 7
+            }
+        );
+        assert_eq!(
+            helper_action(&request(HelperRequestOp::Free)),
+            HelperAction::Free { fd: 7 }
+        );
+        assert_eq!(
+            helper_action(&request(HelperRequestOp::Distribute)),
+            HelperAction::Distribute { fd: 7 }
+        );
+        assert_eq!(
+            helper_action(&request(HelperRequestOp::LibandroidShmget)),
+            HelperAction::LibandroidShmget {
+                key: 0x1234,
+                size: 4096,
+                fd: 7
+            }
+        );
+        assert_eq!(
+            helper_action(&request(HelperRequestOp::LibandroidShmat)),
+            HelperAction::LibandroidShmat { key: 0x1234 }
+        );
+        assert_eq!(
+            helper_action(&request(HelperRequestOp::LibandroidShmdt)),
+            HelperAction::LibandroidShmdt { fd: 7 }
+        );
+        assert_eq!(
+            helper_action(&request(HelperRequestOp::LibandroidShmctlRmid)),
+            HelperAction::LibandroidShmctlRmid { key: 0x1234 }
+        );
+        assert_eq!(
+            helper_action(&request(HelperRequestOp::LibandroidShmctlStat)),
+            HelperAction::LibandroidShmctlStat { key: 0x1234 }
+        );
     }
 }

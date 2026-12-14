@@ -7137,6 +7137,21 @@ mod sysexit_end_tests {
     }
 
     #[test]
+    fn getresuid_is_flagged_by_the_abi() {
+        // getresuid (118): 16-bit on a 32-bit-only ABI, 32-bit otherwise.
+        assert!(is_16bit_id_syscall(118, false, true));
+        assert!(!is_16bit_id_syscall(118, false, false));
+        // On the 32-bit ABI of a 64-bit kernel (abi2), 16-bit too.
+        assert!(is_16bit_id_syscall(118, true, false));
+        // getresgid (120) likewise.
+        assert!(is_16bit_id_syscall(120, true, false));
+        // getresuid32 (165) is not one of the legacy ones.
+        assert!(!is_16bit_id_syscall(165, true, true));
+        // Anything else is not an id syscall.
+        assert!(!is_16bit_id_syscall(15, false, true));
+    }
+
+    #[test]
     fn prctl_mirrors_keepcaps_only_on_success() {
         let mut config = FakeId::default();
         let mut memory = FakeMemory::default();
