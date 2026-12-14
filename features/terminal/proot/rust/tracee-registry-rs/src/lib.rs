@@ -478,6 +478,19 @@ pub struct RemovedTracee {
 }
 
 /// `WIFEXITED(status)`.
+impl RemovedTracee {
+    /// What [`Tracees::remove`] leaves to the caller, done: the C pokes
+    /// `-ECHILD` in its waiting ptracer's `wait(2)` result and restarts it.
+    /// Returns the ptracer to restart, if any.
+    pub fn wake_ptracer(&self) -> Option<i32> {
+        if self.wake_ptracer {
+            Some(self.removed.ptracer?)
+        } else {
+            None
+        }
+    }
+}
+
 pub fn wifexited(status: i32) -> bool {
     (status & 0x7f) == 0
 }
@@ -651,6 +664,9 @@ mod tests {
         let removed = tracees.remove(2).unwrap();
         assert!(removed.zombie.is_none());
         assert!(removed.wake_ptracer);
+        // The caller pokes -ECHILD in the ptracer's wait(2) result and
+        // restarts it.
+        assert_eq!(removed.wake_ptracer(), Some(1));
         assert_eq!(tracees.get_tracee(None, 1, false).unwrap().wait_pid, 0);
     }
 
