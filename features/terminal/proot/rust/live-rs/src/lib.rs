@@ -1,0 +1,263 @@
+//! The live host layer: the real `ptrace(2)` calls of `tracee/reg.c`.
+//!
+//! Every other crate of this port is `#![forbid(unsafe_code)]` and reaches the
+//! kernel through traits ([`reg_rs::RegisterIo`], [`syscall_rs::SyscallHost`],
+//! [`event_rs::EventLoopHooks`], …).  This crate is where those traits meet the
+//! actual system calls: it is the only crate that needs `unsafe`, and it keeps
+//! it to the thin `libc` calls, exactly like `link2symlink-shim-rs` does for the
+//! C ABI.
+//!
+//! Nothing here decides anything: the logic lives in the ported crates.  This
+//! is only the transport.
+
+use reg_rs::{Arch, RegVersion, RegisterIo, Tracee};
+use std::ffi::c_void;
+
+/// The `ptrace(2)` request numbers of `sys/ptrace.h`, taken from ptrace-rs.
+use ptrace_rs::request::{GETREGSET, SETREGSET};
+
+/// `NT_PRSTATUS`: the general-purpose register set of a tracee.
+const NT_PRSTATUS: i32 = 1;
+
+/// A tracee the kernel is asked about, by pid.
+#[derive(Clone, Copy, Debug)]
+pub struct LiveTracee {
+    /// The pid of the traced process.
+    pub pid: i32,
+}
+
+/// The C's `fetch_regs()`: fill `tracee`'s CURRENT bank from the kernel.
+///
+/// On arm64 (and any 64-bit target here) this is `PTRACE_GETREGSET` with
+/// `NT_PRSTATUS`, as in `reg.c`: a short `iov_len` means a 32-bit tracee, which
+/// sets `PSR_MODE32_BIT` in `pstate`.
+pub struct LiveRegisterIo {
+    tracee: LiveTracee,
+    /// The architecture of the traced process (the first tracee's).
+    arch: Arch,
+}
+
+impl LiveRegisterIo {
+    pub fn new(tracee: LiveTracee, arch: Arch) -> Self {
+        LiveRegisterIo { tracee, arch }
+    }
+}
+
+/// `ptrace(request, pid, addr, data)`, returning -1 and setting errno on
+/// failure, like the C.
+fn ptrace(request: u32, pid: i32, addr: *mut c_void, data: *mut c_void) -> i64 {
+    // SAFETY: `ptrace(2)` is variadic; the four arguments are the ones every
+    // call of this file passes, and the pointers come from live buffers.
+    unsafe { libc::ptrace(request as libc::c_int, pid, addr, data) as i64 }
+}
+
+impl RegisterIo for LiveRegisterIo {
+    fn fetch_regs(&mut self, tracee: &mut Tracee) -> Result<(), i32> {
+        // The C passes the tracee's register bank itself to the kernel.
+        let bank = tracee.bank_mut(RegVersion::Current);
+        bank.arch = self.arch;
+        let mut iov = libc::iovec {
+            iov_base: bank.regs.as_mut_ptr() as *mut c_void,
+            iov_len: bank.regs.len() * std::mem::size_of::<u64>(),
+        };
+
+        // PTRACE_GETREGSET with NT_PRSTATUS.
+        let result = ptrace(
+            GETREGSET as u32,
+            self.tracee.pid,
+            NT_PRSTATUS as *mut c_void,
+            &mut iov as *mut libc::iovec as *mut c_void,
+        );
+        if result < 0 {
+            return Err(libc_errno());
+        }
+
+        // A short iov_len means the kernel filled the 32-bit layout: the
+        // tracee runs in AArch32 state.
+        bank.is_32on64_mode = iov.iov_len < bank.regs.len() * std::mem::size_of::<u64>();
+
+        // On arm64 the C forces PSR_MODE32_BIT in pstate when the iov_len was
+        // short; the pstate is regs[33] of the arm64 layout.
+        if let Arch::Arm64 = self.arch {
+            if bank.is_32on64_mode {
+                const PSR_MODE32_BIT: u64 = 0x10;
+                bank.regs[33] |= PSR_MODE32_BIT;
+            }
+        }
+        Ok(())
+    }
+
+    fn push_specific_regs(
+        &mut self,
+        tracee: &mut Tracee,
+        including_sysnum: bool,
+    ) -> Result<(), i32> {
+        if !tracee.needs_push() {
+            return Ok(());
+        }
+        let bank = tracee.bank(RegVersion::Current);
+
+        // On arm64 the syscall number has its own regset: it is written first.
+        if let Some(sysnum) = tracee.sysnum_regset(including_sysnum) {
+            let mut value = sysnum as libc::c_int;
+            let mut iov = libc::iovec {
+                iov_base: &mut value as *mut libc::c_int as *mut c_void,
+                iov_len: std::mem::size_of::<libc::c_int>(),
+            };
+            // PTRACE_SETREGSET with NT_ARM_SYSTEM_CALL (0x404).
+            const NT_ARM_SYSTEM_CALL: i32 = 0x404;
+            let result = ptrace(
+                SETREGSET as u32,
+                self.tracee.pid,
+                NT_ARM_SYSTEM_CALL as *mut c_void,
+                &mut iov as *mut libc::iovec as *mut c_void,
+            );
+            if result < 0 {
+                return Err(libc_errno());
+            }
+        }
+
+        let mut iov = libc::iovec {
+            iov_base: bank.regs.as_ptr() as *mut c_void,
+            iov_len: bank.regs.len() * std::mem::size_of::<u64>(),
+        };
+        let result = ptrace(
+            SETREGSET as u32,
+            self.tracee.pid,
+            NT_PRSTATUS as *mut c_void,
+            &mut iov as *mut libc::iovec as *mut c_void,
+        );
+        if result < 0 {
+            return Err(libc_errno());
+        }
+        Ok(())
+    }
+}
+
+fn libc_errno() -> i32 {
+    std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
+}
+
+/// Read `length` bytes at `address` in the tracee: the C's `read_vm()`.
+pub fn read_vm(tracee: LiveTracee, address: u64, buffer: &mut [u8]) -> Result<(), i32> {
+    let local = libc::iovec {
+        iov_base: buffer.as_mut_ptr() as *mut c_void,
+        iov_len: buffer.len(),
+    };
+    let remote = libc::iovec {
+        iov_base: address as *mut c_void,
+        iov_len: buffer.len(),
+    };
+    // SAFETY: both iovecs describe live buffers of `buffer.len()` bytes, and
+    // the remote one is only read by the kernel through `process_vm_readv`.
+    let result = unsafe { libc::process_vm_readv(tracee.pid, &local, 1, &remote, 1, 0) };
+    if result < 0 {
+        return Err(libc_errno());
+    }
+    Ok(())
+}
+
+/// Write `buffer` at `address` in the tracee: the C's `write_vm()`.
+pub fn write_vm(tracee: LiveTracee, address: u64, buffer: &[u8]) -> Result<(), i32> {
+    let local = libc::iovec {
+        iov_base: buffer.as_ptr() as *mut c_void,
+        iov_len: buffer.len(),
+    };
+    let remote = libc::iovec {
+        iov_base: address as *mut c_void,
+        iov_len: buffer.len(),
+    };
+    // SAFETY: both iovecs describe live buffers of `buffer.len()` bytes.
+    let result = unsafe { libc::process_vm_writev(tracee.pid, &local, 1, &remote, 1, 0) };
+    if result < 0 {
+        return Err(libc_errno());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reg_rs::Reg;
+    use std::sync::Mutex;
+
+    /// ptrace(2) is per-thread: the live tests run one at a time.
+    static LIVE: Mutex<()> = Mutex::new(());
+
+    fn live_guard() -> std::sync::MutexGuard<'static, ()> {
+        LIVE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// A trivial traced child: it asks to be traced and stops itself.
+    fn traced_child() -> i32 {
+        // SAFETY: fork() in a test: the child only calls async-signal-safe
+        // functions before stopping.
+        let pid = unsafe { libc::fork() };
+        assert!(pid >= 0);
+        if pid == 0 {
+            // Child: ask the parent to trace us, then stop.
+            unsafe {
+                libc::ptrace(
+                    libc::PTRACE_TRACEME,
+                    0,
+                    std::ptr::null_mut::<c_void>(),
+                    std::ptr::null_mut::<c_void>(),
+                );
+                libc::raise(libc::SIGSTOP);
+                libc::_exit(0);
+            }
+        }
+        // Parent: wait for the child's stop.
+        let mut status = 0;
+        // SAFETY: waiting for our own child.
+        unsafe { assert_eq!(libc::waitpid(pid, &mut status, 0), pid) };
+        pid
+    }
+
+    #[test]
+    fn fetch_and_push_the_registers_of_a_real_tracee() {
+        let _live = live_guard();
+        let pid = traced_child();
+        let tracee = LiveTracee { pid };
+        let mut io = LiveRegisterIo::new(tracee, Arch::Arm64);
+
+        let mut regs = Tracee::new(Arch::Arm64);
+        assert_eq!(io.fetch_regs(&mut regs), Ok(()));
+
+        // The syscall number of a stopped process is readable; change one
+        // argument and write the registers back.
+        let value = regs.peek_reg(RegVersion::Current, Reg::Arg1);
+        regs.poke_reg(Reg::Arg1, value);
+        assert_eq!(io.push_specific_regs(&mut regs, true), Ok(()));
+
+        // Let it go: a traced child stops again on signals, so kill it.
+        // SAFETY: our own traced child.
+        unsafe {
+            libc::kill(pid, libc::SIGKILL);
+            libc::waitpid(pid, std::ptr::null_mut(), 0);
+        }
+    }
+
+    #[test]
+    fn the_memory_of_a_real_tracee_is_readable() {
+        let _live = live_guard();
+        let pid = traced_child();
+        let tracee = LiveTracee { pid };
+
+        // Read the child's executable header: /proc/<pid>/exe is mapped at a
+        // known address?  Instead read the stack word at sp, which is mapped.
+        let mut io = LiveRegisterIo::new(tracee, Arch::Arm64);
+        let mut regs = Tracee::new(Arch::Arm64);
+        assert_eq!(io.fetch_regs(&mut regs), Ok(()));
+        let sp = regs.peek_reg(RegVersion::Current, Reg::StackPointer);
+        let mut word = [0u8; 8];
+        assert_eq!(read_vm(tracee, sp, &mut word), Ok(()));
+        assert_eq!(write_vm(tracee, sp, &word), Ok(()));
+
+        // SAFETY: our own traced child.
+        unsafe {
+            libc::kill(pid, libc::SIGKILL);
+            libc::waitpid(pid, std::ptr::null_mut(), 0);
+        }
+    }
+}
