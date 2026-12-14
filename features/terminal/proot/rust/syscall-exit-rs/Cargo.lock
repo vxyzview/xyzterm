@@ -23,4 +23,9 @@ name = "syscall-exit-rs"
 version = "0.1.0"
 dependencies = [
  "path-string-rs",
+ "sysnum-rs",
 ]
+
+[[package]]
+name = "sysnum-rs"
+version = "0.1.0"

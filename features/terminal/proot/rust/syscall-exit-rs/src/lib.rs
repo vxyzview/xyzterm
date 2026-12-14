@@ -303,9 +303,9 @@ pub fn rename_exit<T, R, D>(
     mut detranslate_path: D,
 ) -> ExitAction
 where
-    T: ExitTracee,
-    R: FnMut(u64) -> Result<Vec<u8>, i32>,
-    D: FnMut(&mut Vec<u8>) -> Result<i32, i32>,
+    T: ExitTracee + ?Sized,
+    R: FnMut(&mut T, u64) -> Result<Vec<u8>, i32>,
+    D: FnMut(&mut T, &mut Vec<u8>) -> Result<i32, i32>,
 {
     use path_string_rs::Comparison;
 
@@ -322,11 +322,12 @@ where
 
     // Get the old path, then convert it to the same "point-of-view" as the
     // guest cwd.
-    let mut old_path = match read_path(tracee.regs().peek(false, old_reg)) {
+    let old_address = tracee.regs().peek(false, old_reg);
+    let mut old_path = match read_path(tracee, old_address) {
         Ok(path) => path,
         Err(status) => return ExitAction::UpdateResult(status),
     };
-    let status = match detranslate_path(&mut old_path) {
+    let status = match detranslate_path(tracee, &mut old_path) {
         Ok(status) => status,
         Err(status) => return ExitAction::UpdateResult(status),
     };
@@ -346,11 +347,12 @@ where
 
     // Get the new path, then convert it to the same "point-of-view" as the
     // guest cwd.
-    let mut new_path = match read_path(tracee.regs().peek(false, new_reg)) {
+    let new_address = tracee.regs().peek(false, new_reg);
+    let mut new_path = match read_path(tracee, new_address) {
         Ok(path) => path,
         Err(status) => return ExitAction::UpdateResult(status),
     };
-    let status = match detranslate_path(&mut new_path) {
+    let status = match detranslate_path(tracee, &mut new_path) {
         Ok(status) => status,
         Err(status) => return ExitAction::UpdateResult(status),
     };
@@ -395,10 +397,10 @@ pub fn readlink_exit<T, F, P, D, N>(
     mut notify_readlink_proc_fd: N,
 ) -> ExitAction
 where
-    T: ExitTracee,
+    T: ExitTracee + ?Sized,
     F: FnMut(&[u8], &mut Vec<u8>) -> Option<usize>,
     P: FnMut(i32, i32) -> Result<Vec<u8>, i32>,
-    D: FnMut(&mut Vec<u8>, Option<&[u8]>) -> Result<i32, i32>,
+    D: FnMut(&mut T, &mut Vec<u8>, Option<&[u8]>) -> Result<i32, i32>,
     N: FnMut(&mut ProcFd) -> Result<(), i32>,
 {
     // Error reported by the kernel.
@@ -494,7 +496,7 @@ where
         referee = proc_fd.host_path.clone_or(&referee);
     }
 
-    let status = match detranslate_path(&mut referee, Some(&referer)) {
+    let status = match detranslate_path(tracee, &mut referee, Some(&referer)) {
         Ok(status) => status,
         Err(status) => return ExitAction::UpdateResult(status),
     };
@@ -551,6 +553,294 @@ pub fn parse_proc_pid_fd(referer: &[u8]) -> Option<(i32, i32)> {
         Some((pid, fd))
     } else {
         None
+    }
+}
+
+/// The host side of [`translate_syscall_exit`]: the tracee's registers and
+/// memory, the extension notifications, and the per-case ports
+/// (`translate_brk_exit`, `translate_execve_exit`, `handle_statx_syscall`,
+/// ...) that live in their own crates.
+pub trait ExitHost: ExitTracee {
+    /// `get_sysnum(tracee, ORIGINAL)`.
+    fn original_sysnum(&self) -> i32;
+    /// `peek_reg(tracee, CURRENT, SYSARG_RESULT)`.
+    fn syscall_result(&self) -> i64;
+    /// `poke_reg(tracee, SYSARG_RESULT, value)`.
+    fn poke_result(&mut self, value: i64);
+    /// `notify_extensions(tracee, event, ...)`: the C's status.
+    fn notify_exit_extensions(&mut self, event: ExitEvent) -> i32;
+    /// `is_voided_syscall(tracee, MODIFIED)`.
+    fn is_voided_syscall_modified(&self) -> bool;
+    /// `peek_reg(tracee, MODIFIED, reg)`, the bank the enter stage left.
+    fn peek_modified(&self, reg: ExitReg) -> u64;
+    /// `sizeof_word(tracee)`.
+    fn word_size(&self) -> usize;
+    /// `peek_word(tracee, address)`: the word, or -errno.
+    fn peek_word(&mut self, address: u64) -> Result<u64, i32>;
+    /// `poke_word(tracee, address, value)`: 0 or -errno.
+    fn poke_word(&mut self, address: u64, value: u64) -> Result<(), i32>;
+    /// `detranslate_path(tracee, path, referer)`: the C's status.
+    fn detranslate_path(&mut self, path: &mut Vec<u8>, referer: Option<&[u8]>) -> Result<i32, i32>;
+
+    /// The `PR_brk` case.
+    fn brk_exit(&mut self);
+    /// The `PR_execve`/`PR_execveat` case.
+    fn execve_exit(&mut self);
+    /// The `PR_statx` case.
+    fn statx_exit(&mut self) -> i32;
+    /// The `PR_ptrace` case.
+    fn ptrace_exit(&mut self) -> i32;
+    /// The `PR_wait4`/`PR_waitpid` case, after `waits_in` was checked.
+    fn wait_exit(&mut self) -> i32;
+    /// `tracee->as_ptracer.waits_in`, the `PTRACE_WAITS_IN_PROOT` value.
+    fn waits_in_proot(&self) -> bool;
+    /// The `PR_setrlimit`/`PR_prlimit64` case.
+    fn setrlimit_exit(&mut self, is_prlimit64: bool) -> i32;
+    /// The `PR_utime` case: `-ENOSYS` restarts the call.
+    fn restart_enosys_syscall(&mut self);
+    /// The `PR_prctl` case.
+    fn prctl_exit(&mut self);
+    /// The `PR_socket`, `PR_bind`, `PR_connect`, `PR_recvfrom`, `PR_recvmsg`,
+    /// `PR_recvmmsg`, `PR_socketcall` and `PR_sendmmsg` cases.
+    fn socket_exit(&mut self, sysnum: i32) -> i32;
+    /// The `PR_open`, `PR_openat` and `PR_openat2` case (the auxv tracking).
+    fn open_exit(&mut self, sysnum: i32);
+    /// The `PR_read` case (the auxv patch).
+    fn read_exit(&mut self);
+    /// The `PR_chroot` case.
+    fn chroot_exit(&mut self) -> i32;
+    /// The `PR_uname` case of x86_64, when the ABI is ABI_2: whether it
+    /// applies.
+    fn is_abi2(&self) -> bool;
+    /// `tracee->status`, the status remembered by the enter stage.
+    fn status(&self) -> i32;
+}
+
+/// The extension events around the exit translation.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExitEvent {
+    /// `SYSCALL_EXIT_START`.
+    Start,
+    /// `SYSCALL_EXIT_END`.
+    End,
+}
+
+/// Port of `translate_syscall_exit(Tracee *tracee)`: translate the output
+/// arguments of the current syscall, after [`translate_syscall`] decided the
+/// enter stage was done.
+///
+/// The C `switch` is split: the cases ported here (getcwd, statfs, pipe,
+/// ioctl, readlink, rename, the fully emulated ones) are answered directly,
+/// the others go through [`ExitHost`].
+pub fn translate_syscall_exit<H: ExitHost>(tracee: &mut H) {
+    let status = tracee.notify_exit_extensions(ExitEvent::Start);
+    if status < 0 {
+        tracee.poke_result(status as i64);
+        return finish_exit(tracee);
+    }
+    if status > 0 {
+        return;
+    }
+
+    // Set the tracee's errno if an error occurred previously during the
+    // translation.
+    if tracee.status() < 0 {
+        tracee.poke_result(tracee.status() as i64);
+        return finish_exit(tracee);
+    }
+
+    // If proot changed the syscall to PR_void during enter, keep the syscall
+    // result set during entry.
+    if tracee.is_voided_syscall_modified() {
+        let result = tracee.syscall_result();
+        tracee.poke_result(result);
+    }
+
+    let sysnum = tracee.original_sysnum();
+    let action = match sysnum_rs::sysnum::Sysnum::from_number(sysnum) {
+        Some(sysnum) => match sysnum.name() {
+            "getcwd" => getcwd_exit(tracee),
+            "statfs" | "statfs64" => statfs_exit(
+                tracee,
+                tracee.syscall_result() as i32,
+                sysnum.name() == "statfs64",
+            ),
+            "pipe" | "pipe2" => pipe_exit(tracee, tracee.syscall_result() as i32),
+            "ioctl" => ioctl_exit(tracee, tracee.syscall_result() as i32),
+            "readlink" | "readlinkat" => {
+                let is_readlink = sysnum.name() == "readlink";
+                let result = tracee.syscall_result();
+                // The closures need the tracee mutably: it is taken out of
+                // the driver for the duration of the call.
+                readlink_exit(
+                    tracee,
+                    is_readlink,
+                    result,
+                    host_readlink,
+                    host_readlink_proc_pid_fd,
+                    detranslate_path_closure_of::<H>,
+                    no_proc_fd_extension,
+                )
+            }
+            "rename" | "renameat" => {
+                let is_rename = sysnum.name() == "rename";
+                let result = tracee.syscall_result() as i32;
+                rename_exit(
+                    tracee,
+                    is_rename,
+                    result,
+                    read_path_closure_of::<H>,
+                    detranslate_path_without_referer_closure_of::<H>,
+                )
+            }
+            name if is_fully_emulated_syscall(name) => fully_emulated_exit(name),
+            "brk" => {
+                tracee.brk_exit();
+                ExitAction::Done
+            }
+            "execve" | "execveat" => {
+                tracee.execve_exit();
+                ExitAction::Done
+            }
+            "statx" => ExitAction::UpdateResult(tracee.statx_exit()),
+            "ptrace" => ExitAction::UpdateResult(tracee.ptrace_exit()),
+            "wait4" | "waitpid" => {
+                if !tracee.waits_in_proot() {
+                    ExitAction::Done
+                } else {
+                    ExitAction::UpdateResult(tracee.wait_exit())
+                }
+            }
+            "setrlimit" | "prlimit64" => {
+                if tracee.syscall_result() < 0 {
+                    ExitAction::Done
+                } else {
+                    let status = tracee.setrlimit_exit(sysnum.name() == "prlimit64");
+                    if status < 0 {
+                        ExitAction::UpdateResult(status)
+                    } else {
+                        // Don't overwrite the syscall result.
+                        ExitAction::Done
+                    }
+                }
+            }
+            "utime" => {
+                if tracee.syscall_result() as i32 == -38 {
+                    // -ENOSYS
+                    tracee.restart_enosys_syscall();
+                }
+                ExitAction::Done
+            }
+            "prctl" => {
+                tracee.prctl_exit();
+                ExitAction::Done
+            }
+            "socket" | "bind" | "connect" | "recvfrom" | "recvmsg" | "recvmmsg"
+            | "recvmmsg_time64" | "socketcall" | "sendmmsg" => {
+                ExitAction::UpdateResult(tracee.socket_exit(sysnum as i32))
+            }
+            "open" | "openat" | "openat2" => {
+                tracee.open_exit(sysnum as i32);
+                ExitAction::Done
+            }
+            "read" => {
+                tracee.read_exit();
+                ExitAction::Done
+            }
+            "chroot" => ExitAction::UpdateResult(tracee.chroot_exit()),
+            "uname" if tracee.is_abi2() => {
+                // x86_64 only: the kernel reports "x86_64" where a 32-bit
+                // program expects "i686".
+                uname_exit(tracee);
+                ExitAction::UpdateResult(0)
+            }
+            _ => ExitAction::Done,
+        },
+        None => ExitAction::Done,
+    };
+
+    if let ExitAction::UpdateResult(status) = action {
+        tracee.poke_result(status as i64);
+    }
+
+    finish_exit(tracee);
+}
+
+/// `detranslate_path(tracee, path, referer)` as the readlink port takes it.
+fn detranslate_path_closure_of<H: ExitHost>(
+    tracee: &mut H,
+    path: &mut Vec<u8>,
+    referer: Option<&[u8]>,
+) -> Result<i32, i32> {
+    tracee.detranslate_path(path, referer)
+}
+
+/// `read_path(tracee, path, address)` as the rename port takes it.
+fn read_path_closure_of<H: ExitHost>(tracee: &mut H, address: u64) -> Result<Vec<u8>, i32> {
+    tracee.read_path(address)
+}
+
+/// `detranslate_path(tracee, path, NULL)` as the rename port takes it.
+fn detranslate_path_without_referer_closure_of<H: ExitHost>(
+    tracee: &mut H,
+    path: &mut Vec<u8>,
+) -> Result<i32, i32> {
+    tracee.detranslate_path(path, None)
+}
+
+/// No extension answers `READLINK_PROC_FD` here.
+fn no_proc_fd_extension(_proc_fd: &mut ProcFd) -> Result<(), i32> {
+    Err(-38) // -ENOSYS
+}
+
+/// The `end:` label of `translate_syscall_exit()`.
+fn finish_exit<H: ExitHost>(tracee: &mut H) {
+    let status = tracee.notify_exit_extensions(ExitEvent::End);
+    if status < 0 {
+        tracee.poke_result(status as i64);
+    }
+}
+
+/// The `PR_uname` case of x86_64: a 32-bit program (ABI_2) is told it runs on
+/// an i686 machine.
+fn uname_exit<H: ExitHost>(tracee: &mut H) {
+    // struct utsname is 6 fields of 65 bytes.
+    const UTSNAME_SIZE: usize = 6 * 65;
+    const MACHINE_OFFSET: usize = 4 * 65;
+    const MACHINE_SIZE: usize = 65;
+
+    let address = tracee.regs().peek(true, ExitReg::Arg1);
+    let mut buffer = [0u8; UTSNAME_SIZE];
+    if tracee.read_data(address, &mut buffer).is_err() {
+        return;
+    }
+    buffer[MACHINE_OFFSET..MACHINE_OFFSET + MACHINE_SIZE].fill(0);
+    buffer[MACHINE_OFFSET..MACHINE_OFFSET + 4].copy_from_slice(b"i686");
+    let _ = tracee.write_data(address, &buffer);
+}
+
+/// The host `readlink(2)` as [`readlink_exit`] takes it: fills the buffer
+/// with the link content, returning its size.
+fn host_readlink(path: &[u8], buffer: &mut Vec<u8>) -> Option<usize> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::path::Path::new(std::ffi::OsStr::from_bytes(path));
+    match std::fs::read_link(path) {
+        Ok(target) => {
+            let target = target.as_os_str().as_bytes();
+            buffer.clear();
+            buffer.extend_from_slice(target);
+            Some(target.len())
+        }
+        Err(_) => None,
+    }
+}
+
+/// `readlink_proc_pid_fd(pid, fd, path)`: the link of `/proc/<pid>/fd/<fd>`.
+fn host_readlink_proc_pid_fd(pid: i32, fd: i32) -> Result<Vec<u8>, i32> {
+    use std::os::unix::ffi::OsStrExt;
+    match std::fs::read_link(format!("/proc/{pid}/fd/{fd}")) {
+        Ok(target) => Ok(target.as_os_str().as_bytes().to_vec()),
+        Err(error) => Err(-(error.raw_os_error().unwrap_or(0))),
     }
 }
 
@@ -727,8 +1017,8 @@ mod tests {
                 &mut tracee,
                 true,
                 0,
-                |address| read_path(&memory, address),
-                detranslate
+                |_tracee, address| read_path(&memory, address),
+                |_tracee, path| detranslate(path)
             ),
             ExitAction::UpdateResult(0)
         );
@@ -742,8 +1032,8 @@ mod tests {
                 &mut tracee,
                 true,
                 0,
-                |address| read_path(&memory, address),
-                detranslate
+                |_tracee, address| read_path(&memory, address),
+                |_tracee, path| detranslate(path)
             ),
             ExitAction::UpdateResult(0)
         );
@@ -755,8 +1045,8 @@ mod tests {
                 &mut tracee,
                 true,
                 -2,
-                |address| read_path(&memory, address),
-                detranslate
+                |_tracee, address| read_path(&memory, address),
+                |_tracee, path| detranslate(path)
             ),
             ExitAction::Done
         );
@@ -904,7 +1194,7 @@ mod tests {
             target.len() as i64,
             |_, _| None,
             |_, _| Err(-9),
-            |path, referer| {
+            |_tracee, path, referer| {
                 assert_eq!(referer, Some(b"/data/link".as_slice()));
                 *path = b"/data/file\0".to_vec();
                 // The C status: the length of the path, NUL included.
@@ -937,7 +1227,7 @@ mod tests {
                 Some(24)
             },
             |_, _| Err(-9),
-            |path, _| {
+            |_tracee, path, _| {
                 assert_eq!(path.as_slice(), b"/host/data/some-long-name\0");
                 Ok(0)
             },
@@ -964,7 +1254,7 @@ mod tests {
                 0,
                 |_, _| None,
                 |_, _| Err(-9),
-                |_, _| Ok(0),
+                |_, _, _| Ok(0),
                 |_| Ok(()),
             ),
             ExitAction::UpdateResult(-9)
@@ -979,10 +1269,158 @@ mod tests {
                 0,
                 |_, _| None,
                 |_, _| Err(-9),
-                |_, _| Ok(0),
+                |_, _, _| Ok(0),
                 |_| Ok(()),
             ),
             ExitAction::UpdateResult(-22)
         );
+    }
+
+    #[derive(Default)]
+    struct Driver {
+        inner: Tracee,
+        sysnum: i32,
+        result: i64,
+        status: i32,
+        events: Vec<ExitEvent>,
+        extended: Vec<&'static str>,
+        modified: bool,
+    }
+
+    impl ExitTracee for Driver {
+        fn regs(&mut self) -> &mut dyn ExitRegs {
+            &mut self.inner.regs
+        }
+        fn pid(&self) -> i32 {
+            42
+        }
+        fn cwd(&self) -> &[u8] {
+            &self.inner.cwd
+        }
+        fn set_cwd(&mut self, cwd: &[u8]) {
+            self.inner.cwd = cwd.to_vec();
+        }
+        fn covered_cwd(&self) -> Option<&[u8]> {
+            None
+        }
+        fn translate_path(&mut self, _p: &[u8], _d: bool) -> Result<Vec<u8>, i32> {
+            Ok(b"/host".to_vec())
+        }
+        fn lstat(&mut self, _path: &[u8]) -> Result<u32, i32> {
+            Err(-2)
+        }
+        fn read_data(&mut self, address: u64, buffer: &mut [u8]) -> Result<(), i32> {
+            self.inner.read_data(address, buffer)
+        }
+        fn write_data(&mut self, address: u64, buffer: &[u8]) -> Result<(), i32> {
+            self.inner.write_data(address, buffer)
+        }
+        fn read_path(&mut self, address: u64) -> Result<Vec<u8>, i32> {
+            self.inner.read_path(address)
+        }
+        fn verbose(&mut self, _level: i32, _message: &str) {}
+        fn shadow_new_pipe(&mut self, _read_fd: i32) {}
+    }
+
+    impl ExitHost for Driver {
+        fn original_sysnum(&self) -> i32 {
+            self.sysnum
+        }
+        fn syscall_result(&self) -> i64 {
+            self.result
+        }
+        fn poke_result(&mut self, value: i64) {
+            self.result = value;
+        }
+        fn notify_exit_extensions(&mut self, event: ExitEvent) -> i32 {
+            self.events.push(event);
+            0
+        }
+        fn is_voided_syscall_modified(&self) -> bool {
+            self.modified
+        }
+        fn peek_modified(&self, _reg: ExitReg) -> u64 {
+            0
+        }
+        fn word_size(&self) -> usize {
+            8
+        }
+        fn peek_word(&mut self, _address: u64) -> Result<u64, i32> {
+            Err(-14)
+        }
+        fn poke_word(&mut self, _address: u64, _value: u64) -> Result<(), i32> {
+            Err(-14)
+        }
+        fn detranslate_path(
+            &mut self,
+            _path: &mut Vec<u8>,
+            _referer: Option<&[u8]>,
+        ) -> Result<i32, i32> {
+            Ok(0)
+        }
+        fn brk_exit(&mut self) {}
+        fn execve_exit(&mut self) {}
+        fn statx_exit(&mut self) -> i32 {
+            0
+        }
+        fn ptrace_exit(&mut self) -> i32 {
+            0
+        }
+        fn wait_exit(&mut self) -> i32 {
+            0
+        }
+        fn waits_in_proot(&self) -> bool {
+            false
+        }
+        fn setrlimit_exit(&mut self, _is_prlimit64: bool) -> i32 {
+            0
+        }
+        fn restart_enosys_syscall(&mut self) {}
+        fn prctl_exit(&mut self) {}
+        fn socket_exit(&mut self, _sysnum: i32) -> i32 {
+            0
+        }
+        fn open_exit(&mut self, _sysnum: i32) {}
+        fn read_exit(&mut self) {}
+        fn chroot_exit(&mut self) -> i32 {
+            0
+        }
+        fn is_abi2(&self) -> bool {
+            false
+        }
+        fn status(&self) -> i32 {
+            self.status
+        }
+    }
+
+    fn driver(sysnum: i32, result: i64) -> Driver {
+        Driver {
+            sysnum,
+            result,
+            ..Driver::default()
+        }
+    }
+
+    #[test]
+    fn the_driver_notifies_the_extensions_around_each_case() {
+        let mut tracee = driver(sysnum_rs::sysnum::Sysnum::execve as i32, 0);
+        translate_syscall_exit(&mut tracee);
+        assert_eq!(tracee.events, [ExitEvent::Start, ExitEvent::End]);
+        // The execve case ports the whole syscall: its own host is called.
+    }
+
+    #[test]
+    fn an_error_remembered_by_the_enter_stage_is_the_result() {
+        let mut tracee = driver(sysnum_rs::sysnum::Sysnum::getcwd as i32, 0);
+        tracee.status = -2;
+        translate_syscall_exit(&mut tracee);
+        assert_eq!(tracee.result, -2);
+    }
+
+    #[test]
+    fn a_fully_emulated_syscall_always_returns_zero() {
+        let mut tracee = driver(sysnum_rs::sysnum::Sysnum::mount as i32, 0);
+        translate_syscall_exit(&mut tracee);
+        assert_eq!(tracee.result, 0);
     }
 }

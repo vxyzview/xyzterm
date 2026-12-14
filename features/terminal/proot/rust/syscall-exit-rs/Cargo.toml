@@ -6,3 +6,4 @@ description = "The getcwd, statfs, pipe, ioctl and readlink exit stages of PRoot
 
 [dependencies]
 path-string-rs = { path = "../path-string-rs" }
+sysnum-rs = { path = "../sysnum-rs" }
