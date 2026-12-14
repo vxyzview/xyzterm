@@ -7,5 +7,5 @@
     <string name="developer">Ontwikkelaar</string>
     <string name="developer_name">vxyzview</string>
 <string name="unsupported_cpu">Niet-ondersteunde CPU</string>
-    <string name="unsupported_cpu_desc">Geen Alpine voor deze architectuur. De app kan niet draaien op dit apparaat.</string>
+    <string name="unsupported_cpu_desc">Geen Debian voor deze architectuur. De app kan niet draaien op dit apparaat.</string>
 </resources>

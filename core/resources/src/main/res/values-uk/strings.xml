@@ -26,7 +26,7 @@
     <string name="ok">Добре</string>
 <string name="error">Помилка</string>
     <string name="unsupported_cpu">Непідтримуваний процесор</string>
-    <string name="unsupported_cpu_desc">Немає Alpine для цієї архітектури. Додаток не може працювати на цьому пристрої.</string>
+    <string name="unsupported_cpu_desc">Немає Debian для цієї архітектури. Додаток не може працювати на цьому пристрої.</string>
 <string name="app">Застосунок</string>
     <string name="oled_desc">Застосувати чорну тему amoled</string>
     <string name="themes">Теми</string>
@@ -78,7 +78,7 @@
     <string name="theme_settings">Налаштування теми</string>
 <string name="confirm_exit">Ви впевнені, що бажаєте вийти?</string>
 <string name="install">Встановити</string>
-    <string name="uninstall_terminal_warning">Повністю видалити Alpine? Цю дію неможливо скасувати.</string>
+    <string name="uninstall_terminal_warning">Повністю видалити Debian? Цю дію неможливо скасувати.</string>
     <string name="uninstall">Видалити</string>
     <string name="uninstall_terminal">Видалити термінал</string>
     <string name="restore_terminal">Відновити резервну копію терміналу</string>
@@ -194,7 +194,7 @@
 <string name="none_set">Нічого не встановлено</string>
 <string name="check_abnormalities">Перевірка на ненормальності</string>
     <string name="check_proot">Перевірка PRoot</string>
-    <string name="check_linux">Перевірка Alpine</string>
+    <string name="check_linux">Перевірка Debian</string>
 <string name="cursor_style">Вигляд курсора</string>
 <string name="check_network_access">Перевірити доступ до мережі</string>
 <string name="check_system_shell">Перевірка системної оболонки</string>

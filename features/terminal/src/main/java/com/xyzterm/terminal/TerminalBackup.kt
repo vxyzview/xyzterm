@@ -126,13 +126,13 @@ object TerminalBackup {
                 // manifest file being inside the staged meta directory.
                 val sources =
                     if (Settings.backup_mode == "light") {
-                        val packages = ShellUtils.runSandbox("apk", "info", timeoutSeconds = 30)
+                        val packages = ShellUtils.runSandbox("dpkg-query", "-W", timeoutSeconds = 30)
                         File(metaDir, "installed-packages.txt")
                             .writeText(
                                 if (packages.exitCode == 0 && !packages.timedOut) {
                                     packages.output
                                 } else {
-                                    "# apk info failed (exit ${packages.exitCode})\n"
+                                    "# dpkg-query failed (exit ${packages.exitCode})\n"
                                 },
                             )
                         arrayOf("home", metaDir.name)

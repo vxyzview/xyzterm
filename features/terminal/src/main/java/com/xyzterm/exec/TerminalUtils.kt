@@ -12,9 +12,9 @@ fun isTerminalInstalled(): Boolean {
                 it.absolutePath != sandboxDir().child("tmp").absolutePath
         } ?: emptyList()
 
-    // The release file pins the distro: an Arch rootfs left by an older APK must
-    // not count as installed, or the bundled Alpine rootfs would never land.
+    // The release file pins the distro: an Alpine rootfs left by an older APK must
+    // not count as installed, or the bundled Debian rootfs would never land.
     return localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").exists() &&
         rootfs.isNotEmpty() &&
-        sandboxDir().child("etc/alpine-release").exists()
+        sandboxDir().child("etc/debian_version").exists()
 }

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" width="900" alt="xyzterm - a real Alpine Linux shell in your pocket" />
+<img src="docs/assets/hero.svg" width="900" alt="xyzterm - a real Debian Linux shell in your pocket" />
 
 <br />
 
@@ -26,7 +26,7 @@
 
 ## What is xyzterm?
 
-**xyzterm** is a minimal, terminal-only Android app that runs a real **Alpine Linux** environment through **[proot](https://github.com/termux/proot)** - no root, no unlock, no custom ROM - with a full terminal emulator on top.
+**xyzterm** is a minimal, terminal-only Android app that runs a real **Debian Linux** environment through **[proot](https://github.com/termux/proot)** - no root, no unlock, no custom ROM - with a full terminal emulator on top.
 
 Tap the icon and you are in a shell. No code editor, no file manager, no extension marketplace - nothing between you and the command line. A pocket Linux box that respects your attention as much as your privacy.
 
@@ -38,7 +38,7 @@ Tap the icon and you are in a shell. No code editor, no file manager, no extensi
 
 | | |
 |---|---|
-| **Real Alpine Linux, no root** | A proot userspace rootfs per ABI (`arm`, `arm64`), bundled inside the APK and installed on first launch. x86 devices have no bundled rootfs and are unsupported. No privileged binaries, no unlocked bootloader, no warranty voided. |
+| **Real Debian Linux, no root** | A proot userspace rootfs per ABI (`arm`, `arm64`, `x86_64`, `x86`), bundled inside the APK and installed on first launch. No privileged binaries, no unlocked bootloader, no warranty voided. |
 | **Full terminal emulator** | Configurable font, font size, cursor style, scrollback buffer and colors, with in-terminal scrollback search. |
 | **Extra-keys row** | ESC / CTRL / ALT / arrows / TAB / HOME / END / PGUP / PGDN one tap away, fully customizable in [Termux extra-keys JSON format](https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row) with live validation. |
 | **Hardware keyboard, mouse, gamepad** | Ctrl/Alt/Shift pass through, mouse reporting works in TUI apps, controller buttons map to Enter/Esc/Tab/Page keys. Default shortcuts are in [KEYBINDS.md](docs/KEYBINDS.md). |
@@ -52,9 +52,9 @@ Tap the icon and you are in a shell. No code editor, no file manager, no extensi
 | **Home-screen widget** | Mirrors the active shell, sends quick keys and runs your first three snippets without opening the app. |
 | **Snippets** | One-tap command chips with `$CWD`, `$CLIP` and `$DATE` expanded at insertion time. |
 | **SSH profiles** | Save `user@host:port` destinations and open a session running `ssh` with one tap. |
-| **Custom binds** | Expose any host folder inside the Alpine environment at a guest path of your choosing (Settings → Terminal → Custom binds). |
+| **Custom binds** | Expose any host folder inside the Debian environment at a guest path of your choosing (Settings → Terminal → Custom binds). |
 | **Backup & restore** | Export the whole sandbox as a `.tar.gz` (optionally encrypted), restore it on a new device, and auto-backup with pruning plus an optional SAF mirror that survives uninstall. Light mode backs up your home and the package list only. |
-| **Package manager** | Run `apk update`, `apk upgrade` and `apk info` from the settings UI and read the output in place. |
+| **Package manager** | Run `apt-get update`, `apt-get upgrade` and `dpkg-query -l` from the settings UI and read the output in place. |
 | **Expose to other apps** | An optional SAF document provider lets file managers reach your home directory. |
 
 ### Look & feel
@@ -71,9 +71,9 @@ Tap the icon and you are in a shell. No code editor, no file manager, no extensi
 | | |
 |---|---|
 | **Zero telemetry** | No analytics, no third-party crash reporting, no network calls you didn't make yourself. |
-| **Verified rootfs** | CI downloads the pinned Alpine minirootfs, checks its published SHA-256, installs the shell packages and bundles one per ABI. No rootfs is downloaded at runtime. |
+| **Verified rootfs** | CI bootstraps a vanilla Debian base rootfs per ABI with the official `debootstrap` from deb.debian.org, always tracking the latest stable suite, and bundles one per ABI. No rootfs is downloaded at runtime. |
 | **Stable release signing** | Every GitHub release is signed with the same key, so updates install in place. |
-| **Reproducible builds** | Verify our APKs match the source with [apksigcopier + diffoscope](docs/CONTRIBUTING.md). |
+| **Reproducible builds** | Verify our APKs match the source with [apksigcopier + diffoscope](docs/CONTRIBUTING.md). The rootfs tracks Debian's latest stable suite, so rebuilds after a Debian point release differ in the bundled packages. |
 
 ---
 
@@ -82,7 +82,7 @@ Tap the icon and you are in a shell. No code editor, no file manager, no extensi
 <div align="center">
 <table>
   <tr>
-    <td align="center"><img src="https://i.postimg.cc/WNV7qYrM/Screenshot-20260822-035331568.jpg" width="200" alt="Terminal running pfetch with extra-keys row" /><br /><sub><b>Real Alpine Linux shell</b><br />extra-keys row</sub></td>
+    <td align="center"><img src="https://i.postimg.cc/WNV7qYrM/Screenshot-20260822-035331568.jpg" width="200" alt="Terminal running pfetch with extra-keys row" /><br /><sub><b>Real Debian Linux shell</b><br />extra-keys row</sub></td>
     <td align="center"><img src="https://i.postimg.cc/mL4S1pMS/Screenshot-20260822-035342335.jpg" width="200" alt="Terminal with hardware-style soft keyboard open" /><br /><sub><b>Type anywhere</b><br />works with any keyboard</sub></td>
     <td align="center"><img src="https://i.postimg.cc/jxThn3Nv/Screenshot-20260822-035403758.jpg" width="200" alt="Session drawer showing multiple named sessions" /><br /><sub><b>Named sessions</b><br />switch, rename, delete</sub></td>
   </tr>
@@ -99,17 +99,17 @@ Tap the icon and you are in a shell. No code editor, no file manager, no extensi
 ## Get started
 
 1. **Install** [v1.2.5 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.2.5) - pick the APK matching your device's ABI - or [build it yourself](#build).
-2. **Open xyzterm** - the bundled Alpine rootfs installs automatically on first launch (a one-time local setup, no download).
-3. **You're in a real Alpine Linux shell.**
+2. **Open xyzterm** - the bundled Debian rootfs installs automatically on first launch (a one-time local setup, no download).
+3. **You're in a real Debian Linux shell.**
 
 ```sh
-apk update && apk upgrade   # if that's your thing
+apt-get update && apt-get upgrade   # if that's your thing
 ```
 
 <details>
 <summary><b>First-launch tips</b></summary>
 
-- Alpine installs **automatically** on first launch from the bundled asset - no network needed
+- Debian installs **automatically** on first launch from the bundled asset - no network needed
 - Long-press / drawer (<kbd>☰</kbd>) manages sessions - spin up one per project
 - The gear icon opens terminal settings: fonts, cursor, scrollback, backups
 - Broken your extra-keys JSON? The editor validates live and *Reset all* restores defaults

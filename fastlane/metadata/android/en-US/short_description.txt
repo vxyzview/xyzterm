@@ -1,1 +1,1 @@
-Real Alpine Linux shell — no root, no telemetry
+Real Debian Linux shell — no root, no telemetry

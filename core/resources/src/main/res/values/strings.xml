@@ -32,7 +32,7 @@
     <string name="ok">OK</string>
 <string name="error">Error</string>
     <string name="unsupported_cpu">Unsupported CPU</string>
-    <string name="unsupported_cpu_desc">No Alpine Linux build is available for this architecture. The app cannot run on this device.</string>
+    <string name="unsupported_cpu_desc">No Debian Linux build is available for this architecture. The app cannot run on this device.</string>
 <string name="app">Application</string>
     <string name="oled_desc">Applies a pure black theme</string>
     <string name="themes">Themes</string>
@@ -43,9 +43,9 @@
     <string name="snippet_label">Label</string>
     <string name="snippet_command">Command</string>
     <string name="custom_binds">Custom binds</string>
-    <string name="custom_binds_desc">Expose extra host folders inside the Alpine environment</string>
+    <string name="custom_binds_desc">Expose extra host folders inside the Debian environment</string>
     <string name="bind_add">Add bind</string>
-    <string name="custom_binds_empty">No custom binds. Added folders appear inside the Alpine filesystem.</string>
+    <string name="custom_binds_empty">No custom binds. Added folders appear inside the Debian filesystem.</string>
     <string name="bind_host_path">Host path (e.g. /storage/emulated/0/Download)</string>
     <string name="bind_guest_path">Guest path — optional, defaults to the host path</string>
     <string name="bind_invalid_host">Host path must be absolute and must exist on the device</string>
@@ -130,7 +130,7 @@
 <string name="acquire_wakelock">Acquire wakelock</string>
     <string name="release_wakelock">Release wakelock</string>
 <string name="install">Install</string>
-<string name="uninstall_terminal_warning">Permanently uninstall the Alpine Linux environment? This action cannot be undone.</string>
+<string name="uninstall_terminal_warning">Permanently uninstall the Debian Linux environment? This action cannot be undone.</string>
     <string name="uninstall">Uninstall</string>
     <string name="uninstall_terminal">Uninstall terminal</string>
     <string name="restore_terminal">Restore terminal backup</string>
@@ -287,7 +287,7 @@
     <string name="check_proot">Check PRoot</string>
     <string name="check_system_shell">Check system shell</string>
     <string name="check_storage_permissions">Check storage and permissions</string>
-    <string name="check_linux">Check Alpine Linux</string>
+    <string name="check_linux">Check Debian Linux</string>
     <string name="check_network_access">Check network access</string>
     <string name="check_abnormalities">Check abnormalities</string>
 <string name="session_name_exists">Session name already exists</string>
@@ -336,7 +336,7 @@
     <string name="permission_continue">Continue</string>
     <string name="permission_skip">Not now</string>
     <string name="install_heading">Preparing your Linux shell</string>
-    <string name="install_desc">Copying the bundled Alpine Linux environment into place. This happens only once.</string>
+    <string name="install_desc">Copying the bundled Debian Linux environment into place. This happens only once.</string>
     <string name="gamepad_input">Gamepad input</string>
     <string name="gamepad_input_desc">Map controller buttons to Enter, Escape, Tab and page keys in the shell.</string>
     <string name="restore_sessions_active">Close all sessions before restoring a backup.</string>
@@ -388,7 +388,7 @@
 
     <!-- Package manager -->
     <string name="package_manager">Package manager</string>
-    <string name="package_manager_desc">Update, upgrade and inspect Alpine packages</string>
+    <string name="package_manager_desc">Update, upgrade and inspect Debian packages</string>
     <string name="package_update_indexes">Update indexes</string>
     <string name="package_upgrade_all">Upgrade all packages</string>
     <string name="package_list_installed">List installed packages</string>

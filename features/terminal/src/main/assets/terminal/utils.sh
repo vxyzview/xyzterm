@@ -1,9 +1,9 @@
-# Shell mode guard: these helpers are for the proot Alpine shell, not Android's.
+# Shell mode guard: these helpers are for the proot Debian shell, not Android's.
 # Set TERMINAL_MODE=android in an Android shell so they stay inactive there.
-: "${TERMINAL_MODE:=alpine}"
+: "${TERMINAL_MODE:=debian}"
 
 is_android_shell() {
-  [ "${TERMINAL_MODE:-alpine}" != "alpine" ]
+  [ "${TERMINAL_MODE:-debian}" != "debian" ]
 }
 
 RESET='\033[0m'

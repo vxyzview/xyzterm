@@ -118,7 +118,7 @@ object RootfsInstaller {
         root.mkdirs()
 
         val modes = manifest.entries.filter { isSafeEntryPath(it.path) }.associate { it.path to it.mode }
-        // Android creates dirs with 0700; apk compares them to the
+        // Android creates dirs with 0700; dpkg compares them to the
         // package's 0755, so apply the archived modes to every directory.
         manifest.entries
             .filter { it.type == "d" && isSafeEntryPath(it.path) }

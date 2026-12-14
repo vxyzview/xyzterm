@@ -2,7 +2,6 @@ package com.xyzterm
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,8 +23,16 @@ class UpdateManagerTest {
     }
 
     @Test
-    fun x86_devices_have_no_update_asset() {
-        assertNull(updateApkName("1.0.0", arrayOf("x86_64", "x86")))
+    fun x86_64_devices_download_the_x86_64_asset() {
+        assertEquals(
+            "xyzterm-1.0.0-x86_64.apk",
+            updateApkName("1.0.0", arrayOf("x86_64", "x86")),
+        )
+    }
+
+    @Test
+    fun x86_devices_download_the_x86_asset() {
+        assertEquals("xyzterm-1.0.0-x86.apk", updateApkName("1.0.0", arrayOf("x86")))
     }
 
     @Test

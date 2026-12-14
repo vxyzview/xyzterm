@@ -101,7 +101,7 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                     printLog("Sandbox Home Writable: ${sandboxHome.canWrite()}")
 
                     if (freeSpace < 500) {
-                        printLog("Warning: Low storage space (< 500 MB). Alpine might fail to install or update.")
+                        printLog("Warning: Low storage space (< 500 MB). Debian might fail to install or update.")
                     }
 
                     freeSpace > 100 && filesDir.canWrite() && sandboxHome.canWrite()
@@ -111,7 +111,7 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                 label = checkLinux,
                 run = { printLog ->
                     if (!isTerminalInstalled()) {
-                        printLog("Alpine not installed, skipping")
+                        printLog("Debian not installed, skipping")
                         return@Check true
                     }
 
@@ -124,8 +124,8 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                         printLog("Bash executable: ${bash.canExecute()}")
                     }
 
-                    val apk = rootfs.child("sbin/apk")
-                    printLog("apk exists: ${apk.exists()}")
+                    val dpkg = rootfs.child("usr/bin/dpkg")
+                    printLog("dpkg exists: ${dpkg.exists()}")
 
                     val osRelease = rootfs.child("etc/os-release")
                     if (osRelease.exists()) {
@@ -133,7 +133,7 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                         osRelease.readLines().take(5).forEach { printLog("  $it") }
                     }
 
-                    printLog("Testing Alpine execution...")
+                    printLog("Testing Debian execution...")
                     var working = false
                     try {
                         // Route through ShellUtils.runSandbox so stdout/stderr drain
@@ -155,7 +155,7 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                 label = checkNetworkAccess,
                 run = { printLog ->
                     if (!isTerminalInstalled()) {
-                        printLog("Alpine not installed, skipping network check.")
+                        printLog("Debian not installed, skipping network check.")
                         return@Check true
                     }
 
@@ -181,7 +181,7 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                             } else {
                                 printLog("/etc/resolv.conf is MISSING!")
                             }
-                            printLog("Abnormality: Alpine will not have internet access without DNS.")
+                            printLog("Abnormality: Debian will not have internet access without DNS.")
                         }
                         dns.exitCode == 0 && !dns.timedOut
                     } catch (e: Exception) {
@@ -194,7 +194,7 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                 label = checkAbnormalities,
                 run = { printLog ->
                     if (!isTerminalInstalled()) {
-                        printLog("Alpine not installed, skipping")
+                        printLog("Debian not installed, skipping")
                         return@Check true
                     }
                     var abnormalities = 0

@@ -33,7 +33,9 @@ internal fun updateApkName(version: String, supportedAbis: Array<String>): Strin
     val abi =
         when {
             supportedAbis.any { it.contains("arm64-v8a") } -> "arm64"
+            supportedAbis.any { it == "x86_64" } -> "x86_64"
             supportedAbis.any { it.contains("arm") } -> "arm"
+            supportedAbis.any { it == "x86" } -> "x86"
             else -> return null
         }
     return "xyzterm-$version-$abi.apk"

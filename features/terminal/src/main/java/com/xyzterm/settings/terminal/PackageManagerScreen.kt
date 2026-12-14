@@ -31,7 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Runs apk inside the terminal environment and shows the output. */
+/** Runs apt-get/dpkg inside the terminal environment and shows the output. */
 @Composable
 fun PackageManagerScreen() {
     val scope = rememberCoroutineScope()
@@ -81,27 +81,28 @@ fun PackageManagerScreen() {
             }
             SettingsItem(
                 label = stringResource(strings.package_update_indexes),
-                description = "apk update",
+                description = "apt-get update",
                 showSwitch = false,
                 default = false,
                 isEnabled = installed && !running,
-                sideEffect = { run("apk update", "apk", "update") },
+                sideEffect = { run("apt-get update", "apt-get", "update") },
             )
             SettingsItem(
                 label = stringResource(strings.package_upgrade_all),
-                description = "apk upgrade",
+                description = "apt-get upgrade",
                 showSwitch = false,
                 default = false,
                 isEnabled = installed && !running,
-                sideEffect = { run("apk upgrade", "apk", "upgrade") },
+                // -y: there is no terminal attached to answer apt's prompt.
+                sideEffect = { run("apt-get upgrade", "apt-get", "upgrade", "-y") },
             )
             SettingsItem(
                 label = stringResource(strings.package_list_installed),
-                description = "apk info",
+                description = "dpkg-query -l",
                 showSwitch = false,
                 default = false,
                 isEnabled = installed && !running,
-                sideEffect = { run("apk info", "apk", "info") },
+                sideEffect = { run("dpkg-query -l", "dpkg-query", "-l") },
             )
         }
 

@@ -7,13 +7,11 @@ import java.nio.file.SimpleFileVisitor
 import java.nio.file.FileVisitResult
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermission
-import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
@@ -29,19 +27,25 @@ private val TRIMMABLE =
     )
 
 /**
- * Downloads the Alpine Linux mini root filesystem, installs the shell packages into it with apk, and ships the
- * extracted tree as a zip + manifest so the app never runs tar or proot on first launch.
+ * Builds a vanilla Debian base rootfs per ABI with the official `debootstrap` tool, fetched from the official
+ * Debian mirror, and ships the extracted tree as a zip + manifest so the app never runs tar or proot on first
+ * launch.
  *
- * Packages are installed with `--no-scripts`: the post-install scripts are target-arch binaries that cannot run on
- * the build host. Keep that in mind when adding packages whose trigger matters (ca-certificates-bundle ships the
- * ready-made cert bundle for exactly this reason).
+ * The suite is a floating alias (`stable`), so every build gets the latest Debian stable. No extra packages are
+ * installed: the tree is exactly what debootstrap's default base installation produces.
+ *
+ * Only debootstrap's first (foreign) stage runs: it downloads and extracts the base .debs without executing any
+ * target binaries, so it works for every architecture on any build host. debootstrap itself insists on running as
+ * root even for the foreign stage, so the task invokes it through passwordless `sudo` when the build user is not
+ * root (GitHub Actions runners qualify) and hands the tree back to the build user afterwards. The dpkg database
+ * that the second stage would create is generated from the extracted packages instead (see
+ * [registerDpkgDatabase]); maintainer scripts are copied into place but not run. On the device,
+ * `dpkg --configure -a` finishes the setup natively if wanted.
  */
 abstract class DownloadRootfsTask : DefaultTask() {
-    @get:Input abstract val alpineVersion: Property<String>
+    @get:Input abstract val debianSuite: Property<String>
 
-    @get:Input abstract val alpineRelease: Property<String>
-
-    @get:Input abstract val packages: ListProperty<String>
+    @get:Input abstract val debianMirror: Property<String>
 
     @get:Internal abstract val stagingDir: DirectoryProperty
 
@@ -49,26 +53,47 @@ abstract class DownloadRootfsTask : DefaultTask() {
 
     @get:OutputDirectory abstract val arm64AssetsDir: DirectoryProperty
 
+    @get:OutputDirectory abstract val x86AssetsDir: DirectoryProperty
+
+    @get:OutputDirectory abstract val x86_64AssetsDir: DirectoryProperty
+
     @TaskAction
     fun download() {
-        val dirs = mapOf("arm" to armAssetsDir.get().asFile, "arm64" to arm64AssetsDir.get().asFile)
-        val version = alpineVersion.get()
-        val release = alpineRelease.get()
-        val base = "https://dl-cdn.alpinelinux.org/alpine/$version"
+        val dirs =
+            mapOf(
+                "arm" to armAssetsDir.get().asFile,
+                "arm64" to arm64AssetsDir.get().asFile,
+                "x86" to x86AssetsDir.get().asFile,
+                "x86_64" to x86_64AssetsDir.get().asFile,
+            )
+        val suite = debianSuite.get()
+        val mirror = debianMirror.get().trimEnd('/')
         val workDir = stagingDir.get().asFile
         workDir.deleteRecursively()
         workDir.mkdirs()
-        val apk = installApkTools(base, alpineArchFor(System.getProperty("os.arch")), workDir)
+        val debootstrap = installDebootstrap(mirror, workDir)
+        val verifyGpg = hasGpgv()
+        val sudo = needsSudo()
 
-        // Both ABIs are independent downloads + installs and this task dominates
+        // The four ABIs are independent bootstraps and this task dominates
         // build time, so run them in parallel and propagate the first failure.
         val failure = AtomicReference<Throwable?>(null)
         val threads =
-            mapOf("arm" to "armv7", "arm64" to "aarch64")
-                .map { (abi, alpineArch) ->
+            mapOf("arm" to "armhf", "arm64" to "arm64", "x86" to "i386", "x86_64" to "amd64")
+                .map { (abi, debianArch) ->
                     Thread {
                             try {
-                                buildAbi(abi, alpineArch, apk, base, release, workDir, dirs.getValue(abi))
+                                buildAbi(
+                                    abi,
+                                    debianArch,
+                                    debootstrap,
+                                    verifyGpg,
+                                    sudo,
+                                    suite,
+                                    mirror,
+                                    workDir,
+                                    dirs.getValue(abi),
+                                )
                             } catch (t: Throwable) {
                                 failure.compareAndSet(null, t)
                             }
@@ -81,64 +106,55 @@ abstract class DownloadRootfsTask : DefaultTask() {
 
     private fun buildAbi(
         abi: String,
-        alpineArch: String,
-        apk: File,
-        base: String,
-        release: String,
+        debianArch: String,
+        debootstrap: Pair<File, File>,
+        verifyGpg: Boolean,
+        sudo: Boolean,
+        suite: String,
+        mirror: String,
         workDir: File,
         assets: File,
     ) {
         val staging = File(workDir, abi)
         staging.mkdirs()
-        val remote = "alpine-minirootfs-$release-$alpineArch.tar.gz"
-        val minirootfs = File(staging, remote)
-        URI("$base/releases/$alpineArch/$remote").toURL().openStream().use { input ->
-            FileOutputStream(minirootfs).use { output -> input.copyTo(output) }
-        }
-        val expected =
-            URI("$base/releases/$alpineArch/$remote.sha256")
-                .toURL()
-                .readText()
-                .trim()
-                .split(Regex("\\s+"))
-                .first()
-        check(sha256(minirootfs) == expected) { "SHA-256 mismatch for $remote" }
-
         val tree = File(staging, "tree")
-        tree.mkdirs()
-        val extract =
-            ProcessBuilder("tar", "-xzf", minirootfs.absolutePath, "-C", tree.absolutePath)
-                .redirectErrorStream(true)
-                .start()
-        check(extract.waitFor() == 0) { "Failed to extract $remote" }
+        // debootstrap refuses to run as a non-root user even for --foreign, so
+        // go through sudo when needed (passwordless on GitHub Actions runners).
+        val command =
+            mutableListOf<String>().apply {
+                if (sudo) add("sudo")
+                addAll(listOf("env", "DEBOOTSTRAP_DIR=${debootstrap.second.absolutePath}"))
+                addAll(listOf("sh", debootstrap.first.absolutePath, "--foreign", "--arch=$debianArch"))
+            }
+        // Without gpgv on the build host debootstrap cannot verify the signed
+        // Release file; the mirror is still fetched over HTTPS.
+        if (!verifyGpg) command.add("--no-check-gpg")
+        command.addAll(listOf(suite, tree.absolutePath, mirror))
+        runChecked(command, null)
+        if (sudo) {
+            // The tree is root-owned now; hand it back so packaging can read it.
+            val owner = "${runChecked(listOf("id", "-u"), null).trim()}:${runChecked(listOf("id", "-g"), null).trim()}"
+            runChecked(listOf("sudo", "chown", "-R", owner, tree.absolutePath), null)
+        }
 
-        val install =
-            ProcessBuilder(
-                apk.absolutePath,
-                "--root",
-                tree.absolutePath,
-                "--arch",
-                alpineArch,
-                "--keys-dir",
-                File(tree, "etc/apk/keys").absolutePath,
-                "--repository",
-                "$base/main",
-                "--repository",
-                "$base/community",
-                "--no-scripts",
-                "--no-cache",
-                "add",
-            )
-                .apply { command().addAll(packages.get()) }
-                .redirectErrorStream(true)
-                .start()
-        val installLog = install.inputStream.bufferedReader().use { it.readText() }
-        check(install.waitFor() == 0) { "apk add failed for $abi:\n$installLog" }
+        val osRelease = File(tree, "etc/os-release")
+        check(osRelease.isFile && "debian" in osRelease.readText().lowercase()) {
+            "debootstrap for $debianArch did not produce a Debian tree"
+        }
+
+        registerDpkgDatabase(tree, staging)
+        generateCaBundle(tree)
+
+        // Build residue that must not ship: debootstrap's own log dir and the
+        // apt caches (the .deb archives were consumed above).
+        File(tree, "debootstrap").deleteRecursively()
+        File(tree, "var/lib/apt/lists").deleteRecursively()
+        File(tree, "var/lib/apt/lists").mkdirs()
 
         // ~half of a full image is data the shell never needs. Drop it before
         // packaging so the APK and every update download stay smaller.
         TRIMMABLE.forEach { File(tree, it).deleteRecursively() }
-        // Some Alpine helpers ship with restrictive modes; give the build
+        // Some helpers ship with restrictive modes; give the build
         // user access so they can be packaged. Runtime modes come from the manifest.
         Files.walkFileTree(
             tree.toPath(),
@@ -205,21 +221,129 @@ abstract class DownloadRootfsTask : DefaultTask() {
         File(assets, "archm-$abi.bin").delete()
         File(assets, "archm-$abi.bin.part").delete()
     }
-}
 
-/** Maps the JVM host architecture to the Alpine repository name used for apk-tools-static. */
-internal fun alpineArchFor(jvmArch: String): String =
-    when (jvmArch.lowercase()) {
-        "amd64",
-        "x86_64" -> "x86_64"
-        "aarch64",
-        "arm64" -> "aarch64"
-        "x86" -> "x86"
-        else -> error("unsupported build host architecture: $jvmArch")
+    /**
+     * Populates the dpkg database for a foreign-bootstrap tree, the way `dpkg --unpack` would: a status entry and
+     * an info directory (file list, conffiles, md5sums, maintainer scripts) per package, constructed from the
+     * .debs debootstrap left in the apt cache. Scripts are copied, not run, so package state is
+     * "install ok unpacked" until the device configures them.
+     */
+    private fun registerDpkgDatabase(tree: File, staging: File) {
+        val archives = File(tree, "var/cache/apt/archives")
+        val debs =
+            archives.listFiles { f -> f.isFile && f.extension == "deb" }?.sortedBy { it.name }.orEmpty()
+        check(debs.isNotEmpty()) { "debootstrap left no .deb archives to register" }
+        val infoDir = File(tree, "var/lib/dpkg/info").apply { mkdirs() }
+        val status = StringBuilder()
+
+        for (deb in debs) {
+            val tmp = File(staging, "pkg-${deb.nameWithoutExtension}")
+            tmp.deleteRecursively()
+            tmp.mkdirs()
+            runChecked(listOf("ar", "x", deb.absolutePath), tmp)
+            val controlTar = tmp.listFiles().first { it.name.startsWith("control.tar.") }
+            val dataTar = tmp.listFiles().first { it.name.startsWith("data.tar.") }
+            // debootstrap's first stage extracts only the packages needed to run dpkg; the rest stay cached
+            // for its second stage. Extract every remaining data.tar here so the tree is the full base system
+            // a completed bootstrap would leave, unpacked the same way.
+            runChecked(listOf("tar", "-xf", dataTar.absolutePath, "-C", tree.absolutePath), null)
+            val ctrlDir = File(tmp, "control").apply { mkdirs() }
+            runChecked(listOf("tar", "-xf", controlTar.absolutePath, "-C", ctrlDir.absolutePath), null)
+
+            val control = File(ctrlDir, "control").readText()
+            val pkg =
+                Regex("""(?m)^Package:\s*(\S+)""").find(control)?.groupValues?.get(1)
+                    ?: error("no Package field in ${deb.name}")
+            val lines = control.trimEnd('\n').lines()
+            val pkgIndex = lines.indexOfFirst { it.startsWith("Package:") }
+            val entry =
+                lines.take(pkgIndex + 1) + "Status: install ok unpacked" + lines.drop(pkgIndex + 1)
+            status.append(entry.joinToString("\n")).append("\n\n")
+
+            ctrlDir
+                .listFiles()
+                .orEmpty()
+                .filter { it.isFile && it.name != "control" }
+                .forEach { it.copyTo(File(infoDir, "$pkg.${it.name}"), overwrite = true) }
+
+            val files =
+                runChecked(listOf("tar", "-tf", dataTar.absolutePath), null)
+                    .lines()
+                    .map { it.trim().removePrefix("./").trimEnd('/') }
+                    .filter { it.isNotEmpty() && it != "." }
+                    .map { "/$it" }
+            File(infoDir, "$pkg.list").writeText(files.joinToString("\n") + "\n")
+
+            tmp.deleteRecursively()
+            deb.delete()
+        }
+        File(tree, "var/lib/dpkg/status").writeText(status.toString())
     }
 
-/** Compares two apk file names by their numeric components (3.0.9 < 3.0.11, unlike a plain string sort). */
-internal fun compareApkVersions(a: String, b: String): Int {
+    /**
+     * The ca-certificates bundle is normally generated by the package's postinst (`update-ca-certificates`), which
+     * cannot run on the build host. Concatenate the shipped Mozilla certs the same way so HTTPS works out of the
+     * box; `dpkg --configure -a` on the device remains free to regenerate it.
+     */
+    private fun generateCaBundle(tree: File) {
+        val certsDir = File(tree, "usr/share/ca-certificates")
+        val conf = File(tree, "etc/ca-certificates.conf")
+        val listed =
+            if (conf.isFile) {
+                conf
+                    .readLines()
+                    .map { it.trim() }
+                    .filter { it.startsWith("mozilla/") }
+                    .map { File(certsDir, it) }
+            } else {
+                emptyList()
+            }
+        val certs =
+            listed.ifEmpty {
+                certsDir
+                    .walkTopDown()
+                    .filter { it.isFile && it.extension == "crt" }
+                    .toList()
+            }
+        if (certs.none { it.isFile }) return
+        val bundle = File(tree, "etc/ssl/certs/ca-certificates.crt")
+        bundle.parentFile.mkdirs()
+        bundle.bufferedWriter().use { out ->
+            certs
+                .filter { it.isFile }
+                .sortedBy { it.name }
+                .forEach { cert ->
+                    cert.inputStream().use { input -> out.write(input.readBytes().toString(Charsets.UTF_8)) }
+                }
+        }
+    }
+
+    private fun hasGpgv(): Boolean = probe("command -v gpgv >/dev/null")
+
+    /**
+     * debootstrap refuses to run as a non-root user. Returns true when the build should go through passwordless
+     * sudo instead (the norm on GitHub Actions runners); fails with guidance when neither applies.
+     */
+    private fun needsSudo(): Boolean {
+        val uid = runCatching { runChecked(listOf("id", "-u"), null).trim() }.getOrNull() ?: return false
+        if (uid == "0") return false
+        check(probe("command -v sudo >/dev/null && sudo -n true >/dev/null 2>&1")) {
+            "debootstrap must run as root, but this build runs as uid $uid without passwordless sudo. " +
+                "GitHub Actions runners have passwordless sudo; locally run the build as root or configure it."
+        }
+        return true
+    }
+
+    private fun probe(script: String): Boolean =
+        try {
+            ProcessBuilder("sh", "-c", script).start().waitFor() == 0
+        } catch (e: Exception) {
+            false
+        }
+}
+
+/** Compares two file names by their numeric components (1.0.141 < 1.0.145, unlike a plain string sort). */
+internal fun compareVersionNumbers(a: String, b: String): Int {
     val va = Regex("""\d+""").findAll(a).map { it.value.toInt() }.toList()
     val vb = Regex("""\d+""").findAll(b).map { it.value.toInt() }.toList()
     for (i in 0 until minOf(va.size, vb.size)) {
@@ -228,29 +352,51 @@ internal fun compareApkVersions(a: String, b: String): Int {
     return va.size - vb.size
 }
 
-/** Downloads and unpacks the static apk build for [hostArch], returning the apk.static binary. */
-private fun installApkTools(
-    base: String,
-    hostArch: String,
-    workDir: File,
-): File {
-    val index = URI("$base/main/$hostArch/").toURL().readText()
-    val apkPackage =
-        Regex("""apk-tools-static-[0-9][^"<]*\.apk""")
+/**
+ * Downloads the official debootstrap package (arch-independent shell tooling) from the mirror's pool and unpacks
+ * it, returning the script and its DEBOOTSTRAP_DIR. Same pattern as the static apk-tools download this replaces:
+ * the build host only needs sh, tar, ar and perl, all standard on the CI image.
+ */
+private fun installDebootstrap(mirror: String, workDir: File): Pair<File, File> {
+    val pool = "$mirror/pool/main/d/debootstrap/"
+    val index = URI(pool).toURL().readText()
+    val debName =
+        Regex("""debootstrap_[0-9][^"<]*_all\.deb""")
             .findAll(index)
             .map { it.value }
-            .maxWithOrNull(Comparator { a, b -> compareApkVersions(a, b) })
-            ?: error("apk-tools-static not found for $hostArch")
-    val apkFile = File(workDir, apkPackage)
-    URI("$base/main/$hostArch/$apkPackage").toURL().openStream().use { input ->
-        FileOutputStream(apkFile).use { output -> input.copyTo(output) }
+            .distinct()
+            .maxWithOrNull(Comparator { a, b -> compareVersionNumbers(a, b) })
+            ?: error("debootstrap package not found at $pool")
+    val debFile = File(workDir, debName)
+    URI("$pool$debName").toURL().openStream().use { input ->
+        FileOutputStream(debFile).use { output -> input.copyTo(output) }
     }
-    val extract =
-        ProcessBuilder("tar", "-xzf", apkFile.absolutePath, "-C", workDir.absolutePath)
-            .redirectErrorStream(true)
+    val dir = File(workDir, "debootstrap-pkg").apply { mkdirs() }
+    runChecked(listOf("ar", "x", debFile.absolutePath), dir)
+    val dataTar = dir.listFiles().first { it.name.startsWith("data.tar.") }
+    runChecked(listOf("tar", "-xf", dataTar.absolutePath, "-C", dir.absolutePath), null)
+    val script = File(dir, "usr/sbin/debootstrap")
+    check(script.isFile) { "debootstrap script missing after extraction" }
+    return script to File(dir, "usr/share/debootstrap")
+}
+
+/** Runs [command] and returns its combined output, failing the build with the tail of the log on error. */
+private fun runChecked(command: List<String>, dir: File?, env: Map<String, String> = emptyMap()): String {
+    val process =
+        ProcessBuilder(command)
+            .apply {
+                if (dir != null) directory(dir)
+                environment().putAll(env)
+                redirectErrorStream(true)
+            }
             .start()
-    check(extract.waitFor() == 0) { "Failed to extract $apkPackage" }
-    return File(workDir, "sbin/apk.static").also { check(it.isFile) { "apk.static missing after extraction" } }
+    val output = process.inputStream.bufferedReader().use { it.readText() }
+    val code = process.waitFor()
+    check(code == 0) {
+        "${command.first()} failed (exit $code): ${command.drop(1).joinToString(" ")}\n" +
+            output.takeLast(4000)
+    }
+    return output
 }
 
 private fun grantBuildUser(path: Path) {
@@ -276,17 +422,4 @@ private fun posixMode(path: Path): Int {
     if (PosixFilePermission.OTHERS_WRITE in permissions) mode = mode or 0b000000010
     if (PosixFilePermission.OTHERS_EXECUTE in permissions) mode = mode or 0b000000001
     return mode
-}
-
-private fun sha256(file: File): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    file.inputStream().use { input ->
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val read = input.read(buffer)
-            if (read < 0) break
-            digest.update(buffer, 0, read)
-        }
-    }
-    return digest.digest().joinToString("") { "%02x".format(it) }
 }
