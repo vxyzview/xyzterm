@@ -1283,7 +1283,6 @@ mod tests {
         result: i64,
         status: i32,
         events: Vec<ExitEvent>,
-        extended: Vec<&'static str>,
         modified: bool,
     }
 
