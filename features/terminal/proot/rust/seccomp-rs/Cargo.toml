@@ -13,6 +13,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 shadow = []
 
 [dependencies]
+sysnum-rs = { path = "../sysnum-rs" }
 
 [profile.release]
 lto = true

@@ -687,6 +687,52 @@ pub fn proot_sysnums() -> Vec<(&'static str, u64)> {
     ORDER.to_vec()
 }
 
+/// `proot_sysnums[]` as the C's [`FilteredSysnum`] list, its numbers taken
+/// from the `PR_*` values of `sysnum-rs`, terminated by `PR_void` as the C's
+/// is.
+pub fn proot_filtered_sysnums() -> Vec<FilteredSysnum> {
+    let mut list: Vec<FilteredSysnum> = proot_sysnums()
+        .into_iter()
+        .filter_map(|(name, flags)| {
+            let sysnum = sysnum_rs::sysnum::ALL
+                .iter()
+                .find(|sysnum| sysnum.name() == name)?;
+            Some(FilteredSysnum {
+                value: *sysnum as i32,
+                flags,
+            })
+        })
+        .collect();
+    list.push(FILTERED_SYSNUM_END);
+    list
+}
+
+/// Port of `enable_syscall_filtering()`: merge the syscalls PRoot and the
+/// extensions (`extension_sysnums`) need into one list, then install the
+/// filter built from it.  `tracee_ctx` stands for the C's
+/// `assert(tracee != NULL && tracee->ctx != NULL)`.
+pub fn enable_syscall_filtering(
+    translator: &dyn SysnumTranslator,
+    installer: &mut dyn SeccompInstaller,
+    tracee_ctx: bool,
+    proot_sysnums: &[FilteredSysnum],
+    extension_sysnums: &[&[FilteredSysnum]],
+    seccomp_archs: &[SeccompArch],
+) -> Result<SockFprog, i32> {
+    assert!(tracee_ctx, "tracee->ctx is NULL");
+
+    // Add the sysnums required by PRoot to the list of filtered sysnums.
+    let mut filtered_sysnums: Vec<FilteredSysnum> = Vec::new();
+    merge_filtered_sysnums(&mut filtered_sysnums, proot_sysnums);
+
+    // Merge the sysnums required by the extensions.
+    for sysnums in extension_sysnums {
+        merge_filtered_sysnums(&mut filtered_sysnums, sysnums);
+    }
+
+    set_seccomp_filters(translator, installer, &filtered_sysnums, seccomp_archs)
+}
+
 /// The size of a classic BPF program's jump field: a `u8`.
 pub const BPF_JUMP_MAX: u8 = u8::MAX;
 
@@ -960,6 +1006,70 @@ mod tests {
             set_seccomp_filters(&FakeTranslator, &mut installer, &sysnums(), &archs).unwrap();
         assert_eq!(installer.calls, vec!["no_new_privs", "seccomp"]);
         assert_eq!(installer.length, program.filter.len());
+    }
+
+    #[test]
+    fn the_proot_sysnums_are_a_filtered_list() {
+        let list = proot_filtered_sysnums();
+        // Terminated by PR_void, as the C's talloc array.
+        assert_eq!(list.last().unwrap().value, PR_VOID);
+        // The C names all resolve to a Sysnum value, statx among them.
+        let statx = list
+            .iter()
+            .find(|filtered| filtered.value == sysnum_rs::sysnum::Sysnum::statx as i32)
+            .unwrap();
+        assert_eq!(statx.flags, FILTER_SYSEXIT);
+    }
+
+    #[test]
+    fn enabling_the_filter_installs_it() {
+        #[derive(Default)]
+        struct FakeInstaller {
+            calls: Vec<String>,
+        }
+        impl SeccompInstaller for FakeInstaller {
+            fn set_no_new_privs(&mut self) -> Result<(), i32> {
+                self.calls.push("no_new_privs".into());
+                Ok(())
+            }
+            fn set_seccomp_filter(&mut self, _program: &SockFprog) -> Result<(), i32> {
+                self.calls.push("seccomp".into());
+                Ok(())
+            }
+        }
+
+        let mut installer = FakeInstaller::default();
+        let archs = seccomp_archs_x86_64();
+        let proot = vec![
+            FilteredSysnum {
+                value: 1,
+                flags: FILTER_SYSEXIT,
+            },
+            FILTERED_SYSNUM_END,
+        ];
+        let extension = vec![
+            FilteredSysnum { value: 1, flags: 0 },
+            FilteredSysnum { value: 2, flags: 0 },
+            FILTERED_SYSNUM_END,
+        ];
+        let program = enable_syscall_filtering(
+            &FakeTranslator,
+            &mut installer,
+            true,
+            &proot,
+            &[&extension],
+            &archs,
+        )
+        .unwrap();
+        assert_eq!(installer.calls, vec!["no_new_privs", "seccomp"]);
+        assert!(!program.filter.is_empty());
+
+        // Without a tracee context, the C's assert fires.
+        let result = std::panic::catch_unwind(|| {
+            let mut installer = FakeInstaller::default();
+            enable_syscall_filtering(&FakeTranslator, &mut installer, false, &[], &[], &archs)
+        });
+        assert!(result.is_err());
     }
 
     #[test]
