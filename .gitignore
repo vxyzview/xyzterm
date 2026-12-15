@@ -73,7 +73,7 @@ app/src/x86_64/assets/terminal/rootfs-x86_64.zip.part
 
 # rust-anything gate evidence and audit logs (per crate, generated)
 features/terminal/proot/rust/*/.rust-anything/
-features/terminal/proot/src/main/cpp/rust/
+features/terminal/proot/src/main/cpp/rust/audit.jsonl
 
 # Agent-generated port notes (kept on disk, never committed)
 features/terminal/proot/rust/*.md
