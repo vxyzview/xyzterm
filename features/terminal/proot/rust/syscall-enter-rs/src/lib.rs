@@ -375,7 +375,13 @@ fn finish<H: EnterHost>(
     // Only once the extensions let the guest remove the file, fake_id0
     // checks the permissions for instance.
     if let Some((host_path, guest_path)) = unlinked {
-        if status >= 0 && host.keep_bound_file(&host_path, &guest_path) > 0 {
+        // The C also asks that the guest path is not empty and that no
+        // extension changed the syscall number at the enter-end stage.
+        if status >= 0
+            && !guest_path.is_empty()
+            && regs.current_sysnum() == regs.original_sysnum()
+            && host.keep_bound_file(&host_path, &guest_path) > 0
+        {
             // poke_reg(tracee, SYSARG_RESULT, 0); set_sysnum(tracee,
             // PR_void);
             host.void_syscall(regs);

@@ -66,6 +66,10 @@ impl SyscallRegs for TraceeRegs<'_> {
         self.tracee.peek_reg(RegVersion::Original, BankReg::Num) as i64 as i32
     }
 
+    fn current_sysnum(&self) -> i32 {
+        self.tracee.peek_reg(RegVersion::Current, BankReg::Num) as i64 as i32
+    }
+
     fn push_specific(&mut self, override_sysnum: bool) -> Result<(), i32> {
         self.io.push_specific_regs(self.tracee, override_sysnum)
     }

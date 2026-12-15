@@ -79,6 +79,9 @@ pub trait SyscallRegs {
     fn set_sysnum(&mut self, sysnum: i32);
     /// `get_sysnum(tracee, ORIGINAL)`.
     fn original_sysnum(&self) -> i32;
+    /// `get_sysnum(tracee, CURRENT)`: the number the tracee runs, as the
+    /// enter stage may have changed it.
+    fn current_sysnum(&self) -> i32;
     /// `push_specific_regs(tracee, override_sysnum)`: `Ok(())` when the
     /// registers were pushed, the C's negative status otherwise.
     fn push_specific(&mut self, override_sysnum: bool) -> Result<(), i32>;
@@ -158,10 +161,11 @@ where
     }
 
     let path = memory(src, PATH_MAX)?;
-    let length = path
-        .iter()
-        .position(|&byte| byte == 0)
-        .unwrap_or(path.len());
+    let length = match path.iter().position(|&byte| byte == 0) {
+        Some(length) => length,
+        // read_string() fills at most PATH_MAX bytes and needs the NUL.
+        None => return Err(-36), // -ENAMETOOLONG
+    };
     Ok(path[..length].to_vec())
 }
 
@@ -785,6 +789,10 @@ mod tests {
     }
 
     impl SyscallRegs for FakeRegs {
+        fn current_sysnum(&self) -> i32 {
+            // The CURRENT SYSARG_NUM, as set_sysnum writes it.
+            *self.current.get(&(Reg::Num as u8)).unwrap_or(&0) as i64 as i32
+        }
         fn peek(&self, original: bool, reg: Reg) -> u64 {
             if original {
                 self.original_of(reg)
@@ -1248,5 +1256,16 @@ mod tests {
             get_sysarg_path(&regs, &mut memory, Reg::Arg2),
             Ok(b"/tmp/a".to_vec())
         );
+    }
+
+    #[test]
+    fn a_path_without_its_nul_is_too_long() {
+        let mut regs = FakeRegs::default();
+        regs.set(Reg::Arg1, 0x2000);
+        let mut memory = |_address: u64, _size: usize| -> Result<Vec<u8>, i32> {
+            // PATH_MAX non-NUL bytes: read_string() fills the buffer.
+            Ok(vec![b'a'; PATH_MAX])
+        };
+        assert_eq!(get_sysarg_path(&regs, &mut memory, Reg::Arg1), Err(-36));
     }
 }

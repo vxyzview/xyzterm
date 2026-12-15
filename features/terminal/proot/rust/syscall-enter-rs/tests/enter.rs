@@ -31,6 +31,10 @@ impl SyscallRegs for Regs {
         0
     }
 
+    fn current_sysnum(&self) -> i32 {
+        self.sysnum.unwrap_or_else(|| self.original_sysnum())
+    }
+
     fn push_specific(&mut self, _override_sysnum: bool) -> Result<(), i32> {
         Ok(())
     }
@@ -567,6 +571,25 @@ fn an_unlinked_bound_file_is_kept() {
     );
     assert_eq!(regs.sysnum, Some(syscall_rs::PR_VOID));
     assert_eq!(regs.pokes, [(Reg::Result, 0)]);
+}
+
+#[test]
+fn an_unlinked_file_is_not_kept_once_the_syscall_number_changed() {
+    let mut host = Host {
+        sysnum: pr("unlink"),
+        paths: vec![(Reg::Arg1, b"file".to_vec())],
+        bind_mount_emulated: true,
+        keep_result: 1,
+        ..Host::default()
+    };
+    // An extension rewrote the syscall at the enter-end stage.
+    let mut regs = Regs {
+        sysnum: Some(pr("openat")),
+        ..Regs::default()
+    };
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert!(host.kept.is_empty());
 }
 
 #[test]
