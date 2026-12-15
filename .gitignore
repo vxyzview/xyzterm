@@ -81,3 +81,4 @@ features/terminal/proot/plan.md
 
 # The app replay report is generated evidence, not source
 features/terminal/proot/rust/app-cases/replay-report.md
+features/terminal/proot/rust/audit.jsonl
