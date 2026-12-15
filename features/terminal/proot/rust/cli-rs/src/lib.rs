@@ -265,7 +265,41 @@ pub enum ParseOutcome {
 }
 
 /// Prints the usage of `cli`, as the C's `print_usage`.
+/// What `print_usage()` reads from an option: the generic [`Option`] and
+/// proot's [`proot::ProotOption`] both have it, though their handlers differ.
+pub trait UsageOption {
+    /// The section of the usage it is printed in.
+    fn class(&self) -> &'static str;
+    /// The aliases, terminated by one with an empty name.
+    fn arguments(&self) -> &'static [Argument];
+    /// The one-line description.
+    fn description(&self) -> &'static str;
+    /// The long description.
+    fn detail(&self) -> &'static str;
+}
+
+impl UsageOption for Option {
+    fn class(&self) -> &'static str {
+        self.class
+    }
+    fn arguments(&self) -> &'static [Argument] {
+        self.arguments
+    }
+    fn description(&self) -> &'static str {
+        self.description
+    }
+    fn detail(&self) -> &'static str {
+        self.detail
+    }
+}
+
+/// Prints the usage of `cli`, as the C's `print_usage`.
 pub fn print_usage(cli: &Cli, detailed: bool) -> String {
+    print_usage_with(cli, cli.options, detailed)
+}
+
+/// [`print_usage`] over any option table (the C's `cli->options`).
+pub fn print_usage_with<O: UsageOption>(cli: &Cli, options: &[O], detailed: bool) -> String {
     let mut out = String::new();
     let mut current_class = "none";
     if detailed {
@@ -278,27 +312,27 @@ pub fn print_usage(cli: &Cli, detailed: bool) -> String {
     if detailed {
         out.push('\n');
     }
-    for option in cli.options {
-        if option.class.is_empty() {
+    for option in options {
+        if option.class().is_empty() {
             break;
         }
-        for (index, argument) in option.arguments.iter().enumerate() {
+        for (index, argument) in option.arguments().iter().enumerate() {
             if argument.name.is_empty() {
                 if detailed {
                     out.push('\n');
                 }
-                out.push_str(&format!("\t{}\n", option.description));
+                out.push_str(&format!("\t{}\n", option.description()));
                 if detailed {
-                    if !option.detail.is_empty() {
-                        out.push_str(&format!("\n{}\n\n", option.detail));
+                    if !option.detail().is_empty() {
+                        out.push_str(&format!("\n{}\n\n", option.detail()));
                     } else {
                         out.push('\n');
                     }
                 }
                 break;
             }
-            if option.class != current_class {
-                current_class = option.class;
+            if option.class() != current_class {
+                current_class = option.class();
                 out.push_str(&format!("\n{current_class}:\n"));
             }
             if index == 0 {

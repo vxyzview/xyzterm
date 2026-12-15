@@ -80,10 +80,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "cli-rs"
+version = "0.1.0"
+dependencies = [
+ "extension-rs",
+ "path-canon-rs",
+ "path-rs",
+ "path-string-rs",
+ "replace-rs",
+]
+
+[[package]]
 name = "colorchoice"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
+
+[[package]]
+name = "extension-rs"
+version = "0.1.0"
+dependencies = [
+ "note-rs",
+ "tracee-registry-rs",
+]
 
 [[package]]
 name = "is_terminal_polyfill"
@@ -92,23 +111,57 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
+name = "note-rs"
+version = "0.1.0"
+
+[[package]]
 name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
+name = "path-canon-rs"
+version = "0.1.0"
+dependencies = [
+ "extension-rs",
+ "path-rs",
+ "path-string-rs",
+]
+
+[[package]]
+name = "path-rs"
+version = "0.1.0"
+
+[[package]]
+name = "path-string-rs"
+version = "0.1.0"
+dependencies = [
+ "note-rs",
+ "path-rs",
+]
+
+[[package]]
 name = "proot"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "cli-rs",
 ]
+
+[[package]]
+name = "replace-rs"
+version = "0.1.0"
 
 [[package]]
 name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
+
+[[package]]
+name = "tracee-registry-rs"
+version = "0.1.0"
 
 [[package]]
 name = "utf8parse"

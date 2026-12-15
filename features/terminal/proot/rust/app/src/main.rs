@@ -8,13 +8,69 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     original::report_fallbacks();
     let argv: Vec<OsString> = std::env::args_os().collect();
-    if std::env::var_os("RUST_ANYTHING_MODE").is_none_or(|mode| mode != "old")
-        && let Ok(matches) = cli::command().try_get_matches_from(&argv)
-    {
+
+    // The ported PRoot CLI answers help, version, usage and option errors.
+    if let Some(code) = ported_cli(&argv) {
+        return code;
+    }
+
+    // A command to launch: nothing is wired into the front door yet, so the
+    // clap dispatch has nothing to answer and the original runs it.
+    if let Ok(matches) = cli::command().try_get_matches_from(&argv) {
         let (command, sub) = matches.subcommand().unwrap_or((cli::ROOT, &matches));
         if let Some(code) = units::dispatch(command, sub) {
             return code;
         }
     }
     original::run(&argv[1..])
+}
+
+/// The ported PRoot CLI (the C's `parse_config()`): `Some` with the exit code
+/// when the command line was answered without launching anything (help,
+/// version, usage, or an option error), `None` when a command has to be
+/// launched.
+fn ported_cli(argv: &[OsString]) -> Option<ExitCode> {
+    // The port reads UTF-8 strings; anything else goes to the original.
+    let argv: Vec<String> = argv
+        .iter()
+        .map(|arg| arg.to_str().map(str::to_owned))
+        .collect::<Option<_>>()?;
+
+    let environment = cli_rs::proot::Environment::from_vars(
+        std::env::vars().map(|(name, value)| format!("{name}={value}")),
+    );
+    let mut state = cli_rs::proot::ProotState::new("proot", environment);
+    // main() sets the verboseness from PROOT_VERBOSE before parsing.
+    if let Some(verbose) = std::env::var("PROOT_VERBOSE").ok() {
+        if let Ok(level) = verbose.trim().parse::<i32>() {
+            state.config.verbose = level;
+        }
+    }
+
+    let status = cli_rs::proot::parse_argv(&mut state, &argv);
+
+    // The notes go to stderr as the C's note() prints them.
+    for note in &state.config.notes {
+        eprintln!("{}", note.line("proot"));
+    }
+
+    if status >= 0 {
+        // A command to launch: still the original's job.
+        return None;
+    }
+    if state.config.exit_success {
+        Some(ExitCode::SUCCESS)
+    } else {
+        // The C's `fatal error` line, with basename(argv[0]).
+        let name = argv
+            .first()
+            .and_then(|arg0| {
+                std::path::Path::new(arg0)
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| "proot".to_string());
+        eprintln!("fatal error: see `{name} --help`.");
+        Some(ExitCode::FAILURE)
+    }
 }

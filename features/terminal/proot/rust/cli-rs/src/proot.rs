@@ -152,6 +152,21 @@ pub struct ProotOption {
     pub arguments: &'static [Argument],
 }
 
+impl crate::UsageOption for ProotOption {
+    fn class(&self) -> &'static str {
+        self.class
+    }
+    fn arguments(&self) -> &'static [Argument] {
+        self.arguments
+    }
+    fn description(&self) -> &'static str {
+        self.description
+    }
+    fn detail(&self) -> &'static str {
+        self.detail
+    }
+}
+
 /// `handle_option_r()`: `chroot $PATH` is `mount --bind $PATH /`.
 pub fn handle_option_r(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
     let value = value.unwrap_or("");
@@ -329,8 +344,9 @@ pub fn handle_option_V(_state: &mut ProotState, _value: ::core::option::Option<&
     let cli = proot_cli();
     // The accelerators are build-time facts of the C; both are on here.
     let text = print_version(&cli, true, true);
-    // The C printf()s the version, the colophon and the licenses.
-    println!("{text}");
+    // The C printf()s the version (which ends its own line), the colophon and
+    // the licenses.
+    print!("{text}");
     println!("\n{}", cli.colophon);
     _state.config.exit_success = true;
     -1
@@ -340,7 +356,8 @@ pub fn handle_option_V(_state: &mut ProotState, _value: ::core::option::Option<&
 #[allow(non_snake_case)] // the C name
 pub fn handle_option_h(_state: &mut ProotState, _value: ::core::option::Option<&str>) -> Status {
     let cli = proot_cli();
-    println!("{}", crate::print_usage(&cli, true));
+    // The text ends its own lines, as the C printf()s do.
+    print!("{}", crate::print_usage_with(&cli, &proot_options(), true));
     _state.config.exit_success = true;
     -1
 }
@@ -394,6 +411,36 @@ pub fn handle_option_link2symlink(
     state.config.extensions.push(ExtensionRequest::Link2Symlink);
     let _ = initialize(state, "");
     0
+}
+
+/// The `--ashmem-memfd` option: only where the C defines `__ANDROID__ ||
+/// __BIONIC__`.
+pub const ASHMEM_OPTION: ProotOption = ProotOption {
+    class: CLASS_EXTENSION,
+    handler: handle_option_ashmem_memfd,
+    description:
+        "Emulate memfd_create support through ashmem and simulate fstat.st_size for ashmem",
+    detail: "",
+    arguments: ARGUMENTS_ASHMEM_MEMFD,
+};
+
+/// proot's option table, as the C builds it: [`PROOT_OPTIONS`], plus
+/// [`ASHMEM_OPTION`] on Android (before `-H`, in the C's order).
+pub fn proot_options() -> Vec<ProotOption> {
+    #[cfg(not(target_os = "android"))]
+    {
+        PROOT_OPTIONS.to_vec()
+    }
+    #[cfg(target_os = "android")]
+    {
+        let mut options = PROOT_OPTIONS.to_vec();
+        let at = options
+            .iter()
+            .position(|option| option.arguments[0].name == "-H")
+            .unwrap_or(options.len());
+        options.insert(at, ASHMEM_OPTION);
+        options
+    }
 }
 
 /// `--ashmem-memfd` (Android only in the C, accepted everywhere here).
@@ -700,7 +747,13 @@ pub const PROOT_OPTIONS: &[ProotOption] = &[
                  \taccessible in the confined environment just as if it were part of\n\
                  \tthe guest rootfs.  By default the host path is bound to the same\n\
                  \tpath in the guest rootfs but users can specify any other location\n\
-                 \twith the syntax: -b *host_path*:*guest_location*.",
+                 \twith the syntax: -b *host_path*:*guest_location*.  If the\n\
+                 \tguest location is a symbolic link, it is dereferenced to ensure\n\
+                 \tthe new content is accessible through all the symbolic links that\n\
+                 \tpoint to the overlaid content.  In most cases this default\n\
+                 \tbehavior shouldn't be a problem, although it is possible to\n\
+                 \texplicitly not dereference the guest location by appending it the\n\
+                 \t! character: -b *host_path*:*guest_location!*.",
         arguments: ARGUMENTS_B,
     },
     ProotOption {
@@ -708,7 +761,11 @@ pub const PROOT_OPTIONS: &[ProotOption] = &[
         handler: handle_option_q,
         description: "Execute guest programs through QEMU as specified by *command*.",
         detail: "\tEach time a guest program is going to be executed, PRoot inserts\n\
-                 \tthe QEMU user-mode command in front of the initial request.",
+                 \tthe QEMU user-mode command in front of the initial request.\n\
+                 \tThat way, guest programs actually run on a virtual guest CPU\n\
+                 \temulated by QEMU user-mode.  The native execution of host programs\n\
+                 \tis still effective and the whole host rootfs is bound to\n\
+                 \t/host-rootfs in the guest environment.",
         arguments: ARGUMENTS_Q,
     },
     ProotOption {
@@ -716,7 +773,8 @@ pub const PROOT_OPTIONS: &[ProotOption] = &[
         handler: handle_option_w,
         description: "Set the initial working directory to *path*.",
         detail: "\tSome programs expect to be launched from a given directory but do\n\
-                 \tnot perform any chdir by themselves.",
+                 \tnot perform any chdir by themselves.  This option avoids the\n\
+                 \tneed for running a shell and then entering the directory manually.",
         arguments: ARGUMENTS_W,
     },
     ProotOption {
@@ -733,7 +791,8 @@ pub const PROOT_OPTIONS: &[ProotOption] = &[
         handler: handle_option_v,
         description: "Set the level of debug information to *value*.",
         detail: "\tThe higher the integer value is, the more detailed debug\n\
-                 \tinformation is printed to the standard error stream.",
+                 \tinformation is printed to the standard error stream.  A negative\n\
+                 \tvalue makes PRoot quiet except on fatal errors.",
         arguments: ARGUMENTS_V,
     },
     ProotOption {
@@ -756,7 +815,9 @@ pub const PROOT_OPTIONS: &[ProotOption] = &[
         description: "Make current kernel appear as kernel release *string*.",
         detail: "\tIf a program is run on a kernel older than the one expected by its\n\
                  \tGNU C library, the following error is reported: \"FATAL: kernel too\n\
-                 \told\".",
+                 \told\".  To be able to run such programs, PRoot can emulate some of\n\
+                 \tthe features that are available in the kernel release specified by\n\
+                 \t*string* but that are missing in the current kernel.",
         arguments: ARGUMENTS_K,
     },
     ProotOption {
@@ -764,7 +825,13 @@ pub const PROOT_OPTIONS: &[ProotOption] = &[
         handler: handle_option_0,
         description: "Make current user appear as \"root\" and fake its privileges.",
         detail: "\tSome programs will refuse to work if they are not run with \"root\"\n\
-                 \tprivileges, even if there is no technical reason for that.",
+                 \tprivileges, even if there is no technical reason for that.  This\n\
+                 \tis typically the case with package managers.  This option allows\n\
+                 \tusers to bypass this kind of limitation by faking the user/group\n\
+                 \tidentity, and by faking the success of some operations like\n\
+                 \tchanging the ownership of files, changing the root directory to\n\
+                 \t/, ...  Note that this option is quite limited compared to\n\
+                 \tfakeroot.",
         arguments: ARGUMENTS_0,
     },
     ProotOption {
@@ -772,7 +839,9 @@ pub const PROOT_OPTIONS: &[ProotOption] = &[
         handler: handle_option_i,
         description: "Make current user and group appear as *string* \"uid:gid\".",
         detail: "\tThis option makes the current user and group appear as uid and\n\
-                 \tgid.",
+                 \tgid.  Likewise, files actually owned by the current user and\n\
+                 \tgroup appear as if they were owned by uid and gid instead.\n\
+                 \tNote that the -0 option is the same as -i 0:0.",
         arguments: ARGUMENTS_I,
     },
     ProotOption {
@@ -788,16 +857,9 @@ pub const PROOT_OPTIONS: &[ProotOption] = &[
         handler: handle_option_sysvipc,
         description: "Handle System V IPC syscalls in proot",
         detail: "\tHandles System V IPC syscalls (shmget, semget, msgget, etc.)\n\
-                 \tsyscalls inside proot.",
+                 \tsyscalls inside proot. IPC is handled inside proot and launching 2 proot instances\n\
+                 \twill lead to 2 different IPC Namespaces",
         arguments: ARGUMENTS_SYSVIPC,
-    },
-    ProotOption {
-        class: CLASS_EXTENSION,
-        handler: handle_option_ashmem_memfd,
-        description:
-            "Emulate memfd_create support through ashmem and simulate fstat.st_size for ashmem",
-        detail: "",
-        arguments: ARGUMENTS_ASHMEM_MEMFD,
     },
     ProotOption {
         class: CLASS_EXTENSION,
@@ -825,7 +887,31 @@ pub const PROOT_OPTIONS: &[ProotOption] = &[
         handler: handle_option_R,
         description: "Alias: -r *path* + a couple of recommended -b.",
         detail: "\tPrograms isolated in *path*, a guest rootfs, might still need to\n\
-                 \taccess information about the host system.",
+                 \taccess information about the host system, as it is illustrated in\n\
+                 \tthe Examples section of the manual.  These host information\n\
+                 \tare typically: user/group definition, network setup, run-time\n\
+                 \tinformation, users' files, ...  On all Linux distributions, they\n\
+                 \tall lie in a couple of host files and directories that are\n\
+                 \tautomatically bound by this option:\n\
+                 \t\n\
+                 \t    * /etc/host.conf\n\
+                 \t    * /etc/hosts\n\
+                 \t    * /etc/hosts.equiv\n\
+                 \t    * /etc/mtab\n\
+                 \t    * /etc/netgroup\n\
+                 \t    * /etc/networks\n\
+                 \t    * /etc/passwd\n\
+                 \t    * /etc/group\n\
+                 \t    * /etc/nsswitch.conf\n\
+                 \t    * /etc/resolv.conf\n\
+                 \t    * /etc/localtime\n\
+                 \t    * /dev/\n\
+                 \t    * /sys/\n\
+                 \t    * /proc/\n\
+                 \t    * /tmp/\n\
+                 \t    * /run/\n\
+                 \t    * /var/run/dbus/system_bus_socket\n\
+                 \t    * $HOME",
         arguments: ARGUMENTS_R_ALIAS,
     },
     ProotOption {
@@ -833,16 +919,33 @@ pub const PROOT_OPTIONS: &[ProotOption] = &[
         handler: handle_option_S,
         description: "Alias: -0 -r *path* + a couple of recommended -b.",
         detail: "\tThis option is useful to safely create and install packages into\n\
-                 \tthe guest rootfs.",
+                 \tthe guest rootfs.  It is similar to the -R option expect it\n\
+                 \tenables the -0 option and binds only the following minimal set\n\
+                 \tof paths to avoid unexpected changes on host files:\n\
+                 \t\n\
+                 \t    * /etc/host.conf\n\
+                 \t    * /etc/hosts\n\
+                 \t    * /etc/nsswitch.conf\n\
+                 \t    * /etc/resolv.conf\n\
+                 \t    * /dev/\n\
+                 \t    * /sys/\n\
+                 \t    * /proc/\n\
+                 \t    * /tmp/\n\
+                 \t    * /run/shm\n\
+                 \t    * $HOME",
         arguments: ARGUMENTS_S_ALIAS,
     },
 ];
+
+/// The version of the vendored PRoot (`build.h`'s `VERSION`, from the fixed
+/// `git describe` in CMakeLists.txt).
+pub const PROOT_VERSION: &str = "v5.1.107.102-46-gc0b2d09";
 
 /// The C's `proot_cli`, with the version of `build.h`.
 pub fn proot_cli() -> Cli {
     Cli {
         name: "proot",
-        version: "5.1.0",
+        version: PROOT_VERSION,
         subtitle: "chroot, mount --bind, and binfmt_misc without privilege/setup",
         synopsis: "proot [option] ... [command]",
         colophon: "Visit https://github.com/termux/proot/issues for help, bug reports, etc...\n\
@@ -869,10 +972,11 @@ Copyright (C) 2015 STMicroelectronics, licensed under GPL v2 or later.",
 pub fn parse_argv(state: &mut ProotState, argv: &[String]) -> Status {
     if argv.len() == 1 {
         let cli = proot_cli();
-        println!("{}", crate::print_usage(&cli, false));
+        print!("{}", crate::print_usage_with(&cli, &proot_options(), false));
         return -1;
     }
 
+    let options = proot_options();
     let mut pending: ::core::option::Option<ProotHandler> = None;
     let mut index = 1;
     while index < argv.len() {
@@ -893,7 +997,7 @@ pub fn parse_argv(state: &mut ProotState, argv: &[String]) -> Status {
         }
 
         let mut matched: ::core::option::Option<(&ProotOption, &Argument, usize)> = None;
-        'outer: for option in PROOT_OPTIONS {
+        'outer: for option in &options {
             for argument in option.arguments {
                 if argument.name.is_empty() {
                     break;
@@ -1450,7 +1554,6 @@ mod tests {
             "-i",
             "--link2symlink",
             "--sysvipc",
-            "--ashmem-memfd",
             "-H",
             "-p",
             "-L",
@@ -1459,7 +1562,10 @@ mod tests {
         ] {
             assert!(names.contains(&name), "{name} missing");
         }
+        #[cfg(target_os = "android")]
         assert_eq!(PROOT_OPTIONS.len(), 19);
+        #[cfg(not(target_os = "android"))]
+        assert_eq!(PROOT_OPTIONS.len(), 18);
     }
 
     #[test]
