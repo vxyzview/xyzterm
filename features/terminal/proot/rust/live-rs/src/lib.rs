@@ -14,7 +14,7 @@ use reg_rs::{Arch, RegVersion, RegisterIo, Tracee};
 use std::ffi::c_void;
 
 /// The `ptrace(2)` request numbers of `sys/ptrace.h`, taken from ptrace-rs.
-use ptrace_rs::request::{GETREGSET, SETREGSET};
+use ptrace_rs::request::{GETREGS, GETREGSET, SETREGS, SETREGSET};
 
 /// `NT_PRSTATUS`: the general-purpose register set of a tracee.
 const NT_PRSTATUS: i32 = 1;
@@ -48,7 +48,17 @@ impl LiveRegisterIo {
 fn ptrace(request: u32, pid: i32, addr: *mut c_void, data: *mut c_void) -> i64 {
     // SAFETY: `ptrace(2)` is variadic; the four arguments are the ones every
     // call of this file passes, and the pointers come from live buffers.
-    unsafe { libc::ptrace(request as libc::c_int, pid, addr, data) as i64 }
+    unsafe { libc::ptrace(request as libc::c_uint, pid, addr, data) as i64 }
+}
+
+/// The same architecture in [`abi_rs`]'s terms (it models only the ones the
+/// port runs on: x86_64, arm64, and `Other`).
+fn abi_arch(arch: Arch) -> abi_rs::Arch {
+    match arch {
+        Arch::X86_64 => abi_rs::Arch::X86_64,
+        Arch::Arm64 => abi_rs::Arch::Arm64,
+        _ => abi_rs::Arch::Other,
+    }
 }
 
 impl RegisterIo for LiveRegisterIo {
@@ -56,32 +66,53 @@ impl RegisterIo for LiveRegisterIo {
         // The C passes the tracee's register bank itself to the kernel.
         let bank = tracee.bank_mut(RegVersion::Current);
         bank.arch = self.arch;
-        let mut iov = libc::iovec {
-            iov_base: bank.regs.as_mut_ptr() as *mut c_void,
-            iov_len: bank.regs.len() * std::mem::size_of::<u64>(),
-        };
 
-        // PTRACE_GETREGSET with NT_PRSTATUS.
-        let result = ptrace(
-            GETREGSET as u32,
-            self.tracee.pid,
-            NT_PRSTATUS as *mut c_void,
-            &mut iov as *mut libc::iovec as *mut c_void,
-        );
-        if result < 0 {
-            return Err(libc_errno());
-        }
+        match self.arch {
+            Arch::Arm64 => {
+                let mut iov = libc::iovec {
+                    iov_base: bank.regs.as_mut_ptr() as *mut c_void,
+                    iov_len: bank.regs.len() * std::mem::size_of::<u64>(),
+                };
+                // PTRACE_GETREGSET with NT_PRSTATUS.
+                let result = ptrace(
+                    GETREGSET as u32,
+                    self.tracee.pid,
+                    NT_PRSTATUS as *mut c_void,
+                    &mut iov as *mut libc::iovec as *mut c_void,
+                );
+                if result < 0 {
+                    return Err(libc_errno());
+                }
 
-        // A short iov_len means the kernel filled the 32-bit layout: the
-        // tracee runs in AArch32 state.
-        bank.is_32on64_mode = iov.iov_len < bank.regs.len() * std::mem::size_of::<u64>();
-
-        // On arm64 the C forces PSR_MODE32_BIT in pstate when the iov_len was
-        // short; the pstate is regs[33] of the arm64 layout.
-        if let Arch::Arm64 = self.arch {
-            if bank.is_32on64_mode {
-                const PSR_MODE32_BIT: u64 = 0x10;
-                bank.regs[33] |= PSR_MODE32_BIT;
+                // A short iov_len means the kernel filled the 32-bit layout:
+                // the tracee runs in AArch32 state, and the C forces
+                // PSR_MODE32_BIT in pstate (regs[33]).
+                bank.is_32on64_mode = iov.iov_len < bank.regs.len() * std::mem::size_of::<u64>();
+                if bank.is_32on64_mode {
+                    const PSR_MODE32_BIT: u64 = 0x10;
+                    bank.regs[33] |= PSR_MODE32_BIT;
+                }
+            }
+            _ => {
+                // The other architectures read the one register file with
+                // PTRACE_GETREGS, and a 32-bit tracee is told by cs/ds.
+                let result = ptrace(
+                    GETREGS as u32,
+                    self.tracee.pid,
+                    std::ptr::null_mut(),
+                    bank.regs.as_mut_ptr() as *mut c_void,
+                );
+                if result < 0 {
+                    return Err(libc_errno());
+                }
+                // The fields `abi.h` reads: x86_64 `cs`/`ds` (words 17 and
+                // 23 of `struct user_regs_struct`), or arm64 `pstate`.
+                let abi_bank = abi_rs::RegBank {
+                    cs: bank.regs[17],
+                    ds: bank.regs[23],
+                    pstate: bank.regs[33],
+                };
+                bank.is_32on64_mode = abi_rs::is_32on64_mode(abi_arch(self.arch), abi_bank);
             }
         }
         Ok(())
@@ -117,16 +148,27 @@ impl RegisterIo for LiveRegisterIo {
             }
         }
 
-        let mut iov = libc::iovec {
-            iov_base: bank.regs.as_ptr() as *mut c_void,
-            iov_len: bank.regs.len() * std::mem::size_of::<u64>(),
+        // The other architectures write the one register file with
+        // PTRACE_SETREGS, as the C does.
+        let result = if let Arch::Arm64 = self.arch {
+            let mut iov = libc::iovec {
+                iov_base: bank.regs.as_ptr() as *mut c_void,
+                iov_len: bank.regs.len() * std::mem::size_of::<u64>(),
+            };
+            ptrace(
+                SETREGSET as u32,
+                self.tracee.pid,
+                NT_PRSTATUS as *mut c_void,
+                &mut iov as *mut libc::iovec as *mut c_void,
+            )
+        } else {
+            ptrace(
+                SETREGS as u32,
+                self.tracee.pid,
+                std::ptr::null_mut(),
+                bank.regs.as_ptr() as *mut c_void,
+            )
         };
-        let result = ptrace(
-            SETREGSET as u32,
-            self.tracee.pid,
-            NT_PRSTATUS as *mut c_void,
-            &mut iov as *mut libc::iovec as *mut c_void,
-        );
         if result < 0 {
             return Err(libc_errno());
         }
@@ -274,16 +316,36 @@ mod tests {
         pid
     }
 
+    /// The architecture of the machine running the tests (the live layer is
+    /// only exercised on the two 64-bit hosts the port runs on).
+    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
     #[test]
     fn the_live_layer_works_on_real_tracees() {
+        const HOST_ARCH: Arch = if cfg!(target_arch = "aarch64") {
+            Arch::Arm64
+        } else {
+            Arch::X86_64
+        };
+        /// The same, for the ABI crate.
+        const HOST_ABI_ARCH: abi_rs::Arch = if cfg!(target_arch = "aarch64") {
+            abi_rs::Arch::Arm64
+        } else {
+            abi_rs::Arch::X86_64
+        };
+        /// The words of the host's `struct user_regs_struct`.
+        const HOST_REGSET_WORDS: usize = if cfg!(target_arch = "aarch64") {
+            34
+        } else {
+            27
+        };
         let _live = live_guard();
         // fetch_and_push_the_registers_of_a_real_tracee
         {
             let pid = traced_child();
             let tracee = LiveTracee { pid };
-            let mut io = LiveRegisterIo::new(tracee, Arch::Arm64);
+            let mut io = LiveRegisterIo::new(tracee, HOST_ARCH);
 
-            let mut regs = Tracee::new(Arch::Arm64);
+            let mut regs = Tracee::new(HOST_ARCH);
             assert_eq!(io.fetch_regs(&mut regs), Ok(()));
 
             // The syscall number of a stopped process is readable; change one
@@ -306,8 +368,8 @@ mod tests {
 
             // Read the child's executable header: /proc/<pid>/exe is mapped at a
             // known address?  Instead read the stack word at sp, which is mapped.
-            let mut io = LiveRegisterIo::new(tracee, Arch::Arm64);
-            let mut regs = Tracee::new(Arch::Arm64);
+            let mut io = LiveRegisterIo::new(tracee, HOST_ARCH);
+            let mut regs = Tracee::new(HOST_ARCH);
             assert_eq!(io.fetch_regs(&mut regs), Ok(()));
             let sp = regs.peek_reg(RegVersion::Current, Reg::StackPointer);
             let mut word = [0u8; 8];
@@ -352,11 +414,11 @@ mod tests {
             use ptrace_rs::PtraceHooks;
 
             let pid = traced_child();
-            let mut hooks = LivePtraceHooks::new(LiveTracee { pid }, abi_rs::Arch::Arm64);
+            let mut hooks = LivePtraceHooks::new(LiveTracee { pid }, HOST_ABI_ARCH);
 
             // Peek a word of the child's stack through PTRACE_PEEKDATA.
-            let mut io = LiveRegisterIo::new(LiveTracee { pid }, reg_rs::Arch::Arm64);
-            let mut regs = Tracee::new(reg_rs::Arch::Arm64);
+            let mut io = LiveRegisterIo::new(LiveTracee { pid }, HOST_ARCH);
+            let mut regs = Tracee::new(HOST_ARCH);
             assert_eq!(io.fetch_regs(&mut regs), Ok(()));
             let sp = regs.peek_reg(RegVersion::Current, Reg::StackPointer);
             let word = hooks.peek_word(sp).expect("the stack word");
@@ -369,15 +431,19 @@ mod tests {
             let siginfo = hooks.ptrace_getsiginfo(pid as i64).expect("siginfo");
             assert_eq!(siginfo.len(), ptrace_rs::SIGINFO_SIZE);
             assert_eq!(hooks.ptrace_setsiginfo(pid as i64, &siginfo), Ok(()));
-            // PTRACE_GETREGS/SETREGS are x86-only, so they are not called
-            // here: this host is aarch64.
+            // PTRACE_GETREGS/SETREGS are the x86 register file: they are
+            // exercised by `ptrace_getregs` on x86_64 hosts only.
+            if cfg!(target_arch = "x86_64") {
+                let (_, size) = hooks.ptrace_getregs(pid as i64).expect("regs");
+                assert_eq!(size, std::mem::size_of::<ptrace_rs::UserRegs>());
+            }
 
-            // The register set of arm64: the general registers.
-            let mut buffer = vec![0u8; 34 * 8];
+            // The register set of the host: the general registers.
+            let mut buffer = vec![0u8; HOST_REGSET_WORDS * 8];
             let len = hooks
                 .ptrace_getregset(pid as i64, 1, &mut buffer)
                 .expect("regset");
-            assert_eq!(len, 34 * 8);
+            assert_eq!(len, HOST_REGSET_WORDS * 8);
             assert_eq!(hooks.ptrace_setregset(pid as i64, 1, &buffer), Ok(()));
 
             // An unknown pid is an error, not a panic.
