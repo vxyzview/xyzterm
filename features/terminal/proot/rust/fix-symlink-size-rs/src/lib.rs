@@ -7007,10 +7007,11 @@ pub enum SysexitEndAction {
         sixteen_bits: bool,
     },
     /// fstat(2) was turned into a readlinkat(2) by the enter stage, and the
-    /// link was read: poke 0 in SYSARG_RESULT, then either chain
+    /// link was read: poke 0 in SYSARG_RESULT, then chain `sysnum` with
+    /// `(fd, statbuf_sysarg)`: the original fstat again when `path` is
+    /// `None` (the path is relative or deleted), or else
     /// `newfstatat(AT_FDCWD, path_address, statbuf_sysarg, 0)` after writing
-    /// `path` at `path_address` (`path` is `Some`), or chain the original
-    /// fstat again (`path` is `None`: the path is relative or deleted).
+    /// the NUL-terminated `path` at `path_address`.
     ChainStat {
         path_address: u64,
         path: Option<Vec<u8>>,
@@ -7148,17 +7149,28 @@ pub fn dispatch_sysexit_end(context: SysexitEndContext) -> SysexitEndAction {
         if result as usize >= PATH_MAX {
             return SysexitEndAction::Answer(ENAMETOOLONG as i64 as u64);
         }
-        let path = match memory.read_data(modified_arg3, result as usize) {
+        let mut path = match memory.read_data(modified_arg3, result as usize) {
             Ok(path) => path,
             Err(status) => return SysexitEndAction::Answer(status as i64 as u64),
         };
         // A relative path (not in the guestfs) or a deleted file: the
-        // original fstat is chained instead.
+        // original fstat is chained instead, on the descriptor.
         let usable = path.first() == Some(&b'/')
             && !(path.len() >= DELETED.len() && path.ends_with(DELETED));
+        if !usable {
+            return SysexitEndAction::ChainStat {
+                path_address: modified_arg3,
+                path: None,
+                sysnum: original_sysnum,
+                fd: original_args[0],
+                statbuf_sysarg,
+            };
+        }
+        // The C terminates the path it writes: path[result] = '\0'.
+        path.push(0);
         return SysexitEndAction::ChainStat {
             path_address: modified_arg3,
-            path: if usable { Some(path) } else { None },
+            path: Some(path),
             sysnum: newfstatat_sysnum,
             fd: original_args[0],
             statbuf_sysarg,
@@ -7396,7 +7408,8 @@ mod sysexit_end_tests {
             dispatch_sysexit_end(ctx),
             SysexitEndAction::ChainStat {
                 path_address: 0x3000,
-                path: Some(b"/work/file".to_vec()),
+                // The C terminates the path it writes back.
+                path: Some(b"/work/file\0".to_vec()),
                 sysnum: Sysnum::newfstatat,
                 fd: 7,
                 statbuf_sysarg: 0x2000,
@@ -7418,7 +7431,8 @@ mod sysexit_end_tests {
                 SysexitEndAction::ChainStat {
                     path_address: 0x3000,
                     path: None,
-                    sysnum: Sysnum::newfstatat,
+                    // The original fstat again, on the descriptor.
+                    sysnum: Sysnum::fstat64,
                     fd: 7,
                     statbuf_sysarg: 0x2000,
                 }
