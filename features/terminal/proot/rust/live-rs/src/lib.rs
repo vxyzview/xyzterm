@@ -240,6 +240,29 @@ fn libc_errno() -> i32 {
     std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
 }
 
+/// `uname(2)`'s release, e.g. "3.1.10-android".
+pub fn kernel_release() -> Option<String> {
+    // SAFETY: utsname is plain data, fully filled by the kernel.
+    let mut utsname: libc::utsname = unsafe { std::mem::zeroed() };
+    // SAFETY: a live utsname.
+    if unsafe { libc::uname(&mut utsname) } < 0 {
+        return None;
+    }
+    // SAFETY: `release` is a NUL-terminated array of the live utsname.
+    let release = unsafe { std::ffi::CStr::from_ptr(utsname.release.as_ptr()) };
+    String::from_utf8(release.to_bytes().to_vec()).ok()
+}
+
+/// `kernel_supports_ptrace_event_seccomp()` (`tracee/event.c`): whether the
+/// kernel generates `PTRACE_EVENT_SECCOMP` stops (Linux >= 3.5). Assumed
+/// supported when `uname(2)` fails, as the C does.
+pub fn kernel_supports_ptrace_event_seccomp() -> bool {
+    match kernel_release() {
+        Some(release) => event_rs::port::kernel_supports_ptrace_event_seccomp(&release),
+        None => true,
+    }
+}
+
 /// The process creation of `launch_process()` (`tracee/event.c`): fork, and
 /// in the child restore the default SIGPIPE disposition, ask to be traced,
 /// stop for the tracer, run `before_exec` (the seccomp filter, when it is
@@ -374,6 +397,17 @@ mod tests {
     /// The architecture of the machine running the tests (the live layer is
     /// only exercised on the two 64-bit hosts the port runs on).
     #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+    #[test]
+    fn the_kernel_release_is_read() {
+        let release = kernel_release().expect("uname(2) works");
+        assert!(
+            release.starts_with(|c: char| c.is_ascii_digit()),
+            "{release}"
+        );
+        // Every kernel the tests run on is new enough for PTRACE_EVENT_SECCOMP.
+        assert!(kernel_supports_ptrace_event_seccomp());
+    }
+
     #[test]
     fn the_live_layer_works_on_real_tracees() {
         const HOST_ARCH: Arch = if cfg!(target_arch = "aarch64") {
