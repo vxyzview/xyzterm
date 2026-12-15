@@ -39,12 +39,15 @@ fn ported_cli(argv: &[OsString]) -> Option<ExitCode> {
     let environment = cli_rs::proot::Environment::from_vars(
         std::env::vars().map(|(name, value)| format!("{name}={value}")),
     );
-    let mut state = cli_rs::proot::ProotState::new("proot", environment);
+    let mut state =
+        cli_rs::proot::ProotState::new("proot", environment, Box::new(cli_rs::proot::LiveFs));
     // main() sets the verboseness from PROOT_VERBOSE before parsing.
-    if let Some(verbose) = std::env::var("PROOT_VERBOSE").ok() {
-        if let Ok(level) = verbose.trim().parse::<i32>() {
-            state.config.verbose = level;
-        }
+    if let Ok(level) = std::env::var("PROOT_VERBOSE")
+        .unwrap_or_default()
+        .trim()
+        .parse::<i32>()
+    {
+        state.config.verbose = level;
     }
 
     let status = cli_rs::proot::parse_argv(&mut state, &argv);

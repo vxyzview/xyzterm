@@ -110,6 +110,35 @@ impl Environment {
     }
 }
 
+/// What the option handlers do to the file system: the C's `realpath2()` and
+/// `getcwd2()`. The whole-app runtime provides the real one; a test can
+/// answer with a fake.
+pub trait ProotFs {
+    /// `realpath2(tracee, resolved, input, deref_final)`: the canonical host
+    /// path, or -errno.
+    fn realpath2(&mut self, path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32>;
+    /// `getcwd2(tracee, path)`.
+    fn getcwd2(&mut self) -> Result<Vec<u8>, i32>;
+}
+
+/// The host file system, as the CLI reaches it while no tracee exists:
+/// [`path_rs::port::realpath2`] and this process's cwd.
+#[derive(Default)]
+pub struct LiveFs;
+
+impl ProotFs for LiveFs {
+    fn realpath2(&mut self, path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32> {
+        path_rs::port::realpath2(path, deref_final)
+    }
+
+    fn getcwd2(&mut self) -> Result<Vec<u8>, i32> {
+        use std::os::unix::ffi::OsStrExt;
+        std::env::current_dir()
+            .map(|path| path.as_os_str().as_bytes().to_vec())
+            .map_err(|error| -error.raw_os_error().unwrap_or(0))
+    }
+}
+
 /// The state a handler works on: the [`Config`], the [`Environment`], and
 /// the tracee's extensions (the C's `tracee->extensions`).
 pub struct ProotState {
@@ -120,15 +149,18 @@ pub struct ProotState {
     /// The extensions initialized by the options, in the C's list order
     /// (most recently initialized first, as the C inserts at the head).
     pub extensions: Extensions,
+    /// What the handlers reach the file system through.
+    pub fs: Box<dyn ProotFs>,
 }
 
 impl ProotState {
     /// A state for `tool_name` with no extension yet.
-    pub fn new(tool_name: &str, environment: Environment) -> Self {
+    pub fn new(tool_name: &str, environment: Environment, fs: Box<dyn ProotFs>) -> Self {
         Self {
             config: Config::new(tool_name),
             environment,
             extensions: Extensions::new(),
+            fs,
         }
     }
 }
@@ -167,14 +199,51 @@ impl crate::UsageOption for ProotOption {
     }
 }
 
-/// `handle_option_r()`: `chroot $PATH` is `mount --bind $PATH /`.
-pub fn handle_option_r(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
-    let value = value.unwrap_or("");
-    state.config.rootfs = Some(value.to_string());
+/// `new_binding(tracee, host, guest, true)`: remember a binding the user
+/// asked for, after checking the host path exists (`realpath2()`); a missing
+/// one is a warning (unless PROOT_IGNORE_MISSING_BINDINGS) and fails the
+/// option, as the C's NULL return does.
+fn new_binding(state: &mut ProotState, host: &str, guest: ::core::option::Option<&str>) -> Status {
+    // /proc/self is special: the kernel resolves it at syscall time,
+    // relative to the tracee, never realpath(3) at init time relative to
+    // proot.
+    let is_proc_self = host.starts_with("/proc/self")
+        && matches!(host.as_bytes().get("/proc/self".len()), None | Some(b'/'));
+    if !is_proc_self {
+        if let Err(status) = state.fs.realpath2(host.as_bytes(), true) {
+            if state
+                .environment
+                .get("PROOT_IGNORE_MISSING_BINDINGS")
+                .is_none()
+            {
+                state.config.note(
+                    crate::Severity::Warning,
+                    crate::Origin::Internal,
+                    format!(
+                        "can't sanitize binding \"{host}\": {}",
+                        replace_rs::strerror(-status)
+                    ),
+                );
+            }
+            return -1;
+        }
+    }
+
     state
         .config
         .user_bindings
-        .push((value.to_string(), Some("/".to_string())));
+        .push((host.to_string(), guest.map(str::to_string)));
+    0
+}
+
+/// `handle_option_r()`: `chroot $PATH` is `mount --bind $PATH /`.
+pub fn handle_option_r(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
+    let value = value.unwrap_or("");
+    let status = new_binding(state, value, Some("/"));
+    if status < 0 {
+        return status;
+    }
+    state.config.rootfs = Some(value.to_string());
     0
 }
 
@@ -182,13 +251,9 @@ pub fn handle_option_r(state: &mut ProotState, value: ::core::option::Option<&st
 pub fn handle_option_b(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
     let value = value.unwrap_or("");
     match value.split_once(':') {
-        Some((host, guest)) => state
-            .config
-            .user_bindings
-            .push((host.to_string(), Some(guest.to_string()))),
-        None => state.config.user_bindings.push((value.to_string(), None)),
+        Some((host, guest)) => new_binding(state, host, Some(guest)),
+        None => new_binding(state, value, None),
     }
-    0
 }
 
 /// `handle_option_q()`: split `command` on spaces, like the C's loop, then
@@ -1080,6 +1145,33 @@ pub fn tool_name() -> &'static str {
     "proot"
 }
 
+/// A file system for the tests: every path exists, except under `missing`.
+#[cfg(test)]
+#[derive(Default)]
+struct FakeFs {
+    missing: Vec<Vec<u8>>,
+    cwd: Vec<u8>,
+}
+
+#[cfg(test)]
+impl ProotFs for FakeFs {
+    fn realpath2(&mut self, path: &[u8], _deref_final: bool) -> Result<Vec<u8>, i32> {
+        if self
+            .missing
+            .iter()
+            .any(|missing| path.starts_with(missing.as_slice()))
+        {
+            Err(-2) // -ENOENT
+        } else {
+            Ok(path.to_vec())
+        }
+    }
+
+    fn getcwd2(&mut self) -> Result<Vec<u8>, i32> {
+        Ok(self.cwd.clone())
+    }
+}
+
 #[cfg(test)]
 mod startup_tests {
     use super::*;
@@ -1147,7 +1239,11 @@ mod startup_tests {
     }
 
     fn state() -> ProotState {
-        ProotState::new("proot", Environment::from_vars(["HOME=/home/user"]))
+        ProotState::new(
+            "proot",
+            Environment::from_vars(["HOME=/home/user"]),
+            Box::new(FakeFs::default()),
+        )
     }
 
     #[test]
@@ -1261,6 +1357,7 @@ mod tests {
         ProotState::new(
             "proot",
             Environment::from_vars(["HOME=/home/user", "PATH=/bin:/usr/bin"]),
+            Box::new(FakeFs::default()),
         )
     }
 
@@ -1283,6 +1380,49 @@ mod tests {
                 Some("/".to_string())
             )]
         );
+    }
+
+    #[test]
+    fn a_missing_binding_is_warned_about() {
+        let fs = FakeFs {
+            missing: vec![b"/nonexistent".to_vec()],
+            cwd: Vec::new(),
+        };
+        let mut state = ProotState::new(
+            "proot",
+            Environment::from_vars(Vec::<String>::new()),
+            Box::new(fs),
+        );
+        // The C's new_binding() fails, so the option does.
+        assert_eq!(handle_option_r(&mut state, Some("/nonexistent")), -1);
+        assert_eq!(state.config.notes.len(), 1);
+        assert!(state.config.notes[0]
+            .message
+            .contains("can't sanitize binding \"/nonexistent\""));
+        assert!(state.config.user_bindings.is_empty());
+        assert_eq!(state.config.rootfs, None);
+
+        // PROOT_IGNORE_MISSING_BINDINGS silences the warning; it still fails.
+        let fs = FakeFs {
+            missing: vec![b"/nonexistent".to_vec()],
+            cwd: Vec::new(),
+        };
+        let mut state = ProotState::new(
+            "proot",
+            Environment::from_vars(["PROOT_IGNORE_MISSING_BINDINGS=1"]),
+            Box::new(fs),
+        );
+        assert_eq!(handle_option_r(&mut state, Some("/nonexistent")), -1);
+        assert!(state.config.notes.is_empty());
+
+        // -b checks its host part too.
+        let fs = FakeFs {
+            missing: vec![b"/gone".to_vec()],
+            cwd: Vec::new(),
+        };
+        let mut state = ProotState::new("proot", Environment::default(), Box::new(fs));
+        assert_eq!(handle_option_b(&mut state, Some("/gone:/x")), -1);
+        assert_eq!(state.config.notes.len(), 1);
     }
 
     #[test]
@@ -1582,7 +1722,7 @@ mod extension_tests {
     use super::*;
 
     fn new_state() -> ProotState {
-        ProotState::new("proot", Environment::default())
+        ProotState::new("proot", Environment::default(), Box::new(FakeFs::default()))
     }
 
     #[test]
