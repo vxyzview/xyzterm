@@ -58,6 +58,9 @@ pub trait ExitRegs {
     /// `peek_reg(tracee, version, reg)`, `original` selecting the ORIGINAL
     /// bank.
     fn peek(&self, original: bool, reg: ExitReg) -> u64;
+    /// `peek_reg(tracee, MODIFIED, reg)`: the bank the enter stage left (on
+    /// ARM the result aliases SYSARG_1 in CURRENT).
+    fn peek_modified(&self, reg: ExitReg) -> u64;
     /// `poke_reg(tracee, reg, value)`.
     fn poke(&mut self, reg: ExitReg, value: u64);
 }
@@ -65,11 +68,12 @@ pub trait ExitRegs {
 /// The registers `translate_syscall_exit()` uses.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ExitReg {
-    /// `SYSARG_1` .. `SYSARG_4`, `SYSARG_RESULT`.
+    /// `SYSARG_1` .. `SYSARG_4`, `SYSARG_6` and `SYSARG_RESULT`.
     Arg1,
     Arg2,
     Arg3,
     Arg4,
+    Arg6,
     Result,
 }
 
@@ -197,7 +201,7 @@ pub fn statfs_exit<T: ExitTracee>(tracee: &mut T, result: i32, is_statfs64: bool
         }
     };
 
-    let address = tracee.regs().peek(false, ExitReg::Arg1);
+    let address = tracee.regs().peek_modified(ExitReg::Arg1);
     let statfs_path = match tracee.read_path(address) {
         Ok(path) => path,
         Err(_) => {
@@ -322,7 +326,9 @@ where
 
     // Get the old path, then convert it to the same "point-of-view" as the
     // guest cwd.
-    let old_address = tracee.regs().peek(false, old_reg);
+    // MODIFIED: on ARM the result aliases SYSARG_1, so CURRENT no longer holds
+    // the path the enter stage translated.
+    let old_address = tracee.regs().peek_modified(old_reg);
     let mut old_path = match read_path(tracee, old_address) {
         Ok(path) => path,
         Err(status) => return ExitAction::UpdateResult(status),
@@ -347,7 +353,7 @@ where
 
     // Get the new path, then convert it to the same "point-of-view" as the
     // guest cwd.
-    let new_address = tracee.regs().peek(false, new_reg);
+    let new_address = tracee.regs().peek_modified(new_reg);
     let mut new_path = match read_path(tracee, new_address) {
         Ok(path) => path,
         Err(status) => return ExitAction::UpdateResult(status),
@@ -413,13 +419,13 @@ where
         (
             tracee.regs().peek(true, ExitReg::Arg2),
             tracee.regs().peek(true, ExitReg::Arg3) as usize,
-            tracee.regs().peek(false, ExitReg::Arg1),
+            tracee.regs().peek_modified(ExitReg::Arg1),
         )
     } else {
         (
             tracee.regs().peek(true, ExitReg::Arg3),
             tracee.regs().peek(true, ExitReg::Arg4) as usize,
-            tracee.regs().peek(false, ExitReg::Arg2),
+            tracee.regs().peek_modified(ExitReg::Arg2),
         )
     };
     let max_size = max_size.min(PATH_MAX);
@@ -430,8 +436,8 @@ where
 
     // The kernel does NOT put the NULL terminating byte for readlink(2).
     let mut referee = vec![0u8; old_size];
-    if tracee.read_data(output, &mut referee).is_err() {
-        return ExitAction::Done;
+    if let Err(status) = tracee.read_data(output, &mut referee) {
+        return ExitAction::UpdateResult(status);
     }
     referee.push(0);
 
@@ -460,11 +466,12 @@ where
         }
         proc_fd.pid = tracee.pid();
         proc_fd.fd = dirfd;
-        proc_fd.host_path = match readlink_proc_pid_fd(tracee.pid(), dirfd) {
+        // The C reads the descriptor's path into the referee buffer.
+        referee = match readlink_proc_pid_fd(tracee.pid(), dirfd) {
             Ok(path) => path,
             Err(status) => return ExitAction::UpdateResult(status),
         };
-        referer = proc_fd.host_path.clone();
+        referer = referee.clone();
     } else {
         // Note the descriptor when the tracee read the content of
         // "/proc/<PID>/fd/<FD>".
@@ -486,6 +493,10 @@ where
             }
         }
     }
+
+    // The C's host_path aliases the referee buffer: the extension sees what
+    // it holds now.
+    proc_fd.host_path = referee.clone();
 
     // Let extensions report another path for this descriptor.
     if proc_fd.fd >= 0 {
@@ -524,16 +535,13 @@ where
     let new_size;
     if (status as usize) < max_size {
         new_size = status - 1;
-        if tracee
-            .write_data(output, &referee[..status as usize])
-            .is_err()
-        {
-            return ExitAction::Done;
+        if let Err(status) = tracee.write_data(output, &referee[..status as usize]) {
+            return ExitAction::UpdateResult(status);
         }
     } else {
         new_size = max_size as i32;
-        if tracee.write_data(output, &referee[..max_size]).is_err() {
-            return ExitAction::Done;
+        if let Err(status) = tracee.write_data(output, &referee[..max_size]) {
+            return ExitAction::UpdateResult(status);
         }
     }
 
@@ -603,6 +611,9 @@ pub trait ExitHost: ExitTracee {
     /// The `PR_socket`, `PR_bind`, `PR_connect`, `PR_recvfrom`, `PR_recvmsg`,
     /// `PR_recvmmsg`, `PR_socketcall` and `PR_sendmmsg` cases.
     fn socket_exit(&mut self, sysnum: i32) -> i32;
+    /// `translate_socketcall_exit(tracee, sock_addr, size_addr, max_size)`:
+    /// the C's status (the address the tracee gave is translated back).
+    fn translate_socketcall_exit(&mut self, sock_addr: u64, size_addr: u64, max_size: u64) -> i32;
     /// The `PR_open`, `PR_openat` and `PR_openat2` case (the auxv tracking).
     fn open_exit(&mut self, sysnum: i32);
     /// The `PR_read` case (the auxv patch).
@@ -650,9 +661,10 @@ pub fn translate_syscall_exit<H: ExitHost>(tracee: &mut H) {
     }
 
     // If proot changed the syscall to PR_void during enter, keep the syscall
-    // result set during entry.
+    // result set during entry: the kernel may have overwritten it, the enter
+    // stage left it in MODIFIED.
     if tracee.is_voided_syscall_modified() {
-        let result = tracee.syscall_result();
+        let result = tracee.peek_modified(ExitReg::Result) as i64;
         tracee.poke_result(result);
     }
 
@@ -735,6 +747,30 @@ pub fn translate_syscall_exit<H: ExitHost>(tracee: &mut H) {
                 tracee.prctl_exit();
                 ExitAction::Done
             }
+            name @ ("accept" | "accept4" | "getsockname" | "getpeername") => {
+                // Nothing special to do if no sockaddr was specified.
+                if (name == "accept" || name == "accept4")
+                    && tracee.regs().peek(true, ExitReg::Arg2) == 0
+                {
+                    ExitAction::Done
+                } else if tracee.syscall_result() < 0 {
+                    // Error reported by the kernel.
+                    ExitAction::Done
+                } else {
+                    let sock_addr = tracee.regs().peek(true, ExitReg::Arg2);
+                    // The enter stage kept the max size in SYSARG_6, and on
+                    // ARM the kernel's result aliases SYSARG_1..3 in CURRENT.
+                    let size_addr = tracee.regs().peek_modified(ExitReg::Arg3);
+                    let max_size = tracee.regs().peek_modified(ExitReg::Arg6);
+                    let status = tracee.translate_socketcall_exit(sock_addr, size_addr, max_size);
+                    if status < 0 {
+                        ExitAction::UpdateResult(status)
+                    } else {
+                        // Don't overwrite the syscall result.
+                        ExitAction::Done
+                    }
+                }
+            }
             "socket" | "bind" | "connect" | "recvfrom" | "recvmsg" | "recvmmsg"
             | "recvmmsg_time64" | "socketcall" | "sendmmsg" => {
                 ExitAction::UpdateResult(tracee.socket_exit(sysnum as i32))
@@ -748,11 +784,10 @@ pub fn translate_syscall_exit<H: ExitHost>(tracee: &mut H) {
                 ExitAction::Done
             }
             "chroot" => ExitAction::UpdateResult(tracee.chroot_exit()),
-            "uname" if tracee.is_abi2() => {
+            "uname" if cfg!(target_arch = "x86_64") && tracee.is_abi2() => {
                 // x86_64 only: the kernel reports "x86_64" where a 32-bit
                 // program expects "i686".
-                uname_exit(tracee);
-                ExitAction::UpdateResult(0)
+                uname_exit(tracee, tracee.syscall_result() as i32)
             }
             _ => ExitAction::Done,
         },
@@ -803,20 +838,29 @@ fn finish_exit<H: ExitHost>(tracee: &mut H) {
 
 /// The `PR_uname` case of x86_64: a 32-bit program (ABI_2) is told it runs on
 /// an i686 machine.
-fn uname_exit<H: ExitHost>(tracee: &mut H) {
+fn uname_exit<H: ExitHost>(tracee: &mut H, result: i32) -> ExitAction {
     // struct utsname is 6 fields of 65 bytes.
     const UTSNAME_SIZE: usize = 6 * 65;
     const MACHINE_OFFSET: usize = 4 * 65;
     const MACHINE_SIZE: usize = 65;
 
+    // Error reported by the kernel: left as is.
+    if result < 0 {
+        return ExitAction::Done;
+    }
+
     let address = tracee.regs().peek(true, ExitReg::Arg1);
     let mut buffer = [0u8; UTSNAME_SIZE];
-    if tracee.read_data(address, &mut buffer).is_err() {
-        return;
+    if let Err(status) = tracee.read_data(address, &mut buffer) {
+        return ExitAction::UpdateResult(status);
     }
     buffer[MACHINE_OFFSET..MACHINE_OFFSET + MACHINE_SIZE].fill(0);
     buffer[MACHINE_OFFSET..MACHINE_OFFSET + 4].copy_from_slice(b"i686");
-    let _ = tracee.write_data(address, &buffer);
+    if let Err(status) = tracee.write_data(address, &buffer) {
+        return ExitAction::UpdateResult(status);
+    }
+    // The C pokes 0 on success.
+    ExitAction::UpdateResult(0)
 }
 
 /// The host `readlink(2)` as [`readlink_exit`] takes it: fills the buffer
@@ -893,8 +937,9 @@ mod tests {
 
     #[derive(Default)]
     struct FakeRegs {
-        original: [u64; 5],
-        current: [u64; 5],
+        original: [u64; 6],
+        current: [u64; 6],
+        modified: [u64; 6],
     }
 
     fn index(reg: ExitReg) -> usize {
@@ -903,7 +948,8 @@ mod tests {
             ExitReg::Arg2 => 1,
             ExitReg::Arg3 => 2,
             ExitReg::Arg4 => 3,
-            ExitReg::Result => 4,
+            ExitReg::Arg6 => 4,
+            ExitReg::Result => 5,
         }
     }
 
@@ -914,6 +960,10 @@ mod tests {
             } else {
                 self.current[index(reg)]
             }
+        }
+
+        fn peek_modified(&self, reg: ExitReg) -> u64 {
+            self.modified[index(reg)]
         }
 
         fn poke(&mut self, reg: ExitReg, value: u64) {
@@ -995,8 +1045,8 @@ mod tests {
         // The two paths, one after the other in memory.
         let old_at = 0u64;
         let new_at = b"/root/home/user\0".len() as u64;
-        tracee.regs.current[index(ExitReg::Arg1)] = old_at;
-        tracee.regs.current[index(ExitReg::Arg2)] = new_at;
+        tracee.regs.modified[index(ExitReg::Arg1)] = old_at;
+        tracee.regs.modified[index(ExitReg::Arg2)] = new_at;
         tracee.memory = b"/root/home/user\0/root/home/other\0".to_vec();
 
         // The host paths are detranslated as they are (the root is "/").
@@ -1186,7 +1236,7 @@ mod tests {
 
         tracee.regs.original[index(ExitReg::Arg2)] = 0x200;
         tracee.regs.original[index(ExitReg::Arg3)] = 128;
-        tracee.regs.current[index(ExitReg::Arg1)] = 0x200 + target.len() as u64;
+        tracee.regs.modified[index(ExitReg::Arg1)] = 0x200 + target.len() as u64;
 
         let action = readlink_exit(
             &mut tracee,
@@ -1215,7 +1265,7 @@ mod tests {
         tracee.memory = memory;
         tracee.regs.original[index(ExitReg::Arg2)] = 0x100;
         tracee.regs.original[index(ExitReg::Arg3)] = 7; // exactly the content size
-        tracee.regs.current[index(ExitReg::Arg1)] = 0x100 + 7;
+        tracee.regs.modified[index(ExitReg::Arg1)] = 0x100 + 7;
 
         let action = readlink_exit(
             &mut tracee,
@@ -1284,6 +1334,9 @@ mod tests {
         status: i32,
         events: Vec<ExitEvent>,
         modified: bool,
+        /// The calls `translate_socketcall_exit()` got, and its answer.
+        socketcall: Vec<(u64, u64, u64)>,
+        socketcall_result: i32,
     }
 
     impl ExitTracee for Driver {
@@ -1379,6 +1432,15 @@ mod tests {
         fn socket_exit(&mut self, _sysnum: i32) -> i32 {
             0
         }
+        fn translate_socketcall_exit(
+            &mut self,
+            sock_addr: u64,
+            size_addr: u64,
+            max_size: u64,
+        ) -> i32 {
+            self.socketcall.push((sock_addr, size_addr, max_size));
+            self.socketcall_result
+        }
         fn open_exit(&mut self, _sysnum: i32) {}
         fn read_exit(&mut self) {}
         fn chroot_exit(&mut self) -> i32 {
@@ -1398,6 +1460,36 @@ mod tests {
             result,
             ..Driver::default()
         }
+    }
+
+    #[test]
+    fn the_accept_exit_translates_the_sockaddr_back() {
+        // accept(2) without a sockaddr: nothing.
+        let mut tracee = driver(sysnum_rs::sysnum::Sysnum::accept as i32, 5);
+        translate_syscall_exit(&mut tracee);
+        assert!(tracee.socketcall.is_empty());
+
+        // With one: ORIGINAL Arg2 is the address, MODIFIED Arg3/Arg6 the
+        // sizes the enter stage left (the result aliases them in CURRENT).
+        tracee.inner.regs.original[index(ExitReg::Arg2)] = 0x1000;
+        tracee.inner.regs.modified[index(ExitReg::Arg3)] = 0x2000;
+        tracee.inner.regs.modified[index(ExitReg::Arg6)] = 128;
+        translate_syscall_exit(&mut tracee);
+        assert_eq!(tracee.socketcall, [(0x1000, 0x2000, 128)]);
+        // The syscall result is not overwritten.
+        assert_eq!(tracee.result, 5);
+
+        // A translation error becomes the result.
+        tracee.socketcall_result = -14;
+        translate_syscall_exit(&mut tracee);
+        assert_eq!(tracee.result, -14);
+
+        // A kernel error is left alone (getsockname(2) has no sockaddr check).
+        let mut tracee = driver(sysnum_rs::sysnum::Sysnum::getsockname as i32, -9);
+        tracee.inner.regs.original[index(ExitReg::Arg2)] = 0x1000;
+        translate_syscall_exit(&mut tracee);
+        assert!(tracee.socketcall.is_empty());
+        assert_eq!(tracee.result, -9);
     }
 
     #[test]

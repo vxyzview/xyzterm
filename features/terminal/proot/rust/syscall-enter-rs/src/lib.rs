@@ -41,8 +41,28 @@ pub const RLIMIT_STACK: u64 = 3;
 pub const CLONE_NEWNS: u64 = 0x0002_0000;
 /// `CLONE_NEWNET`.
 pub const CLONE_NEWNET: u64 = 0x4000_0000;
-/// `CLONE_NS_MASK`.
-pub const CLONE_NS_MASK: u64 = CLONE_NEWNS | CLONE_NEWNET;
+/// `CLONE_NEWUTS`.
+pub const CLONE_NEWUTS: u64 = 0x0400_0000;
+/// `CLONE_NEWIPC`.
+pub const CLONE_NEWIPC: u64 = 0x0800_0000;
+/// `CLONE_NEWUSER`.
+pub const CLONE_NEWUSER: u64 = 0x1000_0000;
+/// `CLONE_NEWPID`.
+pub const CLONE_NEWPID: u64 = 0x2000_0000;
+/// `CLONE_NEWCGROUP`.
+pub const CLONE_NEWCGROUP: u64 = 0x0200_0000;
+/// `CLONE_NEWTIME`.
+pub const CLONE_NEWTIME: u64 = 0x0000_0080;
+/// `CLONE_NS_MASK`: every namespace flag, stripped from clone(2) so it
+/// doesn't fail with EPERM where unprivileged namespaces are refused.
+pub const CLONE_NS_MASK: u64 = CLONE_NEWNS
+    | CLONE_NEWUTS
+    | CLONE_NEWIPC
+    | CLONE_NEWUSER
+    | CLONE_NEWPID
+    | CLONE_NEWNET
+    | CLONE_NEWCGROUP
+    | CLONE_NEWTIME;
 /// `OPEN_TREE_CLONE`.
 pub const OPEN_TREE_CLONE: u64 = 0x0000_0001;
 /// The name of the memfd Qt/QML uses for executable code.
@@ -208,9 +228,21 @@ pub trait EnterHost {
         let _ = (address, size, is_bind);
         (0, address, size)
     }
-    /// `fake_netlink_socket(tracee, fd)`: whether it was substituted.
-    fn fake_netlink_socket(&mut self, _fd: i32) -> bool {
-        false
+    /// `fake_netlink_socket(tracee, fd)`: the `port_id` of the AF_UNIX
+    /// socket substituted for `fd`, when it was.
+    fn fake_netlink_socket(&mut self, _fd: i32) -> Option<u32> {
+        None
+    }
+    /// `write_fake_netlink_sockname(tracee, addr_ptr, size_ptr, nl_pid)`: the
+    /// result the C pokes, or -errno (0 once the synthetic sockaddr_nl and
+    /// its size are written).
+    fn write_fake_netlink_sockname(
+        &mut self,
+        _address: u64,
+        _size_address: u64,
+        _port_id: u32,
+    ) -> i32 {
+        -38
     }
     /// `connect_fake_netlink_socket(tracee, sock, fd, socketcall)`.
     fn connect_fake_netlink_socket(&mut self, _fd: i32, _socketcall: bool) {}
@@ -368,16 +400,29 @@ fn simple_case<H: EnterHost>(
         return Some((0, None));
     }
 
-    // The "special" cases of the C, which only need the registers.
+    // The "special" cases of the C: accept(2) falls through to the
+    // getsockname(2) handling, with -EINVAL for a bad size pointer.
     if matches_sysnum(sysnum, "accept") || matches_sysnum(sysnum, "accept4") {
         // Nothing special to do if no sockaddr was specified.
         if regs.peek(true, Reg::Arg2) == 0 {
             return Some((0, None));
         }
-        return Some((remember_sockaddr_size(regs), None));
+        return Some((remember_sockaddr_size(host, regs, -22), None));
     }
     if matches_sysnum(sysnum, "getsockname") || matches_sysnum(sysnum, "getpeername") {
-        return Some((remember_sockaddr_size(regs), None));
+        // A socket substituted for AF_NETLINK hands back a synthetic
+        // sockaddr_nl, so callers like iproute2 don't reject the AF_UNIX
+        // address with "Wrong address length 2".
+        let fd = regs.peek(false, Reg::Arg1) as i32;
+        if let Some(port_id) = host.fake_netlink_socket(fd) {
+            let address = regs.peek(false, Reg::Arg2);
+            let size_address = regs.peek(false, Reg::Arg3);
+            let result = host.write_fake_netlink_sockname(address, size_address, port_id);
+            regs.poke(Reg::Result, result as i64 as u64);
+            regs.set_sysnum(syscall_rs::PR_VOID);
+            return Some((0, None));
+        }
+        return Some((remember_sockaddr_size(host, regs, 0), None));
     }
 
     // The syscalls whose only path argument is translated.
@@ -427,8 +472,7 @@ fn simple_case<H: EnterHost>(
         return Some((translate_sysarg(host, Reg::Arg1, Type::Symlink), None));
     }
 
-    // The dir_fd-based syscalls whose path argument is followed. Only
-    // faccessat2 has a flags argument among them, and it is the 4th.
+    // The dir_fd-based syscalls whose path argument is followed.
     if matches_sysnum(sysnum, "fchmodat")
         || matches_sysnum(sysnum, "faccessat")
         || matches_sysnum(sysnum, "futimesat")
@@ -437,7 +481,24 @@ fn simple_case<H: EnterHost>(
         return Some((translate_dir_fd_path(host, regs, None), None));
     }
     if matches_sysnum(sysnum, "faccessat2") {
-        return Some((translate_dir_fd_path(host, regs, Some(Reg::Arg4)), None));
+        // The C handles AT_EMPTY_PATH for it, then translates the final
+        // component (REGULAR) whatever its flags say.
+        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+        let mut path = match host.get_sysarg_path(Reg::Arg2) {
+            Ok(path) => path,
+            Err(status) => return Some((status, None)),
+        };
+        empty_path_at_cwd(
+            regs,
+            dir_fd,
+            &mut path,
+            Reg::Arg2,
+            regs.peek(false, Reg::Arg4),
+        );
+        return Some((
+            translate_path2(host, dir_fd, &path, Reg::Arg2, Type::Regular),
+            None,
+        ));
     }
 
     // The dir_fd-based syscalls with a flags argument: the final component
@@ -459,16 +520,23 @@ fn simple_case<H: EnterHost>(
         return Some((translate_dir_fd_path(host, regs, Some(flags)), None));
     }
 
-    // PR_inotify_add_watch: translate_path(tracee, path, dirfd,
-    // path, true)
+    // PR_inotify_add_watch: translate_sysarg(tracee, SYSARG_2, ...),
+    // relative to the cwd: SYSARG_1 is the inotify instance, not a dirfd.
+    // IN_DONT_FOLLOW keeps the final component (SYMLINK).
     if matches_sysnum(sysnum, "inotify_add_watch") {
-        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+        const IN_DONT_FOLLOW: u64 = 0x0200_0000;
+        let flags = regs.peek(false, Reg::Arg3);
+        let r#type = if flags & IN_DONT_FOLLOW != 0 {
+            Type::Symlink
+        } else {
+            Type::Regular
+        };
         let path = match host.get_sysarg_path(Reg::Arg2) {
             Ok(path) => path,
             Err(status) => return Some((status, None)),
         };
         return Some((
-            translate_path2(host, dir_fd, &path, Reg::Arg2, Type::Regular),
+            translate_path2(host, AT_FDCWD, &path, Reg::Arg2, r#type),
             None,
         ));
     }
@@ -667,11 +735,12 @@ fn simple_case<H: EnterHost>(
             if path.is_empty() {
                 return Some((-2, None));
             }
-            path.push(b'.');
-            if path.first() != Some(&b'/') {
-                path.insert(0, b'.');
-                path.insert(1, b'/');
+            // join_paths(2, oldpath, path, "."): the ending "." makes the
+            // kernel report an error when it is not a directory.
+            if path.last() != Some(&b'/') {
+                path.push(b'/');
             }
+            path.push(b'.');
             (path, AT_FDCWD)
         } else {
             (b".".to_vec(), regs.peek(false, Reg::Arg1) as i32)
@@ -703,7 +772,7 @@ fn simple_case<H: EnterHost>(
     // The netlink socket emulation of bind(2) and connect(2).
     if matches_sysnum(sysnum, "bind") || matches_sysnum(sysnum, "connect") {
         let fd = regs.peek(false, Reg::Arg1);
-        if host.fake_netlink_socket(fd as i32) {
+        if host.fake_netlink_socket(fd as i32).is_some() {
             host.connect_fake_netlink_socket(fd as i32, false);
             return Some((0, None));
         }
@@ -1176,18 +1245,37 @@ fn translate_dir_fd_path<H: EnterHost>(
 /// `getpeername(2)`: the size argument is both an input (the maximum) and an
 /// output (the actual size), so the exit stage is given the maximum in the
 /// 6th argument, which the kernel leaves alone.
-fn remember_sockaddr_size(regs: &mut dyn SyscallRegs) -> i32 {
-    let size = regs.peek(true, Reg::Arg3) as i32;
-    regs.poke(Reg::Arg6, size as u64);
-    0
+fn remember_sockaddr_size<H: EnterHost>(
+    host: &mut H,
+    regs: &mut dyn SyscallRegs,
+    forced_errno: i32,
+) -> i32 {
+    // PEEK_WORD(peek_reg(ORIGINAL, SYSARG_3), special ? -EINVAL : 0): the
+    // size is at the address of the 3rd argument, not the address itself.
+    let address = regs.peek(true, Reg::Arg3);
+    match host.peek_word(address) {
+        Ok(size) => {
+            regs.poke(Reg::Arg6, size);
+            0
+        }
+        Err(status) => {
+            if forced_errno != 0 {
+                forced_errno
+            } else {
+                status
+            }
+        }
+    }
 }
 
-/// `chop_finality(path)`: remove the trailing "/" or "/.".
+/// `chop_finality(path)`: remove the trailing "/" or "/.", "/" and "/."
+/// becoming "/" (a name that merely ends with a dot is left as is).
 fn chop_finality(path: &mut Vec<u8>) {
-    if path.ends_with(b"/") {
+    let length = path.len();
+    if length >= 2 && path[length - 2] == b'/' && path[length - 1] == b'.' {
+        path.truncate(if length > 2 { length - 2 } else { 1 });
+    } else if length > 1 && path[length - 1] == b'/' {
         path.pop();
-    } else if path.ends_with(b"/.") {
-        path.truncate(path.len() - 2);
     }
 }
 

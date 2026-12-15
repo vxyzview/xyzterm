@@ -54,6 +54,18 @@ struct Host {
     written: Vec<(Reg, Vec<u8>)>,
     /// Whether the guest made a bind mount.
     bind_mount_emulated: bool,
+    /// The mode `lstat()` answers for any path (`None`: -ENOENT).
+    stat_mode: Option<u32>,
+    /// The guest path `detranslate_path()` answers with (`None`: the same path).
+    detranslated: Option<Vec<u8>>,
+    /// The cwd `set_cwd()` was given.
+    cwd: Option<Vec<u8>>,
+    /// The words in the tracee's memory, for `peek_word()`.
+    words: Vec<(u64, u64)>,
+    /// The `port_id` `fake_netlink_socket()` answers, if any.
+    netlink_port: Option<u32>,
+    /// What `write_fake_netlink_sockname()` answers.
+    sockname_result: i32,
 }
 
 impl EnterHost for Host {
@@ -144,6 +156,44 @@ impl EnterHost for Host {
             Ok(()) => 0,
             Err(status) => status,
         }
+    }
+
+    fn lstat_mode(&mut self, _path: &[u8]) -> Result<u32, i32> {
+        self.stat_mode.ok_or(-2)
+    }
+
+    fn detranslate_path(&mut self, path: &[u8]) -> Result<Vec<u8>, i32> {
+        Ok(self.detranslated.clone().unwrap_or_else(|| path.to_vec()))
+    }
+
+    fn set_cwd(&mut self, path: &[u8]) {
+        self.cwd = Some(path.to_vec());
+    }
+
+    fn peek_word(&mut self, address: u64) -> Result<u64, i32> {
+        self.words
+            .iter()
+            .find(|(at, _)| *at == address)
+            .map(|(_, word)| *word)
+            .ok_or(-14)
+    }
+
+    fn fake_netlink_socket(&mut self, _fd: i32) -> Option<u32> {
+        self.netlink_port
+    }
+
+    fn write_fake_netlink_sockname(
+        &mut self,
+        address: u64,
+        size_address: u64,
+        port_id: u32,
+    ) -> i32 {
+        self.translations.push((
+            address as i32,
+            size_address.to_ne_bytes().to_vec(),
+            port_id != 0,
+        ));
+        self.sockname_result
     }
 }
 
@@ -361,11 +411,13 @@ fn getcwd_is_answered_by_proot() {
 fn accept_remembers_the_sockaddr_size() {
     let mut host = Host {
         sysnum: pr("accept4"),
+        words: vec![(0x2000, 128)],
         ..Host::default()
     };
     let mut regs = Regs::default();
     regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x1000;
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 128;
+    // The 3rd argument is the address of the size, not the size.
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0x2000;
 
     assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
     assert_eq!(regs.pokes, [(Reg::Arg6, 128)]);
@@ -376,10 +428,26 @@ fn accept_remembers_the_sockaddr_size() {
     assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
     assert!(regs.pokes.is_empty());
 
-    // getsockname(2) has no "special" case but the same tail.
+    // An unreadable size: -EINVAL for accept, the error itself otherwise.
+    host.words.clear();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x1000;
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), -22);
     host.sysnum = pr("getsockname");
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), -14);
+
+    // getsockname(2) has no "special" case but the same tail.
+    host.words = vec![(0x2000, 128)];
     assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
     assert_eq!(regs.pokes, [(Reg::Arg6, 128)]);
+
+    // On a socket substituted for AF_NETLINK, the synthetic sockaddr_nl is
+    // written instead (and the syscall is voided).
+    host.netlink_port = Some(42);
+    host.sockname_result = 0;
+    regs.pokes.clear();
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(regs.pokes, [(Reg::Result, 0)]);
+    assert_eq!(regs.sysnum, Some(syscall_rs::PR_VOID));
 }
 
 #[test]
@@ -586,15 +654,82 @@ fn statx_is_followed_unless_at_symlink_nofollow() {
 }
 
 #[test]
-fn inotify_add_watch_is_translated_like_a_regular_path() {
+fn inotify_add_watch_is_translated_relative_to_the_cwd() {
     let mut host = Host {
         sysnum: pr("inotify_add_watch"),
         paths: vec![(Reg::Arg2, b"dir".to_vec())],
         ..Host::default()
     };
     let mut regs = Regs::default();
+    // The inotify instance is not a directory descriptor.
     regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 5;
 
     assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
-    assert_eq!(host.translations, [(5, b"dir".to_vec(), true)]);
+    assert_eq!(host.translations, [(-100, b"dir".to_vec(), true)]);
+
+    // IN_DONT_FOLLOW: the final component is not followed.
+    host.translations.clear();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0x0200_0000;
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.translations, [(-100, b"dir".to_vec(), false)]);
+}
+
+#[test]
+fn chdir_translates_the_directory_with_a_trailing_dot() {
+    let mut host = Host {
+        sysnum: pr("chdir"),
+        paths: vec![(Reg::Arg1, b"dir".to_vec())],
+        stat_mode: Some(0o755),
+        detranslated: Some(b"/guest/dir".to_vec()),
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 0x1000;
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    // join_paths(2, path, "."): "dir/.".
+    assert_eq!(host.translations, [(-100, b"dir/.".to_vec(), true)]);
+    assert_eq!(host.cwd.as_deref(), Some(b"/guest/dir".as_slice()));
+    assert_eq!(regs.sysnum, Some(syscall_rs::PR_VOID));
+
+    // An absolute path keeps its leading slash: "/" + "." is "/.".
+    host.translations.clear();
+    host.paths = vec![(Reg::Arg1, b"/".to_vec())];
+    host.detranslated = Some(b"/.".to_vec());
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.translations, [(-100, b"/.".to_vec(), true)]);
+    // chop_finality("/.") is "/", not "".
+    assert_eq!(host.cwd.as_deref(), Some(b"/".as_slice()));
+
+    // A trailing slash is stripped, but not the root's own.
+    host.detranslated = Some(b"/guest/dir/".to_vec());
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.cwd.as_deref(), Some(b"/guest/dir".as_slice()));
+    host.detranslated = Some(b"/".to_vec());
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(host.cwd.as_deref(), Some(b"/".as_slice()));
+
+    // A directory that is not accessible is refused.
+    host.stat_mode = Some(0o644);
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), -13);
+}
+
+#[test]
+fn clone_strips_every_namespace_flag() {
+    let mut host = Host {
+        sysnum: pr("clone"),
+        ..Host::default()
+    };
+    let mut regs = Regs::default();
+    // CLONE_NEWUTS and CLONE_NEWUSER with SIGCHLD.
+    let flags = syscall_enter_rs::CLONE_NEWUTS | syscall_enter_rs::CLONE_NEWUSER | 0x11;
+    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = flags;
+
+    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(
+        regs.pokes,
+        [(Reg::Arg1, 0x11)],
+        "only the namespace flags are stripped"
+    );
+    assert_eq!(host.sysexit, 1, "the exit stage is forced");
 }
