@@ -150,6 +150,19 @@ impl Bindings {
         &self.bindings[index]
     }
 
+    /// The index of the last pending binding, the one `initialize_bindings()`
+    /// would initialize next (`CIRCLEQ_LAST` of the pending list).
+    pub fn pending_last(&self) -> Option<usize> {
+        self.pending.last().copied()
+    }
+
+    /// Drop the last pending binding from the pending list, as the C's
+    /// `initialize_bindings()` leaves it once initialized (the whole list is
+    /// freed at the end; the binding itself stays in the table).
+    pub fn pop_pending(&mut self) -> Option<usize> {
+        self.pending.pop()
+    }
+
     /// Port of `get_binding()`: the first binding of `side` whose path is a
     /// prefix of `path` (longest first, the lists are sorted), skipping a
     /// host-side false positive when `path` belongs to the guest rootfs.
@@ -245,7 +258,7 @@ impl Bindings {
     ///
     /// Like the C, an `-ENAMETOOLONG` from `substitute_path_prefix()` is
     /// ignored: the path is then left unchanged and 1 is still returned.
-    pub fn substitute_binding(&mut self, side: Side, path: &mut Vec<u8>) -> Result<i32, i32> {
+    pub fn substitute_binding(&self, side: Side, path: &mut Vec<u8>) -> Result<i32, i32> {
         let found = self.get_binding(side, path).ok_or(-2)?; // -ENOENT
         let binding = &self.bindings[found.binding];
 
@@ -1313,7 +1326,7 @@ mod tests {
         assert_eq!(bindings.get_path_binding(Side::Guest, b"/etc/passwd"), None);
 
         // An empty table finds nothing either.
-        let mut empty = Bindings::new();
+        let empty = Bindings::new();
         assert!(empty.get_binding(Side::Guest, b"/").is_none());
         assert_eq!(empty.root(), None);
         let mut path = b"/".to_vec();

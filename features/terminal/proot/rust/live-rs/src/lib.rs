@@ -126,6 +126,10 @@ impl RegisterIo for LiveRegisterIo {
         if !tracee.needs_push() {
             return Ok(());
         }
+        // Restore the ORIGINAL registers first, as the C does at the exit
+        // stage: the enter stage may have lowered the stack pointer or
+        // rewritten the syscall arguments.
+        tracee.restore_regs();
         let bank = tracee.bank(RegVersion::Current);
 
         // On arm64 the syscall number has its own regset: it is written first.
@@ -231,6 +235,43 @@ pub fn restart_tracee(pid: i32, how: i32, signal: i32) -> bool {
 
 fn libc_errno() -> i32 {
     std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
+}
+
+/// `ptrace(PTRACE_PEEKDATA, pid, address)`: the tracee's word at `address`,
+/// or -errno.
+pub fn peek_word(pid: i32, address: u64) -> Result<u64, i32> {
+    // Clear errno so a legit -1 word isn't taken for a failure.
+    // SAFETY: writing the thread-local errno is always sound.
+    unsafe { *libc::__errno_location() = 0 };
+    let word = ptrace(
+        ptrace_rs::request::PEEKDATA as u32,
+        pid,
+        address as usize as *mut c_void,
+        std::ptr::null_mut(),
+    );
+    if word == -1 {
+        let errno = libc_errno();
+        if errno != 0 {
+            return Err(errno);
+        }
+    }
+    Ok(word as u64)
+}
+
+/// `ptrace(PTRACE_POKEDATA, pid, address, value)`: write the tracee's word at
+/// `address`, or -errno.
+pub fn poke_word(pid: i32, address: u64, value: u64) -> Result<(), i32> {
+    let result = ptrace(
+        ptrace_rs::request::POKEDATA as u32,
+        pid,
+        address as usize as *mut c_void,
+        value as usize as *mut c_void,
+    );
+    if result < 0 {
+        Err(libc_errno())
+    } else {
+        Ok(())
+    }
 }
 
 /// `uname(2)`'s release, e.g. "3.1.10-android".

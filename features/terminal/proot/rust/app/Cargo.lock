@@ -57,6 +57,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "binding-rs"
+version = "0.1.0"
+dependencies = [
+ "path-canon-rs",
+ "path-rs",
+ "path-string-rs",
+]
+
+[[package]]
 name = "chain-rs"
 version = "0.1.0"
 dependencies = [
@@ -156,6 +165,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mem-rs"
+version = "0.1.0"
+
+[[package]]
 name = "note-rs"
 version = "0.1.0"
 
@@ -172,6 +185,13 @@ dependencies = [
  "extension-rs",
  "path-rs",
  "path-string-rs",
+]
+
+[[package]]
+name = "path-proc-rs"
+version = "0.1.0"
+dependencies = [
+ "path-rs",
 ]
 
 [[package]]
@@ -194,6 +214,7 @@ version = "0.1.0"
 name = "proot"
 version = "0.1.0"
 dependencies = [
+ "binding-rs",
  "chain-rs",
  "clap",
  "cli-rs",
@@ -201,7 +222,12 @@ dependencies = [
  "extension-rs",
  "libc",
  "live-rs",
+ "mem-rs",
+ "path-canon-rs",
+ "path-proc-rs",
+ "path-string-rs",
  "reg-rs",
+ "syscall-enter-rs",
  "syscall-rs",
  "tracee-registry-rs",
 ]
@@ -239,11 +265,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
+name = "syscall-enter-rs"
+version = "0.1.0"
+dependencies = [
+ "syscall-rs",
+ "sysnum-rs",
+]
+
+[[package]]
 name = "syscall-rs"
 version = "0.1.0"
 dependencies = [
  "chain-rs",
  "reg-rs",
+ "sysnum-rs",
 ]
 
 [[package]]

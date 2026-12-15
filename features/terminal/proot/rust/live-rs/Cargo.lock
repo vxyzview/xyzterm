@@ -91,6 +91,7 @@ version = "0.1.0"
 dependencies = [
  "chain-rs",
  "reg-rs",
+ "sysnum-rs",
 ]
 
 [[package]]

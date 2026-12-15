@@ -117,21 +117,57 @@ pub struct LiveEventContext<'a, R: EventRuntime> {
     pub runtime: &'a mut R,
 }
 
-/// The [`SyscallHost`] of one translation: the tracee's own fields (the C
-/// keeps them on the same `Tracee`) over the app's runtime (the rest of the
-/// C's world).
+/// The [`syscall_rs::TraceeState`] of one translation: the event state of the
+/// tracee (the C keeps these fields on the same `Tracee` the syscall stages
+/// get). A local wrapper, since both traits and type are foreign here.
+struct EventState<'a>(&'a mut EventTracee);
+
+impl syscall_rs::TraceeState for EventState<'_> {
+    fn has_exe(&self) -> bool {
+        !self.0.exe_is_null
+    }
+    fn is_enter_stage(&self) -> bool {
+        self.0.is_in_sysenter()
+    }
+    fn restart_how(&self) -> i32 {
+        self.0.restart_how
+    }
+    fn set_restart_how(&mut self, how: i32) {
+        self.0.restart_how = how;
+    }
+    fn status(&self) -> i32 {
+        self.0.status as i32
+    }
+    fn set_status(&mut self, status: i32) {
+        self.0.status = status as u64;
+    }
+    fn set_sysexit_pending(&mut self, pending: bool) {
+        self.0.sysexit_pending = pending;
+    }
+    fn set_restore_original_regs(&mut self, restore: bool) {
+        self.0.restore_original_regs = restore;
+    }
+    fn restore_original_regs(&self) -> bool {
+        self.0.restore_original_regs
+    }
+    fn restore_original_regs_after_seccomp_event(&self) -> bool {
+        self.0.restore_original_regs_after_seccomp_event
+    }
+    fn set_voided_syscall_cancelled(&mut self, cancelled: bool) {
+        self.0.voided_syscall_cancelled = cancelled;
+    }
+}
+
+/// The [`SyscallHost`] of one translation: the app's runtime (the C's world
+/// besides the tracee's own fields).
 struct ContextHost<'a, R: EventRuntime> {
     runtime: &'a mut R,
-    tracee: &'a mut EventTracee,
+    pid: i32,
 }
 
 impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
-    fn has_exe(&self) -> bool {
-        !self.tracee.exe_is_null
-    }
-
-    fn is_enter_stage(&self) -> bool {
-        self.tracee.is_in_sysenter()
+    fn pid(&self) -> i32 {
+        self.pid
     }
 
     fn fetch_regs_if_needed(&mut self) -> Result<(), i32> {
@@ -148,12 +184,22 @@ impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
         self.runtime.notify_extensions(event)
     }
 
-    fn translate_syscall_enter(&mut self) -> i32 {
-        self.runtime.translate_syscall_enter()
+    fn translate_syscall_enter(
+        &mut self,
+        pid: i32,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: &mut dyn syscall_rs::SyscallRegs,
+    ) -> i32 {
+        self.runtime.translate_syscall_enter(pid, tracee, regs)
     }
 
-    fn translate_syscall_exit(&mut self) {
-        self.runtime.translate_syscall_exit()
+    fn translate_syscall_exit(
+        &mut self,
+        pid: i32,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: &mut dyn syscall_rs::SyscallRegs,
+    ) {
+        self.runtime.translate_syscall_exit(pid, tracee, regs)
     }
 
     fn chain_next_syscall(&mut self) {
@@ -162,34 +208,6 @@ impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
 
     fn restart_current_syscall_as_chained(&mut self) -> i32 {
         self.runtime.restart_current_syscall_as_chained()
-    }
-
-    fn restart_how(&self) -> i32 {
-        self.tracee.restart_how
-    }
-
-    fn set_restart_how(&mut self, how: i32) {
-        self.tracee.restart_how = how;
-    }
-
-    fn status(&self) -> i32 {
-        self.tracee.status as i32
-    }
-
-    fn set_status(&mut self, status: i32) {
-        self.tracee.status = status as u64;
-    }
-
-    fn set_sysexit_pending(&mut self, pending: bool) {
-        self.tracee.sysexit_pending = pending;
-    }
-
-    fn set_restore_original_regs(&mut self, restore: bool) {
-        self.tracee.restore_original_regs = restore;
-    }
-
-    fn set_voided_syscall_cancelled(&mut self, cancelled: bool) {
-        self.tracee.voided_syscall_cancelled = cancelled;
     }
 
     fn print_current_regs(&mut self, verbose_level: i32, message: &str) {
@@ -207,8 +225,13 @@ impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
 
 impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
     fn current_sysnum(&self) -> i32 {
-        // get_sysnum(tracee, CURRENT), truncated to int like the C's compares.
-        self.regs.peek_reg(RegVersion::Current, Reg::Num) as i64 as i32
+        // get_sysnum(tracee, CURRENT): the kernel's number translated to
+        // PRoot's. The ABI is ABI_DEFAULT for the 64-bit tracees wired so far;
+        // a 32-bit tracee on a 64-bit kernel is not detected live yet.
+        syscall_rs::regs::translate_bank_sysnum(
+            0,
+            self.regs.peek_reg(RegVersion::Current, Reg::Num),
+        )
     }
 
     fn pr_void(&self) -> i32 {
@@ -253,9 +276,10 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
         let mut fetched = true;
         let mut host = ContextHost {
             runtime: self.runtime,
-            tracee,
+            pid: self.pid,
         };
-        translate_syscall_regs(self.regs, &mut io, &mut fetched, &mut host);
+        let mut state = EventState(tracee);
+        translate_syscall_regs(self.regs, &mut io, &mut fetched, 0, &mut state, &mut host);
     }
 
     fn resolve_pending_child(&mut self) {
@@ -367,11 +391,8 @@ mod tests {
     }
 
     impl SyscallHost for RecordingRuntime {
-        fn has_exe(&self) -> bool {
-            self.inner.has_exe()
-        }
-        fn is_enter_stage(&self) -> bool {
-            self.inner.is_enter_stage()
+        fn pid(&self) -> i32 {
+            self.inner.pid()
         }
         fn fetch_regs_if_needed(&mut self) -> Result<(), i32> {
             self.inner.fetch_regs_if_needed()
@@ -382,38 +403,27 @@ mod tests {
         fn notify_extensions(&mut self, event: syscall_rs::ExtensionEvent) -> i32 {
             self.inner.notify_extensions(event)
         }
-        fn translate_syscall_enter(&mut self) -> i32 {
-            self.inner.translate_syscall_enter()
+        fn translate_syscall_enter(
+            &mut self,
+            pid: i32,
+            tracee: &mut dyn syscall_rs::TraceeState,
+            regs: &mut dyn syscall_rs::SyscallRegs,
+        ) -> i32 {
+            self.inner.translate_syscall_enter(pid, tracee, regs)
         }
-        fn translate_syscall_exit(&mut self) {
-            self.inner.translate_syscall_exit()
+        fn translate_syscall_exit(
+            &mut self,
+            pid: i32,
+            tracee: &mut dyn syscall_rs::TraceeState,
+            regs: &mut dyn syscall_rs::SyscallRegs,
+        ) {
+            self.inner.translate_syscall_exit(pid, tracee, regs)
         }
         fn chain_next_syscall(&mut self) {
             self.inner.chain_next_syscall()
         }
         fn restart_current_syscall_as_chained(&mut self) -> i32 {
             self.inner.restart_current_syscall_as_chained()
-        }
-        fn restart_how(&self) -> i32 {
-            self.inner.restart_how()
-        }
-        fn set_restart_how(&mut self, how: i32) {
-            self.inner.set_restart_how(how)
-        }
-        fn status(&self) -> i32 {
-            self.inner.status()
-        }
-        fn set_status(&mut self, status: i32) {
-            self.inner.set_status(status)
-        }
-        fn set_sysexit_pending(&mut self, pending: bool) {
-            self.inner.set_sysexit_pending(pending)
-        }
-        fn set_restore_original_regs(&mut self, restore: bool) {
-            self.inner.set_restore_original_regs(restore)
-        }
-        fn set_voided_syscall_cancelled(&mut self, cancelled: bool) {
-            self.inner.set_voided_syscall_cancelled(cancelled)
         }
         fn print_current_regs(&mut self, verbose_level: i32, message: &str) {
             self.inner.print_current_regs(verbose_level, message)
@@ -501,7 +511,12 @@ mod tests {
             &filtered,
         );
 
-        assert_eq!(ctx.current_sysnum(), 0);
+        // The empty bank holds the kernel number 0, which the ABI maps to
+        // its PRoot number (io_setup on arm64, ...).
+        assert_eq!(
+            ctx.current_sysnum(),
+            syscall_rs::regs::translate_bank_sysnum(0, 0)
+        );
         assert_eq!(ctx.pr_void(), 0);
         assert_eq!(ctx.syscall_avoider(), SYSCALL_AVOIDER as i32);
         assert_eq!(ctx.filter_sysexit(), FILTER_SYSEXIT);

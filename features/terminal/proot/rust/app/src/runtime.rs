@@ -14,6 +14,8 @@
 use std::ffi::CString;
 use std::process::ExitCode;
 
+use crate::enter_stage;
+use crate::guest_fs::GuestFs;
 use chain_rs::Chain;
 use cli_rs::proot::{Environment, ExtensionKind, ProotState, StartupHooks, StartupOutcome};
 use cli_rs::{Note, Origin, Severity};
@@ -39,6 +41,9 @@ const TOOL: &str = "proot";
 pub struct Runtime {
     /// The architecture of the tracees, for the register I/O.
     pub arch: Arch,
+    /// The guest file-system name-space (`tracee->fs`), once the bindings
+    /// are installed.
+    pub fs: Option<GuestFs>,
     /// `global_verbose_level`.
     pub verbose: i32,
     /// `tracees`: every tracee, by pid (the handle the C side would see).
@@ -50,32 +55,18 @@ pub struct Runtime {
     exe: Option<String>,
     /// `tracee->chain`, the chained syscalls.
     chain: Chain,
-    /// `tracee->status`.
-    status: i32,
-    /// `tracee->restart_how`.
-    restart_how: i32,
-    /// `tracee->sysexit_pending`.
-    sysexit_pending: bool,
-    /// `tracee->restore_original_regs`.
-    restore_original_regs: bool,
-    /// `tracee->voided_syscall_cancelled`.
-    voided_syscall_cancelled: bool,
 }
 
 impl Default for Runtime {
     fn default() -> Self {
         Runtime {
             arch: HOST_ARCH,
+            fs: None,
             verbose: 0,
             tracees: Tracees::default(),
             extensions: ExtensionRegistry::new(),
             exe: None,
             chain: Chain::default(),
-            status: 0,
-            restart_how: 0,
-            sysexit_pending: false,
-            restore_original_regs: false,
-            voided_syscall_cancelled: false,
         }
     }
 }
@@ -203,6 +194,31 @@ impl StartupHooks for Runtime {
         self.note_here(Severity::Warning, Origin::Internal, message);
     }
 
+    fn initialize_bindings(&mut self, _tracee: i32, state: &mut ProotState) -> i32 {
+        // initialize_bindings(): the rootfs and every -b/-r pair, in the
+        // order the options gave them, then the cwd as the C has it so far
+        // (the raw -w value, canonicalized after this).
+        let cwd = state.config.cwd.clone().unwrap_or_default();
+        let pairs = state.config.user_bindings.clone();
+        self.fs = Some(GuestFs::initialize(self.getpid(), &pairs, cwd.as_bytes()));
+        0
+    }
+
+    fn initialize_cwd(&mut self, _tracee: i32, state: &mut ProotState) -> i32 {
+        let Some(fs) = self.fs.as_mut() else {
+            let mut host = path_canon_rs::RealFilesystemHost;
+            return cli_rs::proot::initialize_cwd(state, &mut host) as i32;
+        };
+        let mut host = fs.host();
+        let status = cli_rs::proot::initialize_cwd(state, &mut host) as i32;
+        if status == 0
+            && let Some(cwd) = state.config.cwd.as_deref()
+        {
+            fs.cwd = cwd.as_bytes().to_vec();
+        }
+        status
+    }
+
     fn launch_process(&mut self, tracee: i32, argv: &[String]) -> (i32, bool) {
         // execvp(tracee->exe, argv[0] != NULL ? argv : default_argv): with
         // no command, tracee->exe is the default shell of initialize_exe()
@@ -320,18 +336,12 @@ impl EventRuntime for Runtime {
 
 impl SyscallHost for Runtime {
     // The tracee's own fields (has_exe, is_enter_stage, status,
-    // restart_how, ...) are answered by live-rs' ContextHost over the
+    // restart_how, ...) are answered by live-rs' EventState over the
     // EventTracee; these impls satisfy the trait for direct use, where the
     // runtime has no tracee.
 
-    fn has_exe(&self) -> bool {
-        // The translation stages are the next piece: until they are wired the
-        // enter/exit stages change nothing.
-        false
-    }
-
-    fn is_enter_stage(&self) -> bool {
-        self.status == 0
+    fn pid(&self) -> i32 {
+        std::process::id() as i32
     }
 
     fn fetch_regs_if_needed(&mut self) -> Result<(), i32> {
@@ -348,44 +358,47 @@ impl SyscallHost for Runtime {
         0
     }
 
-    fn translate_syscall_enter(&mut self) -> i32 {
-        0
+    fn translate_syscall_enter(
+        &mut self,
+        pid: i32,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: &mut dyn syscall_rs::SyscallRegs,
+    ) -> i32 {
+        let Some(fs) = self.fs.as_mut() else {
+            // Without the guest name-space (bindings not installed) the C
+            // would have no tracee->fs at all: leave the syscall alone.
+            return 0;
+        };
+        // The enter stage is partial (the fork bookkeeping and the exit
+        // stage are not wired yet), so it stays behind its own switch
+        // inside the opt-in Rust runtime.
+        if std::env::var_os("PROOT_RUST_ENTER").is_none() {
+            return 0;
+        }
+        let mut stage = enter_stage::EnterStage {
+            fs,
+            extensions: &mut self.extensions,
+            tracee,
+            regs,
+            pid,
+            arch: self.arch,
+        };
+        enter_stage::translate(&mut stage)
     }
 
-    fn translate_syscall_exit(&mut self) {}
+    fn translate_syscall_exit(
+        &mut self,
+        _pid: i32,
+        _tracee: &mut dyn syscall_rs::TraceeState,
+        _regs: &mut dyn syscall_rs::SyscallRegs,
+    ) {
+        // The exit stage's app host is the next piece.
+    }
 
     fn chain_next_syscall(&mut self) {}
 
     fn restart_current_syscall_as_chained(&mut self) -> i32 {
         0
-    }
-
-    fn restart_how(&self) -> i32 {
-        self.restart_how
-    }
-
-    fn set_restart_how(&mut self, how: i32) {
-        self.restart_how = how;
-    }
-
-    fn status(&self) -> i32 {
-        self.status
-    }
-
-    fn set_status(&mut self, status: i32) {
-        self.status = status;
-    }
-
-    fn set_sysexit_pending(&mut self, pending: bool) {
-        self.sysexit_pending = pending;
-    }
-
-    fn set_restore_original_regs(&mut self, restore: bool) {
-        self.restore_original_regs = restore;
-    }
-
-    fn set_voided_syscall_cancelled(&mut self, cancelled: bool) {
-        self.voided_syscall_cancelled = cancelled;
     }
 
     fn print_current_regs(&mut self, _verbose_level: i32, _message: &str) {}

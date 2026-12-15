@@ -96,8 +96,12 @@ pub enum Type {
 }
 
 /// What [`translate_syscall_enter()`] needs from the tracee and its
-/// namespace, besides its registers. Each method is one C function it calls.
-pub trait EnterHost {
+/// namespace. Each method is one C function it calls.
+///
+/// The host is the tracee: it carries its registers too ([`SyscallRegs`]),
+/// as the C's single `Tracee` does. That is what lets a host method read a
+/// register argument while the driver reads and writes the same bank.
+pub trait EnterHost: SyscallRegs {
     /// `get_sysnum(tracee, ORIGINAL)`.
     fn syscall_number(&self) -> i32;
     /// `tracee->pid`.
@@ -140,12 +144,12 @@ pub trait EnterHost {
     /// The C's `case` for this syscall number, when it is one the host
     /// implements rather than the generic ones handled here: the C's status,
     /// or `None` for the `default:` case ("nothing to do").
-    fn handle_specific(&mut self, sysnum: i32, regs: &mut dyn SyscallRegs) -> Option<i32>;
+    fn handle_specific(&mut self, sysnum: i32) -> Option<i32>;
     /// `poke_reg(tracee, SYSARG_RESULT, 0)` and `set_sysnum(tracee,
     /// PR_void)`: PRoot answers the syscall itself.
-    fn void_syscall(&mut self, regs: &mut dyn SyscallRegs) {
-        regs.poke(Reg::Result, 0);
-        regs.set_sysnum(syscall_rs::PR_VOID);
+    fn void_syscall(&mut self) {
+        self.poke(Reg::Result, 0);
+        self.set_sysnum(syscall_rs::PR_VOID);
     }
     /// `request_sysexit(tracee)`: the exit stage is needed.
     fn request_sysexit(&mut self);
@@ -343,10 +347,10 @@ fn matches_sysnum(sysnum: i32, name: &str) -> bool {
 /// Port of `translate_syscall_enter(Tracee *tracee)`: translate the input
 /// arguments of the current syscall. Returns the C's status: -errno on
 /// error, 0 otherwise.
-pub fn translate_syscall_enter<H: EnterHost>(host: &mut H, regs: &mut dyn SyscallRegs) -> i32 {
+pub fn translate_syscall_enter<H: EnterHost>(host: &mut H) -> i32 {
     let status = host.notify_extensions(EnterEvent::Start, 0);
     if status < 0 {
-        return finish(host, regs, status, None);
+        return finish(host, status, None);
     }
     if status > 0 {
         return 0;
@@ -363,21 +367,16 @@ pub fn translate_syscall_enter<H: EnterHost>(host: &mut H, regs: &mut dyn Syscal
 
     // The cases that only translate a path argument are handled here, the
     // others by the host.
-    let (status, unlinked) = match simple_case(host, regs, sysnum) {
+    let (status, unlinked) = match simple_case(host, sysnum) {
         Some(result) => result,
-        None => (host.handle_specific(sysnum, regs).unwrap_or(0), None),
+        None => (host.handle_specific(sysnum).unwrap_or(0), None),
     };
 
-    finish(host, regs, status, unlinked)
+    finish(host, status, unlinked)
 }
 
 /// The `end:` of the C, plus the `keep_bound_file()` of an unlinked file.
-fn finish<H: EnterHost>(
-    host: &mut H,
-    regs: &mut dyn SyscallRegs,
-    status: i32,
-    unlinked: Option<(Vec<u8>, Vec<u8>)>,
-) -> i32 {
+fn finish<H: EnterHost>(host: &mut H, status: i32, unlinked: Option<(Vec<u8>, Vec<u8>)>) -> i32 {
     let mut status = status;
     let status2 = host.notify_extensions(EnterEvent::End, status);
     if status2 < 0 {
@@ -391,12 +390,12 @@ fn finish<H: EnterHost>(
         // extension changed the syscall number at the enter-end stage.
         if status >= 0
             && !guest_path.is_empty()
-            && regs.current_sysnum() == regs.original_sysnum()
+            && host.current_sysnum() == host.original_sysnum()
             && host.keep_bound_file(&host_path, &guest_path) > 0
         {
             // poke_reg(tracee, SYSARG_RESULT, 0); set_sysnum(tracee,
             // PR_void);
-            host.void_syscall(regs);
+            host.void_syscall();
         }
     }
 
@@ -406,15 +405,11 @@ fn finish<H: EnterHost>(
 /// The cases of the C's switch that `syscall-enter-rs` handles itself:
 /// returns the C's status, and the host/guest paths of an unlinked file to
 /// keep, if any.
-fn simple_case<H: EnterHost>(
-    host: &mut H,
-    regs: &mut dyn SyscallRegs,
-    sysnum: i32,
-) -> SimpleCaseResult {
+fn simple_case<H: EnterHost>(host: &mut H, sysnum: i32) -> SimpleCaseResult {
     // PR_getcwd: poke_reg(tracee, SYSARG_RESULT, 0); set_sysnum(tracee,
     // PR_void);
     if matches_sysnum(sysnum, "getcwd") {
-        host.void_syscall(regs);
+        host.void_syscall();
         return Some((0, None));
     }
 
@@ -422,25 +417,25 @@ fn simple_case<H: EnterHost>(
     // getsockname(2) handling, with -EINVAL for a bad size pointer.
     if matches_sysnum(sysnum, "accept") || matches_sysnum(sysnum, "accept4") {
         // Nothing special to do if no sockaddr was specified.
-        if regs.peek(true, Reg::Arg2) == 0 {
+        if host.peek(true, Reg::Arg2) == 0 {
             return Some((0, None));
         }
-        return Some((remember_sockaddr_size(host, regs, -22), None));
+        return Some((remember_sockaddr_size(host, -22), None));
     }
     if matches_sysnum(sysnum, "getsockname") || matches_sysnum(sysnum, "getpeername") {
         // A socket substituted for AF_NETLINK hands back a synthetic
         // sockaddr_nl, so callers like iproute2 don't reject the AF_UNIX
         // address with "Wrong address length 2".
-        let fd = regs.peek(false, Reg::Arg1) as i32;
+        let fd = host.peek(false, Reg::Arg1) as i32;
         if let Some(port_id) = host.fake_netlink_socket(fd) {
-            let address = regs.peek(false, Reg::Arg2);
-            let size_address = regs.peek(false, Reg::Arg3);
+            let address = host.peek(false, Reg::Arg2);
+            let size_address = host.peek(false, Reg::Arg3);
             let result = host.write_fake_netlink_sockname(address, size_address, port_id);
-            regs.poke(Reg::Result, result as i64 as u64);
-            regs.set_sysnum(syscall_rs::PR_VOID);
+            host.poke(Reg::Result, result as i64 as u64);
+            host.set_sysnum(syscall_rs::PR_VOID);
             return Some((0, None));
         }
-        return Some((remember_sockaddr_size(host, regs, 0), None));
+        return Some((remember_sockaddr_size(host, 0), None));
     }
 
     // The syscalls whose only path argument is translated.
@@ -496,22 +491,22 @@ fn simple_case<H: EnterHost>(
         || matches_sysnum(sysnum, "futimesat")
         || matches_sysnum(sysnum, "mknodat")
     {
-        return Some((translate_dir_fd_path(host, regs, None), None));
+        return Some((translate_dir_fd_path(host, None), None));
     }
     if matches_sysnum(sysnum, "faccessat2") {
         // The C handles AT_EMPTY_PATH for it, then translates the final
         // component (REGULAR) whatever its flags say.
-        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+        let dir_fd = host.peek(false, Reg::Arg1) as i32;
         let mut path = match host.get_sysarg_path(Reg::Arg2) {
             Ok(path) => path,
             Err(status) => return Some((status, None)),
         };
         empty_path_at_cwd(
-            regs,
+            host,
             dir_fd,
             &mut path,
             Reg::Arg2,
-            regs.peek(false, Reg::Arg4),
+            host.peek(false, Reg::Arg4),
         );
         return Some((
             translate_path2(host, dir_fd, &path, Reg::Arg2, Type::Regular),
@@ -535,7 +530,7 @@ fn simple_case<H: EnterHost>(
             } else {
                 Reg::Arg4
             };
-        return Some((translate_dir_fd_path(host, regs, Some(flags)), None));
+        return Some((translate_dir_fd_path(host, Some(flags)), None));
     }
 
     // PR_inotify_add_watch: translate_sysarg(tracee, SYSARG_2, ...),
@@ -543,7 +538,7 @@ fn simple_case<H: EnterHost>(
     // IN_DONT_FOLLOW keeps the final component (SYMLINK).
     if matches_sysnum(sysnum, "inotify_add_watch") {
         const IN_DONT_FOLLOW: u64 = 0x0200_0000;
-        let flags = regs.peek(false, Reg::Arg3);
+        let flags = host.peek(false, Reg::Arg3);
         let r#type = if flags & IN_DONT_FOLLOW != 0 {
             Type::Symlink
         } else {
@@ -574,9 +569,9 @@ fn simple_case<H: EnterHost>(
     // PR_linkat: the old path (followed with AT_SYMLINK_FOLLOW), then the
     // parent of the new one.
     if matches_sysnum(sysnum, "linkat") {
-        let olddirfd = regs.peek(false, Reg::Arg1) as i32;
-        let newdirfd = regs.peek(false, Reg::Arg3) as i32;
-        let flags = regs.peek(false, Reg::Arg5);
+        let olddirfd = host.peek(false, Reg::Arg1) as i32;
+        let newdirfd = host.peek(false, Reg::Arg3) as i32;
+        let flags = host.peek(false, Reg::Arg5);
 
         let mut oldpath = match host.get_sysarg_path(Reg::Arg2) {
             Ok(path) => path,
@@ -587,7 +582,7 @@ fn simple_case<H: EnterHost>(
             Err(status) => return Some((status, None)),
         };
 
-        empty_path_at_cwd(regs, olddirfd, &mut oldpath, Reg::Arg2, flags);
+        empty_path_at_cwd(host, olddirfd, &mut oldpath, Reg::Arg2, flags);
 
         let r#type = if flags & AT_SYMLINK_FOLLOW != 0 {
             Type::Regular
@@ -608,7 +603,7 @@ fn simple_case<H: EnterHost>(
     // PR_readlinkat: translate_path2(tracee, dirfd, path, SYSARG_2,
     // SYMLINK)
     if matches_sysnum(sysnum, "readlinkat") {
-        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+        let dir_fd = host.peek(false, Reg::Arg1) as i32;
         let path = match host.get_sysarg_path(Reg::Arg2) {
             Ok(path) => path,
             Err(status) => return Some((status, None)),
@@ -621,8 +616,8 @@ fn simple_case<H: EnterHost>(
 
     // PR_unlinkat: a directory isn't kept.
     if matches_sysnum(sysnum, "unlinkat") {
-        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
-        let flags = regs.peek(false, Reg::Arg3);
+        let dir_fd = host.peek(false, Reg::Arg1) as i32;
+        let flags = host.peek(false, Reg::Arg3);
         return Some(translate_unlinked(
             host,
             dir_fd,
@@ -633,7 +628,7 @@ fn simple_case<H: EnterHost>(
 
     // PR_mkdirat: translate the parent only.
     if matches_sysnum(sysnum, "mkdirat") {
-        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+        let dir_fd = host.peek(false, Reg::Arg1) as i32;
         return Some((translate_parent(host, dir_fd, Reg::Arg2), None));
     }
 
@@ -653,8 +648,8 @@ fn simple_case<H: EnterHost>(
     // PR_renameat and PR_renameat2: both paths, relative to their
     // directory, are not followed.
     if matches_sysnum(sysnum, "renameat") || matches_sysnum(sysnum, "renameat2") {
-        let olddirfd = regs.peek(false, Reg::Arg1) as i32;
-        let newdirfd = regs.peek(false, Reg::Arg3) as i32;
+        let olddirfd = host.peek(false, Reg::Arg1) as i32;
+        let newdirfd = host.peek(false, Reg::Arg3) as i32;
 
         let oldpath = match host.get_sysarg_path(Reg::Arg2) {
             Ok(path) => path,
@@ -683,19 +678,19 @@ fn simple_case<H: EnterHost>(
 
     // PR_symlinkat: the same, the directory is in SYSARG_2.
     if matches_sysnum(sysnum, "symlinkat") {
-        let newdirfd = regs.peek(false, Reg::Arg2) as i32;
+        let newdirfd = host.peek(false, Reg::Arg2) as i32;
         return Some((translate_parent(host, newdirfd, Reg::Arg3), None));
     }
 
     // PR_statx: the path is followed unless AT_SYMLINK_NOFOLLOW.
     if matches_sysnum(sysnum, "statx") {
-        let dir_fd = regs.peek(false, Reg::Arg1) as i32;
-        let flags = regs.peek(false, Reg::Arg3);
+        let dir_fd = host.peek(false, Reg::Arg1) as i32;
+        let flags = host.peek(false, Reg::Arg3);
         let mut path = match host.get_sysarg_path(Reg::Arg2) {
             Ok(path) => path,
             Err(status) => return Some((status, None)),
         };
-        empty_path_at_cwd(regs, dir_fd, &mut path, Reg::Arg2, flags);
+        empty_path_at_cwd(host, dir_fd, &mut path, Reg::Arg2, flags);
         let r#type = if flags & AT_SYMLINK_NOFOLLOW != 0 {
             Type::Symlink
         } else {
@@ -713,17 +708,17 @@ fn simple_case<H: EnterHost>(
         return Some((host.execve_enter(), None));
     }
     if matches_sysnum(sysnum, "execveat") {
-        if regs.peek(true, Reg::Arg1) as i32 != AT_FDCWD {
+        if host.peek(true, Reg::Arg1) as i32 != AT_FDCWD {
             host.note_error("execveat() with non-AT_FDCWD fd is not currently supported");
             return Some((-38, None));
         }
-        regs.set_sysnum(sysnum_rs::sysnum::Sysnum::execve as i32);
-        let arg2 = regs.peek(false, Reg::Arg2);
-        let arg3 = regs.peek(false, Reg::Arg3);
-        let arg4 = regs.peek(false, Reg::Arg4);
-        regs.poke(Reg::Arg1, arg2);
-        regs.poke(Reg::Arg2, arg3);
-        regs.poke(Reg::Arg3, arg4);
+        host.set_sysnum(sysnum_rs::sysnum::Sysnum::execve as i32);
+        let arg2 = host.peek(false, Reg::Arg2);
+        let arg3 = host.peek(false, Reg::Arg3);
+        let arg4 = host.peek(false, Reg::Arg4);
+        host.poke(Reg::Arg1, arg2);
+        host.poke(Reg::Arg2, arg3);
+        host.poke(Reg::Arg3, arg4);
         return Some((host.execve_enter(), None));
     }
 
@@ -743,7 +738,7 @@ fn simple_case<H: EnterHost>(
     // then the guest directory becomes the remembered cwd.
     if matches_sysnum(sysnum, "chdir") || matches_sysnum(sysnum, "fchdir") {
         let (oldpath, dirfd): (Vec<u8>, i32) = if matches_sysnum(sysnum, "chdir") {
-            if regs.peek(false, Reg::Arg1) == 0 {
+            if host.peek(false, Reg::Arg1) == 0 {
                 return Some((-14, None));
             }
             let mut path = match host.get_sysarg_path(Reg::Arg1) {
@@ -761,7 +756,7 @@ fn simple_case<H: EnterHost>(
             path.push(b'.');
             (path, AT_FDCWD)
         } else {
-            (b".".to_vec(), regs.peek(false, Reg::Arg1) as i32)
+            (b".".to_vec(), host.peek(false, Reg::Arg1) as i32)
         };
 
         let path = match host.translate_path(dirfd, &oldpath, true) {
@@ -783,26 +778,26 @@ fn simple_case<H: EnterHost>(
         };
         chop_finality(&mut guest_path);
         host.set_cwd(&guest_path);
-        host.void_syscall(regs);
+        host.void_syscall();
         return Some((0, None));
     }
 
     // The netlink socket emulation of bind(2) and connect(2).
     if matches_sysnum(sysnum, "bind") || matches_sysnum(sysnum, "connect") {
-        let fd = regs.peek(false, Reg::Arg1);
+        let fd = host.peek(false, Reg::Arg1);
         if host.fake_netlink_socket(fd as i32).is_some() {
             host.connect_fake_netlink_socket(fd as i32, false);
             return Some((0, None));
         }
-        let address = regs.peek(false, Reg::Arg2);
-        let size = regs.peek(false, Reg::Arg3);
+        let address = host.peek(false, Reg::Arg2);
+        let size = host.peek(false, Reg::Arg3);
         let (status, new_address, new_size) =
             host.socketcall_enter(address, size, matches_sysnum(sysnum, "bind"));
         if status <= 0 {
             return Some((status, None));
         }
-        regs.poke(Reg::Arg2, new_address);
-        regs.poke(Reg::Arg3, new_size);
+        host.poke(Reg::Arg2, new_address);
+        host.poke(Reg::Arg3, new_size);
         host.note_long_bind();
         return Some((0, None));
     }
@@ -820,7 +815,7 @@ fn simple_case<H: EnterHost>(
         if status < 0 {
             return Some((status, None));
         }
-        host.void_syscall(regs);
+        host.void_syscall();
         return Some((0, None));
     }
     if matches_sysnum(sysnum, "setns")
@@ -830,7 +825,7 @@ fn simple_case<H: EnterHost>(
         if matches_sysnum(sysnum, "umount") || matches_sysnum(sysnum, "umount2") {
             host.apply_emulated_umount();
         }
-        host.void_syscall(regs);
+        host.void_syscall();
         return Some((0, None));
     }
 
@@ -838,16 +833,16 @@ fn simple_case<H: EnterHost>(
     // stripped (remembering CLONE_NEWNS and CLONE_NEWNET), the exit stage
     // is always needed.
     if matches_sysnum(sysnum, "clone") {
-        let flags = regs.peek(false, Reg::Arg1);
+        let flags = host.peek(false, Reg::Arg1);
         if flags & CLONE_NS_MASK != 0 {
             host.note_clone_namespaces(flags & CLONE_NEWNS != 0, flags & CLONE_NEWNET != 0);
-            regs.poke(Reg::Arg1, flags & !CLONE_NS_MASK);
+            host.poke(Reg::Arg1, flags & !CLONE_NS_MASK);
         }
         host.force_fork_sysexit();
         return Some((0, None));
     }
     if matches_sysnum(sysnum, "clone3") {
-        let args_addr = regs.peek(false, Reg::Arg1);
+        let args_addr = host.peek(false, Reg::Arg1);
         if args_addr != 0 {
             if let Ok(flags) = host.peek_word(args_addr) {
                 if flags & CLONE_NS_MASK != 0 {
@@ -866,12 +861,12 @@ fn simple_case<H: EnterHost>(
 
     if matches_sysnum(sysnum, "mount") {
         host.apply_emulated_mount();
-        host.void_syscall(regs);
+        host.void_syscall();
         return Some((0, None));
     }
     if matches_sysnum(sysnum, "pivot_root") {
         host.apply_emulated_pivot_root();
-        host.void_syscall(regs);
+        host.void_syscall();
         return Some((0, None));
     }
 
@@ -896,8 +891,8 @@ fn simple_case<H: EnterHost>(
     // missing too; without OPEN_TREE_CLONE the path is translated like an
     // O_PATH open.
     if matches_sysnum(sysnum, "open_tree") {
-        let dirfd = regs.peek(false, Reg::Arg1) as i32;
-        let flags = regs.peek(false, Reg::Arg3);
+        let dirfd = host.peek(false, Reg::Arg1) as i32;
+        let flags = host.peek(false, Reg::Arg3);
         if flags & OPEN_TREE_CLONE != 0 {
             return Some((-38, None));
         }
@@ -905,7 +900,7 @@ fn simple_case<H: EnterHost>(
             Ok(path) => path,
             Err(status) => return Some((status, None)),
         };
-        empty_path_at_cwd(regs, dirfd, &mut path, Reg::Arg2, flags);
+        empty_path_at_cwd(host, dirfd, &mut path, Reg::Arg2, flags);
         let r#type = if flags & AT_SYMLINK_NOFOLLOW != 0 {
             Type::Symlink
         } else {
@@ -917,7 +912,7 @@ fn simple_case<H: EnterHost>(
     // PR_open: the path is translated with the open flags, and an auxv
     // open of the tracee's own program asks the exit stage.
     if matches_sysnum(sysnum, "open") {
-        let flags = regs.peek(false, Reg::Arg2);
+        let flags = host.peek(false, Reg::Arg2);
         let path = match host.get_sysarg_path(Reg::Arg1) {
             Ok(path) => path,
             Err(status) => return Some((status, None)),
@@ -935,8 +930,8 @@ fn simple_case<H: EnterHost>(
     // open_how struct, moved into SYSARG_3, and the resolve flags are
     // dropped (RESOLVE_IN_ROOT is applied right here).
     if matches_sysnum(sysnum, "openat2") {
-        let how_size = regs.peek(false, Reg::Arg4).min(24) as usize;
-        let how_addr = regs.peek(false, Reg::Arg3);
+        let how_size = host.peek(false, Reg::Arg4).min(24) as usize;
+        let how_addr = host.peek(false, Reg::Arg3);
         let how = match host.read_data(how_addr, how_size) {
             Ok(how) => how,
             Err(status) => return Some((status, None)),
@@ -952,16 +947,16 @@ fn simple_case<H: EnterHost>(
         let flags = read_word(0);
         let mode = read_word(8);
         let resolve = read_word(16);
-        regs.set_sysnum(sysnum_rs::sysnum::Sysnum::openat as i32);
-        regs.poke(Reg::Arg3, flags);
-        regs.poke(Reg::Arg4, mode);
+        host.set_sysnum(sysnum_rs::sysnum::Sysnum::openat as i32);
+        host.poke(Reg::Arg3, flags);
+        host.poke(Reg::Arg4, mode);
         let status = host.resolve_openat2_in_root(flags, resolve);
         if status < 0 {
             return Some((status, None));
         }
         // Fall through to the openat handling, remembering that it is
         // opening with openat2.
-        let dirfd = regs.peek(false, Reg::Arg1) as i32;
+        let dirfd = host.peek(false, Reg::Arg1) as i32;
         let path = match host.get_sysarg_path(Reg::Arg2) {
             Ok(path) => path,
             Err(status) => return Some((status, None)),
@@ -975,8 +970,8 @@ fn simple_case<H: EnterHost>(
     }
 
     if matches_sysnum(sysnum, "openat") {
-        let dirfd = regs.peek(false, Reg::Arg1) as i32;
-        let flags = regs.peek(false, Reg::Arg3);
+        let dirfd = host.peek(false, Reg::Arg1) as i32;
+        let flags = host.peek(false, Reg::Arg3);
         let remember = host.take_opening_with_openat2(flags);
         let path = match host.get_sysarg_path(Reg::Arg2) {
             Ok(path) => path,
@@ -994,20 +989,20 @@ fn simple_case<H: EnterHost>(
     // when the kernel lacks the ptrace event, no_new_privs is answered by
     // PRoot, and the auxv and no_new_privs exits are observed.
     if matches_sysnum(sysnum, "prctl") {
-        let option = regs.peek(false, Reg::Arg1);
+        let option = host.peek(false, Reg::Arg1);
         if option == PR_SET_DUMPABLE {
-            host.void_syscall(regs);
+            host.void_syscall();
         }
         if option == PR_SET_SECCOMP
-            && regs.peek(false, Reg::Arg2) == SECCOMP_MODE_FILTER
+            && host.peek(false, Reg::Arg2) == SECCOMP_MODE_FILTER
             && !host.seccomp_ptrace_event_is_supported()
         {
-            regs.poke(Reg::Result, (-1i64) as u64);
-            regs.set_sysnum(syscall_rs::PR_VOID);
+            host.poke(Reg::Result, (-1i64) as u64);
+            host.set_sysnum(syscall_rs::PR_VOID);
         }
         if option == PR_GET_NO_NEW_PRIVS {
-            regs.poke(Reg::Result, host.no_new_privs() as u64);
-            regs.set_sysnum(syscall_rs::PR_VOID);
+            host.poke(Reg::Result, host.no_new_privs() as u64);
+            host.set_sysnum(syscall_rs::PR_VOID);
         }
         if option == PR_GET_AUXV {
             host.request_sysexit();
@@ -1022,16 +1017,16 @@ fn simple_case<H: EnterHost>(
     // PR_ioctl: a rewritten request is given its original value back at
     // the exit stage, and the EACCES of FICLONE is remapped there.
     if matches_sysnum(sysnum, "ioctl") {
-        let cmd = regs.peek(false, Reg::Arg2);
-        let arg = regs.peek(false, Reg::Arg3);
+        let cmd = host.peek(false, Reg::Arg2);
+        let arg = host.peek(false, Reg::Arg3);
         let before = cmd;
 
         // SIOCGIFINDEX: Android often denies it with EACCES for real
         // interfaces, so the index is resolved in the tracer instead.
         const SIOCGIFINDEX: u64 = 0x8933;
         if cmd == SIOCGIFINDEX && host.maybe_fake_siocgifindex(cmd, arg) {
-            regs.poke(Reg::Result, 0);
-            regs.set_sysnum(syscall_rs::PR_VOID);
+            host.poke(Reg::Result, 0);
+            host.set_sysnum(syscall_rs::PR_VOID);
             return Some((0, None));
         }
 
@@ -1041,14 +1036,14 @@ fn simple_case<H: EnterHost>(
         {
             let request = android_termios_request(cmd);
             if request != cmd {
-                regs.poke(Reg::Arg2, request);
+                host.poke(Reg::Arg2, request);
             }
         }
 
         if cmd == _IOW(0x94, 9, 4) {
             host.request_sysexit();
         }
-        if regs.peek(false, Reg::Arg2) != before {
+        if host.peek(false, Reg::Arg2) != before {
             host.request_sysexit();
         }
         return Some((0, None));
@@ -1062,12 +1057,12 @@ fn simple_case<H: EnterHost>(
         } else {
             Reg::Arg1
         };
-        let limit = regs.peek(false, sysarg);
+        let limit = host.peek(false, sysarg);
         let value_reg = match sysarg {
             Reg::Arg1 => Reg::Arg2,
             _ => Reg::Arg3,
         };
-        if limit == RLIMIT_STACK && regs.peek(false, value_reg) != 0 {
+        if limit == RLIMIT_STACK && host.peek(false, value_reg) != 0 {
             host.request_sysexit();
         }
         return Some((0, None));
@@ -1076,7 +1071,7 @@ fn simple_case<H: EnterHost>(
     // PR_memfd_create: the memfds of JIT code, of php's lock and of
     // apk-tools' executables are denied, the program falls back.
     if matches_sysnum(sysnum, "memfd_create") {
-        let address = regs.peek(false, Reg::Arg1);
+        let address = host.peek(false, Reg::Arg1);
         let mut status = 0;
         if let Ok(name) = host.read_string(address, 20) {
             if name.starts_with(JIT_CODE_PREFIX) {
@@ -1095,7 +1090,7 @@ fn simple_case<H: EnterHost>(
     // PR_close: stop tracking the descriptor's path, netlink socket and
     // auxv file.
     if matches_sysnum(sysnum, "close") {
-        let fd = regs.peek(false, Reg::Arg1) as i32;
+        let fd = host.peek(false, Reg::Arg1) as i32;
         host.forget_closed_fd_paths_for_fd(fd);
         host.forget_auxv_fd(fd);
         return Some((0, None));
@@ -1260,12 +1255,8 @@ fn empty_path_at_cwd(
 /// `PR_name_to_handle_at` cases: translate the path argument 2, relative to
 /// the directory of argument 1. `flags_reg` is where the flags are, when the
 /// syscall has some.
-fn translate_dir_fd_path<H: EnterHost>(
-    host: &mut H,
-    regs: &mut dyn SyscallRegs,
-    flags_reg: Option<Reg>,
-) -> i32 {
-    let dir_fd = regs.peek(false, Reg::Arg1) as i32;
+fn translate_dir_fd_path<H: EnterHost>(host: &mut H, flags_reg: Option<Reg>) -> i32 {
+    let dir_fd = host.peek(false, Reg::Arg1) as i32;
 
     let mut path = match host.get_sysarg_path(Reg::Arg2) {
         Ok(path) => path,
@@ -1274,8 +1265,8 @@ fn translate_dir_fd_path<H: EnterHost>(
 
     let mut r#type = Type::Regular;
     if let Some(flags_reg) = flags_reg {
-        let flags = regs.peek(false, flags_reg);
-        empty_path_at_cwd(regs, dir_fd, &mut path, Reg::Arg2, flags);
+        let flags = host.peek(false, flags_reg);
+        empty_path_at_cwd(host, dir_fd, &mut path, Reg::Arg2, flags);
         if flags & AT_SYMLINK_NOFOLLOW != 0 {
             r#type = Type::Symlink;
         }
@@ -1288,17 +1279,13 @@ fn translate_dir_fd_path<H: EnterHost>(
 /// `getpeername(2)`: the size argument is both an input (the maximum) and an
 /// output (the actual size), so the exit stage is given the maximum in the
 /// 6th argument, which the kernel leaves alone.
-fn remember_sockaddr_size<H: EnterHost>(
-    host: &mut H,
-    regs: &mut dyn SyscallRegs,
-    forced_errno: i32,
-) -> i32 {
+fn remember_sockaddr_size<H: EnterHost>(host: &mut H, forced_errno: i32) -> i32 {
     // PEEK_WORD(peek_reg(ORIGINAL, SYSARG_3), special ? -EINVAL : 0): the
     // size is at the address of the 3rd argument, not the address itself.
-    let address = regs.peek(true, Reg::Arg3);
+    let address = host.peek(true, Reg::Arg3);
     match host.peek_word(address) {
         Ok(size) => {
-            regs.poke(Reg::Arg6, size);
+            host.poke(Reg::Arg6, size);
             0
         }
         Err(status) => {

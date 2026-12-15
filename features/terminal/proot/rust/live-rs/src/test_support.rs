@@ -23,11 +23,8 @@ pub struct NoopRuntime {
 }
 
 impl SyscallHost for NoopRuntime {
-    fn has_exe(&self) -> bool {
-        false
-    }
-    fn is_enter_stage(&self) -> bool {
-        true
+    fn pid(&self) -> i32 {
+        0
     }
     fn fetch_regs_if_needed(&mut self) -> Result<(), i32> {
         Ok(())
@@ -38,25 +35,25 @@ impl SyscallHost for NoopRuntime {
     fn notify_extensions(&mut self, _event: ExtensionEvent) -> i32 {
         0
     }
-    fn translate_syscall_enter(&mut self) -> i32 {
+    fn translate_syscall_enter(
+        &mut self,
+        _pid: i32,
+        _tracee: &mut dyn syscall_rs::TraceeState,
+        _regs: &mut dyn syscall_rs::SyscallRegs,
+    ) -> i32 {
         0
     }
-    fn translate_syscall_exit(&mut self) {}
+    fn translate_syscall_exit(
+        &mut self,
+        _pid: i32,
+        _tracee: &mut dyn syscall_rs::TraceeState,
+        _regs: &mut dyn syscall_rs::SyscallRegs,
+    ) {
+    }
     fn chain_next_syscall(&mut self) {}
     fn restart_current_syscall_as_chained(&mut self) -> i32 {
         0
     }
-    fn restart_how(&self) -> i32 {
-        0
-    }
-    fn set_restart_how(&mut self, _how: i32) {}
-    fn status(&self) -> i32 {
-        0
-    }
-    fn set_status(&mut self, _status: i32) {}
-    fn set_sysexit_pending(&mut self, _pending: bool) {}
-    fn set_restore_original_regs(&mut self, _restore: bool) {}
-    fn set_voided_syscall_cancelled(&mut self, _cancelled: bool) {}
     fn print_current_regs(&mut self, _verbose_level: i32, _message: &str) {}
     fn is_32on64_mode(&self) -> bool {
         false

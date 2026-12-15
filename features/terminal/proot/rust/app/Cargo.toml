@@ -11,12 +11,18 @@ path = "src/main.rs"
 
 [dependencies]
 clap = "4"
+binding-rs = { path = "../binding-rs" }
 chain-rs = { path = "../chain-rs" }
 cli-rs = { path = "../cli-rs" }
 event-rs = { path = "../event-rs" }
 extension-rs = { path = "../extension-rs" }
 libc = "0.2"
 live-rs = { path = "../live-rs" }
+mem-rs = { path = "../mem-rs" }
+path-canon-rs = { path = "../path-canon-rs" }
+path-proc-rs = { path = "../path-proc-rs" }
+path-string-rs = { path = "../path-string-rs" }
+syscall-enter-rs = { path = "../syscall-enter-rs" }
 reg-rs = { path = "../reg-rs" }
 syscall-rs = { path = "../syscall-rs" }
 tracee-registry-rs = { path = "../tracee-registry-rs" }

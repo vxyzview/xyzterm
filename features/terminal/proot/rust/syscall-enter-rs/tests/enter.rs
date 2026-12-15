@@ -21,6 +21,12 @@ impl SyscallRegs for Regs {
         self.values[syscall_enter_rs::reg_index(reg)] = value;
     }
 
+    fn peek_modified(&self, reg: Reg) -> u64 {
+        self.values[syscall_enter_rs::reg_index(reg)]
+    }
+
+    fn set_restore_flags(&mut self, _original: bool, _after_seccomp: bool) {}
+
     fn save_current(&mut self, _original: bool) {}
 
     fn set_sysnum(&mut self, sysnum: i32) {
@@ -42,6 +48,7 @@ impl SyscallRegs for Regs {
 
 #[derive(Default)]
 struct Host {
+    regs: Regs,
     sysnum: i32,
     events: Vec<(EnterEvent, i32)>,
     forgotten: Vec<i32>,
@@ -74,6 +81,36 @@ struct Host {
     namespaces: Vec<(bool, bool)>,
     /// The descriptors closed, for `forget_auxv_fd()`.
     closed_auxv_fds: Vec<i32>,
+}
+
+impl SyscallRegs for Host {
+    fn peek(&self, original: bool, reg: Reg) -> u64 {
+        self.regs.peek(original, reg)
+    }
+    fn poke(&mut self, reg: Reg, value: u64) {
+        self.regs.poke(reg, value)
+    }
+    fn peek_modified(&self, reg: Reg) -> u64 {
+        self.regs.peek_modified(reg)
+    }
+    fn set_restore_flags(&mut self, original: bool, after_seccomp: bool) {
+        self.regs.set_restore_flags(original, after_seccomp)
+    }
+    fn save_current(&mut self, original: bool) {
+        self.regs.save_current(original)
+    }
+    fn set_sysnum(&mut self, sysnum: i32) {
+        self.regs.set_sysnum(sysnum)
+    }
+    fn original_sysnum(&self) -> i32 {
+        self.regs.original_sysnum()
+    }
+    fn current_sysnum(&self) -> i32 {
+        self.regs.current_sysnum()
+    }
+    fn push_specific(&mut self, override_sysnum: bool) -> Result<(), i32> {
+        self.regs.push_specific(override_sysnum)
+    }
 }
 
 impl EnterHost for Host {
@@ -141,7 +178,7 @@ impl EnterHost for Host {
         self.bind_mount_emulated
     }
 
-    fn handle_specific(&mut self, _sysnum: i32, _regs: &mut dyn SyscallRegs) -> Option<i32> {
+    fn handle_specific(&mut self, _sysnum: i32) -> Option<i32> {
         self.specific
     }
 
@@ -245,33 +282,61 @@ fn the_open_like_calls_forget_the_closed_descriptors() {
         sysnum: pr("openat"),
         ..Host::default()
     };
-    let mut regs = Regs::default();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x1000;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x1000;
     host.paths = vec![(Reg::Arg2, b"file".to_vec())];
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.forgotten, [42]);
 
     // Others don't.
     host.sysnum = pr("unlink");
     host.forgotten.clear();
     host.paths = vec![(Reg::Arg1, b"file".to_vec())];
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert!(host.forgotten.is_empty());
 }
 
 #[test]
 fn the_enter_events_wrap_the_translation() {
     let mut host = Host::default();
-    let mut regs = Regs::default();
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.events, [(EnterEvent::Start, 0), (EnterEvent::End, 0)]);
 }
 
 #[test]
 fn an_error_start_notification_skips_the_translation() {
     struct FailingHost(Host);
+
+    impl SyscallRegs for FailingHost {
+        fn peek(&self, original: bool, reg: Reg) -> u64 {
+            self.0.peek(original, reg)
+        }
+        fn poke(&mut self, reg: Reg, value: u64) {
+            self.0.poke(reg, value)
+        }
+        fn peek_modified(&self, reg: Reg) -> u64 {
+            self.0.peek_modified(reg)
+        }
+        fn set_restore_flags(&mut self, original: bool, after_seccomp: bool) {
+            self.0.set_restore_flags(original, after_seccomp)
+        }
+        fn save_current(&mut self, original: bool) {
+            self.0.save_current(original)
+        }
+        fn set_sysnum(&mut self, sysnum: i32) {
+            self.0.set_sysnum(sysnum)
+        }
+        fn original_sysnum(&self) -> i32 {
+            self.0.original_sysnum()
+        }
+        fn current_sysnum(&self) -> i32 {
+            self.0.current_sysnum()
+        }
+        fn push_specific(&mut self, override_sysnum: bool) -> Result<(), i32> {
+            self.0.push_specific(override_sysnum)
+        }
+    }
 
     impl EnterHost for FailingHost {
         fn syscall_number(&self) -> i32 {
@@ -319,8 +384,8 @@ fn an_error_start_notification_skips_the_translation() {
         fn bind_mount_emulated(&self) -> bool {
             self.0.bind_mount_emulated()
         }
-        fn handle_specific(&mut self, sysnum: i32, regs: &mut dyn SyscallRegs) -> Option<i32> {
-            self.0.handle_specific(sysnum, regs)
+        fn handle_specific(&mut self, sysnum: i32) -> Option<i32> {
+            self.0.handle_specific(sysnum)
         }
         fn request_sysexit(&mut self) {
             self.0.request_sysexit()
@@ -337,11 +402,10 @@ fn an_error_start_notification_skips_the_translation() {
         sysnum: pr("openat"),
         ..Host::default()
     });
-    let mut regs = Regs::default();
 
     // The C's `goto end` still notifies END, and the open(2)-like case
     // was not reached.
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), -5);
+    assert_eq!(translate_syscall_enter(&mut host), -5);
     assert!(host.0.forgotten.is_empty());
     assert_eq!(host.0.events.len(), 2);
 }
@@ -349,6 +413,36 @@ fn an_error_start_notification_skips_the_translation() {
 #[test]
 fn a_positive_start_notification_returns_zero() {
     struct PositiveHost(Host);
+
+    impl SyscallRegs for PositiveHost {
+        fn peek(&self, original: bool, reg: Reg) -> u64 {
+            self.0.peek(original, reg)
+        }
+        fn poke(&mut self, reg: Reg, value: u64) {
+            self.0.poke(reg, value)
+        }
+        fn peek_modified(&self, reg: Reg) -> u64 {
+            self.0.peek_modified(reg)
+        }
+        fn set_restore_flags(&mut self, original: bool, after_seccomp: bool) {
+            self.0.set_restore_flags(original, after_seccomp)
+        }
+        fn save_current(&mut self, original: bool) {
+            self.0.save_current(original)
+        }
+        fn set_sysnum(&mut self, sysnum: i32) {
+            self.0.set_sysnum(sysnum)
+        }
+        fn original_sysnum(&self) -> i32 {
+            self.0.original_sysnum()
+        }
+        fn current_sysnum(&self) -> i32 {
+            self.0.current_sysnum()
+        }
+        fn push_specific(&mut self, override_sysnum: bool) -> Result<(), i32> {
+            self.0.push_specific(override_sysnum)
+        }
+    }
 
     impl EnterHost for PositiveHost {
         fn syscall_number(&self) -> i32 {
@@ -396,8 +490,8 @@ fn a_positive_start_notification_returns_zero() {
         fn bind_mount_emulated(&self) -> bool {
             self.0.bind_mount_emulated()
         }
-        fn handle_specific(&mut self, sysnum: i32, regs: &mut dyn SyscallRegs) -> Option<i32> {
-            self.0.handle_specific(sysnum, regs)
+        fn handle_specific(&mut self, sysnum: i32) -> Option<i32> {
+            self.0.handle_specific(sysnum)
         }
         fn request_sysexit(&mut self) {
             self.0.request_sysexit()
@@ -414,10 +508,9 @@ fn a_positive_start_notification_returns_zero() {
         sysnum: pr("openat"),
         ..Host::default()
     });
-    let mut regs = Regs::default();
 
     // The extension handled it: no translation, no END event.
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert!(host.0.forgotten.is_empty());
     assert_eq!(host.0.events, [(EnterEvent::Start, 0)]);
 }
@@ -428,11 +521,10 @@ fn getcwd_is_answered_by_proot() {
         sysnum: pr("getcwd"),
         ..Host::default()
     };
-    let mut regs = Regs::default();
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
-    assert_eq!(regs.sysnum, Some(syscall_rs::PR_VOID));
-    assert_eq!(regs.pokes, [(Reg::Result, 0)]);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
+    assert_eq!(host.regs.sysnum, Some(syscall_rs::PR_VOID));
+    assert_eq!(host.regs.pokes, [(Reg::Result, 0)]);
 }
 
 #[test]
@@ -442,40 +534,39 @@ fn accept_remembers_the_sockaddr_size() {
         words: vec![(0x2000, 128)],
         ..Host::default()
     };
-    let mut regs = Regs::default();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x1000;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x1000;
     // The 3rd argument is the address of the size, not the size.
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0x2000;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0x2000;
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
-    assert_eq!(regs.pokes, [(Reg::Arg6, 128)]);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
+    assert_eq!(host.regs.pokes, [(Reg::Arg6, 128)]);
 
     // No sockaddr: nothing to remember.
-    regs.pokes.clear();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0;
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
-    assert!(regs.pokes.is_empty());
+    host.regs.pokes.clear();
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0;
+    assert_eq!(translate_syscall_enter(&mut host), 0);
+    assert!(host.regs.pokes.is_empty());
 
     // An unreadable size: -EINVAL for accept, the error itself otherwise.
     host.words.clear();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x1000;
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), -22);
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x1000;
+    assert_eq!(translate_syscall_enter(&mut host), -22);
     host.sysnum = pr("getsockname");
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), -14);
+    assert_eq!(translate_syscall_enter(&mut host), -14);
 
     // getsockname(2) has no "special" case but the same tail.
     host.words = vec![(0x2000, 128)];
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
-    assert_eq!(regs.pokes, [(Reg::Arg6, 128)]);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
+    assert_eq!(host.regs.pokes, [(Reg::Arg6, 128)]);
 
     // On a socket substituted for AF_NETLINK, the synthetic sockaddr_nl is
     // written instead (and the syscall is voided).
     host.netlink_port = Some(42);
     host.sockname_result = 0;
-    regs.pokes.clear();
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
-    assert_eq!(regs.pokes, [(Reg::Result, 0)]);
-    assert_eq!(regs.sysnum, Some(syscall_rs::PR_VOID));
+    host.regs.pokes.clear();
+    assert_eq!(translate_syscall_enter(&mut host), 0);
+    assert_eq!(host.regs.pokes, [(Reg::Result, 0)]);
+    assert_eq!(host.regs.sysnum, Some(syscall_rs::PR_VOID));
 }
 
 #[test]
@@ -485,13 +576,12 @@ fn the_host_handles_the_other_cases() {
         specific: Some(-2),
         ..Host::default()
     };
-    let mut regs = Regs::default();
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), -2);
+    assert_eq!(translate_syscall_enter(&mut host), -2);
 
     // Without a specific case, the C's default does nothing.
     host.specific = None;
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
 }
 
 #[test]
@@ -501,9 +591,8 @@ fn a_single_path_argument_is_translated_relative_to_the_cwd() {
         paths: vec![(Reg::Arg1, b"file".to_vec())],
         ..Host::default()
     };
-    let mut regs = Regs::default();
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.translations, [(-100, b"file".to_vec(), true)]);
     assert_eq!(host.written, [(Reg::Arg1, b"/host/file".to_vec())]);
 
@@ -511,7 +600,7 @@ fn a_single_path_argument_is_translated_relative_to_the_cwd() {
     host.sysnum = pr("lstat");
     host.translations.clear();
     host.written.clear();
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.translations, [(-100, b"file".to_vec(), false)]);
 }
 
@@ -522,16 +611,15 @@ fn a_dir_fd_path_is_translated_relative_to_its_directory() {
         paths: vec![(Reg::Arg2, b"name".to_vec())],
         ..Host::default()
     };
-    let mut regs = Regs::default();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 3;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 3;
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.translations, [(3, b"name".to_vec(), true)]);
 
     // AT_SYMLINK_NOFOLLOW: the final component is not followed.
     host.translations.clear();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg4)] = 0x100;
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg4)] = 0x100;
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.translations, [(3, b"name".to_vec(), false)]);
 }
 
@@ -543,19 +631,18 @@ fn an_empty_path_with_at_empty_path_is_the_cwd() {
         paths: vec![(Reg::Arg2, Vec::new())],
         ..Host::default()
     };
-    let mut regs = Regs::default();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = (-100i64) as u64;
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x2000;
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg4)] = 0x1000;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = (-100i64) as u64;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg2)] = 0x2000;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg4)] = 0x1000;
 
     // The path becomes ".", and is translated as such.
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.translations, [(-100, b".".to_vec(), true)]);
 
     // Without AT_EMPTY_PATH, the empty path is left alone.
     host.translations.clear();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg4)] = 0;
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg4)] = 0;
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert!(host.translations.is_empty());
 }
 
@@ -565,10 +652,9 @@ fn an_unreadable_path_is_an_error() {
         sysnum: pr("chmod"),
         ..Host::default()
     };
-    let mut regs = Regs::default();
 
     // No path in memory: -EFAULT, as the C.
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), -14);
+    assert_eq!(translate_syscall_enter(&mut host), -14);
     assert!(host.translations.is_empty());
 }
 
@@ -581,9 +667,8 @@ fn an_unlinked_bound_file_is_kept() {
         keep_result: 1,
         ..Host::default()
     };
-    let mut regs = Regs::default();
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     // The host and guest paths were looked up, the host one translated...
     assert_eq!(host.translations, [(-100, b"file".to_vec(), false)]);
     assert_eq!(host.written, [(Reg::Arg1, b"/host/file".to_vec())]);
@@ -593,8 +678,8 @@ fn an_unlinked_bound_file_is_kept() {
         host.kept,
         [(b"/host/file".to_vec(), b"/guest/file".to_vec())]
     );
-    assert_eq!(regs.sysnum, Some(syscall_rs::PR_VOID));
-    assert_eq!(regs.pokes, [(Reg::Result, 0)]);
+    assert_eq!(host.regs.sysnum, Some(syscall_rs::PR_VOID));
+    assert_eq!(host.regs.pokes, [(Reg::Result, 0)]);
 }
 
 #[test]
@@ -607,12 +692,12 @@ fn an_unlinked_file_is_not_kept_once_the_syscall_number_changed() {
         ..Host::default()
     };
     // An extension rewrote the syscall at the enter-end stage.
-    let mut regs = Regs {
+    host.regs = Regs {
         sysnum: Some(pr("openat")),
         ..Regs::default()
     };
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert!(host.kept.is_empty());
 }
 
@@ -624,13 +709,12 @@ fn an_unlinked_file_is_not_kept_without_bind_mounts() {
         keep_result: 1,
         ..Host::default()
     };
-    let mut regs = Regs::default();
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     // A plain translation, nothing handed to keep_bound_file().
     assert_eq!(host.translations, [(0, b"file".to_vec(), false)]);
     assert!(host.kept.is_empty());
-    assert_eq!(regs.sysnum, None);
+    assert_eq!(host.regs.sysnum, None);
 }
 
 #[test]
@@ -640,10 +724,9 @@ fn a_new_name_is_created_through_its_parent() {
         paths: vec![(Reg::Arg2, b"/data/new".to_vec())],
         ..Host::default()
     };
-    let mut regs = Regs::default();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 4;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 4;
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     // Only the parent was translated, then the leaf was appended.
     assert_eq!(host.translations, [(4, b"/data".to_vec(), true)]);
     assert_eq!(host.written, [(Reg::Arg2, b"/host//data/new".to_vec())]);
@@ -656,9 +739,8 @@ fn the_symlink_contents_are_not_a_path() {
         paths: vec![(Reg::Arg2, b"link".to_vec())],
         ..Host::default()
     };
-    let mut regs = Regs::default();
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.translations, [(-100, b".".to_vec(), true)]);
     assert_eq!(host.written, [(Reg::Arg2, b"/host/./link".to_vec())]);
 }
@@ -670,10 +752,9 @@ fn linkat_follows_the_old_path_with_at_symlink_follow() {
         paths: vec![(Reg::Arg2, b"old".to_vec()), (Reg::Arg4, b"new".to_vec())],
         ..Host::default()
     };
-    let mut regs = Regs::default();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg5)] = 0x400;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg5)] = 0x400;
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     // The old path is followed, the new one's parent only is translated.
     assert_eq!(
         host.translations,
@@ -688,15 +769,14 @@ fn statx_is_followed_unless_at_symlink_nofollow() {
         paths: vec![(Reg::Arg2, b"file".to_vec())],
         ..Host::default()
     };
-    let mut regs = Regs::default();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0x100;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0x100;
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.translations, [(0, b"file".to_vec(), false)]);
 
     host.translations.clear();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0;
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0;
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.translations, [(0, b"file".to_vec(), true)]);
 }
 
@@ -707,17 +787,16 @@ fn inotify_add_watch_is_translated_relative_to_the_cwd() {
         paths: vec![(Reg::Arg2, b"dir".to_vec())],
         ..Host::default()
     };
-    let mut regs = Regs::default();
     // The inotify instance is not a directory descriptor.
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 5;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 5;
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.translations, [(-100, b"dir".to_vec(), true)]);
 
     // IN_DONT_FOLLOW: the final component is not followed.
     host.translations.clear();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0x0200_0000;
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg3)] = 0x0200_0000;
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.translations, [(-100, b"dir".to_vec(), false)]);
 }
 
@@ -746,35 +825,34 @@ fn chdir_translates_the_directory_with_a_trailing_dot() {
         detranslated: Some(b"/guest/dir".to_vec()),
         ..Host::default()
     };
-    let mut regs = Regs::default();
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 0x1000;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = 0x1000;
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     // join_paths(2, path, "."): "dir/.".
     assert_eq!(host.translations, [(-100, b"dir/.".to_vec(), true)]);
     assert_eq!(host.cwd.as_deref(), Some(b"/guest/dir".as_slice()));
-    assert_eq!(regs.sysnum, Some(syscall_rs::PR_VOID));
+    assert_eq!(host.regs.sysnum, Some(syscall_rs::PR_VOID));
 
     // An absolute path keeps its leading slash: "/" + "." is "/.".
     host.translations.clear();
     host.paths = vec![(Reg::Arg1, b"/".to_vec())];
     host.detranslated = Some(b"/.".to_vec());
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.translations, [(-100, b"/.".to_vec(), true)]);
     // chop_finality("/.") is "/", not "".
     assert_eq!(host.cwd.as_deref(), Some(b"/".as_slice()));
 
     // A trailing slash is stripped, but not the root's own.
     host.detranslated = Some(b"/guest/dir/".to_vec());
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.cwd.as_deref(), Some(b"/guest/dir".as_slice()));
     host.detranslated = Some(b"/".to_vec());
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(host.cwd.as_deref(), Some(b"/".as_slice()));
 
     // A directory that is not accessible is refused.
     host.stat_mode = Some(0o644);
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), -13);
+    assert_eq!(translate_syscall_enter(&mut host), -13);
 }
 
 #[test]
@@ -783,14 +861,13 @@ fn clone_strips_every_namespace_flag() {
         sysnum: pr("clone"),
         ..Host::default()
     };
-    let mut regs = Regs::default();
     // CLONE_NEWUTS and CLONE_NEWUSER with SIGCHLD.
     let flags = syscall_enter_rs::CLONE_NEWUTS | syscall_enter_rs::CLONE_NEWUSER | 0x11;
-    regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = flags;
+    host.regs.values[syscall_enter_rs::reg_index(Reg::Arg1)] = flags;
 
-    assert_eq!(translate_syscall_enter(&mut host, &mut regs), 0);
+    assert_eq!(translate_syscall_enter(&mut host), 0);
     assert_eq!(
-        regs.pokes,
+        host.regs.pokes,
         [(Reg::Arg1, 0x11)],
         "only the namespace flags are stripped"
     );

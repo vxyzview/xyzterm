@@ -6,7 +6,7 @@
 //! [`TraceeRegs`] is the [`SyscallRegs`] of `syscall-rs` for a real tracee:
 //! it wraps reg-rs' [`reg_rs::Tracee`] and its [`reg_rs::RegisterIo`].
 
-use crate::{translate_syscall, Reg, SyscallHost, SyscallRegs};
+use crate::{translate_syscall, Reg, SyscallHost, SyscallRegs, TraceeState};
 use reg_rs::{Reg as BankReg, RegVersion, RegisterIo, Tracee, Word};
 
 /// Maps a syscall-rs register to the reg-rs one: the same names.
@@ -26,11 +26,17 @@ fn bank_reg(reg: Reg) -> BankReg {
 }
 
 /// The [`SyscallRegs`] of a real tracee: reg-rs' register banks.
+///
+/// The bank holds the kernel's own syscall numbers; the ABI translates them
+/// to and from PRoot's `PR_*` ones, as the C's `get_sysnum()`/`set_sysnum()`
+/// do (`syscall/sysnum.c`).
 pub struct TraceeRegs<'a> {
     /// The tracee's banks and flags.
     pub tracee: &'a mut Tracee,
     /// The `ptrace(2)` side, used by `push_specific_regs()`.
     pub io: &'a mut dyn RegisterIo,
+    /// `get_abi(tracee)`: the ABI index of the syscall numbering.
+    pub abi: i32,
 }
 
 impl SyscallRegs for TraceeRegs<'_> {
@@ -47,6 +53,10 @@ impl SyscallRegs for TraceeRegs<'_> {
         self.tracee.poke_reg(bank_reg(reg), value);
     }
 
+    fn peek_modified(&self, reg: Reg) -> Word {
+        self.tracee.peek_reg(RegVersion::Modified, bank_reg(reg))
+    }
+
     fn save_current(&mut self, original: bool) {
         // The C's MODIFIED bank, at index 2.
         let version = if original {
@@ -58,21 +68,42 @@ impl SyscallRegs for TraceeRegs<'_> {
     }
 
     fn set_sysnum(&mut self, sysnum: i32) {
-        let value = sysnum as i64 as Word;
+        let value = sysnum_rs::port::detranslate_sysnum(self.abi, sysnum) as i64 as Word;
         self.tracee.poke_reg(BankReg::Num, value);
     }
 
     fn original_sysnum(&self) -> i32 {
-        self.tracee.peek_reg(RegVersion::Original, BankReg::Num) as i64 as i32
+        translate_bank_sysnum(
+            self.abi,
+            self.tracee.peek_reg(RegVersion::Original, BankReg::Num),
+        )
     }
 
     fn current_sysnum(&self) -> i32 {
-        self.tracee.peek_reg(RegVersion::Current, BankReg::Num) as i64 as i32
+        translate_bank_sysnum(
+            self.abi,
+            self.tracee.peek_reg(RegVersion::Current, BankReg::Num),
+        )
     }
 
     fn push_specific(&mut self, override_sysnum: bool) -> Result<(), i32> {
         self.io.push_specific_regs(self.tracee, override_sysnum)
     }
+
+    fn set_restore_flags(&mut self, original: bool, after_seccomp: bool) {
+        self.tracee.restore_original_regs = original;
+        self.tracee.restore_original_regs_after_seccomp_event = after_seccomp;
+    }
+}
+
+/// `get_sysnum(tracee, version)` for one bank: the kernel's number translated
+/// to PRoot's (`sysnum-rs`' `translate_sysnum`).
+#[expect(
+    trivial_numeric_casts,
+    reason = "c_ulong is u32 on 32-bit targets, u64 here"
+)]
+pub fn translate_bank_sysnum(abi: i32, raw: Word) -> i32 {
+    sysnum_rs::port::translate_sysnum(abi, raw as std::ffi::c_ulong) as i32
 }
 
 /// `fetch_regs(tracee)`: load the CURRENT bank from the process, unless the
@@ -97,16 +128,18 @@ pub fn translate_syscall_regs<H: SyscallHost>(
     tracee: &mut Tracee,
     io: &mut dyn RegisterIo,
     regs_fetched_at_stop: &mut bool,
+    abi: i32,
+    state: &mut dyn TraceeState,
     host: &mut H,
 ) {
-    if !host.has_exe() {
+    if !state.has_exe() {
         return;
     }
     if fetch_regs_if_needed(tracee, io, regs_fetched_at_stop).is_err() {
         return;
     }
-    let mut regs = TraceeRegs { tracee, io };
-    translate_syscall(&mut regs, host);
+    let mut regs = TraceeRegs { tracee, io, abi };
+    translate_syscall(&mut regs, state, host);
 }
 
 #[cfg(test)]
@@ -144,6 +177,7 @@ mod tests {
         let mut regs = TraceeRegs {
             tracee: &mut tracee,
             io: &mut io,
+            abi: 0,
         };
         assert_eq!(regs.peek(false, Reg::Arg1), 0x1234);
         // ORIGINAL is a different bank.
@@ -153,7 +187,8 @@ mod tests {
         regs.save_current(true);
         assert_eq!(regs.peek(true, Reg::Arg2), 0x5678);
 
-        regs.set_sysnum(-1);
+        // PR_void is the avoider in the bank, the kernel's own -1 number.
+        regs.set_sysnum(sysnum_rs::sysnum::Sysnum::void as i32);
         assert_eq!(regs.peek(false, Reg::Num), (-1i64) as Word);
         // MODIFIED is saved from CURRENT by save_current(false).
         regs.save_current(false);
@@ -168,16 +203,39 @@ mod tests {
     #[test]
     fn the_original_sysnum_is_the_original_bank() {
         let mut tracee = Tracee::new(Arch::X86_64);
-        tracee.poke_reg(BankReg::Num, 45);
+        let pr = sysnum_rs::sysnum::Sysnum::getpid as i32;
+        let raw = Word::from(sysnum_rs::port::detranslate_sysnum(0, pr));
+        tracee.poke_reg(BankReg::Num, raw);
         tracee.save_current_regs(RegVersion::Original);
         tracee.poke_reg(BankReg::Num, (-1i64) as Word);
         let mut io = FakeIo::default();
         let regs = TraceeRegs {
             tracee: &mut tracee,
             io: &mut io,
+            abi: 0,
         };
-        assert_eq!(regs.original_sysnum(), 45);
+        // The bank holds the kernel's number, the accessor PRoot's.
+        assert_eq!(regs.original_sysnum(), pr);
         assert_eq!(regs.peek(false, Reg::Num), (-1i64) as Word);
+    }
+
+    #[test]
+    fn the_sysnum_written_is_the_kernel_one() {
+        let mut tracee = Tracee::new(Arch::X86_64);
+        let mut io = FakeIo::default();
+        let mut regs = TraceeRegs {
+            tracee: &mut tracee,
+            io: &mut io,
+            abi: 0,
+        };
+        let pr = sysnum_rs::sysnum::Sysnum::getpid as i32;
+        regs.set_sysnum(pr);
+        // Read back through the bank: the same PRoot number.
+        assert_eq!(regs.current_sysnum(), pr);
+        assert_ne!(
+            regs.tracee.peek_reg(RegVersion::Current, BankReg::Num),
+            pr as Word
+        );
     }
 
     #[test]

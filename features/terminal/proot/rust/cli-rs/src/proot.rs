@@ -1848,6 +1848,18 @@ pub trait StartupHooks {
     ) -> i32;
     /// `note(tracee, WARNING, INTERNAL, message)`.
     fn note(&mut self, tracee: i32, message: &str);
+    /// `initialize_bindings(tracee)`: install the guest name space (rootfs,
+    /// bindings, working directory) from the configuration. Runs after
+    /// `pre_initialize_bindings`, before the cwd is canonicalized. 0 or -1.
+    fn initialize_bindings(&mut self, _tracee: i32, _state: &mut ProotState) -> i32 {
+        0
+    }
+    /// `initialize_cwd(tracee)`: canonicalize the working directory in the
+    /// guest name space the bindings describe. 0 or -1.
+    fn initialize_cwd(&mut self, _tracee: i32, state: &mut ProotState) -> i32 {
+        let mut host = path_canon_rs::RealFilesystemHost;
+        initialize_cwd(state, &mut host) as i32
+    }
     /// `launch_process(tracee, argv)`: -errno on error, 0 otherwise, and
     /// whether this is the child that couldn't execute the program (the
     /// C compares `getpid()` with the pid it knew before the fork).
@@ -1915,10 +1927,12 @@ pub fn startup(
         };
     }
 
-    // parse_config's tail after the option loop: the cwd and exe phases.
-    // initialize_bindings is not ported yet, so bindings are not installed.
-    let mut host = path_canon_rs::RealFilesystemHost;
-    if initialize_cwd(state, &mut host) < 0
+    // parse_config's tail after the option loop: the bindings, cwd and exe
+    // phases, in the C's order (the cwd is canonicalized through the guest
+    // name space the bindings describe).
+    let bindings_status = hooks.initialize_bindings(tracee, state);
+    if bindings_status < 0
+        || hooks.initialize_cwd(tracee, state) < 0
         || initialize_exe(state, argv.get(status as usize).map(String::as_str)) < 0
     {
         hooks.free_tracee(tracee);

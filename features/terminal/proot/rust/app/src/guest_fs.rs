@@ -1,0 +1,523 @@
+//! The guest file-system name-space of the Rust runtime: the C
+//! `FileSystemNameSpace` (`tracee/tracee.h`) with its bindings
+//! (`binding-rs`), its working directory and its remembered descriptors
+//! (`path-string-rs`' [`FdPaths`]).
+//!
+//! [`GuestFs`] owns the state; [`FsHost`] lends it to the ported path
+//! functions, which reach the C's `Tracee` through traits. The paths stay
+//! byte strings in [`GuestFs`]; the ported functions take `&str`, so the
+//! boundary converts with [`String::from_utf8_lossy`] (the port's known
+//! limitation: non-UTF-8 paths are not kept byte for byte there).
+
+use binding_rs::{Bindings, Side};
+use path_canon_rs::{Host, Translated, translate_path_guest};
+use path_proc_rs::Comparison;
+use path_string_rs::{DetranslateHost, FdPathHost, FdPaths, detranslate_path, recall_fd_path};
+
+/// The guest file-system name-space of one tracee.
+pub struct GuestFs {
+    /// `bindings`: the guest and host binding lists, once initialized
+    /// (`pending` is empty then).
+    pub bindings: Bindings,
+    /// `fs->cwd`: the guest working directory.
+    pub cwd: Vec<u8>,
+    /// `fd_paths[]`: the guest paths descriptors were opened through.
+    pub fd_paths: FdPaths,
+    /// `tracee->pid`: whose descriptors the fd paths are.
+    pub pid: i32,
+}
+
+impl GuestFs {
+    /// Install the guest name space: every binding of `pairs` (the C's
+    /// `new_binding()` calls, in order) is canonicalized root first, as
+    /// `initialize_bindings()` does. `pairs` are `(host, guest)` paths,
+    /// `guest` defaulting to `host`.
+    pub fn initialize(pid: i32, pairs: &[(String, Option<String>)], cwd: &[u8]) -> GuestFs {
+        let mut bindings = Bindings::new();
+        for (host, guest) in pairs {
+            let guest = guest.as_deref().unwrap_or(host);
+            bindings.insort_binding3(host.as_bytes(), guest.as_bytes());
+        }
+
+        // initialize_bindings(): the last pending binding is "/", the one
+        // that bootstraps the canonicalization, so the loop takes them from
+        // the end. Each one is canonicalized against the bindings already
+        // initialized; the host gets a snapshot of them, refreshed before
+        // each binding (the C passes the one tracee, which Rust cannot
+        // borrow both mutably and immutably).
+        let cwd_for_host = cwd.to_vec();
+        let mut fd_paths = FdPaths::new();
+        while let Some(index) = bindings.pending_last() {
+            let host_path = bindings.binding_at(index).host.path.clone();
+            let mode = lstat_mode(&host_path).ok();
+            let mut glue_type = mode.unwrap_or(0o100000);
+
+            let mut host = FsHost {
+                bindings: BindingAccess::Snapshot(bindings.clone()),
+                fd_paths: &mut fd_paths,
+                cwd: &cwd_for_host,
+                pid,
+                glue_type,
+            };
+            // The C ignores the status: a binding that cannot be
+            // canonicalized keeps its guest path at "/" and is still
+            // inserted.
+            let _ = bindings.initialize_binding(index, &mut host, mode, &mut glue_type);
+            bindings.pop_pending();
+        }
+
+        GuestFs {
+            bindings,
+            cwd: cwd.to_vec(),
+            fd_paths,
+            pid,
+        }
+    }
+
+    /// The host path of the guest rootfs (`get_root()`).
+    pub fn root(&self) -> Vec<u8> {
+        self.bindings
+            .root()
+            .map(<[u8]>::to_vec)
+            .unwrap_or_else(|| b"/".to_vec())
+    }
+
+    /// The state lent to the ported path functions.
+    pub fn host(&mut self) -> FsHost<'_> {
+        FsHost {
+            bindings: BindingAccess::Borrowed(&mut self.bindings),
+            fd_paths: &mut self.fd_paths,
+            cwd: &self.cwd,
+            pid: self.pid,
+            glue_type: 0,
+        }
+    }
+
+    /// `translate_path(tracee, result, dir_fd, user_path, deref_final)`:
+    /// the host path of a guest path.
+    pub fn translate_path(
+        &mut self,
+        dir_fd: i32,
+        user_path: &[u8],
+        deref_final: bool,
+    ) -> Result<Vec<u8>, i32> {
+        self.translate_path_guest(dir_fd, user_path, deref_final)
+            .map(|translated| translated.host_path.into_bytes())
+    }
+
+    /// `translate_path_guest()`: both the host path and the canonicalized
+    /// guest path.
+    pub fn translate_path_guest(
+        &mut self,
+        dir_fd: i32,
+        user_path: &[u8],
+        deref_final: bool,
+    ) -> Result<Translated, i32> {
+        let cwd = String::from_utf8_lossy(&self.cwd).into_owned();
+        let user_path = String::from_utf8_lossy(user_path).into_owned();
+        let mut host = self.host();
+        translate_path_guest(&mut host, &cwd, dir_fd, &user_path, deref_final, true)
+    }
+
+    /// `detranslate_path(tracee, path, referrer)`: remove or substitute the
+    /// leading part of a translated path.
+    pub fn detranslate_path(
+        &mut self,
+        path: &mut Vec<u8>,
+        referrer: Option<&[u8]>,
+    ) -> Result<isize, i32> {
+        let root = self.root();
+        let mut host = self.host();
+        detranslate_path(&mut host, &root, path, referrer)
+    }
+
+    /// `forget_closed_fd_paths(pid)`: drop the remembered descriptors of
+    /// `pid` that are closed, or refer to another host path now.
+    pub fn forget_closed_fd_paths(&mut self, pid: i32) {
+        let host = FdHost {
+            bindings: &self.bindings,
+        };
+        self.fd_paths.forget_closed(&host, pid);
+    }
+}
+
+/// What a [`FsHost`] can do with the bindings: use the name-space's own
+/// lists, or a snapshot taken while they are being initialized (the C
+/// passes the one tracee everywhere; Rust cannot borrow the bindings both
+/// mutably, to initialize them, and immutably, to resolve them).
+enum BindingAccess<'a> {
+    Borrowed(&'a mut Bindings),
+    Snapshot(Bindings),
+}
+
+impl BindingAccess<'_> {
+    fn get(&self) -> &Bindings {
+        match self {
+            BindingAccess::Borrowed(bindings) => bindings,
+            BindingAccess::Snapshot(bindings) => bindings,
+        }
+    }
+
+    fn get_mut(&mut self) -> &mut Bindings {
+        match self {
+            BindingAccess::Borrowed(bindings) => bindings,
+            BindingAccess::Snapshot(bindings) => bindings,
+        }
+    }
+}
+
+/// A [`GuestFs`] lent to the ported path functions.
+pub struct FsHost<'a> {
+    bindings: BindingAccess<'a>,
+    fd_paths: &'a mut FdPaths,
+    cwd: &'a [u8],
+    pid: i32,
+    glue_type: u32,
+}
+
+impl FsHost<'_> {
+    fn root(&self) -> Vec<u8> {
+        self.bindings
+            .get()
+            .root()
+            .map(<[u8]>::to_vec)
+            .unwrap_or_else(|| b"/".to_vec())
+    }
+
+    fn known_tracee(&self) -> path_proc_rs::KnownTracee {
+        path_proc_rs::KnownTracee {
+            // The exe of the guest is not kept here yet.
+            exe: Vec::new(),
+            cwd: self.cwd.to_vec(),
+            root: self.root(),
+        }
+    }
+}
+
+/// `lstat(path)`: the mode of a host path, or `-errno`.
+fn lstat_mode(path: &[u8]) -> Result<u32, i32> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+    let path = std::ffi::OsStr::from_bytes(path);
+    std::fs::symlink_metadata(path)
+        .map(|metadata| metadata.mode())
+        .map_err(|error| -error.raw_os_error().unwrap_or(5))
+}
+
+/// `readlink(path)`: the link's content, or `-errno`.
+fn readlink_bytes(path: &[u8]) -> Result<Vec<u8>, i32> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::OsStr::from_bytes(path);
+    std::fs::read_link(path)
+        .map(|target| target.as_os_str().as_bytes().to_vec())
+        .map_err(|error| -error.raw_os_error().unwrap_or(2))
+}
+
+/// `readlink("/proc/<pid>/fd/<fd>")`: the host path of a descriptor, or
+/// `-errno`.
+fn readlink_proc_pid_fd(pid: i32, fd: i32, path: &mut Vec<u8>) -> Result<(), i32> {
+    *path = readlink_bytes(format!("/proc/{pid}/fd/{fd}").as_bytes())?;
+    Ok(())
+}
+
+/// The shared part of a host for the calls that need the descriptor table
+/// mutably too: the bindings as they are, and the process.
+struct FdHost<'a> {
+    bindings: &'a Bindings,
+}
+
+impl FdPathHost for FdHost<'_> {
+    fn substitute_binding_guest(&self, path: &mut Vec<u8>) -> Result<i32, i32> {
+        self.bindings.substitute_binding(Side::Guest, path)
+    }
+
+    fn readlink_proc_pid_fd(&self, pid: i32, fd: i32, path: &mut Vec<u8>) -> Result<(), i32> {
+        readlink_proc_pid_fd(pid, fd, path)
+    }
+}
+
+impl Host for FsHost<'_> {
+    fn substitute_binding(&mut self, guest_path: &mut String) -> Result<(), i32> {
+        let mut path = guest_path.as_bytes().to_vec();
+        self.bindings
+            .get_mut()
+            .substitute_binding(Side::Guest, &mut path)?;
+        *guest_path = String::from_utf8_lossy(&path).into_owned();
+        Ok(())
+    }
+
+    fn lstat(&mut self, host_path: &str) -> Result<u32, i32> {
+        lstat_mode(host_path.as_bytes())
+    }
+
+    fn readlink(&mut self, host_path: &str) -> Option<String> {
+        readlink_bytes(host_path.as_bytes())
+            .ok()
+            .map(|target| String::from_utf8_lossy(&target).into_owned())
+    }
+
+    fn readlink_proc(
+        &mut self,
+        _scratch_path: &str,
+        proc_base: &str,
+        component: &str,
+        comparison: Comparison,
+    ) -> (i32, Option<String>) {
+        let known = self.known_tracee();
+        match path_proc_rs::readlink_proc(
+            self.pid as u32,
+            proc_base.as_bytes(),
+            component.as_bytes(),
+            comparison,
+            Some(&known),
+        ) {
+            Ok((action, target)) => {
+                let action = match action {
+                    path_proc_rs::Action::Default => path_canon_rs::DEFAULT,
+                    path_proc_rs::Action::Canonicalize => path_canon_rs::CANONICALIZE,
+                    path_proc_rs::Action::DontCanonicalize => path_canon_rs::DONT_CANONICALIZE,
+                };
+                // The C strings keep a terminating NUL; a Rust String does
+                // not.
+                let target = target.map(|target| {
+                    let target = target.strip_suffix(&[0]).unwrap_or(&target);
+                    String::from_utf8_lossy(target).into_owned()
+                });
+                (action, target)
+            }
+            Err(code) => (code, None),
+        }
+    }
+
+    fn detranslate_path(&mut self, path: &mut String, referrer: &str) -> Result<(), i32> {
+        let root = self.root();
+        let mut bytes = path.as_bytes().to_vec();
+        detranslate_path(self, &root, &mut bytes, Some(referrer.as_bytes()))?;
+        *path = String::from_utf8_lossy(&bytes).into_owned();
+        Ok(())
+    }
+
+    fn fd_guest_path(&mut self, fd: i32) -> Result<String, i32> {
+        let mut guest_path = Vec::new();
+        readlink_proc_pid_fd(self.pid, fd, &mut guest_path)?;
+
+        // Named descriptors may reference special objects like pipes,
+        // sockets, inodes, ... they do not belong to the file-system.
+        if guest_path.first() != Some(&b'/') {
+            return Err(-20); // -ENOTDIR
+        }
+
+        if DetranslateHost::recall_fd_path(self, self.pid, fd, &mut guest_path) {
+            return Ok(String::from_utf8_lossy(&guest_path).into_owned());
+        }
+
+        // Remove the leading "root" part of the base (required!).
+        let root = self.root();
+        detranslate_path(self, &root, &mut guest_path, None)?;
+        Ok(String::from_utf8_lossy(&guest_path).into_owned())
+    }
+
+    fn extensions_initialized(&self) -> bool {
+        self.glue_type == 0
+    }
+}
+
+impl FdPathHost for FsHost<'_> {
+    fn substitute_binding_guest(&self, path: &mut Vec<u8>) -> Result<i32, i32> {
+        self.bindings.get().substitute_binding(Side::Guest, path)
+    }
+
+    fn readlink_proc_pid_fd(&self, pid: i32, fd: i32, path: &mut Vec<u8>) -> Result<(), i32> {
+        readlink_proc_pid_fd(pid, fd, path)
+    }
+}
+
+impl DetranslateHost for FsHost<'_> {
+    fn substitute_binding_host(&mut self, path: &mut Vec<u8>) -> Result<i32, i32> {
+        self.bindings.get_mut().substitute_binding(Side::Host, path)
+    }
+
+    fn host_binding(&self, path: &[u8]) -> Option<Vec<u8>> {
+        self.bindings
+            .get()
+            .get_path_binding(Side::Host, path)
+            .map(<[u8]>::to_vec)
+    }
+
+    fn readlink_proc2(&mut self, proc_path: &mut Vec<u8>, referrer: &[u8]) -> Result<isize, i32> {
+        let known = self.known_tracee();
+        let target = path_proc_rs::readlink_proc2(self.pid as u32, referrer, Some(&known))?;
+        match target {
+            Some(target) => {
+                // The C target is NUL-terminated and its length counts it.
+                let length = target.len() as isize;
+                *proc_path = target.into_iter().filter(|&byte| byte != 0).collect();
+                Ok(length)
+            }
+            None => Ok(0),
+        }
+    }
+
+    fn recall_fd_path(&mut self, pid: i32, fd: i32, path: &mut Vec<u8>) -> bool {
+        let bindings = self.bindings.get();
+        let host = FdHost { bindings };
+        recall_fd_path(self.fd_paths, &host, pid, fd, path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    /// `AT_FDCWD`.
+    const AT_FDCWD: i32 = -100;
+
+    /// A fresh directory under the system temporary one, removed on drop.
+    struct TempTree(PathBuf);
+
+    impl TempTree {
+        fn new() -> TempTree {
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let unique = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path =
+                std::env::temp_dir().join(format!("guest-fs-{}-{unique}", std::process::id()));
+            std::fs::create_dir_all(&path).unwrap();
+            TempTree(path)
+        }
+
+        fn dir(&self, relative: &str) -> PathBuf {
+            let path = self.0.join(relative);
+            std::fs::create_dir_all(&path).unwrap();
+            path
+        }
+
+        fn file(&self, relative: &str) -> PathBuf {
+            let path = self.0.join(relative);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"x").unwrap();
+            path
+        }
+    }
+
+    impl Drop for TempTree {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn bytes(path: &Path) -> Vec<u8> {
+        use std::os::unix::ffi::OsStrExt;
+        path.as_os_str().as_bytes().to_vec()
+    }
+
+    #[test]
+    fn the_root_binding_translates_and_detranslates() {
+        let tree = TempTree::new();
+        let passwd = tree.file("rootfs/etc/passwd");
+        let rootfs = bytes(&tree.dir("rootfs"));
+        let mut fs = GuestFs::initialize(
+            1,
+            &[(
+                String::from_utf8(rootfs.clone()).unwrap(),
+                Some("/".to_string()),
+            )],
+            b"/",
+        );
+
+        // The guest's "/etc/passwd" is the rootfs one.
+        let translated = fs.translate_path(AT_FDCWD, b"/etc/passwd", true).unwrap();
+        assert_eq!(translated, bytes(&passwd));
+
+        // And back: the root is removed.
+        let mut path = translated;
+        fs.detranslate_path(&mut path, None).unwrap();
+        assert_eq!(path, b"/etc/passwd");
+    }
+
+    #[test]
+    fn a_binding_maps_a_guest_path() {
+        let tree = TempTree::new();
+        tree.file("rootfs/etc/hosts");
+        let bound = tree.dir("elsewhere");
+        let rootfs = bytes(&tree.dir("rootfs"));
+        let mut fs = GuestFs::initialize(
+            1,
+            &[
+                (String::from_utf8(rootfs).unwrap(), Some("/".to_string())),
+                (
+                    String::from_utf8(bytes(&bound)).unwrap(),
+                    Some("/mnt".to_string()),
+                ),
+            ],
+            b"/",
+        );
+
+        // A file under the binding goes to its host directory, existing or
+        // not (the final component is not checked).
+        let translated = fs.translate_path(AT_FDCWD, b"/mnt/file", true).unwrap();
+        assert_eq!(translated, [bytes(&bound), b"/file".to_vec()].concat());
+
+        // The root binding still answers everything else.
+        let translated = fs.translate_path(AT_FDCWD, b"/etc/hosts", true).unwrap();
+        assert_eq!(
+            translated,
+            [bytes(&tree.0), b"/rootfs/etc/hosts".to_vec()].concat()
+        );
+    }
+
+    #[test]
+    fn a_relative_path_is_from_the_cwd() {
+        let tree = TempTree::new();
+        let file = tree.file("rootfs/work/a");
+        let rootfs = bytes(&tree.dir("rootfs"));
+        let mut fs = GuestFs::initialize(
+            1,
+            &[(String::from_utf8(rootfs).unwrap(), Some("/".to_string()))],
+            b"/work",
+        );
+
+        assert_eq!(
+            fs.translate_path(AT_FDCWD, b"a", true).unwrap(),
+            bytes(&file)
+        );
+    }
+
+    #[test]
+    fn the_bindings_are_initialized_root_first() {
+        let tree = TempTree::new();
+        tree.file("rootfs/etc/hosts");
+        let bound = tree.dir("elsewhere");
+        let rootfs = bytes(&tree.dir("rootfs"));
+        let fs = GuestFs::initialize(
+            1,
+            &[
+                (
+                    String::from_utf8(rootfs.clone()).unwrap(),
+                    Some("/".to_string()),
+                ),
+                (
+                    String::from_utf8(bytes(&bound)).unwrap(),
+                    Some("/mnt".to_string()),
+                ),
+            ],
+            b"/",
+        );
+
+        // The pending list is emptied, both bindings are installed, and the
+        // root is the last one of the guest list.
+        assert_eq!(fs.bindings.pending_last(), None);
+        assert_eq!(fs.bindings.len(Side::Guest), 2);
+        assert_eq!(fs.root(), rootfs);
+        // The binding is found from its guest path, and leads to its host.
+        assert_eq!(
+            fs.bindings.get_path_binding(Side::Guest, b"/mnt/x"),
+            Some(b"/mnt".as_slice())
+        );
+        let found = fs.bindings.get_binding(Side::Guest, b"/mnt/x").unwrap();
+        assert_eq!(
+            fs.bindings.binding_at(found.binding).host.path,
+            bytes(&bound)
+        );
+    }
+}
