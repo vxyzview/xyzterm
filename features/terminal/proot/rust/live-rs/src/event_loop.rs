@@ -7,12 +7,111 @@
 
 use crate::{restart_tracee, wait_any_tracee, LiveRegisterIo, LiveTracee};
 use event_rs::port::{wifstopped, EventLoopHooks};
+use pipe_shadow_rs::{Clock, PipeOs, PipeShadows, Timespec};
 use reg_rs::{Arch, RegisterIo, Tracee as RegTracee};
 use tracee_registry_rs::Tracees;
 
+/// The reap timer's period (`SHADOW_TIMER_MS` of `syscall/pipe_shadow.c`).
+pub const SHADOW_TIMER_MS: i32 = 50;
+
+/// `CLOCK_MONOTONIC`, for the shadow pipes.
+#[derive(Default)]
+pub struct LiveClock;
+
+impl Clock for LiveClock {
+    fn now(&self) -> Option<Timespec> {
+        let mut now = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: a live timespec.
+        if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) } < 0 {
+            return None;
+        }
+        Some(Timespec {
+            tv_sec: now.tv_sec,
+            tv_nsec: now.tv_nsec,
+        })
+    }
+}
+
+/// The process's descriptors, for the shadow pipes.
+#[derive(Default)]
+pub struct LivePipeOs;
+
+impl PipeOs for LivePipeOs {
+    fn read_link(&mut self, tracee_pid: i32, fd: i32) -> Option<String> {
+        std::fs::read_link(format!("/proc/{tracee_pid}/fd/{fd}"))
+            .ok()
+            .map(|target| target.to_string_lossy().into_owned())
+    }
+
+    fn open_read_end(&mut self, tracee_pid: i32, fd: i32) -> Option<i32> {
+        let path = std::ffi::CString::new(format!("/proc/{tracee_pid}/fd/{fd}")).ok()?;
+        // SAFETY: a NUL-terminated path, opened read-only without blocking
+        // concerns (the caller checked it is a pipe).
+        let opened = unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+        (opened >= 0).then_some(opened)
+    }
+
+    fn close(&mut self, fd: i32) {
+        // SAFETY: closing a descriptor this table owns.
+        unsafe { libc::close(fd) };
+    }
+
+    fn poll_hup(&mut self, fd: i32) -> bool {
+        let mut pollfd = libc::pollfd {
+            fd,
+            events: 0,
+            revents: 0,
+        };
+        // SAFETY: one live pollfd, no timeout.
+        unsafe { libc::poll(&mut pollfd, 1, 0) > 0 && (pollfd.revents & libc::POLLHUP) != 0 }
+    }
+
+    fn pipe_capacity(&mut self, fd: i32) -> i32 {
+        // SAFETY: fcntl(2) with an integer request on an open descriptor.
+        unsafe { libc::fcntl(fd, libc::F_GETPIPE_SZ) }
+    }
+
+    fn buffered(&mut self, fd: i32) -> Option<i32> {
+        let mut buffered: libc::c_int = 0;
+        // SAFETY: FIONREAD writes one int into the live variable.
+        let status = unsafe { libc::ioctl(fd, libc::FIONREAD, &mut buffered) };
+        (status >= 0).then_some(buffered)
+    }
+
+    fn set_timer(&mut self, enabled: bool) -> bool {
+        let timer = if enabled {
+            libc::itimerval {
+                it_interval: libc::timeval {
+                    tv_sec: 0,
+                    tv_usec: 0,
+                },
+                it_value: libc::timeval {
+                    tv_sec: 0,
+                    tv_usec: (SHADOW_TIMER_MS * 1000).into(),
+                },
+            }
+        } else {
+            libc::itimerval {
+                it_interval: libc::timeval {
+                    tv_sec: 0,
+                    tv_usec: 0,
+                },
+                it_value: libc::timeval {
+                    tv_sec: 0,
+                    tv_usec: 0,
+                },
+            }
+        };
+        // SAFETY: a live itimerval, and no old value is read.
+        unsafe { libc::setitimer(libc::ITIMER_REAL, &timer, std::ptr::null_mut()) >= 0 }
+    }
+}
+
 /// The live state [`LiveEventLoop`] runs on: the tracees, and the register
 /// caches the C keeps on each of them.
-#[derive(Default)]
 pub struct LiveEventLoop {
     /// `tracees`: the list of tracees.
     pub tracees: Tracees,
@@ -26,6 +125,21 @@ pub struct LiveEventLoop {
     /// The tracee `waitpid()` returned in the last loop iteration, the C's
     /// `tracee` local.
     last_waited: Option<i32>,
+    /// The shadow pipes of `syscall/pipe_shadow.c`.
+    pub shadows: PipeShadows<LiveClock, LivePipeOs>,
+}
+
+impl Default for LiveEventLoop {
+    fn default() -> Self {
+        LiveEventLoop {
+            tracees: Tracees::default(),
+            arch: None,
+            regs: std::collections::HashMap::new(),
+            exec_former_pid: std::collections::HashMap::new(),
+            last_waited: None,
+            shadows: PipeShadows::new(LiveClock, LivePipeOs),
+        }
+    }
 }
 
 impl LiveEventLoop {
@@ -50,13 +164,17 @@ impl EventLoopHooks for LiveEventLoop {
         self.regs.retain(|pid, _| alive.contains(pid));
     }
 
-    fn shadow_pipes_reap(&mut self) {}
-
-    fn shadow_pipes_held(&self) -> bool {
-        true
+    fn shadow_pipes_reap(&mut self) {
+        self.shadows.shadow_pipes_reap();
     }
 
-    fn shadow_pipes_set_timer(&mut self, _value: bool) {}
+    fn shadow_pipes_held(&self) -> bool {
+        self.shadows.shadow_pipes_held()
+    }
+
+    fn shadow_pipes_set_timer(&mut self, value: bool) {
+        self.shadows.shadow_pipes_set_timer(value);
+    }
 
     fn wait_any_tracee(&mut self) -> Result<(i32, i32), i32> {
         let waited = wait_any_tracee();
@@ -182,6 +300,45 @@ mod tests {
 
         live.free_terminated_tracees();
         assert!(live.tracees.is_empty());
+    }
+
+    #[test]
+    fn a_shadowed_pipe_is_released_when_its_writers_close() {
+        use std::os::unix::io::AsRawFd;
+
+        let mut live = LiveEventLoop::new(Arch::Arm64);
+        let (reader, writer) = std::io::pipe().unwrap();
+
+        live.shadows
+            .shadow_new_pipe(std::process::id() as i32, reader.as_raw_fd());
+        assert!(live.shadow_pipes_held());
+        assert_eq!(live.shadows.held(), 1);
+
+        // The writer is still there: the shadow stays.
+        live.shadow_pipes_reap();
+        assert!(live.shadow_pipes_held());
+
+        // Once every write end is closed, POLLHUP releases it (the reap is
+        // rate-limited to 25 ms).
+        drop(writer);
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        live.shadow_pipes_reap();
+        assert!(!live.shadow_pipes_held());
+        assert_eq!(live.shadows.held(), 0);
+    }
+
+    #[test]
+    fn only_pipes_are_shadowed() {
+        use std::os::unix::io::AsRawFd;
+
+        let mut live = LiveEventLoop::new(Arch::Arm64);
+        let file = std::fs::File::open("/dev/null").unwrap();
+        live.shadows
+            .shadow_new_pipe(std::process::id() as i32, file.as_raw_fd());
+        assert!(!live.shadow_pipes_held());
+
+        // Disarming an unarmed timer does nothing (and arms no signal).
+        live.shadow_pipes_set_timer(false);
     }
 
     #[test]

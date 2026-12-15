@@ -13,3 +13,4 @@ libc = "0.2"
 event-rs = { path = "../event-rs" }
 tracee-registry-rs = { path = "../tracee-registry-rs" }
 ptrace-wait-rs = { path = "../ptrace-wait-rs" }
+pipe-shadow-rs = { path = "../pipe-shadow-rs" }

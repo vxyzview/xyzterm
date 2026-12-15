@@ -30,11 +30,16 @@ dependencies = [
  "abi-rs",
  "event-rs",
  "libc",
+ "pipe-shadow-rs",
  "ptrace-rs",
  "ptrace-wait-rs",
  "reg-rs",
  "tracee-registry-rs",
 ]
+
+[[package]]
+name = "pipe-shadow-rs"
+version = "0.1.0"
 
 [[package]]
 name = "ptrace-rs"
