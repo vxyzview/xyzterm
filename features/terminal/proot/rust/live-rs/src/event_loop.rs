@@ -111,6 +111,26 @@ impl PipeOs for LivePipeOs {
     }
 }
 
+/// The per-tracee state the C keeps on its Tracee that the ported event
+/// handler reads: the plain data of [`event_rs::port::EventTracee`] and the
+/// last siginfo.
+pub struct TraceeState {
+    /// The C `Tracee` fields `handle_tracee_event()` reads.
+    pub event: event_rs::port::EventTracee,
+    /// `PTRACEE.siginfo`: the last `PTRACE_GETSIGINFO` of the tracee.
+    pub siginfo: Option<Vec<u8>>,
+}
+
+impl TraceeState {
+    /// The state of a new tracee, `vpid` being its virtual pid.
+    pub fn new(vpid: u64) -> Self {
+        TraceeState {
+            event: event_rs::port::EventTracee::new(vpid),
+            siginfo: None,
+        }
+    }
+}
+
 /// The live state [`LiveEventLoop`] runs on: the tracees, and the register
 /// caches the C keeps on each of them.
 pub struct LiveEventLoop {
@@ -130,6 +150,8 @@ pub struct LiveEventLoop {
     pub shadows: PipeShadows<LiveClock, LivePipeOs>,
     /// The extensions of each tracee (`tracee->extensions`).
     pub extensions: ExtensionRegistry,
+    /// The ported event handler's per-tracee state, by pid.
+    pub states: std::collections::HashMap<i32, TraceeState>,
 }
 
 impl Default for LiveEventLoop {
@@ -142,6 +164,7 @@ impl Default for LiveEventLoop {
             last_waited: None,
             shadows: PipeShadows::new(LiveClock, LivePipeOs),
             extensions: ExtensionRegistry::new(),
+            states: std::collections::HashMap::new(),
         }
     }
 }
@@ -152,6 +175,19 @@ impl LiveEventLoop {
             arch: Some(arch),
             ..LiveEventLoop::default()
         }
+    }
+
+    /// The event-handler state of a tracee, created on first use (its vpid
+    /// comes from the registry).
+    pub fn state_of(&mut self, pid: i32) -> &mut TraceeState {
+        let vpid = self
+            .tracees
+            .get_tracee(None, pid, false)
+            .map(|tracee| tracee.vpid as u64)
+            .unwrap_or(0);
+        self.states
+            .entry(pid)
+            .or_insert_with(|| TraceeState::new(vpid))
     }
 
     /// The register cache of a tracee, created on first use.
@@ -175,6 +211,7 @@ impl EventLoopHooks for LiveEventLoop {
         self.regs.retain(|pid, _| alive.contains(pid));
         for pid in terminated {
             self.extensions.remove(pid);
+            self.states.remove(&pid);
         }
     }
 
@@ -321,6 +358,18 @@ mod tests {
 
         live.free_terminated_tracees();
         assert!(live.tracees.is_empty());
+    }
+
+    #[test]
+    fn the_tracee_state_is_kept_by_pid() {
+        let mut live = LiveEventLoop::new(Arch::Arm64);
+        live.tracees.new_tracee(9);
+        let vpid = live.tracees.iter().next().unwrap().vpid as u64;
+        assert_eq!(live.state_of(9).event.vpid, vpid);
+        live.state_of(9).event.regs_fetched_at_stop = true;
+        assert!(live.state_of(9).event.regs_fetched_at_stop);
+        // A pid with no tracee: a fresh state.
+        assert!(!live.state_of(10).event.regs_fetched_at_stop);
     }
 
     #[test]
