@@ -417,7 +417,8 @@ pub enum StatExit {
     /// Nothing (the syscall failed, or the path isn't in the guestfs).
     Nothing,
     /// Overwrite the mode, uid and gid of the buffer with these (mode, uid,
-    /// gid), from the meta file.
+    /// gid), from the meta file: the mode already keeps the original's file
+    /// type and set-id/sticky bits.
     Meta((u32, u32, u32)),
     /// Override the owner with [`override_stat_owner`].
     OverrideOwner,
@@ -445,6 +446,7 @@ pub fn handle_stat_exit_end(
     flags: u64,
     fd_path: (i32, Vec<u8>),
     meta: impl FnOnce(&[u8]) -> Option<(u32, u32, u32)>,
+    read_mode: impl FnOnce(u32) -> Option<u32>,
 ) -> (StatExit, u32) {
     // Override only if it succeeded.
     if result != 0 {
@@ -487,8 +489,15 @@ pub fn handle_stat_exit_end(
 
     // If the meta file exists, its data replaces the relevant fields of
     // the stat structure.
-    if let Some(meta) = meta(&path) {
-        return (StatExit::Meta(meta), sysarg);
+    if let Some((mode, uid, gid)) = meta(&path) {
+        // The C keeps the file type and the set-id/sticky bits of the
+        // original mode. Its read_data() failure is ignored (the struct
+        // would hold garbage); here an unreadable mode keeps the meta one.
+        let mode = match read_mode(sysarg) {
+            Some(original) => mode | (original & (stat_mode::S_IFMT | 0o7000)),
+            None => mode,
+        };
+        return (StatExit::Meta((mode, uid, gid)), sysarg);
     }
 
     (StatExit::OverrideOwner, sysarg)
@@ -1586,12 +1595,107 @@ pub fn handle_chown_enter_end(
 
 /// `O_*` flags of open(2) (`fcntl.h`), as the C uses them.
 pub const O_ACCMODE: u64 = 0o3;
+/// `O_PATH`.
+pub const O_PATH: u64 = 0o10000000;
 pub const O_RDONLY: u64 = 0;
 pub const O_WRONLY: u64 = 0o1;
 pub const O_RDWR: u64 = 0o2;
 pub const O_CREAT: u64 = 0o100;
 pub const O_EXCL: u64 = 0o200;
 pub const O_NOFOLLOW: u64 = 0o400000;
+
+/// `strtol(string, &end, 10)` when it read a whole number ending at the NUL
+/// without overflow (`errno == 0`): the value.
+fn strtol_whole(string: &[u8]) -> Option<i64> {
+    let mut at = 0;
+    while at < string.len() && string[at].is_ascii_whitespace() {
+        at += 1;
+    }
+    let negative = match string.get(at) {
+        Some(b'+') => {
+            at += 1;
+            false
+        }
+        Some(b'-') => {
+            at += 1;
+            true
+        }
+        _ => false,
+    };
+    let start = at;
+    let mut value: i64 = 0;
+    while let Some(digit) = string.get(at).filter(|c| c.is_ascii_digit()) {
+        value = value
+            .checked_mul(10)?
+            .checked_add(i64::from(digit - b'0'))?;
+        at += 1;
+    }
+    if at == start || at != string.len() {
+        return None;
+    }
+    Some(if negative { -value } else { value })
+}
+
+/// Port of the openat(2) rewrite of the app build's `handle_sysenter_end()`
+/// (`extension/fake_id0/fake_id0.c`, without USERLAND): with fake root, an
+/// open(2) of `/proc/<pid>/fd/<N>` is turned into `dup(N)`, so the kernel
+/// doesn't re-check that the descriptor's target (a pty owned by root, say)
+/// is accessible to the real uid.
+///
+/// `path` is the translated path of the argument, `requested_flags` the
+/// open flags, `read_fdinfo_flags` the "flags:" line of
+/// `/proc/<pid>/fdinfo/<N>` (None when unreadable or absent) and
+/// `stat_is_regular` whether stat(2) of the path succeeds on a regular file.
+///
+/// Returns the descriptor to `dup(2)` (the syscall becomes `dup` with it as
+/// SYSARG_1), or None to leave the open alone.
+pub fn openat_to_dup(
+    euid: u32,
+    pid: i32,
+    path: &[u8],
+    requested_flags: u64,
+    read_fdinfo_flags: impl FnOnce(i32) -> Option<u32>,
+    stat_is_regular: impl FnOnce(&[u8]) -> bool,
+) -> Option<i32> {
+    // Only apply when the tracee has fake root (DAC override).
+    if euid != 0 {
+        return None;
+    }
+
+    let path = c_string(path);
+    let prefix = format!("/proc/{pid}/fd/");
+    let rest = path.strip_prefix(prefix.as_bytes())?;
+
+    // strtol() must read a number that ends the path; the (int) cast of the
+    // C can wrap, and a negative one is refused.
+    let fd_num = strtol_whole(rest)? as i32;
+    if fd_num < 0 {
+        return None;
+    }
+
+    let fdinfo_flags = read_fdinfo_flags(fd_num);
+    let existing_flags = fdinfo_flags.unwrap_or(0);
+
+    // dup() inherits O_PATH, where lseek/read/write return EBADF: the
+    // kernel reopening the file with the requested flags is what the
+    // safe_open() pattern wants.
+    if existing_flags & O_PATH as u32 != 0 {
+        return None;
+    }
+
+    // dup() shares the open file description, so it keeps the existing
+    // access mode: a regular file reopened with another mode must go to the
+    // kernel (a reduced-access handle, typically).
+    if let Some(existing_flags) = fdinfo_flags {
+        if (existing_flags & O_ACCMODE as u32) != (requested_flags as u32 & O_ACCMODE as u32)
+            && stat_is_regular(path)
+        {
+            return None;
+        }
+    }
+
+    Some(fd_num)
+}
 
 /// Port of `int handle_open_enter_end(Tracee *tracee, Reg fd_sysarg, Reg
 /// path_sysarg, Reg flags_sysarg, Reg mode_sysarg, Config *config)`
@@ -2646,13 +2750,16 @@ pub fn read_meta_file(path: &[u8], config: &FakeId) -> MetaEntry {
         .and_then(|field| field.parse::<i32>().ok())
         .map(|mode| otod(mode) as u32)
         .unwrap_or(0);
+    // The C scans them with %d into a uid_t: "-1" is (uid_t) -1.
     let owner = fields
         .next()
-        .and_then(|field| field.parse::<u32>().ok())
+        .and_then(|field| field.parse::<i32>().ok())
+        .map(|owner| owner as u32)
         .unwrap_or(0);
     let group = fields
         .next()
-        .and_then(|field| field.parse::<u32>().ok())
+        .and_then(|field| field.parse::<i32>().ok())
+        .map(|group| group as u32)
         .unwrap_or(0);
     (mode, owner, group)
 }
@@ -2681,7 +2788,16 @@ pub fn write_meta_file(
     let Ok(mut file) = std::fs::File::create(std::ffi::OsStr::from_bytes(path)) else {
         return -1;
     };
-    if write!(file, "{}\n{}\n{}\n", dtoo(mode as i32), owner, group).is_err() {
+    // %d of a uid_t: an id above 2^31 is written negative, as the C does.
+    if write!(
+        file,
+        "{}\n{}\n{}\n",
+        dtoo(mode as i32),
+        owner as i32,
+        group as i32
+    )
+    .is_err()
+    {
         return -1;
     }
     0
@@ -4766,6 +4882,129 @@ mod tests {
     }
 
     #[test]
+    fn an_open_of_a_proc_fd_is_turned_into_dup() {
+        let path = b"/proc/42/fd/7";
+        // Only fake root.
+        assert_eq!(
+            openat_to_dup(
+                1000,
+                42,
+                path,
+                O_RDONLY,
+                |_| panic!("nothing is read"),
+                |_| panic!("nothing is stat'ed"),
+            ),
+            None
+        );
+
+        // Not a /proc/<pid>/fd/<N> path.
+        assert_eq!(
+            openat_to_dup(
+                0,
+                42,
+                b"/data/file",
+                O_RDONLY,
+                |_| panic!("nothing"),
+                |_| panic!("nothing")
+            ),
+            None
+        );
+
+        // A plain descriptor opened for reading, requested for reading.
+        assert_eq!(
+            openat_to_dup(
+                0,
+                42,
+                path,
+                O_RDONLY,
+                |fd| {
+                    assert_eq!(fd, 7);
+                    Some(O_RDONLY as u32)
+                },
+                |_| panic!("no stat when the access modes agree")
+            ),
+            Some(7)
+        );
+
+        // O_PATH: the kernel must reopen the file.
+        assert_eq!(
+            openat_to_dup(
+                0,
+                42,
+                path,
+                O_RDONLY,
+                |_| Some(O_PATH as u32),
+                |_| panic!("no stat for O_PATH")
+            ),
+            None
+        );
+
+        // Another access mode on a regular file: no dup.
+        assert_eq!(
+            openat_to_dup(
+                0,
+                42,
+                path,
+                O_RDONLY,
+                |_| Some(O_WRONLY as u32),
+                |p| {
+                    assert_eq!(p, path);
+                    true
+                }
+            ),
+            None
+        );
+        // ... but a tty, pipe or socket is still duped.
+        assert_eq!(
+            openat_to_dup(0, 42, path, O_RDONLY, |_| Some(O_WRONLY as u32), |_| false),
+            Some(7)
+        );
+
+        // No fdinfo flags: neither check stops it (the O_PATH one reads 0).
+        assert_eq!(
+            openat_to_dup(0, 42, path, O_RDONLY, |_| None, |_| panic!("no stat")),
+            Some(7)
+        );
+
+        // The number must be the whole rest, a non-negative int.
+        for bad in [
+            &b"/proc/42/fd/"[..],
+            &b"/proc/42/fd/abc"[..],
+            &b"/proc/42/fd/7x"[..],
+            &b"/proc/42/fd/-1"[..],
+            &b"/proc/42/fd/99999999999999999999"[..],
+        ] {
+            assert_eq!(
+                openat_to_dup(
+                    0,
+                    42,
+                    bad,
+                    O_RDONLY,
+                    |_| panic!("nothing"),
+                    |_| panic!("nothing")
+                ),
+                None,
+                "{bad:?}"
+            );
+        }
+        // strtol() skips leading white space.
+        assert_eq!(
+            openat_to_dup(
+                0,
+                42,
+                b"/proc/42/fd/ 7",
+                O_RDONLY,
+                |fd| {
+                    assert_eq!(fd, 7);
+                    Some(O_RDONLY as u32)
+                },
+                |_| panic!("no stat")
+            ),
+            Some(7)
+        );
+    }
+
+    #[test]
     fn an_open_checks_or_creates_the_meta_file() {
         let config = FakeId {
             euid: 1000,
@@ -6135,6 +6374,7 @@ mod tests {
                 0,
                 (-1, Vec::new()),
                 |_| Some((0o644, 1000, 100)),
+                |_| None,
             ),
             (StatExit::Nothing, 0)
         ));
@@ -6148,8 +6388,17 @@ mod tests {
             0,
             (-1, Vec::new()),
             |_| Some((0o644, 1000, 100)),
+            |address| {
+                assert_eq!(address, SYSARG_2);
+                // A directory with the set-id bit, kept from the original.
+                Some(stat_mode::S_IFDIR | stat_mode::S_ISUID | 0o755)
+            },
         );
-        assert!(matches!(what, StatExit::Meta((0o644, 1000, 100))));
+        // The meta mode keeps the original's type and set-id bits.
+        assert!(matches!(
+            what,
+            StatExit::Meta((mode, 1000, 100)) if mode == 0o644 | stat_mode::S_IFDIR | stat_mode::S_ISUID
+        ));
         assert_eq!(sysarg, SYSARG_2);
 
         // No meta file: the owner is overridden.
@@ -6159,6 +6408,7 @@ mod tests {
             (0, b"/work/file".to_vec()),
             0,
             (-1, Vec::new()),
+            |_| None,
             |_| None,
         );
         assert!(matches!(what, StatExit::OverrideOwner));
@@ -6174,8 +6424,13 @@ mod tests {
             AT_EMPTY_PATH,
             (0, b"/work/file".to_vec()),
             |_| Some((0o600, 1000, 100)),
+            |_| Some(0o100000),
         );
-        assert!(matches!(what, StatExit::Meta((0o600, 1000, 100))));
+        // A regular file's type is kept too.
+        assert!(matches!(
+            what,
+            StatExit::Meta((mode, 1000, 100)) if mode == 0o600 | stat_mode::S_IFMT & 0o100000
+        ));
         assert_eq!(sysarg, SYSARG_3);
 
         // The descriptor isn't in the guestfs: the empty path is kept, and
@@ -6192,6 +6447,7 @@ mod tests {
                 assert_eq!(path, b"");
                 None
             },
+            |_| None,
         );
         assert!(matches!(what, StatExit::OverrideOwner));
 
@@ -6203,7 +6459,9 @@ mod tests {
             0,
             (0, b"/work/file".to_vec()),
             |_| Some((0o600, 1000, 100)),
+            |_| None,
         );
+        // An unreadable mode keeps the meta mode as is.
         assert!(matches!(what, StatExit::Meta((0o600, 1000, 100))));
     }
 
@@ -6554,6 +6812,18 @@ mod tests {
         // A creation applies the umask.
         assert_eq!(write_meta_file(&meta, 0o666, 0, 0, true, &config), 0);
         assert_eq!(read_meta_file(&meta, &config), (0o644, 0, 0));
+
+        // An id above 2^31 is written as the C's %d of a uid_t does
+        // ("-1"), and read back through the same cast.
+        assert_eq!(
+            write_meta_file(&meta, 0o644, u32::MAX, u32::MAX, false, &config),
+            0
+        );
+        assert_eq!(
+            std::fs::read_to_string(std::ffi::OsStr::from_bytes(&meta)).unwrap(),
+            "644\n-1\n-1\n"
+        );
+        assert_eq!(read_meta_file(&meta, &config), (0o644, u32::MAX, u32::MAX));
 
         // Unwritable: -1.
         let gone = bytes(&dir.join("gone/file"));
