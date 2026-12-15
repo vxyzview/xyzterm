@@ -680,7 +680,24 @@ pub fn initialize_exe(state: &mut ProotState, exe: ::core::option::Option<&str>)
             state.config.initial_exe = Some(path);
             0
         }
-        Err(_) => -1,
+        Err(_) => {
+            // The C's which() reports the look-up before returning NULL.
+            let rootfs = state
+                .config
+                .rootfs
+                .clone()
+                .unwrap_or_else(|| "/".to_string());
+            let cwd = state.config.cwd.clone().unwrap_or_default();
+            state.config.note(
+                Severity::Error,
+                crate::Origin::User,
+                format!(
+                    "'{exe}' not found (root = {rootfs}, cwd = {cwd}, $PATH={})",
+                    paths.unwrap_or("(null)")
+                ),
+            );
+            -1
+        }
     }
 }
 
@@ -1892,6 +1909,18 @@ pub fn startup(
     // Pre-configure the first tracee.
     let status = parse_argv(state, argv);
     if status < 0 {
+        hooks.free_tracee(tracee);
+        return StartupOutcome::Error {
+            exit_failure: !state.config.exit_success,
+        };
+    }
+
+    // parse_config's tail after the option loop: the cwd and exe phases.
+    // initialize_bindings is not ported yet, so bindings are not installed.
+    let mut host = path_canon_rs::RealFilesystemHost;
+    if initialize_cwd(state, &mut host) < 0
+        || initialize_exe(state, argv.get(status as usize).map(String::as_str)) < 0
+    {
         hooks.free_tracee(tracee);
         return StartupOutcome::Error {
             exit_failure: !state.config.exit_success,
