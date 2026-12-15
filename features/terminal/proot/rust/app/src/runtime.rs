@@ -321,10 +321,14 @@ impl EventRuntime for Runtime {
 }
 
 impl SyscallHost for Runtime {
+    // The tracee's own fields (has_exe, is_enter_stage, status,
+    // restart_how, ...) are answered by live-rs' ContextHost over the
+    // EventTracee; these impls satisfy the trait for direct use, where the
+    // runtime has no tracee.
+
     fn has_exe(&self) -> bool {
         // The translation stages are the next piece: until they are wired the
-        // loop leaves every syscall untouched, as the C does when it has
-        // nothing to translate.
+        // enter/exit stages change nothing.
         false
     }
 

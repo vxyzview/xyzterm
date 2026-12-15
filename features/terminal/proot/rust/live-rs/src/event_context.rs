@@ -9,7 +9,7 @@
 
 use std::ffi::c_void;
 
-use event_rs::port::EventContext;
+use event_rs::port::{EventContext, EventTracee};
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use reg_rs::{Arch, Reg, RegVersion, RegisterIo, Tracee as RegTracee};
 use seccomp_rs::{FilteredFlags, FILTER_SYSEXIT, PR_VOID};
@@ -117,6 +117,94 @@ pub struct LiveEventContext<'a, R: EventRuntime> {
     pub runtime: &'a mut R,
 }
 
+/// The [`SyscallHost`] of one translation: the tracee's own fields (the C
+/// keeps them on the same `Tracee`) over the app's runtime (the rest of the
+/// C's world).
+struct ContextHost<'a, R: EventRuntime> {
+    runtime: &'a mut R,
+    tracee: &'a mut EventTracee,
+}
+
+impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
+    fn has_exe(&self) -> bool {
+        !self.tracee.exe_is_null
+    }
+
+    fn is_enter_stage(&self) -> bool {
+        self.tracee.is_in_sysenter()
+    }
+
+    fn fetch_regs_if_needed(&mut self) -> Result<(), i32> {
+        // The caller fetched the registers: translate_syscall_regs() runs on
+        // the register cache this host has no access to.
+        Ok(())
+    }
+
+    fn chain(&mut self) -> &mut chain_rs::Chain {
+        self.runtime.chain()
+    }
+
+    fn notify_extensions(&mut self, event: syscall_rs::ExtensionEvent) -> i32 {
+        self.runtime.notify_extensions(event)
+    }
+
+    fn translate_syscall_enter(&mut self) -> i32 {
+        self.runtime.translate_syscall_enter()
+    }
+
+    fn translate_syscall_exit(&mut self) {
+        self.runtime.translate_syscall_exit()
+    }
+
+    fn chain_next_syscall(&mut self) {
+        self.runtime.chain_next_syscall()
+    }
+
+    fn restart_current_syscall_as_chained(&mut self) -> i32 {
+        self.runtime.restart_current_syscall_as_chained()
+    }
+
+    fn restart_how(&self) -> i32 {
+        self.tracee.restart_how
+    }
+
+    fn set_restart_how(&mut self, how: i32) {
+        self.tracee.restart_how = how;
+    }
+
+    fn status(&self) -> i32 {
+        self.tracee.status as i32
+    }
+
+    fn set_status(&mut self, status: i32) {
+        self.tracee.status = status as u64;
+    }
+
+    fn set_sysexit_pending(&mut self, pending: bool) {
+        self.tracee.sysexit_pending = pending;
+    }
+
+    fn set_restore_original_regs(&mut self, restore: bool) {
+        self.tracee.restore_original_regs = restore;
+    }
+
+    fn set_voided_syscall_cancelled(&mut self, cancelled: bool) {
+        self.tracee.voided_syscall_cancelled = cancelled;
+    }
+
+    fn print_current_regs(&mut self, verbose_level: i32, message: &str) {
+        self.runtime.print_current_regs(verbose_level, message)
+    }
+
+    fn is_32on64_mode(&self) -> bool {
+        self.runtime.is_32on64_mode()
+    }
+
+    fn kernel_cancels_voided_syscall(&self) -> bool {
+        self.runtime.kernel_cancels_voided_syscall()
+    }
+}
+
 impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
     fn current_sysnum(&self) -> i32 {
         // get_sysnum(tracee, CURRENT), truncated to int like the C's compares.
@@ -154,14 +242,20 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
         }
     }
 
-    fn translate_syscall(&mut self) {
+    fn translate_syscall(&mut self, tracee: &mut EventTracee) {
         let mut io = LiveRegisterIo::new(LiveTracee { pid: self.pid }, self.arch);
-        translate_syscall_regs(
-            self.regs,
-            &mut io,
-            &mut self.regs_fetched_at_stop,
-            self.runtime,
-        );
+        // reg.c: fetch the registers once per stop.
+        if !tracee.regs_fetched_at_stop && io.fetch_regs(self.regs).is_err() {
+            return;
+        }
+        tracee.regs_fetched_at_stop = false;
+        // The registers are in the cache now: the wrapper's fetch is a no-op.
+        let mut fetched = true;
+        let mut host = ContextHost {
+            runtime: self.runtime,
+            tracee,
+        };
+        translate_syscall_regs(self.regs, &mut io, &mut fetched, &mut host);
     }
 
     fn resolve_pending_child(&mut self) {

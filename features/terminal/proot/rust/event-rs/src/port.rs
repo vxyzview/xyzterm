@@ -357,6 +357,8 @@ pub struct EventTracee {
     pub chained_syscalls: bool,
     /// `chain.suppressed_signal`.
     pub suppressed_signal: i32,
+    /// `restore_original_regs`.
+    pub restore_original_regs: bool,
     /// `restore_original_regs_after_seccomp_event`.
     pub restore_original_regs_after_seccomp_event: bool,
     /// `seccomp_already_handled_enter`.
@@ -394,6 +396,7 @@ impl EventTracee {
             sysexit_pending: false,
             chained_syscalls: false,
             suppressed_signal: 0,
+            restore_original_regs: false,
             restore_original_regs_after_seccomp_event: false,
             seccomp_already_handled_enter: false,
             skip_next_seccomp_signal: false,
@@ -436,8 +439,9 @@ pub trait EventContext {
     fn filter_sysexit(&self) -> u64;
     /// `fetch_regs(tracee)`: -errno on error.
     fn fetch_regs(&mut self) -> i32;
-    /// `translate_syscall(tracee)`.
-    fn translate_syscall(&mut self);
+    /// `translate_syscall(tracee)`; the tracee is passed because the syscall
+    /// stages read and write its state (status, restart_how, ...).
+    fn translate_syscall(&mut self, tracee: &mut EventTracee);
     /// `resolve_pending_child(tracee)`.
     fn resolve_pending_child(&mut self);
     /// `new_child(tracee, clone_flags)`.
@@ -650,7 +654,7 @@ pub fn handle_tracee_event(
                 if (flags & context.filter_sysexit()) != 0 || sysexit_necessary {
                     if seccomp_event_happens_after_enter_sigtrap() {
                         tracee.restart_how = ptrace::PTRACE_SYSCALL;
-                        context.translate_syscall();
+                        context.translate_syscall(tracee);
                     }
                     tracee.restart_how = ptrace::PTRACE_SYSCALL;
                     return signal;
@@ -658,7 +662,7 @@ pub fn handle_tracee_event(
 
                 // Handle the sysenter stage right now.
                 tracee.restart_how = ptrace::PTRACE_CONT;
-                context.translate_syscall();
+                context.translate_syscall(tracee);
 
                 if tracee.sysexit_pending {
                     tracee.restart_how = ptrace::PTRACE_SYSCALL;
@@ -721,7 +725,7 @@ pub fn handle_tracee_event(
 
                     if !tracee.is_in_sysenter() {
                         context.note("Handling syscall exit from SIGSYS");
-                        context.translate_syscall();
+                        context.translate_syscall(tracee);
                         // The synthesized sysexit handlers may poke
                         // SYSARG_RESULT, which is SYSARG_1 on ARM: restore
                         // it from the entry snapshot.
@@ -1277,7 +1281,7 @@ fn handle_syscall_stop(tracee: &mut EventTracee, context: &mut dyn EventContext,
 
     let was_sysenter = tracee.is_in_sysenter();
 
-    context.translate_syscall();
+    context.translate_syscall(tracee);
 
     if !was_sysenter && tracee.pending_child {
         context.resolve_pending_child();
