@@ -109,7 +109,7 @@ apt-get update && apt-get upgrade   # if that's your thing
 <summary><b>First-launch tips</b></summary>
 
 - Debian installs **automatically** on first launch from the bundled asset - no network needed
-- Run `setup-vanilla` in the shell to install python3, pip, venv, Node.js, npm, ripgrep, fd, uv, ffmpeg, ImageMagick, git, gh and build-essential (needs network, a few minutes)
+- Run `setup-vanilla` in the shell to install python3, pip, venv, Node.js, npm, ripgrep, fd, uv, ffmpeg, ImageMagick, git, gh, openssh-client and build-essential (needs network, a few minutes)
 - Long-press / drawer (<kbd>☰</kbd>) manages sessions - spin up one per project
 - The gear icon opens terminal settings: fonts, cursor, scrollback, backups
 - Broken your extra-keys JSON? The editor validates live and *Reset all* restores defaults

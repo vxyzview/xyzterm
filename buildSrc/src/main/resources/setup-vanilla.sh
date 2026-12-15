@@ -33,4 +33,4 @@ if ! command -v uv >/dev/null 2>&1; then
     pip3 install --break-system-packages uv
 fi
 
-echo "==> Done. python3, pip3, node, npm, rg, fd, uv, ffmpeg, git and gh are ready."
+echo "==> Done. python3, pip3, node, npm, rg, fd, uv, ffmpeg, git, gh and ssh are ready."
