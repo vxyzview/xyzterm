@@ -492,6 +492,23 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
             self.run_child_request(request);
         }
 
+        // TEMP debug trace
+        {
+            let regs = self.regs.get(&pid);
+            let sysnum = regs.map(|regs| {
+                syscall_rs::regs::translate_bank_sysnum(0, regs.peek_reg(RegVersion::Current, Reg::Num))
+            }).unwrap_or(-1);
+            eprintln!("stop pid={pid} status={tracee_status:#x} sysnum={sysnum} signal={signal}");
+            if tracee_status & 0xff == 0x7f && ((tracee_status >> 8) & 0xff) == 11 {
+                if let Some(regs) = regs {
+                    let bank = regs.bank(RegVersion::Current);
+                    let w = |reg: Reg| bank.peek_reg(reg);
+                    eprintln!("  SEGV num={} rip={:#x} sp={:#x} arg1={:#x} arg2={:#x} arg3={:#x} result={:#x}",
+                        w(Reg::Num), w(Reg::InstrPointer), w(Reg::StackPointer), w(Reg::Arg1), w(Reg::Arg2), w(Reg::Arg3), w(Reg::Result));
+                }
+            }
+        }
+
         signal
     }
 

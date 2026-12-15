@@ -466,12 +466,12 @@ where
         }
         proc_fd.pid = tracee.pid();
         proc_fd.fd = dirfd;
-        // The C reads the descriptor's path into the referee buffer.
-        referee = match readlink_proc_pid_fd(tracee.pid(), dirfd) {
+        // The C reads the descriptor's path into the referer buffer; the
+        // referee keeps the kernel's readlink result.
+        referer = match readlink_proc_pid_fd(tracee.pid(), dirfd) {
             Ok(path) => path,
             Err(status) => return ExitAction::UpdateResult(status),
         };
-        referer = referee.clone();
     } else {
         // Note the descriptor when the tracee read the content of
         // "/proc/<PID>/fd/<FD>".
@@ -526,6 +526,12 @@ where
             .unwrap_or(referee.len())
             + 1) as i32
     } else {
+        // detranslate_path returns the C length (the NUL included) but
+        // leaves the path without it: restore the C's NUL-terminated buffer
+        // so the writes below read what the length promises.
+        if referee.last() != Some(&0) {
+            referee.push(0);
+        }
         status
     };
 
@@ -1262,6 +1268,43 @@ mod tests {
         );
         assert_eq!(action, ExitAction::UpdateResult(10));
         assert_eq!(tracee.written, [(0x200, b"/data/file\0".to_vec())]);
+    }
+
+    #[test]
+    fn a_detranslated_link_is_written_with_its_nul() {
+        // The empty path of readlinkat(2): the descriptor's target is read
+        // into referer, and referee keeps the kernel's result.
+        let mut tracee = Tracee::default();
+        let mut memory = vec![0u8; 0x100];
+        memory.extend_from_slice(b"/x"); // what the kernel wrote at 0x100
+        tracee.memory = memory;
+        tracee.regs.original[index(ExitReg::Arg1)] = 3; // dirfd
+        tracee.regs.original[index(ExitReg::Arg3)] = 0x100; // output
+        tracee.regs.original[index(ExitReg::Arg4)] = 128; // max size
+        tracee.regs.modified[index(ExitReg::Arg2)] = 0x102; // "" (just the NUL)
+
+        let action = readlink_exit(
+            &mut tracee,
+            false,
+            2, // the kernel readlink result
+            |_, _| None,
+            |_pid, fd| {
+                assert_eq!(fd, 3);
+                Ok(b"/some/target".to_vec())
+            },
+            |_tracee, path, referer| {
+                // The kernel's result, still NUL-terminated.
+                assert_eq!(path.as_slice(), b"/x\0");
+                assert_eq!(referer, Some(b"/some/target".as_slice()));
+                // The C length includes the NUL; the path left does not.
+                *path = b"y".to_vec();
+                Ok(2)
+            },
+            |_| Ok(()),
+        );
+
+        assert_eq!(action, ExitAction::UpdateResult(1));
+        assert_eq!(tracee.written, [(0x100, b"y\0".to_vec())]);
     }
 
     #[test]
