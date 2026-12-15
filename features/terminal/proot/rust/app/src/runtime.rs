@@ -223,6 +223,26 @@ impl StartupHooks for Runtime {
         status
     }
 
+    fn initialize_exe(&mut self, tracee: i32, state: &mut ProotState, exe: Option<&str>) -> i32 {
+        // which() goes through the guest name space, as the C's does
+        // through the tracee: a command inside a -b binding is found.
+        let exe = exe.unwrap_or("/bin/sh");
+        let Some(fs) = self.fs.get_mut(&tracee) else {
+            return cli_rs::proot::initialize_exe(state, Some(exe)) as i32;
+        };
+        let paths = state.environment.get("PATH").map(str::to_owned);
+        match fs.which(tracee, paths.as_deref(), exe) {
+            Ok(path) => {
+                state.config.initial_exe = Some(path);
+                0
+            }
+            Err(_) => {
+                cli_rs::proot::note_exe_not_found(state, exe);
+                -1
+            }
+        }
+    }
+
     fn launch_process(&mut self, tracee: i32, argv: &[String]) -> (i32, bool) {
         // execvp(tracee->exe, argv[0] != NULL ? argv : default_argv): with
         // no command, tracee->exe is the default shell of initialize_exe()
@@ -633,6 +653,33 @@ mod tests {
             run(&["proot", "-r", "/", "/bin/sh", "-c", "true | false"]),
             Some(ExitCode::from(1))
         );
+    }
+
+    /// The command given on the proot command line is looked up in the
+    /// guest name space, not the host's: a program through a -b binding
+    /// runs.
+    #[test]
+    fn a_command_through_a_binding_runs() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("proot-rs-bind-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("hello.sh");
+        std::fs::write(&script, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(
+            run(&[
+                "proot",
+                "-r",
+                "/",
+                "-b",
+                &format!("{}:/xyz", dir.display()),
+                "/xyz/hello.sh"
+            ]),
+            Some(ExitCode::SUCCESS)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A forked child's chdir(2) doesn't change its parent's working

@@ -682,23 +682,26 @@ pub fn initialize_exe(state: &mut ProotState, exe: ::core::option::Option<&str>)
         }
         Err(_) => {
             // The C's which() reports the look-up before returning NULL.
-            let rootfs = state
-                .config
-                .rootfs
-                .clone()
-                .unwrap_or_else(|| "/".to_string());
-            let cwd = state.config.cwd.clone().unwrap_or_default();
-            state.config.note(
-                Severity::Error,
-                crate::Origin::User,
-                format!(
-                    "'{exe}' not found (root = {rootfs}, cwd = {cwd}, $PATH={})",
-                    paths.unwrap_or("(null)")
-                ),
-            );
+            note_exe_not_found(state, exe);
             -1
         }
     }
+}
+
+/// The note `initialize_exe()` prints when `which()` found nothing.
+pub fn note_exe_not_found(state: &mut ProotState, exe: &str) {
+    let rootfs = state
+        .config
+        .rootfs
+        .clone()
+        .unwrap_or_else(|| "/".to_string());
+    let cwd = state.config.cwd.clone().unwrap_or_default();
+    let paths = state.environment.get("PATH").unwrap_or("(null)");
+    state.config.note(
+        Severity::Error,
+        crate::Origin::User,
+        format!("'{exe}' not found (root = {rootfs}, cwd = {cwd}, $PATH={paths})"),
+    );
 }
 
 /// `strerror()` for the few errors initialize_cwd() reports.
@@ -1860,6 +1863,16 @@ pub trait StartupHooks {
         let mut host = path_canon_rs::RealFilesystemHost;
         initialize_cwd(state, &mut host) as i32
     }
+    /// `initialize_exe(tracee)`: canonicalize the command in the guest name
+    /// space. 0 or -1.
+    fn initialize_exe(
+        &mut self,
+        _tracee: i32,
+        state: &mut ProotState,
+        exe: ::core::option::Option<&str>,
+    ) -> i32 {
+        initialize_exe(state, exe) as i32
+    }
     /// `launch_process(tracee, argv)`: -errno on error, 0 otherwise, and
     /// whether this is the child that couldn't execute the program (the
     /// C compares `getpid()` with the pid it knew before the fork).
@@ -1933,7 +1946,7 @@ pub fn startup(
     let bindings_status = hooks.initialize_bindings(tracee, state);
     if bindings_status < 0
         || hooks.initialize_cwd(tracee, state) < 0
-        || initialize_exe(state, argv.get(status as usize).map(String::as_str)) < 0
+        || hooks.initialize_exe(tracee, state, argv.get(status as usize).map(String::as_str)) < 0
     {
         hooks.free_tracee(tracee);
         return StartupOutcome::Error {

@@ -176,6 +176,96 @@ impl GuestFs {
         detranslate_path(&mut host, &root, path, referrer)
     }
 
+    /// `which(tracee, paths, guest_path, command)`: the guest path of
+    /// `command`, searched in the guest name space (the C resolves every
+    /// candidate through the tracee's bindings).
+    ///
+    /// Returns the guest path, or the C's error code with the path it left
+    /// (empty on failure).
+    pub fn which(
+        &mut self,
+        pid: i32,
+        paths: Option<&str>,
+        command: &str,
+    ) -> Result<String, (i32, String)> {
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::PermissionsExt;
+
+        let is_explicit = command.contains('/');
+        let mut guest_path = String::new();
+
+        // Is the command available without any $PATH look-up?
+        let mut found = false;
+        if let Ok(host_path) = self.translate_path(pid, -100, command.as_bytes(), true)
+            && let Ok(statr) = std::fs::metadata(std::ffi::OsStr::from_bytes(&host_path))
+        {
+            if is_explicit && !statr.is_file() {
+                return Err((-13, guest_path)); // -EACCES
+            }
+            if is_explicit && (statr.permissions().mode() & 0o100) == 0 {
+                return Err((-13, guest_path)); // -EACCES
+            }
+            // Don't dereference the final component to preserve argv0 in
+            // case it is a symlink to script.
+            if let Ok(mut path) = self.translate_path(pid, -100, command.as_bytes(), false)
+                && self.detranslate_path(pid, &mut path, None).is_ok()
+            {
+                guest_path = String::from_utf8_lossy(&path).into_owned();
+                found = true;
+            }
+        }
+
+        if is_explicit {
+            return if found {
+                Ok(guest_path)
+            } else {
+                Err((-1, guest_path))
+            };
+        }
+
+        // Otherwise search the command in $PATH.
+        let from_env;
+        let paths = match paths {
+            Some(paths) => paths,
+            None => {
+                from_env = std::env::var("PATH").unwrap_or_default();
+                &from_env
+            }
+        };
+        if paths.is_empty() {
+            return Err((-1, guest_path));
+        }
+        for directory in paths.split(':') {
+            let directory = if directory.is_empty() { "." } else { directory };
+            let Ok(joined) = path_string_rs::join_paths(&[Some(directory), Some(command)]) else {
+                continue;
+            };
+            let Ok(host_path) = self.translate_path(pid, -100, joined.as_bytes(), true) else {
+                continue;
+            };
+            let Ok(statr) = std::fs::metadata(std::ffi::OsStr::from_bytes(&host_path)) else {
+                continue;
+            };
+            if !statr.is_file() || (statr.permissions().mode() & 0o100) == 0 {
+                continue;
+            }
+            // Don't dereference the final component, as above.
+            if let Ok(mut path) = self.translate_path(pid, -100, joined.as_bytes(), false)
+                && self.detranslate_path(pid, &mut path, None).is_ok()
+            {
+                guest_path = String::from_utf8_lossy(&path).into_owned();
+                found = true;
+                break;
+            }
+        }
+
+        if found {
+            Ok(guest_path)
+        } else {
+            Err((-1, guest_path))
+        }
+    }
+
     /// `forget_closed_fd_paths(pid)`: drop the remembered descriptors of
     /// `pid` that are closed, or refer to another host path now.
     pub fn forget_closed_fd_paths(&mut self, pid: i32) {
