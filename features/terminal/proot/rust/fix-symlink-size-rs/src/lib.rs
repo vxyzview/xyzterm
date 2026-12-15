@@ -109,19 +109,16 @@ pub struct FakeId {
 /// `uses_real`, the effective ones otherwise -- as one octal digit, with the
 /// C's quirk that root always gets RW.
 ///
-/// `mode` is what `read_meta_file()` read: the meta file's mode, or 0o755
-/// when it doesn't exist. The C reads it from the file itself; the caller
-/// passes it.
-pub fn get_permissions(mode: u32, config: &FakeId, uses_real: bool) -> i32 {
+/// `meta` is what `read_meta_file()` answers: the meta file's mode, owner and
+/// group (0o755 and the effective ids when it doesn't exist).
+pub fn get_permissions(meta: MetaEntry, config: &FakeId, uses_real: bool) -> i32 {
+    let (mode, owner, group) = meta;
     let (emulated_uid, emulated_gid) = if uses_real {
         (config.ruid, config.rgid)
     } else {
         (config.euid, config.egid)
     };
-    // The owner of a meta file's mode is config->euid (or egid), as
-    // read_meta_file() answers for a missing file: the caller passes the
-    // owner and group it read.
-    get_permissions_of(mode, config.euid, config.egid, emulated_uid, emulated_gid)
+    get_permissions_of(mode, owner, group, emulated_uid, emulated_gid)
 }
 
 /// What `read_meta_file()` answers: the mode, owner and group of a meta file.
@@ -1106,9 +1103,10 @@ pub fn override_stat_owner(
 ) -> Option<StatOwner> {
     // The adjacent ids are read together; a failed read is not fatal.
     let (uid, gid) = if gid_offset == uid_offset + 4 {
-        match read_id(uid_offset) {
-            Some(uid) => (uid, read_id(gid_offset).unwrap_or(0)),
-            None => (0, 0),
+        // One 8-byte access in the C: it either reads both or fails.
+        match (read_id(uid_offset), read_id(gid_offset)) {
+            (Some(uid), Some(gid)) => (uid, gid),
+            _ => (0, 0),
         }
     } else {
         (
@@ -1199,8 +1197,12 @@ pub fn get_fd_path(
                 Ok(cwd) => *path = cwd,
                 Err(status) => return status,
             }
-        } else if readlink_proc_pid_fd(fd, path) < 0 {
-            return -1;
+        } else {
+            // The C returns the readlink error (-EBADF, -ENAMETOOLONG).
+            let status = readlink_proc_pid_fd(fd, path);
+            if status < 0 {
+                return status;
+            }
         }
     } else {
         // The root of the guestfs is the relative path of __at calls with
@@ -1243,15 +1245,17 @@ pub fn read_sysarg_path(
     let size = match bank {
         Bank::Modified => match read_string(address, PATH_MAX) {
             Ok(string) => {
-                *path = string;
-                path.len() as i32
+                let size = string.len() as i32;
+                *path = c_string(&string).to_vec();
+                size
             }
             Err(status) => return status,
         },
         Bank::Current => match read_string(address, PATH_MAX) {
             Ok(string) => {
-                *path = string;
-                path.len() as i32
+                let size = string.len() as i32;
+                *path = c_string(&string).to_vec();
+                size
             }
             Err(status) => return status,
         },
@@ -1262,8 +1266,8 @@ pub fn read_sysarg_path(
             };
             match translate_path(&original) {
                 Ok(translated) => {
-                    *path = translated;
-                    path.len() as i32
+                    *path = c_string(&translated).to_vec();
+                    original.len() as i32
                 }
                 Err(status) => return status,
             }
@@ -2877,6 +2881,16 @@ pub fn otod(mut n: i32) -> i32 {
     decimal
 }
 
+/// The C string `bytes` is: its bytes up to the first NUL (the whole slice
+/// when there is none). The C keeps paths in NUL-terminated buffers and reads
+/// them as strings; Rust slices carry no NUL, and its file APIs refuse one.
+pub fn c_string(bytes: &[u8]) -> &[u8] {
+    match bytes.iter().position(|&byte| byte == 0) {
+        Some(end) => &bytes[..end],
+        None => bytes,
+    }
+}
+
 /// Port of `char *get_name(char path[PATH_MAX])`: the final component of
 /// `path` (the whole path when it has no '/'), as a slice of it.
 pub fn get_name(path: &[u8]) -> &[u8] {
@@ -3009,6 +3023,8 @@ pub fn handle_sysexit_end<T: SymlinkSizeTracee>(tracee: &mut T) -> i32 {
     if original.len() >= PATH_MAX {
         return ENAMETOOLONG;
     }
+    // The C buffer is a NUL-terminated string.
+    let original = c_string(&original).to_vec();
 
     let statl = match tracee.lstat(&original) {
         Ok(stat) => stat,
@@ -3138,14 +3154,18 @@ fn handler_read_path(
     let address = tracee.peek_reg(bank, path_sysarg);
     // The path argument, or the translated one for the ORIGINAL bank.
     let original = tracee.read_string(address, PATH_MAX)?;
+    let size = original.len();
     let path = if bank == Bank::Original {
         tracee.translate_path(&original)?
     } else {
         original
     };
+    // The C buffer is a NUL-terminated string, so the path is what precedes
+    // the NUL (Rust's file APIs refuse one).
+    let path = c_string(&path).to_vec();
 
     // read_sysarg_path(), with the path already read.
-    let status = if path.len() >= PATH_MAX {
+    let status = if size >= PATH_MAX {
         ENAMETOOLONG
     } else if !path.is_empty() && !tracee.belongs_to_guestfs(&path) {
         // Not in the guestfs: the handler has nothing to check.
@@ -3270,9 +3290,9 @@ pub fn handle_access_enter_end(
         Ok(meta_path) => meta_path,
         Err(status) => return status,
     };
-    let mode_of_meta = tracee.read_meta_file(&meta_path).0;
+    let meta = tracee.read_meta_file(&meta_path);
     let config = *tracee.config();
-    let perms = get_permissions(mode_of_meta, &config, true);
+    let perms = get_permissions(meta, &config, true);
     access_permitted(mode, perms)
 }
 
@@ -3497,8 +3517,8 @@ pub fn handle_exec_enter_end(tracee: &mut dyn FakeId0Tracee, filename_sysarg: u3
     }
 
     let config = *tracee.config();
-    let mode_of_meta = tracee.read_meta_file(&meta_path).0;
-    let perms = get_permissions(mode_of_meta, &config, false);
+    let meta = tracee.read_meta_file(&meta_path);
+    let perms = get_permissions(meta, &config, false);
     if perms & 1 != 1 {
         return EACCES;
     }
@@ -3610,9 +3630,9 @@ mod tests {
     fn the_link_size_is_written_back() {
         let mut fake = fake();
         fake.strings.insert(0x1000, b"/tmp/link\0".to_vec());
-        fake.stats.insert(b"/tmp/link\0".to_vec(), symlink_stat());
+        fake.stats.insert(b"/tmp/link".to_vec(), symlink_stat());
         fake.links
-            .insert(b"/tmp/link\0".to_vec(), b"target/path".to_vec());
+            .insert(b"/tmp/link".to_vec(), b"target/path".to_vec());
         assert_eq!(handle_sysexit_end(&mut fake), 0);
         assert_eq!(fake.writes.len(), 1);
         let (dst, written) = &fake.writes[0];
@@ -3629,7 +3649,7 @@ mod tests {
     fn a_regular_file_is_left_alone() {
         let mut fake = fake();
         fake.strings.insert(0x1000, b"/tmp/file\0".to_vec());
-        fake.stats.insert(b"/tmp/file\0".to_vec(), regular_stat());
+        fake.stats.insert(b"/tmp/file".to_vec(), regular_stat());
         assert_eq!(handle_sysexit_end(&mut fake), 0);
         assert!(fake.writes.is_empty());
     }
@@ -3640,7 +3660,7 @@ mod tests {
         fake.registers
             .insert((Bank::Current, SYSARG_RESULT), (-2i64) as u64);
         fake.strings.insert(0x1000, b"/tmp/link\0".to_vec());
-        fake.stats.insert(b"/tmp/link\0".to_vec(), symlink_stat());
+        fake.stats.insert(b"/tmp/link".to_vec(), symlink_stat());
         assert_eq!(handle_sysexit_end(&mut fake), 0);
         assert!(fake.writes.is_empty());
     }
@@ -3650,7 +3670,7 @@ mod tests {
         let mut fake = fake();
         fake.sysnum = Sysnum::stat as i32;
         fake.strings.insert(0x1000, b"/tmp/link\0".to_vec());
-        fake.stats.insert(b"/tmp/link\0".to_vec(), symlink_stat());
+        fake.stats.insert(b"/tmp/link".to_vec(), symlink_stat());
         assert_eq!(handle_sysexit_end(&mut fake), 0);
         assert!(fake.writes.is_empty());
     }
@@ -3758,7 +3778,8 @@ mod tests {
         assert_eq!(get_permissions_of(0, 0, 0, 0, 0), 6);
 
         // The effective ids by default, the real ones when asked.
-        assert_eq!(get_permissions(mode, &config, false), 7);
+        let meta = (mode, 1000, 1000);
+        assert_eq!(get_permissions(meta, &config, false), 7);
         let config = FakeId {
             ruid: 0,
             euid: 1000,
@@ -3766,8 +3787,8 @@ mod tests {
             egid: 1000,
             ..FakeId::default()
         };
-        assert_eq!(get_permissions(mode, &config, true), 7);
-        assert_eq!(get_permissions(mode, &config, false), 7);
+        assert_eq!(get_permissions(meta, &config, true), 7);
+        assert_eq!(get_permissions(meta, &config, false), 7);
         // A mode of 0o644 read for another uid: the other's digit.
         assert_eq!(get_permissions_of(0o644, 1000, 1000, 5, 5), 4);
         // With the real ids used, the owner (5) is this time the one read.
@@ -3778,7 +3799,7 @@ mod tests {
             egid: 1000,
             ..FakeId::default()
         };
-        assert_eq!(get_permissions(0o644, &config, true), 6);
+        assert_eq!(get_permissions((0o644, 1000, 1000), &config, true), 6);
     }
 
     #[test]
@@ -4980,7 +5001,7 @@ mod tests {
             ),
             0
         );
-        assert_eq!(path, b"/guest\0");
+        assert_eq!(path, b"/guest");
         assert_eq!(
             read_sysarg_path(
                 Bank::Modified,
