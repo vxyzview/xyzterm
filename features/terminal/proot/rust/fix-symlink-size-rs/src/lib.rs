@@ -806,15 +806,12 @@ pub fn sendmsg_fixup_credentials(
     SendmsgFixup { modified, control }
 }
 
-/// What [`sendmsg_rewrite`] changes in the tracee: the rewritten control
-/// buffer and msghdr, if any.
+/// What [`sendmsg_rewrite`] changes in the tracee: the msghdr to write back,
+/// its `msg_control` pointing at the rewritten control buffer, if a
+/// SCM_CREDENTIALS message was there.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct SendmsgRewrite {
-    /// The rewritten control buffer (with the real credentials), if a
-    /// SCM_CREDENTIALS message was there.
-    pub control: Option<Vec<u8>>,
-    /// The msghdr to write back, its `msg_control` pointing at the rewritten
-    /// control buffer.
+    /// The msghdr to write back.
     pub msghdr: Option<Vec<u8>>,
 }
 
@@ -901,17 +898,22 @@ struct LibcCmsghdr {
 /// and gid PRoot really has, since the tracee's are only emulated.
 ///
 /// `msghdr` is the struct msghdr read from the tracee, `layout` the tracee
-/// ABI's sizes, and `read_control` reads `msg_controllen` bytes at
-/// `msg_control` from it (failing with -errno). `Err(status)` is the C's
-/// error return; the caller then gives up. The rewritten msghdr keeps its
-/// `msg_control`, which is where the caller writes the rewritten control
-/// buffer.
+/// ABI's sizes, `read_control` reads `msg_controllen` bytes at
+/// `msg_control` from it (failing with -errno), `alloc_mem` is the C's
+/// `alloc_mem(tracee, size)` (`None` on failure) and `write_data` its
+/// `write_data(tracee, dst, src, size)`. `Err(status)` is the C's error
+/// return; the caller then gives up. Like the C, the rewritten control
+/// buffer goes to a new allocation and the tracee's own buffer is left
+/// alone; the returned msghdr points at the new one, for the caller to
+/// write back.
 pub fn sendmsg_rewrite(
     msghdr: &[u8],
     layout: CmsgLayout,
     real_uid: u32,
     real_gid: u32,
     read_control: impl FnOnce(u64, usize) -> Result<Vec<u8>, i32>,
+    alloc_mem: impl FnOnce(usize) -> Option<u64>,
+    write_data: impl FnOnce(u64, &[u8]) -> Result<(), i32>,
 ) -> Result<SendmsgRewrite, i32> {
     let mut rewrite = SendmsgRewrite::default();
 
@@ -937,15 +939,23 @@ pub fn sendmsg_rewrite(
         return Ok(rewrite);
     }
 
+    // A new buffer in the tracee: the C never changes the one the guest made.
+    let Some(new_control) = alloc_mem(msg_controllen) else {
+        return Err(-12); // -ENOMEM
+    };
+    if write_data(new_control, &fixup.control).is_err() {
+        // The C reports -ENOMEM whatever write_data failed with.
+        return Err(-12);
+    }
+
     let mut new_msghdr = msghdr.to_vec();
     sendmsg_pack_control(
         &mut new_msghdr,
         layout.control_offset,
         layout.word_size,
-        msg_control,
+        new_control,
     );
     rewrite.msghdr = Some(new_msghdr);
-    rewrite.control = Some(fixup.control);
     Ok(rewrite)
 }
 
@@ -1520,6 +1530,26 @@ pub enum ChownEnter {
     Answer,
     /// Fail with this error.
     Deny(i32),
+}
+
+/// Port of the app build's `handle_chown_enter_end()` (`extension/fake_id0/
+/// chown.c`, without USERLAND): swap the emulated ids for the host ones in
+/// the chown(2) arguments, so the kernel has a chance of accepting it.
+///
+/// `owner`/`group` are the ORIGINAL arguments, `host_uid`/`host_gid` are
+/// `get_host_uid()`/`get_host_gid()`. Returns what to poke in each argument,
+/// if anything.
+pub fn swap_chown_ids(
+    owner: u32,
+    group: u32,
+    config: &FakeId,
+    host_uid: u32,
+    host_gid: u32,
+) -> (Option<u32>, Option<u32>) {
+    (
+        (owner == config.ruid).then_some(host_uid),
+        (group == config.rgid).then_some(host_gid),
+    )
 }
 
 /// [`handle_chown_enter_end`].
@@ -5272,29 +5302,89 @@ mod tests {
         control.extend_from_slice(&1000u32.to_ne_bytes()); // uid
         control.extend_from_slice(&1000u32.to_ne_bytes()); // gid
 
-        let rewrite = sendmsg_rewrite(&msghdr, layout, 1234, 4321, |address, len| {
-            assert_eq!((address, len), (0x5000, 28));
-            Ok(control.clone())
-        })
+        let mut written: Option<(u64, Vec<u8>)> = None;
+        let rewrite = sendmsg_rewrite(
+            &msghdr,
+            layout,
+            1234,
+            4321,
+            |address, len| {
+                assert_eq!((address, len), (0x5000, 28));
+                Ok(control.clone())
+            },
+            |size| {
+                assert_eq!(size, 28);
+                Some(0x9000)
+            },
+            |address, data| {
+                written = Some((address, data.to_vec()));
+                Ok(())
+            },
+        )
         .unwrap();
-        // The control buffer carries PRoot's credentials, the msghdr is
-        // otherwise unchanged.
-        let rewritten = rewrite.control.unwrap();
+        // The rewritten control buffer (PRoot's credentials) went to a new
+        // allocation, and the msghdr points at it.
+        let (address, rewritten) = written.unwrap();
+        assert_eq!(address, 0x9000);
         assert_eq!(&rewritten[20..24], &1234u32.to_ne_bytes());
         assert_eq!(&rewritten[24..28], &4321u32.to_ne_bytes());
-        assert_eq!(rewrite.msghdr.unwrap(), msghdr);
+        let mut expected = msghdr.clone();
+        expected[control_offset..control_offset + 8].copy_from_slice(&0x9000u64.to_ne_bytes());
+        assert_eq!(rewrite.msghdr.unwrap(), expected);
 
         // No control buffer: nothing to do, and nothing is read.
         let mut bare = msghdr.clone();
         bare[control_offset..control_offset + 16].fill(0);
-        let rewrite =
-            sendmsg_rewrite(&bare, layout, 1234, 4321, |_, _| panic!("nothing to read")).unwrap();
+        let rewrite = sendmsg_rewrite(
+            &bare,
+            layout,
+            1234,
+            4321,
+            |_, _| panic!("nothing to read"),
+            |_| panic!("nothing is allocated"),
+            |_, _| panic!("nothing is written"),
+        )
+        .unwrap();
         assert_eq!(rewrite, SendmsgRewrite::default());
 
         // A control buffer that can't be read: the error is the C's.
         assert_eq!(
-            sendmsg_rewrite(&msghdr, layout, 1234, 4321, |_, _| Err(-14)),
+            sendmsg_rewrite(
+                &msghdr,
+                layout,
+                1234,
+                4321,
+                |_, _| Err(-14),
+                |_| panic!("nothing is allocated"),
+                |_, _| panic!("nothing is written"),
+            ),
             Err(-14)
+        );
+
+        // No memory, or a failed write: -ENOMEM, as the C.
+        assert_eq!(
+            sendmsg_rewrite(
+                &msghdr,
+                layout,
+                1234,
+                4321,
+                |_, _| Ok(control.clone()),
+                |_| None,
+                |_, _| panic!("nothing is written"),
+            ),
+            Err(-12)
+        );
+        assert_eq!(
+            sendmsg_rewrite(
+                &msghdr,
+                layout,
+                1234,
+                4321,
+                |_, _| Ok(control.clone()),
+                |_| Some(0x9000),
+                |_, _| Err(-14),
+            ),
+            Err(-12)
         );
 
         // A 32-bit msghdr: the control is at offset 16, four bytes each.
@@ -5310,14 +5400,21 @@ mod tests {
         control32.extend_from_slice(&7i32.to_ne_bytes());
         control32.extend_from_slice(&1000u32.to_ne_bytes());
         control32.extend_from_slice(&1000u32.to_ne_bytes());
-        let rewrite = sendmsg_rewrite(&msghdr32, layout, 1234, 4321, |address, len| {
-            assert_eq!((address, len), (0x5000, 24));
-            Ok(control32.clone())
-        })
+        let rewrite = sendmsg_rewrite(
+            &msghdr32,
+            layout,
+            1234,
+            4321,
+            |address, len| {
+                assert_eq!((address, len), (0x5000, 24));
+                Ok(control32.clone())
+            },
+            |_| Some(0x9000),
+            |_, _| Ok(()),
+        )
         .unwrap();
-        assert!(rewrite.control.is_some());
-        // The control address is written back as a 32-bit word.
-        assert_eq!(&rewrite.msghdr.unwrap()[16..20], &0x5000u32.to_ne_bytes());
+        // The new control address is written back as a 32-bit word.
+        assert_eq!(&rewrite.msghdr.unwrap()[16..20], &0x9000u32.to_ne_bytes());
     }
 
     /// A tracee for the path-checking handlers: paths in the guestfs, meta
@@ -6145,6 +6242,25 @@ mod tests {
         // A 16-bit id keeps its low 2 bytes only.
         assert_eq!(poke_mem_id(65537, true), (1u16).to_ne_bytes().to_vec());
         assert_eq!(poke_mem_id(65537, false), 65537u32.to_ne_bytes().to_vec());
+    }
+
+    #[test]
+    fn a_chown_swaps_the_emulated_ids_for_the_host_ones() {
+        let config = FakeId {
+            ruid: 1000,
+            rgid: 1000,
+            ..FakeId::default()
+        };
+        // Both are the emulated ones: both are swapped.
+        assert_eq!(
+            swap_chown_ids(1000, 1000, &config, 10000, 10001),
+            (Some(10000), Some(10001))
+        );
+        // Others are left alone, as is -1.
+        assert_eq!(
+            swap_chown_ids(2000, u32::MAX, &config, 10000, 10001),
+            (None, None)
+        );
     }
 
     #[test]

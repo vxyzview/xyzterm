@@ -883,8 +883,16 @@ fn host_readlink(path: &[u8], buffer: &mut Vec<u8>) -> Option<usize> {
 fn host_readlink_proc_pid_fd(pid: i32, fd: i32) -> Result<Vec<u8>, i32> {
     use std::os::unix::ffi::OsStrExt;
     match std::fs::read_link(format!("/proc/{pid}/fd/{fd}")) {
-        Ok(target) => Ok(target.as_os_str().as_bytes().to_vec()),
-        Err(error) => Err(-(error.raw_os_error().unwrap_or(0))),
+        Ok(target) => {
+            let bytes = target.as_os_str().as_bytes();
+            if bytes.len() >= PATH_MAX {
+                Err(-36) // -ENAMETOOLONG
+            } else {
+                Ok(bytes.to_vec())
+            }
+        }
+        // path/path.c reports any readlink failure as -EBADF.
+        Err(_) => Err(-9),
     }
 }
 
