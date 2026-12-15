@@ -529,8 +529,8 @@ where
         // detranslate_path returns the C length (the NUL included) but
         // leaves the path without it: restore the C's NUL-terminated buffer
         // so the writes below read what the length promises.
-        if referee.last() != Some(&0) {
-            referee.push(0);
+        if referee.len() < status as usize {
+            referee.resize(status as usize, 0);
         }
         status
     };
@@ -1268,6 +1268,37 @@ mod tests {
         );
         assert_eq!(action, ExitAction::UpdateResult(10));
         assert_eq!(tracee.written, [(0x200, b"/data/file\0".to_vec())]);
+    }
+
+    #[test]
+    fn a_short_detranslation_is_padded_to_the_c_length() {
+        // The C's referee is a PATH_MAX buffer: a length past the path the
+        // port left reads zeros, as the buffer had.
+        let mut tracee = Tracee::default();
+        let mut memory = vec![0u8; 0x100];
+        memory.extend_from_slice(b"/x\0");
+        tracee.memory = memory;
+        tracee.regs.original[index(ExitReg::Arg2)] = 0x100; // output
+        tracee.regs.original[index(ExitReg::Arg3)] = 128; // max size
+        tracee.regs.modified[index(ExitReg::Arg1)] = 0x100; // the link path
+
+        let action = readlink_exit(
+            &mut tracee,
+            true,
+            0, // the kernel read nothing
+            |_, _| None,
+            |_, _| Err(-9),
+            |_tracee, path, referer| {
+                assert_eq!(path.as_slice(), b"\0");
+                assert_eq!(referer, Some(b"/x".as_slice()));
+                // The status counts a NUL the port's path doesn't hold.
+                Ok(2)
+            },
+            |_| Ok(()),
+        );
+
+        assert_eq!(action, ExitAction::UpdateResult(1));
+        assert_eq!(tracee.written, [(0x100, vec![0, 0])]);
     }
 
     #[test]

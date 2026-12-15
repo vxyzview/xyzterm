@@ -361,11 +361,7 @@ impl SyscallHost for Runtime {
             pid,
             arch: self.arch,
         };
-        let status = enter_stage::translate(&mut stage);
-        if status != 0 {
-            eprintln!("enter pid={pid} status={status}");
-        }
-        status
+        enter_stage::translate(&mut stage)
     }
 
     fn translate_syscall_exit(
@@ -555,7 +551,11 @@ mod tests {
     #[test]
     fn a_file_written_by_the_guest_is_there() {
         let path = std::env::temp_dir().join(format!("proot-rs-test-{}", std::process::id()));
-        let script = format!("echo hello > '{}' && cat '{}'", path.display(), path.display());
+        let script = format!(
+            "echo hello > '{}' && cat '{}'",
+            path.display(),
+            path.display()
+        );
         assert_eq!(
             run(&["proot", "-r", "/", "/bin/sh", "-c", &script]),
             Some(ExitCode::SUCCESS)

@@ -211,14 +211,7 @@ impl EnterHost for EnterStage<'_> {
         path: &[u8],
         deref_final: bool,
     ) -> Result<Vec<u8>, i32> {
-        let status = self.fs.translate_path(dir_fd, path, deref_final);
-        if let Err(errno) = &status {
-            eprintln!(
-                "translate_path dir_fd={dir_fd} deref={deref_final} path={:?} -> {errno}",
-                String::from_utf8_lossy(path)
-            );
-        }
-        status
+        self.fs.translate_path(dir_fd, path, deref_final)
     }
 
     fn keep_bound_file(&mut self, _host_path: &[u8], _guest_path: &[u8]) -> i32 {

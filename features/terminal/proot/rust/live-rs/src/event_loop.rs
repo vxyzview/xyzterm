@@ -223,7 +223,6 @@ impl<R: EventRuntime> LiveEventLoop<R> {
         let arch = self.arch.unwrap_or(Arch::X86_64);
         match request {
             ChildRequest::NewChild { pid, clone_flags } => {
-                eprintln!("new_child pid={pid} flags={clone_flags:#x} before={}", self.lifecycle.len());
                 let mut notes = Vec::new();
                 {
                     let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
@@ -246,7 +245,6 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                         &mut child_regs,
                     );
                 }
-                eprintln!("new_child pid={pid} after={}", self.lifecycle.len());
                 self.note_all(notes);
             }
             ChildRequest::AdoptHeld => {
@@ -494,35 +492,6 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
             self.run_child_request(request);
         }
 
-        // TEMP debug trace
-        {
-            let regs = self.regs.get(&pid);
-            let sysnum = regs.map(|regs| {
-                syscall_rs::regs::translate_bank_sysnum(0, regs.peek_reg(RegVersion::Current, Reg::Num))
-            }).unwrap_or(-1);
-            let ppid = std::fs::read_to_string(format!("/proc/{pid}/status"))
-                .ok()
-                .and_then(|status| {
-                    status
-                        .lines()
-                        .find(|line| line.starts_with("PPid:"))
-                        .and_then(|line| line[5..].trim().parse::<i32>().ok())
-                })
-                .unwrap_or(-1);
-            eprintln!(
-                "stop test={} pid={pid} ppid={ppid} status={tracee_status:#x} sysnum={sysnum} signal={signal}",
-                std::thread::current().name().unwrap_or("?")
-            );
-            if tracee_status & 0xff == 0x7f && ((tracee_status >> 8) & 0xff) == 11 {
-                if let Some(regs) = regs {
-                    let bank = regs.bank(RegVersion::Current);
-                    let w = |reg: Reg| bank.peek_reg(reg);
-                    eprintln!("  SEGV num={} rip={:#x} sp={:#x} arg1={:#x} arg2={:#x} arg3={:#x} result={:#x}",
-                        w(Reg::Num), w(Reg::InstrPointer), w(Reg::StackPointer), w(Reg::Arg1), w(Reg::Arg2), w(Reg::Arg3), w(Reg::Result));
-                }
-            }
-        }
-
         signal
     }
 
@@ -598,15 +567,10 @@ impl ChildHooks for LiveChildHooks<'_> {
             return false;
         }
         // SIGSTOP_ALLOWED: the parent is known from now on.
-        eprintln!("release child={child} sigstop={} running={} restart_how={}", state.event.sigstop, state.event.running, state.event.restart_how);
         state.event.sigstop = sigstop::ALLOWED;
         // Its ptracer, if any, would be notified of the SIGSTOP event here
         // (handle_ptracee_event(child, __W_STOPCODE(SIGSTOP))).
-        let mut issue = |how: i32, signal: i32| {
-            let ok = crate::restart_tracee(child, how, signal);
-            eprintln!("restart child={child} how={how} ok={ok}");
-            ok
-        };
+        let mut issue = |how: i32, signal: i32| crate::restart_tracee(child, how, signal);
         event_rs::port::restart_tracee(&mut state.event, 0, &mut issue)
     }
 
