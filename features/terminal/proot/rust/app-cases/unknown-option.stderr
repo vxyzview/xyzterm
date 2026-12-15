@@ -1,0 +1,2 @@
+proot error: unknown option '--not-an-option'.
+fatal error: see `proot --help`.

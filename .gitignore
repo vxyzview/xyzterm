@@ -78,3 +78,6 @@ features/terminal/proot/src/main/cpp/rust/audit.jsonl
 # Agent-generated port notes (kept on disk, never committed)
 features/terminal/proot/rust/*.md
 features/terminal/proot/plan.md
+
+# The app replay report is generated evidence, not source
+features/terminal/proot/rust/app-cases/replay-report.md

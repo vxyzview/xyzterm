@@ -1,0 +1,4 @@
+bin.name = "proot"
+args = ["-r", "👨‍👩‍👧 family", "/bin/true"]
+status.code = 1
+fs.sandbox = true

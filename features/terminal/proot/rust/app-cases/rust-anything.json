@@ -1,0 +1,34 @@
+{
+  "schema": "rust-anything/app-cases@1",
+  "name": "proot",
+  "run": [
+    "src/main/cpp/build/proot"
+  ],
+  "timeout_secs": 30,
+  "recorded": [
+    "version",
+    "help",
+    "unknown-option",
+    "missing-root",
+    "trap-001-r",
+    "trap-002-r",
+    "trap-003-r",
+    "trap-004-r",
+    "trap-005-r",
+    "trap-006-r",
+    "trap-007-r",
+    "trap-008-r",
+    "trap-009-r",
+    "trap-010-r",
+    "trap-011-r",
+    "trap-012-r",
+    "trap-013-r",
+    "trap-014-r",
+    "trap-015-r",
+    "trap-016-r",
+    "trap-017-r",
+    "trap-018-r",
+    "trap-019-r",
+    "trap-020-r"
+  ]
+}

@@ -1,0 +1,4 @@
+bin.name = "proot"
+args = ["-r", "/nonexistent-root-xyz", "héllo wörld"]
+status.code = 1
+fs.sandbox = true

@@ -1,0 +1,4 @@
+bin.name = "proot"
+args = ["--not-an-option"]
+status.code = 1
+fs.sandbox = true

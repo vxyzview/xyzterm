@@ -1,0 +1,4 @@
+bin.name = "proot"
+args = ["--version"]
+status.code = 0
+fs.sandbox = true
