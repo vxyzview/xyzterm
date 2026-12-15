@@ -84,7 +84,7 @@ pub struct Tracee {
 }
 
 /// The C's `static Tracees tracees` plus `next_vpid`.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Tracees {
     entries: Vec<Tracee>,
     /// The `ctx` collector of `get_tracee()`: flushed on every lookup of an
@@ -95,6 +95,19 @@ pub struct Tracees {
     /// How many zombies were inserted, to number them: the C inserts at
     /// the head of each ptracer's list, the newest first.
     next_zombie: usize,
+}
+
+impl Default for Tracees {
+    fn default() -> Self {
+        Tracees {
+            entries: Vec::new(),
+            ctx_flushes: 0,
+            // `static uint64_t next_vpid = 1`: the first tracee is the
+            // root of the guest, vpid 1.
+            next_vpid: 1,
+            next_zombie: 0,
+        }
+    }
 }
 
 impl Tracees {
@@ -553,8 +566,8 @@ mod tests {
     #[test]
     fn vpids_are_assigned_in_order() {
         let mut tracees = Tracees::new();
-        assert_eq!(tracees.new_tracee(100).vpid, 0);
-        assert_eq!(tracees.new_tracee(200).vpid, 1);
+        assert_eq!(tracees.new_tracee(100).vpid, 1);
+        assert_eq!(tracees.new_tracee(200).vpid, 2);
         assert_eq!(tracees.len(), 2);
         assert_eq!(tracees.first().unwrap().pid, 100);
     }
