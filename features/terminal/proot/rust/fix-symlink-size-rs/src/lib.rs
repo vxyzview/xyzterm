@@ -113,11 +113,9 @@ pub struct FakeId {
 /// group (0o755 and the effective ids when it doesn't exist).
 pub fn get_permissions(meta: MetaEntry, config: &FakeId, uses_real: bool) -> i32 {
     let (mode, owner, group) = meta;
-    let (emulated_uid, emulated_gid) = if uses_real {
-        (config.ruid, config.rgid)
-    } else {
-        (config.euid, config.egid)
-    };
+    let emulated_uid = if uses_real { config.ruid } else { config.euid };
+    // The C's dangling else: the group is always the effective one.
+    let emulated_gid = config.egid;
     get_permissions_of(mode, owner, group, emulated_uid, emulated_gid)
 }
 
@@ -6139,6 +6137,28 @@ mod tests {
         // A 16-bit id keeps its low 2 bytes only.
         assert_eq!(poke_mem_id(65537, true), (1u16).to_ne_bytes().to_vec());
         assert_eq!(poke_mem_id(65537, false), 65537u32.to_ne_bytes().to_vec());
+    }
+
+    #[test]
+    fn the_group_digit_always_uses_the_effective_gid() {
+        // The C's dangling else: even when the real ids are asked for, the
+        // group compared with the meta file's is egid, never rgid.
+        let config = FakeId {
+            ruid: 1000,
+            euid: 1000,
+            rgid: 2000,
+            egid: 3000,
+            ..FakeId::default()
+        };
+        // Meta file owned by group 2000 (rgid), mode 040 (group read).
+        let meta = (0o040u32, 0u32, 2000u32);
+        assert_eq!(get_permissions(meta, &config, true), 0);
+        // The owner of the meta file is this time the effective group.
+        let config = FakeId {
+            egid: 2000,
+            ..config
+        };
+        assert_eq!(get_permissions(meta, &config, true), 4);
     }
 
     #[test]
