@@ -361,7 +361,11 @@ impl SyscallHost for Runtime {
             pid,
             arch: self.arch,
         };
-        enter_stage::translate(&mut stage)
+        let status = enter_stage::translate(&mut stage);
+        if status != 0 {
+            eprintln!("enter pid={pid} status={status}");
+        }
+        status
     }
 
     fn translate_syscall_exit(

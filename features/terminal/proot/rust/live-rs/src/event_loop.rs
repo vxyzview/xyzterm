@@ -509,7 +509,10 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
                         .and_then(|line| line[5..].trim().parse::<i32>().ok())
                 })
                 .unwrap_or(-1);
-            eprintln!("stop pid={pid} ppid={ppid} status={tracee_status:#x} sysnum={sysnum} signal={signal}");
+            eprintln!(
+                "stop test={} pid={pid} ppid={ppid} status={tracee_status:#x} sysnum={sysnum} signal={signal}",
+                std::thread::current().name().unwrap_or("?")
+            );
             if tracee_status & 0xff == 0x7f && ((tracee_status >> 8) & 0xff) == 11 {
                 if let Some(regs) = regs {
                     let bank = regs.bank(RegVersion::Current);

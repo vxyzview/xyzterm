@@ -90,6 +90,7 @@ pub fn event_loop_with(hooks: &mut dyn EventLoopHooks) -> i32 {
     reset_per_launch_state();
 
     loop {
+        // TEMP debug
         // This is the only safe place to free tracees.
         hooks.free_terminated_tracees();
 
@@ -143,6 +144,8 @@ pub fn event_loop_with(hooks: &mut dyn EventLoopHooks) -> i32 {
         hooks.restart_tracee(tracee, signal);
     }
 
+    // TEMP debug
+    eprintln!("loop end status={}", last_exit_status());
     last_exit_status()
 }
 
