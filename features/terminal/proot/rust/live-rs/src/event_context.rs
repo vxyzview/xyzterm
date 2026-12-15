@@ -24,25 +24,12 @@ use crate::{kernel_supports_ptrace_event_seccomp, ptrace_setoptions, LiveRegiste
 pub const SYS_SECCOMP: i32 = 1;
 
 /// The app-level operations the event handler needs but that live-rs cannot
-/// decide: tracee ownership, child registration, architecture checks and the
-///, seccomp rewrite live in the app runtime.
+/// decide: tracee ownership, architecture checks and the seccomp rewrite live
+/// in the app runtime.
 ///
 /// [`SyscallHost`] is the seam of the syscall translation, reused as is: the
 /// app provides the enter/exit stages, so the live context never stubs one.
 pub trait EventRuntime: SyscallHost {
-    /// `resolve_pending_child(tracee)`; the registry is the loop's, as the C
-    /// reaches its global one.
-    fn resolve_pending_child(&mut self, tracees: &mut Tracees, pid: i32);
-    /// `new_child(tracee, clone_flags)`.
-    fn new_child(
-        &mut self,
-        tracees: &mut Tracees,
-        extensions: &mut ExtensionRegistry,
-        pid: i32,
-        clone_flags: u64,
-    );
-    /// `adopt_held_children()`.
-    fn adopt_held_children(&mut self, tracees: &mut Tracees);
     /// `check_architecture(tracee)`.
     fn check_architecture(&mut self, tracees: &mut Tracees, pid: i32);
     /// `handle_ptracee_event(tracee, tracee_status)`: true to keep stopped.
@@ -87,6 +74,30 @@ fn siginfo_int(bytes: &[u8], offset: usize) -> i32 {
     i32::from_ne_bytes(word)
 }
 
+/// A child lifecycle operation the event handler asked for.
+///
+/// The handler runs while the loop has the current tracee's state borrowed,
+/// so the operation itself runs after it returns: the loop then borrows the
+/// live state (`states`, `regs`), the `ChildLifecycle` and the pending-child
+/// bookkeeping together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChildRequest {
+    /// `new_child(tracee, clone_flags)`.
+    NewChild {
+        /// The tracee that called the fork-like syscall.
+        pid: i32,
+        /// The event's guess of the clone flags.
+        clone_flags: u64,
+    },
+    /// `adopt_held_children()`.
+    AdoptHeld,
+    /// `resolve_pending_child(tracee)`.
+    ResolvePending {
+        /// The tracee at the exit stage of its fork-like syscall.
+        pid: i32,
+    },
+}
+
 /// The live [`EventContext`] of one tracee: everything `handle_tracee_event()`
 /// needs besides the [`event_rs::port::EventTracee`] it is passed.
 ///
@@ -113,6 +124,8 @@ pub struct LiveEventContext<'a, R: EventRuntime> {
     pub extensions: &'a mut ExtensionRegistry,
     /// The tracee registry.
     pub tracees: &'a mut Tracees,
+    /// The child lifecycle operations the handler asked for.
+    pub child_requests: &'a mut Vec<ChildRequest>,
     /// The app runtime: the operations only the app can decide.
     pub runtime: &'a mut R,
 }
@@ -283,16 +296,19 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
     }
 
     fn resolve_pending_child(&mut self) {
-        self.runtime.resolve_pending_child(self.tracees, self.pid);
+        self.child_requests
+            .push(ChildRequest::ResolvePending { pid: self.pid });
     }
 
     fn new_child(&mut self, clone_flags: u64) {
-        self.runtime
-            .new_child(self.tracees, self.extensions, self.pid, clone_flags);
+        self.child_requests.push(ChildRequest::NewChild {
+            pid: self.pid,
+            clone_flags,
+        });
     }
 
     fn adopt_held_children(&mut self) {
-        self.runtime.adopt_held_children(self.tracees);
+        self.child_requests.push(ChildRequest::AdoptHeld);
     }
 
     fn check_architecture(&mut self) {
@@ -383,8 +399,6 @@ mod tests {
     struct RecordingRuntime {
         inner: NoopRuntime,
         notes: Vec<(i32, String)>,
-        children: Vec<(i32, u64)>,
-        adopted: usize,
         checked: Vec<i32>,
         ptracee_events: Vec<(i32, i32)>,
         seccomp_events: Vec<i32>,
@@ -437,19 +451,6 @@ mod tests {
     }
 
     impl EventRuntime for RecordingRuntime {
-        fn resolve_pending_child(&mut self, _tracees: &mut Tracees, _pid: i32) {}
-        fn new_child(
-            &mut self,
-            _tracees: &mut Tracees,
-            _extensions: &mut ExtensionRegistry,
-            pid: i32,
-            clone_flags: u64,
-        ) {
-            self.children.push((pid, clone_flags));
-        }
-        fn adopt_held_children(&mut self, _tracees: &mut Tracees) {
-            self.adopted += 1;
-        }
         fn check_architecture(&mut self, _tracees: &mut Tracees, pid: i32) {
             self.checked.push(pid);
         }
@@ -482,6 +483,7 @@ mod tests {
         extensions: &'a mut ExtensionRegistry,
         tracees: &'a mut Tracees,
         filtered_flags: &'a FilteredFlags,
+        child_requests: &'a mut Vec<ChildRequest>,
     ) -> LiveEventContext<'a, RecordingRuntime> {
         LiveEventContext {
             pid: 21,
@@ -492,6 +494,7 @@ mod tests {
             filtered_flags,
             extensions,
             tracees,
+            child_requests,
             runtime,
         }
     }
@@ -503,12 +506,14 @@ mod tests {
         let mut extensions = ExtensionRegistry::new();
         let mut tracees = Tracees::default();
         let filtered = FilteredFlags::new();
+        let mut child_requests = Vec::new();
         let ctx = context(
             &mut runtime,
             &mut regs,
             &mut extensions,
             &mut tracees,
             &filtered,
+            &mut child_requests,
         );
 
         // The empty bank holds the kernel number 0, which the ABI maps to
@@ -534,6 +539,7 @@ mod tests {
         let mut extensions = ExtensionRegistry::new();
         let mut tracees = Tracees::default();
         let filtered = FilteredFlags::new();
+        let mut child_requests = Vec::new();
         {
             let mut ctx = context(
                 &mut runtime,
@@ -541,6 +547,7 @@ mod tests {
                 &mut extensions,
                 &mut tracees,
                 &filtered,
+                &mut child_requests,
             );
             ctx.resolve_pending_child();
             ctx.new_child(0x4000);
@@ -550,8 +557,17 @@ mod tests {
             assert_eq!(ctx.handle_seccomp_event(), 0);
             ctx.note("hello");
         }
-        assert_eq!(runtime.children, vec![(21, 0x4000)]);
-        assert_eq!(runtime.adopted, 1);
+        assert_eq!(
+            child_requests,
+            vec![
+                ChildRequest::ResolvePending { pid: 21 },
+                ChildRequest::NewChild {
+                    pid: 21,
+                    clone_flags: 0x4000
+                },
+                ChildRequest::AdoptHeld,
+            ]
+        );
         assert_eq!(runtime.checked, vec![21]);
         assert_eq!(runtime.ptracee_events, vec![(21, 0x7f)]);
         assert_eq!(runtime.seccomp_events, vec![21]);
@@ -576,6 +592,7 @@ mod tests {
         let mut tracees = Tracees::default();
         tracees.new_tracee(21);
         let filtered = FilteredFlags::new();
+        let mut child_requests = Vec::new();
         {
             let mut ctx = context(
                 &mut runtime,
@@ -583,6 +600,7 @@ mod tests {
                 &mut extensions,
                 &mut tracees,
                 &filtered,
+                &mut child_requests,
             );
             // The callback claims 0x7f: notify_extensions returned nonzero.
             assert!(!ctx.notify_extensions_new_status(0x7f));

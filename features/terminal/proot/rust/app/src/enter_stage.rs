@@ -251,10 +251,9 @@ impl EnterHost for EnterStage<'_> {
     }
 
     fn force_fork_sysexit(&mut self) {
-        // The child lifecycle (tracee-child-rs) is not wired into the runtime
-        // yet: with the forced exit stop of the fork-like syscall the parent
-        // deadlocks in the event loop, waiting for a child it never attached.
-        // Request the stop once new_child() is wired.
+        // The child lifecycle registers the child at the fork event, so the
+        // forced exit stop cannot deadlock on an unattached child anymore.
+        self.request_sysexit();
     }
 
     fn read_string(&mut self, address: u64, size: usize) -> Result<Vec<u8>, i32> {

@@ -52,6 +52,7 @@ dependencies = [
  "reg-rs",
  "seccomp-rs",
  "syscall-rs",
+ "tracee-child-rs",
  "tracee-registry-rs",
 ]
 
@@ -90,6 +91,7 @@ name = "syscall-rs"
 version = "0.1.0"
 dependencies = [
  "chain-rs",
+ "ptrace-rs",
  "reg-rs",
  "sysnum-rs",
 ]
@@ -97,6 +99,14 @@ dependencies = [
 [[package]]
 name = "sysnum-rs"
 version = "0.1.0"
+
+[[package]]
+name = "tracee-child-rs"
+version = "0.1.0"
+dependencies = [
+ "sysnum-rs",
+ "tracee-registry-rs",
+]
 
 [[package]]
 name = "tracee-registry-rs"

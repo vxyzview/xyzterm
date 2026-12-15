@@ -64,16 +64,6 @@ impl SyscallHost for NoopRuntime {
 }
 
 impl EventRuntime for NoopRuntime {
-    fn resolve_pending_child(&mut self, _tracees: &mut Tracees, _pid: i32) {}
-    fn new_child(
-        &mut self,
-        _tracees: &mut Tracees,
-        _extensions: &mut ExtensionRegistry,
-        _pid: i32,
-        _clone_flags: u64,
-    ) {
-    }
-    fn adopt_held_children(&mut self, _tracees: &mut Tracees) {}
     fn check_architecture(&mut self, _tracees: &mut Tracees, _pid: i32) {}
     fn handle_ptracee_event(
         &mut self,

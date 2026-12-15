@@ -233,6 +233,43 @@ pub fn restart_tracee(pid: i32, how: i32, signal: i32) -> bool {
     result >= 0
 }
 
+/// `ptrace(PTRACE_GETEVENTMSG, pid, NULL, &msg)`: the pid of the child a
+/// fork-like event created, or -errno.
+pub fn get_event_msg(pid: i32) -> Result<u64, i32> {
+    let mut message: libc::c_ulong = 0;
+    let result = ptrace(
+        ptrace_rs::request::GETEVENTMSG as u32,
+        pid,
+        std::ptr::null_mut(),
+        &mut message as *mut libc::c_ulong as *mut c_void,
+    );
+    if result < 0 {
+        Err(-libc_errno())
+    } else {
+        Ok(message as u64)
+    }
+}
+
+/// `is_still_traced(pid)`: `waitid(P_PID, pid, ..., WEXITED | WSTOPPED |
+/// WNOHANG | WNOWAIT | __WALL)` leaves no child behind, so PRoot is still
+/// this process's tracer.
+pub fn is_still_traced(pid: i32) -> bool {
+    // SAFETY: a zeroed siginfo_t is what waitid(2) fills in; it is only read
+    // when waitid returns 0.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let status = unsafe {
+        libc::waitid(
+            libc::P_PID,
+            pid as libc::id_t,
+            &mut info,
+            libc::WEXITED | libc::WSTOPPED | libc::WNOHANG | libc::WNOWAIT | libc::__WALL,
+        )
+    };
+    // The C: (status == 0 || errno != ECHILD).  waitid returns 0 on success
+    // (with si_pid 0 when nothing matched) and -1 with errno on error.
+    status == 0 || libc_errno() != libc::ECHILD
+}
+
 fn libc_errno() -> i32 {
     std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
 }

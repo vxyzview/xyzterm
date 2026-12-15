@@ -16,6 +16,7 @@ shadow = []
 sysnum-rs = { path = "../sysnum-rs" }
 chain-rs = { path = "../chain-rs" }
 reg-rs = { path = "../reg-rs" }
+ptrace-rs = { path = "../ptrace-rs" }
 
 [profile.release]
 lto = true

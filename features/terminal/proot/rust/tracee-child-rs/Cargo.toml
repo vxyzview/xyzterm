@@ -14,6 +14,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 shadow = []
 
 [dependencies]
+sysnum-rs = { path = "../sysnum-rs" }
 tracee-registry-rs = { path = "../tracee-registry-rs" }
 
 [profile.release]

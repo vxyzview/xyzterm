@@ -38,10 +38,11 @@ pub const PR_VOID: i32 = -1;
 /// be avoided, so that it only queries the break value.
 pub const PR_BRK: i32 = 45;
 
-/// `PTRACE_SYSCALL`, the restart mode that stops at the syscall exit.
-pub const PTRACE_SYSCALL: i32 = 1;
+/// `PTRACE_SYSCALL`, the restart mode that stops at the syscall exit: the
+/// kernel's request number, from the one place that defines it.
+pub const PTRACE_SYSCALL: i32 = ptrace_rs::request::SYSCALL as i32;
 /// `PTRACE_CONT`, the restart mode that never stops at the syscall exit.
-pub const PTRACE_CONT: i32 = 0;
+pub const PTRACE_CONT: i32 = ptrace_rs::request::CONT as i32;
 
 /// `SYSNUM_WORKAROUND_INACTIVE`.
 pub const SYSNUM_WORKAROUND_INACTIVE: i32 = 0;
@@ -1125,6 +1126,14 @@ mod tests {
         request_sysexit(&mut tracee);
         assert!(tracee.sysexit_pending);
         assert_eq!(tracee.restart_how, PTRACE_SYSCALL);
+    }
+
+    #[test]
+    fn the_restart_requests_are_the_kernel_ones() {
+        // A wrong value here restarted the tracee with another ptrace
+        // request (1 is PEEKTEXT) and the tracee stayed stopped forever.
+        assert_eq!(PTRACE_SYSCALL, 24);
+        assert_eq!(PTRACE_CONT, 7);
     }
 
     #[test]

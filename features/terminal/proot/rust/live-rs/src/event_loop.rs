@@ -5,13 +5,15 @@
 //! `event_rs::event_loop()`; this type only answers its hooks with the live
 //! process state, the way `tracee/event.c` does with the C's globals.
 
-use crate::event_context::{EventRuntime, LiveEventContext};
+use crate::event_context::{ChildRequest, EventRuntime, LiveEventContext};
 use crate::{restart_tracee, wait_any_tracee, LiveRegisterIo, LiveTracee};
-use event_rs::port::EventLoopHooks;
+use event_rs::port::{sigstop, EventLoopHooks};
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use pipe_shadow_rs::{Clock, PipeOs, PipeShadows, Timespec};
-use reg_rs::{Arch, RegisterIo, Tracee as RegTracee};
+use reg_rs::{Arch, Reg, RegVersion, RegisterIo, Tracee as RegTracee};
 use seccomp_rs::FilteredFlags;
+use std::collections::BTreeMap;
+use tracee_child_rs::{ChildHooks, ChildLifecycle, ChildRegs};
 use tracee_registry_rs::Tracees;
 
 /// The reap timer's period (`SHADOW_TIMER_MS` of `syscall/pipe_shadow.c`).
@@ -151,6 +153,11 @@ pub struct LiveEventLoop<R: EventRuntime> {
     pub extensions: ExtensionRegistry,
     /// The ported event handler's per-tracee state, by pid.
     pub states: std::collections::HashMap<i32, TraceeState>,
+    /// The registered children of fork-like syscalls (`tracee/tracee.c`).
+    pub lifecycle: ChildLifecycle,
+    /// The fork-like syscalls whose new child's pid the kernel did not
+    /// report (yet), by parent pid: `(clone_flags, child stack pointer)`.
+    pub pending_children: BTreeMap<i32, (u64, u64)>,
     /// `filtered_flags`: the seccomp filter's remembered syscall flags.
     pub filtered_flags: FilteredFlags,
     /// The app runtime: the operations only the app can decide.
@@ -167,6 +174,8 @@ impl<R: EventRuntime + Default> Default for LiveEventLoop<R> {
             shadows: PipeShadows::new(LiveClock, LivePipeOs),
             extensions: ExtensionRegistry::new(),
             states: std::collections::HashMap::new(),
+            lifecycle: ChildLifecycle::new(),
+            pending_children: BTreeMap::new(),
             filtered_flags: FilteredFlags::default(),
             runtime: R::default(),
         }
@@ -202,6 +211,138 @@ impl<R: EventRuntime> LiveEventLoop<R> {
         let arch = self.arch.unwrap_or(Arch::X86_64);
         self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch))
     }
+
+    /// Runs one child lifecycle operation the event handler asked for.
+    ///
+    /// The handler runs with the current tracee's state borrowed out of the
+    /// loop; these run after it, with the whole live state (`states` for the
+    /// event fields, `regs` for the register bank, the registry and the
+    /// lifecycle) borrowed field by field, as the C reaches all of them
+    /// through its globals.
+    fn run_child_request(&mut self, request: ChildRequest) {
+        let arch = self.arch.unwrap_or(Arch::X86_64);
+        match request {
+            ChildRequest::NewChild { pid, clone_flags } => {
+                let mut notes = Vec::new();
+                {
+                    let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
+                    let mut hooks = LiveChildHooks {
+                        states: &mut self.states,
+                        notes: &mut notes,
+                    };
+                    let mut child_regs = LiveChildRegs {
+                        pid,
+                        arch,
+                        regs,
+                        fetched: false,
+                    };
+                    let _ = self.lifecycle.new_child(
+                        &mut hooks,
+                        &mut self.tracees,
+                        &mut self.pending_children,
+                        pid,
+                        clone_flags,
+                        &mut child_regs,
+                    );
+                }
+                self.note_all(notes);
+            }
+            ChildRequest::AdoptHeld => {
+                // Cheap check first: the held children's registers are only
+                // fetched when a vfork-like parent waits for one.
+                if !self
+                    .pending_children
+                    .values()
+                    .any(|(flags, _)| flags & tracee_child_rs::CLONE_VFORK != 0)
+                {
+                    return;
+                }
+                let held = self.held_children();
+                let mut notes = Vec::new();
+                {
+                    let mut hooks = LiveChildHooks {
+                        states: &mut self.states,
+                        notes: &mut notes,
+                    };
+                    self.lifecycle.adopt_held_children(
+                        &mut hooks,
+                        &mut self.tracees,
+                        &mut self.pending_children,
+                        &held,
+                    );
+                }
+                self.note_all(notes);
+            }
+            ChildRequest::ResolvePending { pid } => {
+                let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
+                // get_sysnum(parent, ORIGINAL) and SYSARG_RESULT.
+                let original_sysnum = syscall_rs::regs::translate_bank_sysnum(
+                    0,
+                    regs.peek_reg(RegVersion::Original, Reg::Num),
+                )
+                .max(0) as u64;
+                let result = regs.peek_reg(RegVersion::Current, Reg::Result) as i64;
+                let mut notes = Vec::new();
+                {
+                    let mut hooks = LiveChildHooks {
+                        states: &mut self.states,
+                        notes: &mut notes,
+                    };
+                    self.lifecycle.resolve_pending_child(
+                        &mut hooks,
+                        &mut self.tracees,
+                        &mut self.pending_children,
+                        pid,
+                        original_sysnum,
+                        result,
+                    );
+                }
+                self.note_all(notes);
+            }
+        }
+    }
+
+    /// The stopped tracees PRoot doesn't know yet, with the stack pointer
+    /// their first stop left untouched (`adopt_held_children()`'s loop over
+    /// the tracees).
+    fn held_children(&mut self) -> Vec<(i32, u64)> {
+        let arch = self.arch.unwrap_or(Arch::X86_64);
+        let terminated: Vec<i32> = self
+            .tracees
+            .iter()
+            .filter(|tracee| tracee.terminated)
+            .map(|tracee| tracee.pid)
+            .collect();
+        let held: Vec<i32> = self
+            .states
+            .iter()
+            .filter(|(pid, state)| {
+                state.event.exe_is_null
+                    && state.event.sigstop == sigstop::PENDING
+                    && !terminated.contains(pid)
+            })
+            .map(|(pid, _)| *pid)
+            .collect();
+
+        let mut children = Vec::new();
+        for pid in held {
+            let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
+            let mut io = LiveRegisterIo::new(LiveTracee { pid }, arch);
+            // is_pending_child_of() gives up when the registers can't be
+            // read: the child is left out then.
+            if io.fetch_regs(regs).is_ok() {
+                children.push((pid, regs.peek_reg(RegVersion::Current, Reg::StackPointer)));
+            }
+        }
+        children
+    }
+
+    /// The notes the lifecycle collected, printed as the C's `note()` would.
+    fn note_all(&mut self, notes: Vec<(i32, String)>) {
+        for (pid, message) in notes {
+            self.runtime.note(pid, &message);
+        }
+    }
 }
 
 impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
@@ -219,6 +360,8 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
         for pid in terminated {
             self.extensions.remove(pid);
             self.states.remove(&pid);
+            self.lifecycle.forget(pid);
+            self.pending_children.remove(&pid);
         }
     }
 
@@ -322,21 +465,33 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
             .entry(pid)
             .or_insert_with(|| TraceeState::new(vpid));
         let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
-        let mut context = LiveEventContext {
-            pid,
-            arch,
-            regs,
-            regs_fetched_at_stop: state.event.regs_fetched_at_stop,
-            siginfo: state.siginfo.take(),
-            filtered_flags: &self.filtered_flags,
-            extensions: &mut self.extensions,
-            tracees: &mut self.tracees,
-            runtime: &mut self.runtime,
+        let mut child_requests = Vec::new();
+        let signal = {
+            let mut context = LiveEventContext {
+                pid,
+                arch,
+                regs,
+                regs_fetched_at_stop: state.event.regs_fetched_at_stop,
+                siginfo: state.siginfo.take(),
+                filtered_flags: &self.filtered_flags,
+                extensions: &mut self.extensions,
+                tracees: &mut self.tracees,
+                child_requests: &mut child_requests,
+                runtime: &mut self.runtime,
+            };
+            let signal =
+                event_rs::port::handle_tracee_event(&mut state.event, tracee_status, &mut context);
+            state.event.regs_fetched_at_stop = context.regs_fetched_at_stop;
+            state.siginfo = context.siginfo;
+            signal
         };
-        let signal =
-            event_rs::port::handle_tracee_event(&mut state.event, tracee_status, &mut context);
-        state.event.regs_fetched_at_stop = context.regs_fetched_at_stop;
-        state.siginfo = context.siginfo;
+
+        // The child lifecycle operations the handler asked for run now, on
+        // the whole live state.
+        for request in child_requests {
+            self.run_child_request(request);
+        }
+
         signal
     }
 
@@ -361,6 +516,132 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
     }
 
     fn note_waitpid_error(&mut self) {}
+}
+
+/// [`ChildHooks`] over the live per-tracee event state: the process side is
+/// the real `ptrace(2)`/`waitid(2)`/`/proc`, the events are the loop's.
+struct LiveChildHooks<'a> {
+    states: &'a mut std::collections::HashMap<i32, TraceeState>,
+    notes: &'a mut Vec<(i32, String)>,
+}
+
+impl ChildHooks for LiveChildHooks<'_> {
+    fn ptrace_get_event_msg(&mut self, pid: i32) -> Result<u64, i32> {
+        crate::get_event_msg(pid)
+    }
+
+    fn is_still_traced(&mut self, pid: i32) -> bool {
+        crate::is_still_traced(pid)
+    }
+
+    fn read_proc_status_ids(&mut self, pid: i32) -> Result<(i32, i32, i32), i32> {
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status"))
+            .map_err(|error| -error.raw_os_error().unwrap_or(libc::EIO))?;
+        tracee_registry_rs::read_proc_status_ids(&status)
+    }
+
+    fn attach_to_ptracer(&mut self, _child: i32, _ptracer: i32) {
+        // The ptracer emulation is not wired in the app runtime yet.
+    }
+
+    fn restart_tracee(&mut self, pid: i32, signal: i32) -> bool {
+        let state = self
+            .states
+            .entry(pid)
+            .or_insert_with(|| TraceeState::new(0));
+        let mut issue = |how: i32, signal: i32| crate::restart_tracee(pid, how, signal);
+        event_rs::port::restart_tracee(&mut state.event, signal, &mut issue)
+    }
+
+    fn handle_ptracee_event(&mut self, _child: i32, _status: i32) -> bool {
+        // No external ptracer in the app runtime yet.
+        false
+    }
+
+    fn release_stopped_child(&mut self, child: i32) -> bool {
+        let state = self
+            .states
+            .entry(child)
+            .or_insert_with(|| TraceeState::new(0));
+        if state.event.sigstop != sigstop::PENDING || state.event.running {
+            return false;
+        }
+        // SIGSTOP_ALLOWED: the parent is known from now on.
+        state.event.sigstop = sigstop::ALLOWED;
+        // Its ptracer, if any, would be notified of the SIGSTOP event here
+        // (handle_ptracee_event(child, __W_STOPCODE(SIGSTOP))).
+        let mut issue = |how: i32, signal: i32| crate::restart_tracee(child, how, signal);
+        event_rs::port::restart_tracee(&mut state.event, 0, &mut issue)
+    }
+
+    fn inherit_event_state(&mut self, child: i32, parent: i32) {
+        let Some(parent) = self.states.get(&parent) else {
+            return;
+        };
+        let (seccomp, sysexit_pending, exe_is_null) = (
+            parent.event.seccomp,
+            parent.event.sysexit_pending,
+            parent.event.exe_is_null,
+        );
+        let child = self
+            .states
+            .entry(child)
+            .or_insert_with(|| TraceeState::new(0));
+        child.event.seccomp = seccomp;
+        child.event.sysexit_pending = sysexit_pending;
+        child.event.exe_is_null = exe_is_null;
+    }
+
+    fn note(&mut self, parent: i32, message: &str) {
+        self.notes.push((parent, message.to_string()));
+    }
+}
+
+/// [`ChildRegs`] over a tracee's register cache: the C's `fetch_regs()`,
+/// `get_sysnum()`, `peek_reg()` and `peek_word()`.
+struct LiveChildRegs<'a> {
+    pid: i32,
+    arch: Arch,
+    regs: &'a mut RegTracee,
+    fetched: bool,
+}
+
+impl ChildRegs for LiveChildRegs<'_> {
+    fn fetch_regs(&mut self) -> Result<(), i32> {
+        if self.fetched {
+            return Ok(());
+        }
+        let mut io = LiveRegisterIo::new(LiveTracee { pid: self.pid }, self.arch);
+        io.fetch_regs(self.regs)?;
+        self.fetched = true;
+        Ok(())
+    }
+
+    fn sysnum(&self) -> u64 {
+        // get_sysnum(parent, CURRENT): the ABI translates the kernel's
+        // number to PRoot's PR_* one.
+        let raw = self.regs.peek_reg(RegVersion::Current, Reg::Num);
+        syscall_rs::regs::translate_bank_sysnum(0, raw).max(0) as u64
+    }
+
+    fn peek_reg(&self, reg: usize) -> u64 {
+        // The C's register indexes: SYSARG_1 .. SYSARG_6, STACK_POINTER.
+        let reg = match reg {
+            1 => Reg::Arg1,
+            2 => Reg::Arg2,
+            3 => Reg::Arg3,
+            4 => Reg::Arg4,
+            5 => Reg::Arg5,
+            6 => Reg::Arg6,
+            8 => Reg::StackPointer,
+            _ => return 0,
+        };
+        self.regs.peek_reg(RegVersion::Current, reg)
+    }
+
+    fn peek_word(&mut self, address: u64) -> Result<u64, i32> {
+        crate::peek_word(self.pid, address)
+    }
 }
 
 #[cfg(test)]

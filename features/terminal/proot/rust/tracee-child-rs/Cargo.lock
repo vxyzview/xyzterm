@@ -3,9 +3,14 @@
 version = 4
 
 [[package]]
+name = "sysnum-rs"
+version = "0.1.0"
+
+[[package]]
 name = "tracee-child-rs"
 version = "0.1.0"
 dependencies = [
+ "sysnum-rs",
  "tracee-registry-rs",
 ]
 

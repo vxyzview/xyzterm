@@ -10,6 +10,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ptrace-rs"
+version = "0.1.0"
+dependencies = [
+ "ptrace-user-rs",
+]
+
+[[package]]
+name = "ptrace-user-rs"
+version = "0.1.0"
+
+[[package]]
 name = "reg-rs"
 version = "0.1.0"
 
@@ -18,6 +29,7 @@ name = "syscall-rs"
 version = "0.1.0"
 dependencies = [
  "chain-rs",
+ "ptrace-rs",
  "reg-rs",
  "sysnum-rs",
 ]

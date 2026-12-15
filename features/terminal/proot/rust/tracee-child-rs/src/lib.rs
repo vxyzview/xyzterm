@@ -120,16 +120,20 @@ pub mod reg {
 }
 
 /// The `PR_*` syscall numbers `new_child()` and `resolve_pending_child()`
-/// switch on.
+/// switch on: the canonical values of `syscall/sysnums.list` (an enum
+/// there), not the raw numbers of any ABI (clone is 220 on arm64, 56 on
+/// x86_64, but `PR_clone` is 41 for both).
 pub mod sysnum {
+    use sysnum_rs::sysnum::Sysnum;
+
     /// `PR_clone`.
-    pub const CLONE: u64 = 56;
+    pub const CLONE: u64 = Sysnum::clone as u64;
     /// `PR_clone3`.
-    pub const CLONE3: u64 = 435;
+    pub const CLONE3: u64 = Sysnum::clone3 as u64;
     /// `PR_fork`.
-    pub const FORK: u64 = 57;
+    pub const FORK: u64 = Sysnum::fork as u64;
     /// `PR_vfork`.
-    pub const VFORK: u64 = 58;
+    pub const VFORK: u64 = Sysnum::vfork as u64;
 }
 
 /// The kernel side of the child lifecycle.
@@ -151,6 +155,13 @@ pub trait ChildHooks {
     /// `handle_ptracee_event(child, status)`: returns whether to keep it
     /// stopped.
     fn handle_ptracee_event(&mut self, child: i32, status: i32) -> bool;
+    /// The tail of `attach_child()`: a child that was already alive but
+    /// stopped until now (its SIGSTOP came first) is let through and
+    /// restarted. Returns whether it was restarted.
+    fn release_stopped_child(&mut self, child: i32) -> bool;
+    /// The event state `attach_child()` inherits from the parent (`exe`,
+    /// `seccomp`, `sysexit_pending`, ...), set on the child's entry.
+    fn inherit_event_state(&mut self, child: i32, parent: i32);
     /// `note(parent, WARNING, SYSTEM, message)`.
     fn note(&mut self, parent: i32, message: &str);
 }
@@ -233,10 +244,6 @@ pub struct Child {
     pub glue: Option<String>,
     /// `extensions`.
     pub extensions: Option<Shared<Extensions>>,
-    /// `sigstop`.
-    pub sigstop: Sigstop,
-    /// `running`.
-    pub running: bool,
     /// `as_ptracee.ptracer`.
     pub ptracer: Option<i32>,
     /// `as_ptracee.options`.
@@ -273,8 +280,6 @@ impl Child {
             qemu: None,
             glue: None,
             extensions: None,
-            sigstop: Sigstop::Ignored,
-            running: false,
             ptracer: None,
             ptrace_options: 0,
             tracing_started: false,
@@ -310,6 +315,11 @@ impl ChildLifecycle {
     /// The child of @pid, if registered.
     pub fn child_mut(&mut self, pid: i32) -> Option<&mut Child> {
         self.children.get_mut(&pid)
+    }
+
+    /// Forget the child of @pid: its tracee was freed.
+    pub fn forget(&mut self, pid: i32) {
+        self.children.remove(&pid);
     }
 
     /// How many children are registered.
@@ -616,7 +626,44 @@ impl ChildLifecycle {
         };
         let _ = ptrace_options;
 
+        // The registry entry is the Tracee the rest of the runtime reads:
+        // mirror the lifecycle's fields there (the C keeps one struct).
+        if let Some(entry) = registry.get_tracee(None, pid, false) {
+            entry.parent = child.parent;
+            entry.clone = child.clone;
+        }
+
+        // Consume the namespace flags the parent's clone(2) asked for,
+        // which the enter stage stripped: the child enters the network
+        // namespace it asked for, or the one its parent believes it lives
+        // in, and the parent forgets both.
+        let (parent_fake_netns, parent_newns, parent_newnet) = registry
+            .get_tracee(None, parent_pid, false)
+            .map(|parent| {
+                (
+                    parent.fake_netns,
+                    parent.clone_stripped_newns,
+                    parent.clone_stripped_newnet,
+                )
+            })
+            .unwrap_or((false, false, false));
+        let _ = parent_newns;
+        if let Some(entry) = registry.get_tracee(None, pid, false) {
+            entry.fake_netns = parent_fake_netns || parent_newnet;
+        }
+        if let Some(parent_entry) = registry.get_tracee(None, parent_pid, false) {
+            parent_entry.clone_stripped_newns = false;
+            parent_entry.clone_stripped_newnet = false;
+        }
+
         self.children.insert(pid, child);
+
+        // The child inherits the parent's event state (`exe`, `seccomp`,
+        // `sysexit_pending`, ...), then one that was stopped until this
+        // notification is let through and restarted.
+        hooks.inherit_event_state(pid, parent_pid);
+        hooks.release_stopped_child(pid);
+
         Ok(())
     }
 
@@ -720,6 +767,8 @@ mod tests {
         tracer: i32,
         attached: Vec<(i32, i32)>,
         restarted: Vec<(i32, i32)>,
+        released: Vec<i32>,
+        inherited: Vec<(i32, i32)>,
         notes: Vec<(i32, String)>,
     }
 
@@ -732,6 +781,8 @@ mod tests {
                 tracer: 0,
                 attached: Vec::new(),
                 restarted: Vec::new(),
+                released: Vec::new(),
+                inherited: Vec::new(),
                 notes: Vec::new(),
             }
         }
@@ -757,6 +808,13 @@ mod tests {
         }
         fn handle_ptracee_event(&mut self, _child: i32, _status: i32) -> bool {
             false
+        }
+        fn release_stopped_child(&mut self, child: i32) -> bool {
+            self.released.push(child);
+            false
+        }
+        fn inherit_event_state(&mut self, child: i32, parent: i32) {
+            self.inherited.push((child, parent));
         }
         fn note(&mut self, parent: i32, message: &str) {
             self.notes.push((parent, message.to_string()));
@@ -828,6 +886,56 @@ mod tests {
         assert_eq!(child.parent, Some(100));
         assert!(!child.clone);
         assert_eq!(registry.len(), 2);
+        // The registry entry is the tracee the runtime reads.
+        assert_eq!(
+            registry.get_tracee(None, 200, false).unwrap().parent,
+            Some(100)
+        );
+        // The child inherits the parent's event state, then is released.
+        assert_eq!(hooks.inherited, vec![(200, 100)]);
+        assert_eq!(hooks.released, vec![200]);
+    }
+
+    #[test]
+    fn the_canonical_fork_sysnums_are_the_pr_ones() {
+        // PR_* are positions in sysnums.list (an enum), not any ABI's raw
+        // numbers: on arm64 clone is 220 and fork 221; both translate to
+        // these before the switch.
+        assert_eq!(sysnum::CLONE, 41);
+        assert_eq!(sysnum::CLONE3, 42);
+        assert_eq!(sysnum::FORK, 86);
+        assert_eq!(sysnum::VFORK, 420);
+    }
+
+    #[test]
+    fn attach_consumes_the_stripped_namespace_flags() {
+        let mut lifecycle = ChildLifecycle::new();
+        let mut registry = registry_with(&[100]);
+        registry
+            .get_tracee(None, 100, false)
+            .unwrap()
+            .clone_stripped_newnet = true;
+        let mut hooks = FakeHooks {
+            event_msg: Ok(200),
+            still_traced: true,
+            ..FakeHooks::default()
+        };
+        let mut pending = BTreeMap::new();
+        let mut regs = FakeRegs {
+            sysnum: sysnum::FORK,
+            ..FakeRegs::default()
+        };
+        lifecycle
+            .new_child(&mut hooks, &mut registry, &mut pending, 100, 17, &mut regs)
+            .unwrap();
+
+        assert!(
+            !registry
+                .get_tracee(None, 100, false)
+                .unwrap()
+                .clone_stripped_newnet
+        );
+        assert!(registry.get_tracee(None, 200, false).unwrap().fake_netns);
     }
 
     #[test]

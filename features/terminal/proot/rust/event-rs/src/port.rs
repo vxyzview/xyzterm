@@ -82,6 +82,13 @@ pub const EXEC_EVENT: i32 = signal::SIGTRAP | ptrace::EVENT_EXEC << 8;
 ///
 /// Returns the exit status of the last tracee.
 pub fn event_loop_with(hooks: &mut dyn EventLoopHooks) -> i32 {
+    // The C runs one event loop per process, so what it keeps in function
+    // statics lasts as long as its loop.  This app can run a loop per
+    // launch (its tests do), so the per-launch ones start fresh here: the
+    // first bare SIGTRAP of the new tracee must install its ptrace options
+    // again, and its exit status must not be the previous launch's.
+    reset_per_launch_state();
+
     loop {
         // This is the only safe place to free tracees.
         hooks.free_terminated_tracees();
@@ -1314,6 +1321,43 @@ fn handle_syscall_stop(tracee: &mut EventTracee, context: &mut dyn EventContext,
 /// The `last_exit_status` the event loop returns.
 pub fn last_exit_status() -> i32 {
     LAST_EXIT_STATUS.load(Ordering::Relaxed)
+}
+
+/// Resets what `event_loop_with()` keeps across its iterations but not
+/// across loops: the C's function statics of `handle_tracee_event()` that
+/// describe the *launch*, not the kernel.
+///
+/// `deliver_sigtrap` is per tracee: it makes the first bare SIGTRAP install
+/// the tracee's ptrace options (`PTRACE_O_TRACEEXEC`, ...).  The seccomp
+/// detection statics are kept: they describe the kernel, not the launch.
+fn reset_per_launch_state() {
+    DELIVER_SIGTRAP.store(false, Ordering::Relaxed);
+    LAST_EXIT_STATUS.store(-1, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod per_launch_state_tests {
+    use super::*;
+
+    /// The C keeps `deliver_sigtrap` for the process lifetime; the app runs
+    /// one event loop per launch, so the next launch's tracee gets its
+    /// ptrace options installed again.
+    #[test]
+    fn a_new_loop_starts_without_a_delivered_sigtrap() {
+        set_deliver_sigtrap();
+        assert!(take_deliver_sigtrap());
+        reset_per_launch_state();
+        assert!(!take_deliver_sigtrap());
+    }
+
+    /// A loop that runs no tracee must not report the previous one's exit
+    /// status.
+    #[test]
+    fn a_new_loop_has_no_exit_status() {
+        LAST_EXIT_STATUS.store(42, Ordering::Relaxed);
+        reset_per_launch_state();
+        assert_eq!(last_exit_status(), -1);
+    }
 }
 
 /// Port of `restart_tracee()`: issue the restart, then forget the request.

@@ -293,23 +293,6 @@ impl StartupHooks for Runtime {
 }
 
 impl EventRuntime for Runtime {
-    fn resolve_pending_child(&mut self, _tracees: &mut Tracees, _pid: i32) {
-        // No child is registered yet: the ported new_child() of
-        // tracee-child-rs needs the app's held-children bookkeeping wired.
-    }
-
-    fn new_child(
-        &mut self,
-        _tracees: &mut Tracees,
-        _extensions: &mut ExtensionRegistry,
-        _pid: i32,
-        _clone_flags: u64,
-    ) {
-        // Not wired yet: a guest that forks is not handled by this milestone.
-    }
-
-    fn adopt_held_children(&mut self, _tracees: &mut Tracees) {}
-
     fn check_architecture(&mut self, _tracees: &mut Tracees, _pid: i32) {}
 
     fn handle_ptracee_event(
@@ -370,12 +353,6 @@ impl SyscallHost for Runtime {
             // would have no tracee->fs at all: leave the syscall alone.
             return 0;
         };
-        // The enter stage is partial (the fork bookkeeping and the exit
-        // stage are not wired yet), so it stays behind its own switch
-        // inside the opt-in Rust runtime.
-        if std::env::var_os("PROOT_RUST_ENTER").is_none() {
-            return 0;
-        }
         let mut stage = enter_stage::EnterStage {
             fs,
             extensions: &mut self.extensions,
@@ -393,11 +370,6 @@ impl SyscallHost for Runtime {
         tracee: &mut dyn syscall_rs::TraceeState,
         regs: &mut dyn syscall_rs::SyscallRegs,
     ) {
-        // The exit stage runs with the enter stage: both are partial until
-        // the fork bookkeeping is wired (see enter_stage).
-        if std::env::var_os("PROOT_RUST_ENTER").is_none() {
-            return;
-        }
         let Some(fs) = self.fs.as_mut() else {
             return;
         };
@@ -474,14 +446,126 @@ pub fn launch(argv: &[String]) -> Option<ExitCode> {
 mod tests {
     use super::*;
 
+    /// The runtime forks and traces real children of this process, and
+    /// `wait_any_tracee()` waits for any of them: one launching test at a
+    /// time.
+    static LIVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn run(argv: &[&str]) -> Option<ExitCode> {
+        let _live = LIVE.lock().unwrap_or_else(|poison| poison.into_inner());
+        let argv: Vec<String> = argv.iter().map(|arg| arg.to_string()).collect();
+        launch(&argv)
+    }
+
     /// The whole startup of main() runs a guest command from Rust: launch,
     /// trace, exit status.
     #[test]
     fn a_guest_command_runs_through_the_runtime() {
-        let argv: Vec<String> = ["proot", "-r", "/", "/bin/true"]
-            .iter()
-            .map(|arg| arg.to_string())
-            .collect();
-        assert_eq!(launch(&argv), Some(ExitCode::SUCCESS));
+        assert_eq!(
+            run(&["proot", "-r", "/", "/bin/true"]),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+
+    /// fork(2) + wait(2): the child is registered at its fork event, let
+    /// through its first SIGSTOP and reaped by the parent.
+    #[test]
+    fn a_forking_guest_runs_through_the_runtime() {
+        assert_eq!(
+            run(&["proot", "-r", "/", "/bin/sh", "-c", "true & wait"]),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+
+    /// Two children at once, with pipes between them.
+    #[test]
+    fn a_pipeline_runs_through_the_runtime() {
+        assert_eq!(
+            run(&[
+                "proot",
+                "-r",
+                "/",
+                "/bin/sh",
+                "-c",
+                "echo hi | cat >/dev/null"
+            ]),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+
+    /// Shells run simple external commands with vfork(2): the parent is
+    /// blocked until its child execs, so the child has to be adopted.
+    #[test]
+    fn a_vforking_guest_runs_through_the_runtime() {
+        assert_eq!(
+            run(&["proot", "-r", "/", "/bin/sh", "-c", "/bin/true"]),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+
+    /// chdir(2) and getcwd(2) through the enter and exit stages.
+    #[test]
+    fn a_chdir_in_the_guest_is_translated() {
+        assert_eq!(
+            run(&[
+                "proot",
+                "-r",
+                "/",
+                "/bin/sh",
+                "-c",
+                "cd /tmp && pwd >/dev/null"
+            ]),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+
+    /// The guest's exit code is the shell's.
+    #[test]
+    fn the_guest_exit_code_is_kept() {
+        assert_eq!(
+            run(&["proot", "-r", "/", "/bin/sh", "-c", "exit 42"]),
+            Some(ExitCode::from(42))
+        );
+    }
+
+    /// A guest killed by a signal exits like the C's last tracee status:
+    /// 128 + signal.
+    #[test]
+    fn a_signaled_guest_exits_like_the_c() {
+        assert_eq!(
+            run(&["proot", "-r", "/", "/bin/sh", "-c", "kill -TERM $$"]),
+            Some(ExitCode::from(143))
+        );
+    }
+
+    /// execve(2): the shell is replaced, not forked.
+    #[test]
+    fn an_exec_in_the_guest_is_traced() {
+        assert_eq!(
+            run(&["proot", "-r", "/", "/bin/sh", "-c", "exec /bin/true"]),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+
+    /// open/read/write through the translated name-space.
+    #[test]
+    fn a_file_written_by_the_guest_is_there() {
+        let path = std::env::temp_dir().join(format!("proot-rs-test-{}", std::process::id()));
+        let script = format!("echo hello > '{}' && cat '{}'", path.display(), path.display());
+        assert_eq!(
+            run(&["proot", "-r", "/", "/bin/sh", "-c", &script]),
+            Some(ExitCode::SUCCESS)
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "hello\n");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A failing command of a pipeline gives its status.
+    #[test]
+    fn a_pipeline_failure_is_reported() {
+        assert_eq!(
+            run(&["proot", "-r", "/", "/bin/sh", "-c", "true | false"]),
+            Some(ExitCode::from(1))
+        );
     }
 }
