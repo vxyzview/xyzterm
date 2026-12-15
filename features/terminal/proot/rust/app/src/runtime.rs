@@ -589,7 +589,7 @@ mod tests {
         // The read builtin, not cat: the runner's PATH may hold a hardened
         // multicall coreutils (see the pipeline test).
         let script = format!(
-            "echo hello > '0' && read line < '0' && [ \"$line\" = hello ]",
+            "echo hello > '{0}' && read line < '{0}' && [ \"$line\" = hello ]",
             path.display()
         );
         assert_eq!(
