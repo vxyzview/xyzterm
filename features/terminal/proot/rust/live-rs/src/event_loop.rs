@@ -115,6 +115,16 @@ impl PipeOs for LivePipeOs {
     }
 }
 
+/// The parent of @pid, from `/proc/<pid>/status`: what a stopped child reports
+/// before PRoot registers it.
+fn read_ppid(pid: i32) -> Option<i32> {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    status
+        .lines()
+        .find(|line| line.starts_with("PPid:"))
+        .and_then(|line| line[5..].trim().parse().ok())
+}
+
 /// The per-tracee state the C keeps on its Tracee that the ported event
 /// handler reads: the plain data of [`event_rs::port::EventTracee`] and the
 /// last siginfo.
@@ -477,10 +487,32 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
         // The state and the register cache are disjoint fields of self, so
         // the context can borrow them one by one (the C keeps both on its
         // single Tracee).
-        let state = self
-            .states
-            .entry(pid)
-            .or_insert_with(|| TraceeState::new(vpid));
+        // A forked child starts without an exe (its parent's is inherited
+        // by attach_child()); the root tracee has the launched one.
+        let parent = self
+            .tracees
+            .get_tracee(None, pid, false)
+            .and_then(|tracee| tracee.parent)
+            .or_else(|| read_ppid(pid));
+        let new_state = !self.states.contains_key(&pid);
+        if new_state && parent.is_some() {
+            let parent = parent.unwrap_or(-1);
+            // The child's first stop can come before the fork event is
+            // reported (a vfork child even execs before it), so give it its
+            // copy of the parent's state right away; attach_child() later
+            // finds it already there.
+            self.runtime.child_attached(pid, parent);
+        }
+        let exe_is_null = self
+            .tracees
+            .get_tracee(None, pid, false)
+            .map(|tracee| tracee.parent.is_some())
+            .unwrap_or(false);
+        let state = self.states.entry(pid).or_insert_with(|| {
+            let mut state = TraceeState::new(vpid);
+            state.event.exe_is_null = exe_is_null;
+            state
+        });
         let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
         let mut child_requests = Vec::new();
         let signal = {

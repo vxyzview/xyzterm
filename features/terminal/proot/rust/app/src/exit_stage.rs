@@ -240,7 +240,13 @@ impl ExitHost for ExitStage<'_> {
     }
 
     fn execve_exit(&mut self) {
-        // The exec bookkeeping (execve-exit-rs) is not wired yet.
+        // The exec bookkeeping (execve-exit-rs) is not wired yet.  What it
+        // must not do is restore the ORIGINAL registers over the new
+        // program's: after a successful execve(2) the kernel's are the ones
+        // to keep (the C's push is a no-op there).
+        if self.syscall_result() >= 0 {
+            self.tracee.set_restore_original_regs(false);
+        }
     }
 
     fn statx_exit(&mut self) -> i32 {

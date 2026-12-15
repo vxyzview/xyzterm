@@ -303,10 +303,20 @@ impl StartupHooks for Runtime {
 
 impl EventRuntime for Runtime {
     fn child_attached(&mut self, child: i32, parent: i32) {
-        // attach_child() gives the child a copy of its parent's exe (the C
-        // shares the string; execve(2) replaces it).
-        if let Some(parent_fs) = self.fs.get(&parent) {
-            let child_fs = parent_fs.fork_for(child);
+        // attach_child() gives the child a copy of its parent's fs and exe
+        // (the C shares the exe string; execve(2) replaces it).  Called
+        // again at the fork event: the first stop may already have done it.
+        if self.fs.contains_key(&child) {
+            return;
+        }
+        let source = self
+            .fs
+            .get(&parent)
+            // An orphan child keeps its (unregistered) parent's bindings;
+            // any copy has the same bindings, the cwd may differ.
+            .or_else(|| self.fs.values().next())
+            .map(|fs| fs.fork_for(child));
+        if let Some(child_fs) = source {
             self.fs.insert(child, child_fs);
         }
     }

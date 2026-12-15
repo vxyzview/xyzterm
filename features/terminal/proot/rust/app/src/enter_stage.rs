@@ -10,6 +10,7 @@ use crate::guest_fs::GuestFs;
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use mem_rs::{RemoteMemory, ShortRead};
 use reg_rs::Arch;
+use std::os::unix::ffi::OsStrExt;
 use syscall_enter_rs::{EnterEvent, EnterHost, translate_syscall_enter};
 use syscall_rs::{Reg, SyscallRegs, TraceeState};
 
@@ -339,10 +340,47 @@ impl EnterHost for EnterStage<'_> {
     }
 
     fn execve_enter(&mut self) -> i32 {
-        // Loader injection and the execve path rewrites are not ported yet:
-        // the exec goes through untranslated (the C's translate_execve_enter
-        // is the next piece of execve-enter-rs).
-        0
+        // translate_execve_enter() without the loader injection: translate
+        // the program path, check it is executable, then hand it to the
+        // kernel.  The shebang expansion and the loader belong to
+        // execve-enter-rs, which is not wired yet.
+        let user_path = match self.get_sysarg_path(Reg::Arg1) {
+            Ok(path) => path,
+            Err(status) => return status,
+        };
+        // translate_and_check_exec(): the C refuses a relative path (the
+        // kernel's cwd is not the guest's, since chdir(2) is emulated).
+        if user_path.first() != Some(&b'/') {
+            return -13; // -EACCES
+        }
+        let host_path = match self.fs.translate_path(
+            self.pid, -100, // AT_FDCWD
+            &user_path, true,
+        ) {
+            Ok(path) => path,
+            Err(status) => return status,
+        };
+        // It must exist, not be a directory (the C reports -EACCES then,
+        // the kernel's answer for a directory) and be executable.
+        {
+            use std::os::unix::fs::MetadataExt;
+            match std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(&host_path)) {
+                Ok(metadata) => {
+                    let mode = metadata.mode();
+                    if mode & 0o170000 == 0o040000 {
+                        return -13;
+                    }
+                    if mode & 0o100 == 0 {
+                        return -13;
+                    }
+                }
+                Err(error) => return -error.raw_os_error().unwrap_or(2),
+            }
+        }
+        match self.set_sysarg_path(&host_path, Reg::Arg1) {
+            Ok(()) => 0,
+            Err(status) => status,
+        }
     }
 
     fn note_error(&mut self, message: &str) {
