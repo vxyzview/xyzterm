@@ -202,6 +202,18 @@ pub trait EnterHost {
     fn note_auxv_open(&mut self, path: &[u8]) {
         let _ = path;
     }
+    /// `maybe_fake_siocgifindex(tracee, cmd, arg)`: whether the interface
+    /// index of a SIOCGIFINDEX ioctl(2) was resolved in the tracer.
+    fn maybe_fake_siocgifindex(&mut self, _cmd: u64, _arg: u64) -> bool {
+        false
+    }
+    /// `tracee->clone_stripped_newns` and `clone_stripped_newnet`: the
+    /// namespace flags stripped from clone(2)/clone3(2), so the child gets the
+    /// isolated bindings and the rtnetlink answers it expects.
+    fn note_clone_namespaces(&mut self, newns: bool, newnet: bool);
+    /// `if (tracee->auxv_fd >= 0 && closed_fd == tracee->auxv_fd)
+    /// tracee->auxv_fd = -1`: the closed descriptor is no longer the auxv one.
+    fn forget_auxv_fd(&mut self, fd: i32);
     /// `resolve_openat2_in_root(tracee, flags, resolve)`: the C's status.
     fn resolve_openat2_in_root(&mut self, _flags: u64, _resolve: u64) -> i32 {
         0
@@ -828,6 +840,7 @@ fn simple_case<H: EnterHost>(
     if matches_sysnum(sysnum, "clone") {
         let flags = regs.peek(false, Reg::Arg1);
         if flags & CLONE_NS_MASK != 0 {
+            host.note_clone_namespaces(flags & CLONE_NEWNS != 0, flags & CLONE_NEWNET != 0);
             regs.poke(Reg::Arg1, flags & !CLONE_NS_MASK);
         }
         host.force_fork_sysexit();
@@ -838,6 +851,7 @@ fn simple_case<H: EnterHost>(
         if args_addr != 0 {
             if let Ok(flags) = host.peek_word(args_addr) {
                 if flags & CLONE_NS_MASK != 0 {
+                    host.note_clone_namespaces(flags & CLONE_NEWNS != 0, flags & CLONE_NEWNET != 0);
                     let _ = host.poke_word(args_addr, flags & !CLONE_NS_MASK);
                 }
             }
@@ -1009,7 +1023,28 @@ fn simple_case<H: EnterHost>(
     // the exit stage, and the EACCES of FICLONE is remapped there.
     if matches_sysnum(sysnum, "ioctl") {
         let cmd = regs.peek(false, Reg::Arg2);
+        let arg = regs.peek(false, Reg::Arg3);
         let before = cmd;
+
+        // SIOCGIFINDEX: Android often denies it with EACCES for real
+        // interfaces, so the index is resolved in the tracer instead.
+        const SIOCGIFINDEX: u64 = 0x8933;
+        if cmd == SIOCGIFINDEX && host.maybe_fake_siocgifindex(cmd, arg) {
+            regs.poke(Reg::Result, 0);
+            regs.set_sysnum(syscall_rs::PR_VOID);
+            return Some((0, None));
+        }
+
+        // Using literal values because the Termux build system patches
+        // TCSAFLUSH: the requests the Android kernel doesn't take.
+        #[cfg(target_os = "android")]
+        {
+            let request = android_termios_request(cmd);
+            if request != cmd {
+                regs.poke(Reg::Arg2, request);
+            }
+        }
+
         if cmd == _IOW(0x94, 9, 4) {
             host.request_sysexit();
         }
@@ -1057,10 +1092,12 @@ fn simple_case<H: EnterHost>(
         return Some((status, None));
     }
 
-    // PR_close: stop tracking the descriptor's path and netlink socket.
+    // PR_close: stop tracking the descriptor's path, netlink socket and
+    // auxv file.
     if matches_sysnum(sysnum, "close") {
         let fd = regs.peek(false, Reg::Arg1) as i32;
         host.forget_closed_fd_paths_for_fd(fd);
+        host.forget_auxv_fd(fd);
         return Some((0, None));
     }
 
@@ -1289,6 +1326,42 @@ fn chop_finality(path: &mut Vec<u8>) {
 #[allow(non_snake_case)]
 const fn _IOW(r#type: u64, nr: u64, size: u64) -> u64 {
     (1 << 30) | (r#type << 8) | nr | (size << 16)
+}
+
+/// `TCGETS` (`asm-generic/termbits.h`).
+pub const TCGETS: u64 = 0x5401;
+/// `TCSETS`.
+pub const TCSETS: u64 = 0x5402;
+/// `TCSETSW`.
+pub const TCSETSW: u64 = 0x5403;
+/// `TCGETS2` (`_IOR('T', 0x2A, struct termios2)`).
+pub const TCGETS2: u64 = 0x802C_542A;
+/// `TCSETS2` (`_IOW('T', 0x2B, struct termios2)`).
+pub const TCSETS2: u64 = 0x402C_542B;
+/// `TCSETSW2`.
+pub const TCSETSW2: u64 = 0x402C_542C;
+/// `TCSETSF2`.
+pub const TCSETSF2: u64 = 0x402C_542D;
+/// `TCSANOW`.
+pub const TCSANOW: u64 = 0;
+/// `TCSAFLUSH`.
+pub const TCSAFLUSH: u64 = 2;
+
+/// The termios request the Android kernel takes, from the one the guest
+/// asked for (the C's `#ifdef __ANDROID__` block of the ioctl case): the
+/// newer `termios2` requests become their legacy form, and `TCSETS` with
+/// `TCSAFLUSH` is flushed by the kernel anyway, so it becomes `TCSANOW`.
+pub fn android_termios_request(request: u64) -> u64 {
+    if request == TCSETS + TCSAFLUSH {
+        return TCSETS + TCSANOW;
+    }
+    match request {
+        TCGETS2 => TCGETS,
+        TCSETS2 => TCSETS,
+        TCSETSW2 => TCSETSW,
+        TCSETSF2 => TCSETS,
+        request => request,
+    }
 }
 
 /// The index of a register in the C's `regs[]`, for the hosts that peek

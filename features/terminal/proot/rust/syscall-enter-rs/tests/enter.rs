@@ -70,6 +70,10 @@ struct Host {
     netlink_port: Option<u32>,
     /// What `write_fake_netlink_sockname()` answers.
     sockname_result: i32,
+    /// The stripped namespace flags noted, `(newns, newnet)`.
+    namespaces: Vec<(bool, bool)>,
+    /// The descriptors closed, for `forget_auxv_fd()`.
+    closed_auxv_fds: Vec<i32>,
 }
 
 impl EnterHost for Host {
@@ -184,6 +188,14 @@ impl EnterHost for Host {
 
     fn fake_netlink_socket(&mut self, _fd: i32) -> Option<u32> {
         self.netlink_port
+    }
+
+    fn note_clone_namespaces(&mut self, newns: bool, newnet: bool) {
+        self.namespaces.push((newns, newnet));
+    }
+
+    fn forget_auxv_fd(&mut self, fd: i32) {
+        self.closed_auxv_fds.push(fd);
     }
 
     fn write_fake_netlink_sockname(
@@ -313,6 +325,12 @@ fn an_error_start_notification_skips_the_translation() {
         fn request_sysexit(&mut self) {
             self.0.request_sysexit()
         }
+        fn note_clone_namespaces(&mut self, newns: bool, newnet: bool) {
+            self.0.note_clone_namespaces(newns, newnet)
+        }
+        fn forget_auxv_fd(&mut self, fd: i32) {
+            self.0.forget_auxv_fd(fd)
+        }
     }
 
     let mut host = FailingHost(Host {
@@ -383,6 +401,12 @@ fn a_positive_start_notification_returns_zero() {
         }
         fn request_sysexit(&mut self) {
             self.0.request_sysexit()
+        }
+        fn note_clone_namespaces(&mut self, newns: bool, newnet: bool) {
+            self.0.note_clone_namespaces(newns, newnet)
+        }
+        fn forget_auxv_fd(&mut self, fd: i32) {
+            self.0.forget_auxv_fd(fd)
         }
     }
 
@@ -698,6 +722,22 @@ fn inotify_add_watch_is_translated_relative_to_the_cwd() {
 }
 
 #[test]
+fn the_android_termios_requests_are_rewritten() {
+    use syscall_enter_rs::{
+        android_termios_request, TCGETS, TCGETS2, TCSETS, TCSETS2, TCSETSF2, TCSETSW, TCSETSW2,
+    };
+    // TCSETS with TCSAFLUSH is TCSETS with TCSANOW.
+    assert_eq!(android_termios_request(TCSETS + 2), TCSETS);
+    // The termios2 requests become their legacy form.
+    assert_eq!(android_termios_request(TCGETS2), TCGETS);
+    assert_eq!(android_termios_request(TCSETS2), TCSETS);
+    assert_eq!(android_termios_request(TCSETSW2), TCSETSW);
+    assert_eq!(android_termios_request(TCSETSF2), TCSETS);
+    // Anything else is unchanged.
+    assert_eq!(android_termios_request(0x1234), 0x1234);
+}
+
+#[test]
 fn chdir_translates_the_directory_with_a_trailing_dot() {
     let mut host = Host {
         sysnum: pr("chdir"),
@@ -753,6 +793,11 @@ fn clone_strips_every_namespace_flag() {
         regs.pokes,
         [(Reg::Arg1, 0x11)],
         "only the namespace flags are stripped"
+    );
+    assert_eq!(
+        host.namespaces,
+        [(false, false)],
+        "neither NEWNS nor NEWNET"
     );
     assert_eq!(host.sysexit, 1, "the exit stage is forced");
 }
