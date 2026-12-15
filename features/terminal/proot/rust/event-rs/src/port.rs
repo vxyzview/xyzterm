@@ -14,9 +14,9 @@ static SECCOMP_PTRACE_EVENT_SUPPORTED: AtomicBool = AtomicBool::new(false);
 static SECCOMP_DETECTED: AtomicBool = AtomicBool::new(false);
 static DELIVER_SIGTRAP: AtomicBool = AtomicBool::new(false);
 static SECCOMP_AFTER_PTRACE_ENTER_CHECKED: AtomicBool = AtomicBool::new(false);
-static LAST_EXIT_STATUS: AtomicI32 = AtomicI32::new(0);
+static LAST_EXIT_STATUS: AtomicI32 = AtomicI32::new(-1);
 
-/// What [`event_loop`] needs from the rest of PRoot: the tracee list, the
+/// What [`event_loop_with`] needs from the rest of PRoot: the tracee list, the
 /// ptrace calls and the shadow pipes.
 pub trait EventLoopHooks {
     /// `free_terminated_tracees()`.
@@ -80,7 +80,7 @@ pub const EXEC_EVENT: i32 = signal::SIGTRAP | ptrace::EVENT_EXEC << 8;
 ///   it stopped), then PRoot: handle the event and restart the tracee.
 ///
 /// Returns the exit status of the last tracee.
-pub fn event_loop(hooks: &mut dyn EventLoopHooks) -> i32 {
+pub fn event_loop_with(hooks: &mut dyn EventLoopHooks) -> i32 {
     loop {
         // This is the only safe place to free tracees.
         hooks.free_terminated_tracees();
@@ -147,6 +147,71 @@ pub fn set_seccomp_after_ptrace_enter(assume_new_seccomp: bool) {
 /// Port of `bool seccomp_event_happens_after_enter_sigtrap()` (`tracee/event.c:914`).
 pub fn seccomp_event_happens_after_enter_sigtrap() -> bool {
     !SECCOMP_AFTER_PTRACE_ENTER.load(Ordering::Relaxed)
+}
+
+thread_local! {
+    /// The hooks of the C ABI [`event_loop`]: the whole-app runtime installs
+    /// them before entering the loop (the C reaches the same things through
+    /// globals).  The event loop is single-threaded, like the C's.
+    static EVENT_LOOP_HOOKS: std::cell::RefCell<Option<Box<dyn EventLoopHooks>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Installs the hooks the C ABI [`event_loop`] drives, returning the ones it
+/// replaced.
+pub fn set_event_loop_hooks(
+    hooks: Option<Box<dyn EventLoopHooks>>,
+) -> Option<Box<dyn EventLoopHooks>> {
+    EVENT_LOOP_HOOKS.with(|cell| std::mem::replace(&mut *cell.borrow_mut(), hooks))
+}
+
+/// The hooks of a process with no tracee: wait(2) answers ECHILD and the
+/// loop returns the initial exit status, as the C does when it has nothing
+/// to trace.  Nothing else is ever reached.
+struct NoTracees;
+
+impl EventLoopHooks for NoTracees {
+    fn free_terminated_tracees(&mut self) {}
+    fn shadow_pipes_reap(&mut self) {}
+    fn shadow_pipes_held(&self) -> bool {
+        false
+    }
+    fn shadow_pipes_set_timer(&mut self, _value: bool) {}
+    fn wait_any_tracee(&mut self) -> Result<(i32, i32), i32> {
+        Err(ECHILD)
+    }
+    fn get_or_create_tracee(&mut self, pid: i32) -> i32 {
+        pid
+    }
+    fn get_execve_tracee(&mut self, leader_pid: i32) -> i32 {
+        leader_pid
+    }
+    fn set_running(&mut self, _pid: i32, _running: bool) {}
+    fn restore_child_regs_after_seccomp(&mut self, _pid: i32) {}
+    fn notify_extensions_new_status(&mut self, _pid: i32, _tracee_status: i32) -> bool {
+        true
+    }
+    fn has_ptracer(&self, _pid: i32) -> bool {
+        false
+    }
+    fn handle_ptracee_event(&mut self, _pid: i32, _tracee_status: i32) -> bool {
+        false
+    }
+    fn handle_tracee_event(&mut self, _pid: i32, _tracee_status: i32) -> i32 {
+        0
+    }
+    fn restart_tracee(&mut self, _pid: i32, _signal: i32) {}
+    fn note_waitpid_error(&mut self) {}
+}
+
+/// Port of `int event_loop()` (`tracee/event.c:305`), the C ABI entry: the
+/// loop over the hooks installed with [`set_event_loop_hooks`], or over no
+/// tracee at all when there is none.
+pub fn event_loop() -> i32 {
+    EVENT_LOOP_HOOKS.with(|cell| match cell.borrow_mut().as_mut() {
+        Some(hooks) => event_loop_with(hooks.as_mut()),
+        None => event_loop_with(&mut NoTracees),
+    })
 }
 
 /// Port of `kernel_supports_ptrace_event_seccomp()` (`tracee/event.c:74`):
@@ -700,20 +765,6 @@ pub trait ArchitectureTracee {
     fn note(&mut self, message: &str);
 }
 
-/// `uname(2)`'s machine, for the last check.
-fn uname_machine() -> Option<String> {
-    std::fs::read_to_string("/proc/sys/kernel/arch")
-        .ok()
-        .map(|arch| arch.trim().to_string())
-        .or_else(|| {
-            std::process::Command::new("uname")
-                .arg("-m")
-                .output()
-                .ok()
-                .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
-        })
-}
-
 /// Port of `check_architecture()`: warn when a 64-bit program is run by a
 /// 32-bit-only PRoot.
 ///
@@ -744,12 +795,8 @@ where
         tracee.tool_name()
     ));
 
-    // The rest only checks the host can run it at all (the C warns about
-    // x86_64 only): the machine is returned for the caller to decide.
-    let machine = uname_machine();
-    if machine.as_deref() == Some("x86_64") {
-        return None;
-    }
+    // The C then calls uname(2) and returns whatever it says, both when the
+    // machine is x86_64 and when it is not: nothing else to decide.
     Some(path)
 }
 
@@ -2215,7 +2262,7 @@ mod tests {
         };
         // The last exit status is a process-wide leftover of other tests:
         // only the loop's own effects are checked.
-        event_loop(&mut hooks);
+        event_loop_with(&mut hooks);
         // Two iterations: the stop, then the ECHILD that breaks out before
         // the timer is armed.
         assert_eq!(hooks.freed, 2);
@@ -2242,7 +2289,7 @@ mod tests {
             keep_stopped: true,
             ..FakeLoop::default()
         };
-        event_loop(&mut hooks);
+        event_loop_with(&mut hooks);
         // The leader was replaced by the thread, and the ptracer kept it
         // stopped: PRoot's own event handling is skipped.
         assert_eq!(
@@ -2261,7 +2308,7 @@ mod tests {
             waits: vec![Err(EINTR), Err(5)],
             ..FakeLoop::default()
         };
-        assert_eq!(event_loop(&mut hooks), EXIT_FAILURE);
+        assert_eq!(event_loop_with(&mut hooks), EXIT_FAILURE);
         assert!(hooks.waitpid_error);
         assert_eq!(hooks.freed, 2);
     }

@@ -3,10 +3,20 @@
 
 pub mod port;
 
-// `int event_loop()` (`tracee/event.c:305`) is ported as `port::event_loop()`,
-// which drives the loop through the `port::EventLoopHooks` trait: the C ABI
-// entry point stays in the C glue until the tracee layer that implements the
-// hooks is ported too.
+/// `int event_loop()` (`tracee/event.c:305`).
+#[cfg(not(feature = "shadow"))]
+// SAFETY: exported under the C name it replaces: link it instead of the original object.
+#[unsafe(no_mangle)]
+pub extern "C" fn event_loop() -> std::ffi::c_int {
+    port::event_loop()
+}
+
+/// `event_loop` as `rust_anything_event_loop`, for shadow builds beside the original.
+// SAFETY: a name no C code defines.
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_anything_event_loop() -> std::ffi::c_int {
+    port::event_loop()
+}
 
 /// `bool seccomp_event_happens_after_enter_sigtrap()` (`tracee/event.c:914`).
 #[cfg(not(feature = "shadow"))]

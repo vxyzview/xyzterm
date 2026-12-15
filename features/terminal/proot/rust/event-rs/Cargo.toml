@@ -27,3 +27,5 @@ trivial_numeric_casts = "warn"
 
 [dependencies.elf-rs]
 path = "../elf-rs"
+
+[workspace]
