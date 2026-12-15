@@ -519,10 +519,10 @@ mod tests {
                 "/",
                 "/bin/sh",
                 "-c",
-                // /bin/cat, not the PATH's: some runners ship a hardened
+                // No external command: the runner's PATH may hold a hardened
                 // multicall coreutils that refuses to run under any proot
                 // (it compares argv[0] with /proc/self/exe).
-                "echo hi | /bin/cat >/dev/null"
+                "echo hi | (read x; [ \"$x\" = hi ])"
             ]),
             Some(ExitCode::SUCCESS)
         );
