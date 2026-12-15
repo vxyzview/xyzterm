@@ -2,6 +2,13 @@
 //! nothing, so each test overrides only what it observes.
 
 use chain_rs::Chain;
+
+/// The live tests share the process's children: they run one at a time, so
+/// `waitpid(-1)` never reaps another one's child.
+pub fn live_guard() -> std::sync::MutexGuard<'static, ()> {
+    static LIVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LIVE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 use syscall_rs::{ExtensionEvent, SyscallHost};
 
 use crate::event_context::EventRuntime;

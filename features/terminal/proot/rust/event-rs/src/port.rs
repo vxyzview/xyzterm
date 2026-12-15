@@ -28,8 +28,9 @@ pub trait EventLoopHooks {
     /// `shadow_pipes_set_timer(value)`.
     fn shadow_pipes_set_timer(&mut self, value: bool);
     /// `waitpid(-1, &status, __WALL)`:
-    /// `Ok((pid, status))`, `Err(-EINTR)` or `Err(-ECHILD)` (the other
-    /// errors are noted and fatal).  The timer is disarmed right after.
+    /// `Ok((pid, status))`, `Err(EINTR)` or `Err(ECHILD)` (positive errno;
+    /// the other errors are noted and fatal).  The timer is disarmed right
+    /// after.
     fn wait_any_tracee(&mut self) -> Result<(i32, i32), i32>;
     /// `get_tracee(NULL, pid, true)`: the pid of the tracee, always there.
     fn get_or_create_tracee(&mut self, pid: i32) -> i32;
@@ -56,7 +57,7 @@ pub trait EventLoopHooks {
     fn note_waitpid_error(&mut self);
 }
 
-/// `EINTR`, as `-errno`.
+/// `EINTR`, as the positive errno the C compares.
 pub const EINTR: i32 = 4;
 /// `EXIT_FAILURE`.
 pub const EXIT_FAILURE: i32 = 1;
@@ -399,7 +400,7 @@ impl EventTracee {
             restore_sysarg1_after_sigsys: false,
             voided_syscall_cancelled: false,
             pending_child: false,
-            sigstop: 0,
+            sigstop: sigstop::IGNORED,
             exe_is_null: false,
             regs_fetched_at_stop: false,
             running: false,
@@ -413,11 +414,12 @@ impl EventTracee {
     }
 }
 
-/// The `SIGSTOP` states of `tracee->sigstop`.
+/// The `SIGSTOP` states of `tracee->sigstop`, in the C enum's order and
+/// with its values (`tracee/tracee.h`).
 pub mod sigstop {
-    pub const PENDING: i32 = 1;
-    pub const IGNORED: i32 = 2;
-    pub const ALLOWED: i32 = 3;
+    pub const IGNORED: i32 = 0;
+    pub const ALLOWED: i32 = 1;
+    pub const PENDING: i32 = 2;
 }
 
 /// What `handle_tracee_event()` needs from the rest of the C code.
@@ -2145,6 +2147,16 @@ mod tests {
         assert!(kernel_supports_ptrace_event_seccomp("4.4.223"));
         // sscanf() would read nothing: major = minor = 0, unsupported.
         assert!(!kernel_supports_ptrace_event_seccomp("unknown"));
+    }
+
+    #[test]
+    fn the_sigstop_states_are_the_c_enum() {
+        // tracee/tracee.h: SIGSTOP_IGNORED = 0, SIGSTOP_ALLOWED, SIGSTOP_PENDING.
+        assert_eq!(sigstop::IGNORED, 0);
+        assert_eq!(sigstop::ALLOWED, 1);
+        assert_eq!(sigstop::PENDING, 2);
+        // A new tracee starts ignored, as the C's zeroed struct does.
+        assert_eq!(EventTracee::new(1).sigstop, sigstop::IGNORED);
     }
 
     #[test]

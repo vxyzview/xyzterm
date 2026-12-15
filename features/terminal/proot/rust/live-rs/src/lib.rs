@@ -189,21 +189,14 @@ pub fn kill(pid: i32, signal: i32) -> i32 {
 }
 
 /// `waitpid(-1, &status, __WALL)`: the event loop's wait, returning
-/// `Ok((pid, status))`, `Err(-EINTR)` or `Err(-ECHILD)`, like
-/// [`event_rs::EventLoopHooks::wait_any_tracee`].
+/// `Ok((pid, status))` or `Err(errno)` (positive, as the C's errno and
+/// [`event_rs::EventLoopHooks::wait_any_tracee`]'s `EINTR`/`ECHILD`).
 pub fn wait_any_tracee() -> Result<(i32, i32), i32> {
     let mut status = 0;
     // SAFETY: waiting for any traced child, status is a live buffer.
     let pid = unsafe { libc::waitpid(-1, &mut status, libc::__WALL) };
     if pid < 0 {
-        let errno = libc_errno();
-        if errno == libc::EINTR {
-            return Err(-libc::EINTR);
-        }
-        if errno == libc::ECHILD {
-            return Err(-libc::ECHILD);
-        }
-        return Err(-errno);
+        return Err(libc_errno());
     }
     Ok((pid, status))
 }
@@ -359,13 +352,11 @@ pub fn write_vm(tracee: LiveTracee, address: u64, buffer: &[u8]) -> Result<(), i
 mod tests {
     use super::*;
     use reg_rs::Reg;
-    use std::sync::Mutex;
 
     /// The live tests share the process's children: they run one at a time,
-    /// from a single test, so waitpid(-1) never reaps another one's child.
+    /// so waitpid(-1) never reaps another one's child.
     fn live_guard() -> std::sync::MutexGuard<'static, ()> {
-        static LIVE: Mutex<()> = Mutex::new(());
-        LIVE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        crate::test_support::live_guard()
     }
 
     /// A trivial traced child: it asks to be traced, stops itself, and then

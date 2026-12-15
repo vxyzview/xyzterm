@@ -288,13 +288,14 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
     }
 
     fn notify_extensions_new_status(&mut self, pid: i32, tracee_status: i32) -> bool {
-        // notify_extensions(tracee, NEW_STATUS, tracee_status, 0) != 0: the
-        // extension handled the event, the loop skips the tracee.
+        // The C: status = notify_extensions(tracee, NEW_STATUS, ...);
+        // if (status != 0) continue; - so the hook is true when the event is
+        // NOT handled and PRoot goes on (no extension list is a 0 too).
         match self.extensions.get(pid, false) {
             Some(extensions) => {
-                extensions.notify(ExtensionEvent::NewStatus, tracee_status as i64, 0) != 0
+                extensions.notify(ExtensionEvent::NewStatus, tracee_status as i64, 0) == 0
             }
-            None => false,
+            None => true,
         }
     }
 
@@ -373,6 +374,31 @@ mod tests {
     use super::*;
     use crate::test_support::NoopRuntime;
 
+    /// The event loop drives a real traced child to its exit the way
+    /// `main()` does: launch, trace, restart. With the no-op runtime the
+    /// syscall translation is skipped (no exe), so this checks the loop and
+    /// the live context themselves.
+    #[test]
+    fn a_real_child_runs_through_the_event_loop() {
+        let _live = crate::test_support::live_guard();
+        let exe = std::ffi::CString::new("/bin/true").unwrap();
+        let arg0 = std::ffi::CString::new("true").unwrap();
+        let child = crate::launch_process(&exe, &[&arg0], || {}).expect("forked");
+
+        let arch = if cfg!(target_arch = "aarch64") {
+            Arch::Arm64
+        } else {
+            Arch::X86_64
+        };
+        let mut live = LiveEventLoop::<NoopRuntime>::new(arch);
+        // main() pre-creates the first tracee before launch_process().
+        live.tracees.new_tracee(child);
+
+        // /bin/true exits 0, and the loop ends when no tracee is left.
+        assert_eq!(event_rs::port::event_loop_with(&mut live), 0);
+        assert!(live.tracees.is_empty());
+    }
+
     #[test]
     fn a_terminated_tracee_is_marked_and_freed() {
         let mut live = LiveEventLoop::<NoopRuntime>::new(Arch::Arm64);
@@ -417,10 +443,11 @@ mod tests {
             .unwrap()
             .new_extension(callback);
 
-        assert!(live.notify_extensions_new_status(7, 0x7f));
-        assert!(!live.notify_extensions_new_status(7, 0x1234));
-        // No extensions for another tracee.
-        assert!(!live.notify_extensions_new_status(8, 0x7f));
+        // Claimed by the extension: the loop skips the tracee.
+        assert!(!live.notify_extensions_new_status(7, 0x7f));
+        // Not claimed (or no extension at all): PRoot handles it.
+        assert!(live.notify_extensions_new_status(7, 0x1234));
+        assert!(live.notify_extensions_new_status(8, 0x7f));
     }
 
     #[test]
@@ -468,6 +495,9 @@ mod tests {
         live.tracees.new_tracee(4243);
         // A stopped status: WIFSTOPPED, stop signal SIGSTOP.
         let stopped = (libc::SIGSTOP << 8) | 0x7f;
+        // The first SIGSTOP only notifies the tracer: it is swallowed.
+        assert_eq!(live.handle_tracee_event(4243, stopped), 0);
+        // Once allowed, the next one is delivered.
         assert_eq!(live.handle_tracee_event(4243, stopped), libc::SIGSTOP);
         assert!(!live.tracees.iter().next().unwrap().terminated);
         // The handler queued the restart: the syscall stop comes next.
