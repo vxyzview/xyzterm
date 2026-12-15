@@ -377,6 +377,7 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
             self.states.remove(&pid);
             self.lifecycle.forget(pid);
             self.pending_children.remove(&pid);
+            self.runtime.tracee_freed(pid);
         }
     }
 
@@ -414,6 +415,7 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
                 self.regs.insert(pid, regs);
             }
             self.exec_former_pid.remove(&leader_pid);
+            self.runtime.tracee_renamed(former_pid as i32, pid);
         }
         pid
     }

@@ -9,7 +9,9 @@
 //! boundary converts with [`String::from_utf8_lossy`] (the port's known
 //! limitation: non-UTF-8 paths are not kept byte for byte there).
 
+use std::cell::{RefCell, RefMut};
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use binding_rs::{Bindings, Side};
 use path_canon_rs::{Host, Translated, translate_path_guest};
@@ -23,14 +25,17 @@ pub struct GuestFs {
     pub bindings: Bindings,
     /// `fs->cwd`: the guest working directory.
     pub cwd: Vec<u8>,
-    /// `fd_paths[]`: the guest paths descriptors were opened through.
-    pub fd_paths: FdPaths,
-    /// `tracee->pid`: whose descriptors the fd paths are.
+    /// `fd_paths[]`: the guest paths descriptors were opened through.  The
+    /// C keeps the table in a process-global static of `path/path.c`: every
+    /// tracee shares it (and the entries are keyed by pid).
+    pub fd_paths: Rc<RefCell<FdPaths>>,
+    /// `tracee->pid`: whose name-space this is.
     pub pid: i32,
     /// `tracee->exe` of each tracee, by pid: the guest path of the program
     /// it runs, for the `/proc/<pid>/exe` emulation.  The C keeps it on each
-    /// `Tracee`; this name-space is shared by them here.
-    pub exes: BTreeMap<i32, Vec<u8>>,
+    /// `Tracee`; one table shared by the copied name-spaces keeps them in
+    /// step.
+    pub exes: Rc<RefCell<BTreeMap<i32, Vec<u8>>>>,
 }
 
 impl GuestFs {
@@ -52,7 +57,7 @@ impl GuestFs {
         // each binding (the C passes the one tracee, which Rust cannot
         // borrow both mutably and immutably).
         let cwd_for_host = cwd.to_vec();
-        let mut fd_paths = FdPaths::new();
+        let fd_paths = Rc::new(RefCell::new(FdPaths::new()));
         while let Some(index) = bindings.pending_last() {
             let host_path = bindings.binding_at(index).host.path.clone();
             let mode = lstat_mode(&host_path).ok();
@@ -60,12 +65,12 @@ impl GuestFs {
 
             let mut host = FsHost {
                 bindings: BindingAccess::Snapshot(bindings.clone()),
-                fd_paths: &mut fd_paths,
+                fd_paths: fd_paths.borrow_mut(),
                 cwd: &cwd_for_host,
                 pid,
                 // No tracee runs yet: the binding canonicalization only
                 // needs the bindings themselves.
-                exe: b"",
+                exes: &RefCell::new(BTreeMap::new()),
                 glue_type,
             };
             // The C ignores the status: a binding that cannot be
@@ -80,23 +85,34 @@ impl GuestFs {
             cwd: cwd.to_vec(),
             fd_paths,
             pid,
-            exes: BTreeMap::new(),
+            exes: Rc::new(RefCell::new(BTreeMap::new())),
+        }
+    }
+
+    /// The name-space of a child of this tracee, @child: the C's
+    /// `attach_child()` copies `fs` unless `CLONE_FS` shares it.  The tables
+    /// the C keeps outside it (fd paths, exes) stay shared.
+    pub fn fork_for(&self, child: i32) -> GuestFs {
+        GuestFs {
+            // A deep copy where the C shares the binding tree: emulated
+            // mount(2) calls would then not propagate between the copies.
+            // shortcut: share the bindings when mount emulation is wired.
+            bindings: self.bindings.clone(),
+            cwd: self.cwd.clone(),
+            fd_paths: Rc::clone(&self.fd_paths),
+            pid: child,
+            exes: Rc::clone(&self.exes),
         }
     }
 
     /// `tracee->exe = ...`: the guest path of the program @pid runs.
     pub fn set_exe(&mut self, pid: i32, exe: &[u8]) {
-        self.exes.insert(pid, exe.to_vec());
-    }
-
-    /// The exe of @pid, if known.
-    pub fn exe(&self, pid: i32) -> Option<&[u8]> {
-        self.exes.get(&pid).map(Vec::as_slice)
+        self.exes.borrow_mut().insert(pid, exe.to_vec());
     }
 
     /// Forget the exe of @pid: its tracee is freed.
     pub fn forget_exe(&mut self, pid: i32) {
-        self.exes.remove(&pid);
+        self.exes.borrow_mut().remove(&pid);
     }
 
     /// The host path of the guest rootfs (`get_root()`).
@@ -111,10 +127,10 @@ impl GuestFs {
     pub fn host(&mut self, pid: i32) -> FsHost<'_> {
         FsHost {
             bindings: BindingAccess::Borrowed(&mut self.bindings),
-            fd_paths: &mut self.fd_paths,
+            fd_paths: self.fd_paths.borrow_mut(),
             cwd: &self.cwd,
             pid,
-            exe: self.exes.get(&pid).map(Vec::as_slice).unwrap_or_default(),
+            exes: &self.exes,
             glue_type: 0,
         }
     }
@@ -166,7 +182,7 @@ impl GuestFs {
         let host = FdHost {
             bindings: &self.bindings,
         };
-        self.fd_paths.forget_closed(&host, pid);
+        self.fd_paths.borrow_mut().forget_closed(&host, pid);
     }
 }
 
@@ -198,11 +214,11 @@ impl BindingAccess<'_> {
 /// A [`GuestFs`] lent to the ported path functions.
 pub struct FsHost<'a> {
     bindings: BindingAccess<'a>,
-    fd_paths: &'a mut FdPaths,
+    fd_paths: RefMut<'a, FdPaths>,
     cwd: &'a [u8],
     pid: i32,
-    /// `tracee->exe` of the tracee @pid.
-    exe: &'a [u8],
+    /// `tracee->exe` of each tracee, by pid.
+    exes: &'a RefCell<BTreeMap<i32, Vec<u8>>>,
     glue_type: u32,
 }
 
@@ -217,7 +233,12 @@ impl FsHost<'_> {
 
     fn known_tracee(&self) -> path_proc_rs::KnownTracee {
         path_proc_rs::KnownTracee {
-            exe: self.exe.to_vec(),
+            exe: self
+                .exes
+                .borrow()
+                .get(&self.pid)
+                .cloned()
+                .unwrap_or_default(),
             cwd: self.cwd.to_vec(),
             root: self.root(),
         }
@@ -391,7 +412,7 @@ impl DetranslateHost for FsHost<'_> {
     fn recall_fd_path(&mut self, pid: i32, fd: i32, path: &mut Vec<u8>) -> bool {
         let bindings = self.bindings.get();
         let host = FdHost { bindings };
-        recall_fd_path(self.fd_paths, &host, pid, fd, path)
+        recall_fd_path(&self.fd_paths, &host, pid, fd, path)
     }
 }
 

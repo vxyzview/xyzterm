@@ -42,9 +42,9 @@ const TOOL: &str = "proot";
 pub struct Runtime {
     /// The architecture of the tracees, for the register I/O.
     pub arch: Arch,
-    /// The guest file-system name-space (`tracee->fs`), once the bindings
-    /// are installed.
-    pub fs: Option<GuestFs>,
+    /// The guest file-system name-space of each tracee (`tracee->fs`), once
+    /// the bindings are installed: a fork copies it, an execve keeps it.
+    pub fs: std::collections::HashMap<i32, GuestFs>,
     /// `global_verbose_level`.
     pub verbose: i32,
     /// `tracees`: every tracee, by pid (the handle the C side would see).
@@ -62,7 +62,7 @@ impl Default for Runtime {
     fn default() -> Self {
         Runtime {
             arch: HOST_ARCH,
-            fs: None,
+            fs: std::collections::HashMap::new(),
             verbose: 0,
             tracees: Tracees::default(),
             extensions: ExtensionRegistry::new(),
@@ -195,23 +195,26 @@ impl StartupHooks for Runtime {
         self.note_here(Severity::Warning, Origin::Internal, message);
     }
 
-    fn initialize_bindings(&mut self, _tracee: i32, state: &mut ProotState) -> i32 {
+    fn initialize_bindings(&mut self, tracee: i32, state: &mut ProotState) -> i32 {
         // initialize_bindings(): the rootfs and every -b/-r pair, in the
         // order the options gave them, then the cwd as the C has it so far
         // (the raw -w value, canonicalized after this).
         let cwd = state.config.cwd.clone().unwrap_or_default();
         let pairs = state.config.user_bindings.clone();
-        self.fs = Some(GuestFs::initialize(self.getpid(), &pairs, cwd.as_bytes()));
+        self.fs
+            .insert(tracee, GuestFs::initialize(tracee, &pairs, cwd.as_bytes()));
         0
     }
 
     fn initialize_cwd(&mut self, tracee: i32, state: &mut ProotState) -> i32 {
-        let Some(fs) = self.fs.as_mut() else {
+        let Some(fs) = self.fs.get_mut(&tracee) else {
             let mut host = path_canon_rs::RealFilesystemHost;
             return cli_rs::proot::initialize_cwd(state, &mut host) as i32;
         };
-        let mut host = fs.host(tracee);
-        let status = cli_rs::proot::initialize_cwd(state, &mut host) as i32;
+        let status = {
+            let mut host = fs.host(tracee);
+            cli_rs::proot::initialize_cwd(state, &mut host) as i32
+        };
         if status == 0
             && let Some(cwd) = state.config.cwd.as_deref()
         {
@@ -262,9 +265,10 @@ impl StartupHooks for Runtime {
             Ok(child) => {
                 // The first tracee is the child from now on.
                 self.tracees.set_pid(tracee, child);
-                if let Some(fs) = self.fs.as_mut() {
+                if let Some(mut fs) = self.fs.remove(&tracee) {
                     fs.pid = child;
                     fs.set_exe(child, exe.as_bytes());
+                    self.fs.insert(child, fs);
                 }
                 (0, false)
             }
@@ -293,9 +297,7 @@ impl StartupHooks for Runtime {
     fn free_tracee(&mut self, tracee: i32) {
         // TALLOC_FREE(tracee): the registry forgets it.
         self.tracees.remove(tracee);
-        if let Some(fs) = self.fs.as_mut() {
-            fs.forget_exe(tracee);
-        }
+        self.tracee_freed(tracee);
     }
 }
 
@@ -303,10 +305,24 @@ impl EventRuntime for Runtime {
     fn child_attached(&mut self, child: i32, parent: i32) {
         // attach_child() gives the child a copy of its parent's exe (the C
         // shares the string; execve(2) replaces it).
-        if let Some(fs) = self.fs.as_mut()
-            && let Some(exe) = fs.exe(parent).map(<[u8]>::to_vec)
-        {
-            fs.set_exe(child, &exe);
+        if let Some(parent_fs) = self.fs.get(&parent) {
+            let child_fs = parent_fs.fork_for(child);
+            self.fs.insert(child, child_fs);
+        }
+    }
+
+    fn tracee_freed(&mut self, pid: i32) {
+        if let Some(fs) = self.fs.get_mut(&pid) {
+            fs.forget_exe(pid);
+        }
+        self.fs.remove(&pid);
+    }
+
+    fn tracee_renamed(&mut self, from: i32, to: i32) {
+        // get_execve_tracee(): the thread becomes the process the leader
+        // was; the leader's entry is gone, so is its name-space.
+        if let Some(fs) = self.fs.remove(&from) {
+            self.fs.insert(to, fs);
         }
     }
 
@@ -314,7 +330,7 @@ impl EventRuntime for Runtime {
         // The C commits tracee->new_exe, which its execve enter stage built.
         // The kernel knows the new program already: read it and detranslate.
         use std::os::unix::ffi::OsStrExt;
-        let Some(fs) = self.fs.as_mut() else {
+        let Some(fs) = self.fs.get_mut(&pid) else {
             return;
         };
         let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe")) else {
@@ -380,7 +396,7 @@ impl SyscallHost for Runtime {
         tracee: &mut dyn syscall_rs::TraceeState,
         regs: &mut dyn syscall_rs::SyscallRegs,
     ) -> i32 {
-        let Some(fs) = self.fs.as_mut() else {
+        let Some(fs) = self.fs.get_mut(&pid) else {
             // Without the guest name-space (bindings not installed) the C
             // would have no tracee->fs at all: leave the syscall alone.
             return 0;
@@ -402,7 +418,7 @@ impl SyscallHost for Runtime {
         tracee: &mut dyn syscall_rs::TraceeState,
         regs: &mut dyn syscall_rs::SyscallRegs,
     ) {
-        let Some(fs) = self.fs.as_mut() else {
+        let Some(fs) = self.fs.get_mut(&pid) else {
             return;
         };
         let mut stage = exit_stage::ExitStage {
@@ -607,5 +623,19 @@ mod tests {
             run(&["proot", "-r", "/", "/bin/sh", "-c", "true | false"]),
             Some(ExitCode::from(1))
         );
+    }
+
+    /// A forked child's chdir(2) doesn't change its parent's working
+    /// directory: the C copies `tracee->fs` on fork.
+    #[test]
+    fn a_childs_chdir_does_not_leak_to_the_parent() {
+        let path = std::env::temp_dir().join(format!("proot-rs-cwd-{}", std::process::id()));
+        let script = format!("(cd /tmp); pwd > '{0}'", path.display());
+        assert_eq!(
+            run(&["proot", "-r", "/", "-w", "/", "/bin/sh", "-c", &script]),
+            Some(ExitCode::SUCCESS)
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "/\n");
+        let _ = std::fs::remove_file(&path);
     }
 }

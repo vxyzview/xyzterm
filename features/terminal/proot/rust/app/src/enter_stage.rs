@@ -162,7 +162,7 @@ impl EnterHost for EnterStage<'_> {
     }
 
     fn forget_closed_fd_paths_for_fd(&mut self, fd: i32) {
-        self.fs.fd_paths.forget(self.pid, fd);
+        self.fs.fd_paths.borrow_mut().forget(self.pid, fd);
         // No netlink socket is ever substituted in this runtime, so there
         // is no fake netlink descriptor to forget.
     }

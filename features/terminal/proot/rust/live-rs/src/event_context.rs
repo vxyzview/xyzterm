@@ -38,6 +38,11 @@ pub trait EventRuntime: SyscallHost {
     /// The tracee @pid has executed its new program (the PTRACE_EVENT_EXEC
     /// stop): the state an execve(2) commits.
     fn execve_done(&mut self, pid: i32);
+    /// The tracee @pid was freed with its registry entry.
+    fn tracee_freed(&mut self, pid: i32);
+    /// `get_execve_tracee()`: the thread @from became the process @to
+    /// (its pid), so the state keyed by the thread moves to the leader.
+    fn tracee_renamed(&mut self, from: i32, to: i32);
     /// `handle_ptracee_event(tracee, tracee_status)`: true to keep stopped.
     fn handle_ptracee_event(&mut self, tracees: &mut Tracees, pid: i32, tracee_status: i32)
         -> bool;
@@ -462,6 +467,8 @@ mod tests {
         }
         fn child_attached(&mut self, _child: i32, _parent: i32) {}
         fn execve_done(&mut self, _pid: i32) {}
+        fn tracee_freed(&mut self, _pid: i32) {}
+        fn tracee_renamed(&mut self, _from: i32, _to: i32) {}
         fn handle_ptracee_event(
             &mut self,
             _tracees: &mut Tracees,
