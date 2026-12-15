@@ -1,0 +1,475 @@
+//! The live [`EventContext`]: the state and host calls of the ported
+//! `handle_tracee_event()` (`event_rs`), glued to the real `ptrace(2)` calls,
+//! the tracee registry, the extension registry and the app runtime.
+//!
+//! The C keeps everything on one `Tracee`; the port splits it: the event state
+//! is [`crate::event_loop::TraceeState`], the process registry is
+//! `tracee_registry_rs`, the register cache is `reg_rs`, and the operations
+//! that need the app's ownership decisions are [`EventRuntime`].
+
+use std::ffi::c_void;
+
+use event_rs::port::EventContext;
+use extension_rs::{ExtensionEvent, ExtensionRegistry};
+use reg_rs::{Arch, Reg, RegVersion, RegisterIo, Tracee as RegTracee};
+use seccomp_rs::{FilteredFlags, FILTER_SYSEXIT, PR_VOID};
+use syscall_rs::regs::translate_syscall_regs;
+use syscall_rs::{SyscallHost, SYSCALL_AVOIDER};
+use tracee_registry_rs::Tracees;
+
+use crate::{kernel_supports_ptrace_event_seccomp, ptrace_setoptions, LiveRegisterIo, LiveTracee};
+
+/// `SYS_SECCOMP` (`signal.h`): the `si_code` of a `SIGSYS` raised by a
+/// seccomp filter.
+pub const SYS_SECCOMP: i32 = 1;
+
+/// The app-level operations the event handler needs but that live-rs cannot
+/// decide: tracee ownership, child registration, architecture checks and the
+///, seccomp rewrite live in the app runtime.
+///
+/// [`SyscallHost`] is the seam of the syscall translation, reused as is: the
+/// app provides the enter/exit stages, so the live context never stubs one.
+pub trait EventRuntime: SyscallHost {
+    /// `resolve_pending_child(tracee)`.
+    fn resolve_pending_child(&mut self, pid: i32);
+    /// `new_child(tracee, clone_flags)`.
+    fn new_child(&mut self, pid: i32, clone_flags: u64);
+    /// `adopt_held_children()`.
+    fn adopt_held_children(&mut self);
+    /// `check_architecture(tracee)`.
+    fn check_architecture(&mut self, pid: i32);
+    /// `handle_ptracee_event(tracee, tracee_status)`: true to keep stopped.
+    fn handle_ptracee_event(&mut self, pid: i32, tracee_status: i32) -> bool;
+    /// `handle_seccomp_event(tracee)`: the signal to deliver.
+    fn handle_seccomp_event(&mut self, pid: i32) -> i32;
+    /// The C's `note(tracee, level, kind, message)`, formatted by the app.
+    fn note(&mut self, pid: i32, message: &str);
+}
+
+/// The kernel's `siginfo_t` fields the event handler reads, laid out as the
+/// C's struct: `#[repr(C)]` inserts the same padding as the kernel's
+/// definition, so the offsets below are the C's `offsetof` values.
+#[repr(C)]
+struct SiginfoFields {
+    si_signo: i32,
+    si_errno: i32,
+    si_code: i32,
+    // The union of siginfo_t, represented by its `_sigsys` member.
+    si_call_addr: *mut c_void,
+    si_syscall: i32,
+    si_arch: u32,
+}
+
+/// `offsetof(siginfo_t, si_code)`.
+const SI_CODE_OFFSET: usize = std::mem::offset_of!(SiginfoFields, si_code);
+/// `offsetof(siginfo_t, _sigsys.si_syscall)`.
+const SI_SYSCALL_OFFSET: usize = std::mem::offset_of!(SiginfoFields, si_syscall);
+
+/// Read one `int` of a siginfo buffer at `offset`.
+fn siginfo_int(bytes: &[u8], offset: usize) -> i32 {
+    // INFALLIBLE: the buffer is SIGINFO_SIZE bytes and every field offset of
+    // the kernel's struct is far below that.
+    let mut word = [0u8; 4];
+    word.copy_from_slice(&bytes[offset..offset + 4]);
+    i32::from_ne_bytes(word)
+}
+
+/// The live [`EventContext`] of one tracee: everything `handle_tracee_event()`
+/// needs besides the [`event_rs::port::EventTracee`] it is passed.
+///
+/// The event state's fields the handler and the context both read
+/// (`regs_fetched_at_stop`, `siginfo`) are mirrored here: the caller syncs
+/// them back after the call (see [`crate::event_loop`]). The C shares them
+/// because it has one `Tracee`; the mirror is exact because the C clears
+/// `regs_fetched_at_stop` inside `translate_syscall()` and the handler is the
+/// only other writer.
+pub struct LiveEventContext<'a, R: EventRuntime> {
+    /// The pid of the tracee (the C's `tracee->pid`).
+    pub pid: i32,
+    /// The architecture of the tracee, for the register I/O.
+    pub arch: Arch,
+    /// `tracee->_regs`: the register cache.
+    pub regs: &'a mut RegTracee,
+    /// `tracee->regs_fetched_at_stop`.
+    pub regs_fetched_at_stop: bool,
+    /// `tracee->siginfo`, as the bytes `PTRACE_GETSIGINFO` returned.
+    pub siginfo: Option<Vec<u8>>,
+    /// `filtered_flags`: the seccomp filter's remembered flags.
+    pub filtered_flags: &'a FilteredFlags,
+    /// `tracee->extensions`.
+    pub extensions: &'a mut ExtensionRegistry,
+    /// The tracee registry.
+    pub tracees: &'a mut Tracees,
+    /// The app runtime: the operations only the app can decide.
+    pub runtime: &'a mut R,
+}
+
+impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
+    fn current_sysnum(&self) -> i32 {
+        // get_sysnum(tracee, CURRENT), truncated to int like the C's compares.
+        self.regs.peek_reg(RegVersion::Current, Reg::Num) as i64 as i32
+    }
+
+    fn pr_void(&self) -> i32 {
+        PR_VOID
+    }
+
+    fn syscall_avoider(&self) -> i32 {
+        // (int) SYSCALL_AVOIDER, as the C compares siginfo.si_syscall.
+        SYSCALL_AVOIDER as i32
+    }
+
+    fn filtered_sysnum_flags(&self, sysnum: i32) -> u64 {
+        seccomp_rs::filtered_sysnum_flags(self.filtered_flags, sysnum)
+    }
+
+    fn filter_sysexit(&self) -> u64 {
+        FILTER_SYSEXIT
+    }
+
+    fn fetch_regs(&mut self) -> i32 {
+        let mut io = LiveRegisterIo::new(LiveTracee { pid: self.pid }, self.arch);
+        match io.fetch_regs(self.regs) {
+            Ok(()) => {
+                // The event loop sets tracee->regs_fetched_at_stop right after
+                // a successful fetch; the mirror takes it here so the next
+                // translate_syscall() skips the redundant fetch, as the C does.
+                self.regs_fetched_at_stop = true;
+                0
+            }
+            Err(errno) => -errno,
+        }
+    }
+
+    fn translate_syscall(&mut self) {
+        let mut io = LiveRegisterIo::new(LiveTracee { pid: self.pid }, self.arch);
+        translate_syscall_regs(
+            self.regs,
+            &mut io,
+            &mut self.regs_fetched_at_stop,
+            self.runtime,
+        );
+    }
+
+    fn resolve_pending_child(&mut self) {
+        self.runtime.resolve_pending_child(self.pid);
+    }
+
+    fn new_child(&mut self, clone_flags: u64) {
+        self.runtime.new_child(self.pid, clone_flags);
+    }
+
+    fn adopt_held_children(&mut self) {
+        self.runtime.adopt_held_children();
+    }
+
+    fn check_architecture(&mut self) {
+        self.runtime.check_architecture(self.pid);
+    }
+
+    fn terminate_tracee(&mut self) {
+        self.tracees.terminate_tracee(self.pid);
+    }
+
+    fn were_all_tracees_killed(&self) -> bool {
+        self.tracees.were_all_tracees_killed()
+    }
+
+    fn handle_ptracee_event(&mut self, tracee_status: i32) -> bool {
+        self.runtime.handle_ptracee_event(self.pid, tracee_status)
+    }
+
+    fn notify_extensions_new_status(&mut self, tracee_status: i32) -> bool {
+        // notify_extensions(tracee, NEW_STATUS, status, 0) == 0: no
+        // extension handled it (no extension list is a 0 too).
+        match self.extensions.get(self.pid, false) {
+            Some(extensions) => {
+                extensions.notify(ExtensionEvent::NewStatus, tracee_status as i64, 0) == 0
+            }
+            None => true,
+        }
+    }
+
+    fn ptrace_setoptions(&mut self, options: u64) -> i32 {
+        ptrace_setoptions(self.pid, options)
+    }
+
+    fn kernel_supports_ptrace_event_seccomp(&self) -> bool {
+        kernel_supports_ptrace_event_seccomp()
+    }
+
+    fn ptrace_getsiginfo(&mut self) -> i32 {
+        let mut siginfo = [0u8; ptrace_rs::SIGINFO_SIZE];
+        let result = crate::ptrace(
+            ptrace_rs::request::GETSIGINFO as u32,
+            self.pid,
+            std::ptr::null_mut(),
+            siginfo.as_mut_ptr() as *mut c_void,
+        );
+        if result < 0 {
+            return -crate::libc_errno();
+        }
+        self.siginfo = Some(siginfo.to_vec());
+        0
+    }
+
+    fn siginfo_si_code(&self) -> i32 {
+        self.siginfo
+            .as_deref()
+            .map(|bytes| siginfo_int(bytes, SI_CODE_OFFSET))
+            .unwrap_or(0)
+    }
+
+    fn siginfo_si_syscall(&self) -> i32 {
+        self.siginfo
+            .as_deref()
+            .map(|bytes| siginfo_int(bytes, SI_SYSCALL_OFFSET))
+            .unwrap_or(0)
+    }
+
+    fn handle_seccomp_event(&mut self) -> i32 {
+        self.runtime.handle_seccomp_event(self.pid)
+    }
+
+    fn sys_seccomp(&self) -> i32 {
+        SYS_SECCOMP
+    }
+
+    fn note(&mut self, message: &str) {
+        self.runtime.note(self.pid, message);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::NoopRuntime;
+
+    #[derive(Default)]
+    struct RecordingRuntime {
+        inner: NoopRuntime,
+        notes: Vec<(i32, String)>,
+        children: Vec<(i32, u64)>,
+        adopted: usize,
+        checked: Vec<i32>,
+        ptracee_events: Vec<(i32, i32)>,
+        seccomp_events: Vec<i32>,
+    }
+
+    impl SyscallHost for RecordingRuntime {
+        fn has_exe(&self) -> bool {
+            self.inner.has_exe()
+        }
+        fn is_enter_stage(&self) -> bool {
+            self.inner.is_enter_stage()
+        }
+        fn fetch_regs_if_needed(&mut self) -> Result<(), i32> {
+            self.inner.fetch_regs_if_needed()
+        }
+        fn chain(&mut self) -> &mut chain_rs::Chain {
+            self.inner.chain()
+        }
+        fn notify_extensions(&mut self, event: syscall_rs::ExtensionEvent) -> i32 {
+            self.inner.notify_extensions(event)
+        }
+        fn translate_syscall_enter(&mut self) -> i32 {
+            self.inner.translate_syscall_enter()
+        }
+        fn translate_syscall_exit(&mut self) {
+            self.inner.translate_syscall_exit()
+        }
+        fn chain_next_syscall(&mut self) {
+            self.inner.chain_next_syscall()
+        }
+        fn restart_current_syscall_as_chained(&mut self) -> i32 {
+            self.inner.restart_current_syscall_as_chained()
+        }
+        fn restart_how(&self) -> i32 {
+            self.inner.restart_how()
+        }
+        fn set_restart_how(&mut self, how: i32) {
+            self.inner.set_restart_how(how)
+        }
+        fn status(&self) -> i32 {
+            self.inner.status()
+        }
+        fn set_status(&mut self, status: i32) {
+            self.inner.set_status(status)
+        }
+        fn set_sysexit_pending(&mut self, pending: bool) {
+            self.inner.set_sysexit_pending(pending)
+        }
+        fn set_restore_original_regs(&mut self, restore: bool) {
+            self.inner.set_restore_original_regs(restore)
+        }
+        fn set_voided_syscall_cancelled(&mut self, cancelled: bool) {
+            self.inner.set_voided_syscall_cancelled(cancelled)
+        }
+        fn print_current_regs(&mut self, verbose_level: i32, message: &str) {
+            self.inner.print_current_regs(verbose_level, message)
+        }
+        fn is_32on64_mode(&self) -> bool {
+            self.inner.is_32on64_mode()
+        }
+        fn kernel_cancels_voided_syscall(&self) -> bool {
+            self.inner.kernel_cancels_voided_syscall()
+        }
+    }
+
+    impl EventRuntime for RecordingRuntime {
+        fn resolve_pending_child(&mut self, _pid: i32) {}
+        fn new_child(&mut self, pid: i32, clone_flags: u64) {
+            self.children.push((pid, clone_flags));
+        }
+        fn adopt_held_children(&mut self) {
+            self.adopted += 1;
+        }
+        fn check_architecture(&mut self, pid: i32) {
+            self.checked.push(pid);
+        }
+        fn handle_ptracee_event(&mut self, pid: i32, tracee_status: i32) -> bool {
+            self.ptracee_events.push((pid, tracee_status));
+            false
+        }
+        fn handle_seccomp_event(&mut self, pid: i32) -> i32 {
+            self.seccomp_events.push(pid);
+            0
+        }
+        fn note(&mut self, pid: i32, message: &str) {
+            self.notes.push((pid, message.to_string()));
+        }
+    }
+
+    fn context<'a>(
+        runtime: &'a mut RecordingRuntime,
+        regs: &'a mut RegTracee,
+        extensions: &'a mut ExtensionRegistry,
+        tracees: &'a mut Tracees,
+        filtered_flags: &'a FilteredFlags,
+    ) -> LiveEventContext<'a, RecordingRuntime> {
+        LiveEventContext {
+            pid: 21,
+            arch: Arch::Arm64,
+            regs,
+            regs_fetched_at_stop: false,
+            siginfo: None,
+            filtered_flags,
+            extensions,
+            tracees,
+            runtime,
+        }
+    }
+
+    #[test]
+    fn the_context_reads_the_register_bank_and_the_defaults() {
+        let mut runtime = RecordingRuntime::default();
+        let mut regs = RegTracee::new(Arch::Arm64);
+        let mut extensions = ExtensionRegistry::new();
+        let mut tracees = Tracees::default();
+        let filtered = FilteredFlags::new();
+        let ctx = context(
+            &mut runtime,
+            &mut regs,
+            &mut extensions,
+            &mut tracees,
+            &filtered,
+        );
+
+        assert_eq!(ctx.current_sysnum(), 0);
+        assert_eq!(ctx.pr_void(), 0);
+        assert_eq!(ctx.syscall_avoider(), SYSCALL_AVOIDER as i32);
+        assert_eq!(ctx.filter_sysexit(), FILTER_SYSEXIT);
+        assert_eq!(ctx.sys_seccomp(), SYS_SECCOMP);
+        // No siginfo yet: the C's zeroed struct reads 0.
+        assert_eq!(ctx.siginfo_si_code(), 0);
+        assert_eq!(ctx.siginfo_si_syscall(), 0);
+        assert_eq!(ctx.filtered_sysnum_flags(0), 0);
+    }
+
+    #[test]
+    fn the_context_routes_the_app_operations_to_the_runtime() {
+        let mut runtime = RecordingRuntime::default();
+        let mut regs = RegTracee::new(Arch::Arm64);
+        let mut extensions = ExtensionRegistry::new();
+        let mut tracees = Tracees::default();
+        let filtered = FilteredFlags::new();
+        {
+            let mut ctx = context(
+                &mut runtime,
+                &mut regs,
+                &mut extensions,
+                &mut tracees,
+                &filtered,
+            );
+            ctx.resolve_pending_child();
+            ctx.new_child(0x4000);
+            ctx.adopt_held_children();
+            ctx.check_architecture();
+            assert!(!ctx.handle_ptracee_event(0x7f));
+            assert_eq!(ctx.handle_seccomp_event(), 0);
+            ctx.note("hello");
+        }
+        assert_eq!(runtime.children, vec![(21, 0x4000)]);
+        assert_eq!(runtime.adopted, 1);
+        assert_eq!(runtime.checked, vec![21]);
+        assert_eq!(runtime.ptracee_events, vec![(21, 0x7f)]);
+        assert_eq!(runtime.seccomp_events, vec![21]);
+        assert_eq!(runtime.notes, vec![(21, "hello".to_string())]);
+    }
+
+    #[test]
+    fn a_new_status_reaches_the_extensions_and_termination_the_registry() {
+        fn callback(
+            _extension: &mut extension_rs::Extension,
+            event: ExtensionEvent,
+            data1: i64,
+            _data2: i64,
+        ) -> i32 {
+            (event == ExtensionEvent::NewStatus && data1 == 0x7f) as i32
+        }
+
+        let mut runtime = RecordingRuntime::default();
+        let mut regs = RegTracee::new(Arch::Arm64);
+        let mut extensions = ExtensionRegistry::new();
+        extensions.get(21, true).unwrap().new_extension(callback);
+        let mut tracees = Tracees::default();
+        tracees.new_tracee(21);
+        let filtered = FilteredFlags::new();
+        {
+            let mut ctx = context(
+                &mut runtime,
+                &mut regs,
+                &mut extensions,
+                &mut tracees,
+                &filtered,
+            );
+            // The callback claims 0x7f: notify_extensions returned nonzero.
+            assert!(!ctx.notify_extensions_new_status(0x7f));
+            assert!(ctx.notify_extensions_new_status(0x1234));
+            assert!(!ctx.were_all_tracees_killed());
+            ctx.terminate_tracee();
+            assert!(ctx.were_all_tracees_killed());
+        }
+    }
+
+    #[test]
+    fn the_siginfo_layout_matches_the_kernel_struct() {
+        // What the kernel writes for a SIGSYS stop of syscall 44.
+        let mut bytes = vec![0u8; ptrace_rs::SIGINFO_SIZE];
+        bytes[0..4].copy_from_slice(&(11i32).to_ne_bytes()); // si_signo = SIGSEGV
+        bytes[SI_CODE_OFFSET..SI_CODE_OFFSET + 4].copy_from_slice(&SYS_SECCOMP.to_ne_bytes());
+        bytes[SI_SYSCALL_OFFSET..SI_SYSCALL_OFFSET + 4].copy_from_slice(&44i32.to_ne_bytes());
+
+        assert_eq!(siginfo_int(&bytes, SI_CODE_OFFSET), SYS_SECCOMP);
+        assert_eq!(siginfo_int(&bytes, SI_SYSCALL_OFFSET), 44);
+
+        // The union starts right after the three ints, padded to its
+        // alignment: 16 bytes in on 64-bit, 12 on 32-bit.
+        let expected = if std::mem::size_of::<usize>() == 8 {
+            24
+        } else {
+            16
+        };
+        assert_eq!(SI_SYSCALL_OFFSET, expected);
+    }
+}

@@ -5,11 +5,13 @@
 //! `event_rs::event_loop()`; this type only answers its hooks with the live
 //! process state, the way `tracee/event.c` does with the C's globals.
 
+use crate::event_context::{EventRuntime, LiveEventContext};
 use crate::{restart_tracee, wait_any_tracee, LiveRegisterIo, LiveTracee};
-use event_rs::port::{wifstopped, EventLoopHooks};
+use event_rs::port::EventLoopHooks;
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use pipe_shadow_rs::{Clock, PipeOs, PipeShadows, Timespec};
 use reg_rs::{Arch, RegisterIo, Tracee as RegTracee};
+use seccomp_rs::FilteredFlags;
 use tracee_registry_rs::Tracees;
 
 /// The reap timer's period (`SHADOW_TIMER_MS` of `syscall/pipe_shadow.c`).
@@ -131,9 +133,9 @@ impl TraceeState {
     }
 }
 
-/// The live state [`LiveEventLoop`] runs on: the tracees, and the register
-/// caches the C keeps on each of them.
-pub struct LiveEventLoop {
+/// The live state [`LiveEventLoop`] runs on: the tracees, the register
+/// caches the C keeps on each of them, and the app runtime.
+pub struct LiveEventLoop<R: EventRuntime> {
     /// `tracees`: the list of tracees.
     pub tracees: Tracees,
     /// The architecture of the process, for the register I/O.
@@ -152,9 +154,13 @@ pub struct LiveEventLoop {
     pub extensions: ExtensionRegistry,
     /// The ported event handler's per-tracee state, by pid.
     pub states: std::collections::HashMap<i32, TraceeState>,
+    /// `filtered_flags`: the seccomp filter's remembered syscall flags.
+    pub filtered_flags: FilteredFlags,
+    /// The app runtime: the operations only the app can decide.
+    pub runtime: R,
 }
 
-impl Default for LiveEventLoop {
+impl<R: EventRuntime + Default> Default for LiveEventLoop<R> {
     fn default() -> Self {
         LiveEventLoop {
             tracees: Tracees::default(),
@@ -165,12 +171,17 @@ impl Default for LiveEventLoop {
             shadows: PipeShadows::new(LiveClock, LivePipeOs),
             extensions: ExtensionRegistry::new(),
             states: std::collections::HashMap::new(),
+            filtered_flags: FilteredFlags::default(),
+            runtime: R::default(),
         }
     }
 }
 
-impl LiveEventLoop {
-    pub fn new(arch: Arch) -> Self {
+impl<R: EventRuntime> LiveEventLoop<R> {
+    pub fn new(arch: Arch) -> Self
+    where
+        R: Default,
+    {
         LiveEventLoop {
             arch: Some(arch),
             ..LiveEventLoop::default()
@@ -197,7 +208,7 @@ impl LiveEventLoop {
     }
 }
 
-impl EventLoopHooks for LiveEventLoop {
+impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
     fn free_terminated_tracees(&mut self) {
         // A freed tracee takes its register cache and extensions with it.
         let terminated: Vec<i32> = self
@@ -295,48 +306,62 @@ impl EventLoopHooks for LiveEventLoop {
             .unwrap_or(false)
     }
 
-    fn handle_ptracee_event(&mut self, _pid: i32, _tracee_status: i32) -> bool {
-        // Emulating a guest ptracer needs the ptracee event context, which
-        // lives with the tracee: the ported `event_rs::handle_ptracee_event()`
-        // decides it, and this hook is the host's side, not yet wired.
-        false
+    fn handle_ptracee_event(&mut self, pid: i32, tracee_status: i32) -> bool {
+        // The ported handle_ptracee_event() decides with the ptracee's event
+        // context; the app runtime owns that state.
+        self.runtime.handle_ptracee_event(pid, tracee_status)
     }
 
     fn handle_tracee_event(&mut self, pid: i32, tracee_status: i32) -> i32 {
         let Some(arch) = self.arch else { return 0 };
-        let regs = self.regs.get_mut(&pid);
-        let _ = arch;
-        // A terminated tracee leaves the loop, as the C's handle_tracee_event()
-        // marks it: the registry part of it.
-        if !wifstopped(tracee_status) {
-            self.tracees.terminate_tracee(pid);
-            return 0;
-        }
-        // Otherwise the signal is passed on as is: proot's own handling of
-        // the event (syscall translation, seccomp, ptrace emulation) is the
-        // ported event_rs::handle_tracee_event(), which needs the full
-        // EventContext of the tracee.
-        let _ = regs;
-        ptrace_wait_rs::status::wstopsig(tracee_status)
+        let vpid = self
+            .tracees
+            .get_tracee(None, pid, false)
+            .map(|tracee| tracee.vpid as u64)
+            .unwrap_or(0);
+        // The state and the register cache are disjoint fields of self, so
+        // the context can borrow them one by one (the C keeps both on its
+        // single Tracee).
+        let state = self
+            .states
+            .entry(pid)
+            .or_insert_with(|| TraceeState::new(vpid));
+        let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
+        let mut context = LiveEventContext {
+            pid,
+            arch,
+            regs,
+            regs_fetched_at_stop: state.event.regs_fetched_at_stop,
+            siginfo: state.siginfo.take(),
+            filtered_flags: &self.filtered_flags,
+            extensions: &mut self.extensions,
+            tracees: &mut self.tracees,
+            runtime: &mut self.runtime,
+        };
+        let signal =
+            event_rs::port::handle_tracee_event(&mut state.event, tracee_status, &mut context);
+        state.event.regs_fetched_at_stop = context.regs_fetched_at_stop;
+        state.siginfo = context.siginfo;
+        signal
     }
 
     fn restart_tracee(&mut self, pid: i32, signal: i32) {
+        let state = self
+            .states
+            .entry(pid)
+            .or_insert_with(|| TraceeState::new(0));
+        // The registry is authoritative for the process state the C keeps on
+        // the same Tracee: hand its wait_pid to the event state first.
+        if let Some(tracee) = self.tracees.get_tracee(None, pid, false) {
+            state.event.wait_pid = tracee.wait_pid;
+        }
         // The ported restart_tracee() decides when and how; this only
         // issues the ptrace(2) call it asks for.
         let mut issue = |how: i32, signal: i32| restart_tracee(pid, how, signal);
-        let mut tracee = self
-            .tracees
-            .get_tracee(None, pid, false)
-            .map(|tracee| event_rs::port::EventTracee {
-                vpid: tracee.vpid as u64,
-                restart_how: ptrace_rs::request::SYSCALL as i32,
-                running: tracee.running,
-                ..event_rs::port::EventTracee::new(tracee.vpid as u64)
-            })
-            .unwrap_or_else(|| event_rs::port::EventTracee::new(0));
-        event_rs::port::restart_tracee(&mut tracee, signal, &mut issue);
-        if let Some(entry) = self.tracees.get_tracee(None, pid, false) {
-            entry.running = tracee.running;
+        event_rs::port::restart_tracee(&mut state.event, signal, &mut issue);
+        let running = state.event.running;
+        if let Some(tracee) = self.tracees.get_tracee(None, pid, false) {
+            tracee.running = running;
         }
     }
 
@@ -346,10 +371,11 @@ impl EventLoopHooks for LiveEventLoop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::NoopRuntime;
 
     #[test]
     fn a_terminated_tracee_is_marked_and_freed() {
-        let mut live = LiveEventLoop::new(Arch::Arm64);
+        let mut live = LiveEventLoop::<NoopRuntime>::new(Arch::Arm64);
         live.tracees.new_tracee(4242);
         // A status of a killed process: not stopped.
         let killed = libc::SIGKILL;
@@ -362,7 +388,7 @@ mod tests {
 
     #[test]
     fn the_tracee_state_is_kept_by_pid() {
-        let mut live = LiveEventLoop::new(Arch::Arm64);
+        let mut live = LiveEventLoop::<NoopRuntime>::new(Arch::Arm64);
         live.tracees.new_tracee(9);
         let vpid = live.tracees.iter().next().unwrap().vpid as u64;
         assert_eq!(live.state_of(9).event.vpid, vpid);
@@ -384,7 +410,7 @@ mod tests {
             (event == ExtensionEvent::NewStatus && data1 == 0x7f) as i32
         }
 
-        let mut live = LiveEventLoop::new(Arch::Arm64);
+        let mut live = LiveEventLoop::<NoopRuntime>::new(Arch::Arm64);
         live.tracees.new_tracee(7);
         live.extensions
             .get(7, true)
@@ -401,7 +427,7 @@ mod tests {
     fn a_shadowed_pipe_is_released_when_its_writers_close() {
         use std::os::unix::io::AsRawFd;
 
-        let mut live = LiveEventLoop::new(Arch::Arm64);
+        let mut live = LiveEventLoop::<NoopRuntime>::new(Arch::Arm64);
         let (reader, writer) = std::io::pipe().unwrap();
 
         live.shadows
@@ -426,7 +452,7 @@ mod tests {
     fn only_pipes_are_shadowed() {
         use std::os::unix::io::AsRawFd;
 
-        let mut live = LiveEventLoop::new(Arch::Arm64);
+        let mut live = LiveEventLoop::<NoopRuntime>::new(Arch::Arm64);
         let file = std::fs::File::open("/dev/null").unwrap();
         live.shadows
             .shadow_new_pipe(std::process::id() as i32, file.as_raw_fd());
@@ -438,11 +464,14 @@ mod tests {
 
     #[test]
     fn a_stopped_tracee_is_not_terminated() {
-        let mut live = LiveEventLoop::new(Arch::Arm64);
+        let mut live = LiveEventLoop::<NoopRuntime>::new(Arch::Arm64);
         live.tracees.new_tracee(4243);
-        // A stopped status: WIFSTOPPED, stop signal SIGTRAP.
-        let stopped = (libc::SIGTRAP << 8) | 0x7f;
-        assert_eq!(live.handle_tracee_event(4243, stopped), libc::SIGTRAP);
+        // A stopped status: WIFSTOPPED, stop signal SIGSTOP.
+        let stopped = (libc::SIGSTOP << 8) | 0x7f;
+        assert_eq!(live.handle_tracee_event(4243, stopped), libc::SIGSTOP);
         assert!(!live.tracees.iter().next().unwrap().terminated);
+        // The handler queued the restart: the syscall stop comes next.
+        let state = live.states.get(&4243).expect("the tracee state");
+        assert_eq!(state.event.restart_how, ptrace_rs::request::SYSCALL as i32);
     }
 }

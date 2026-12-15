@@ -12,6 +12,8 @@ ptrace-rs = { path = "../ptrace-rs" }
 libc = "0.2"
 event-rs = { path = "../event-rs" }
 tracee-registry-rs = { path = "../tracee-registry-rs" }
-ptrace-wait-rs = { path = "../ptrace-wait-rs" }
 pipe-shadow-rs = { path = "../pipe-shadow-rs" }
 extension-rs = { path = "../extension-rs" }
+syscall-rs = { path = "../syscall-rs" }
+seccomp-rs = { path = "../seccomp-rs" }
+chain-rs = { path = "../chain-rs" }

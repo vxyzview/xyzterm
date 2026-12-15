@@ -276,7 +276,7 @@ pub fn wifcontinued(status: i32) -> bool {
 /// The `PTRACE_*` requests and options event.c uses (`linux/ptrace.h`).
 pub mod ptrace {
     pub const PTRACE_CONT: i32 = 7;
-    pub const PTRACE_SYSCALL: i32 = 1;
+    pub const PTRACE_SYSCALL: i32 = 24;
     pub const PTRACE_SETOPTIONS: u64 = 0x4200;
     pub const PTRACE_GETSIGINFO: u64 = 0x4202;
 
@@ -2145,6 +2145,13 @@ mod tests {
         assert!(kernel_supports_ptrace_event_seccomp("4.4.223"));
         // sscanf() would read nothing: major = minor = 0, unsupported.
         assert!(!kernel_supports_ptrace_event_seccomp("unknown"));
+    }
+
+    #[test]
+    fn the_ptrace_requests_are_the_kernel_ones() {
+        // linux/ptrace.h: restart_tracee() hands these straight to ptrace(2).
+        assert_eq!(ptrace::PTRACE_CONT, 7);
+        assert_eq!(ptrace::PTRACE_SYSCALL, 24);
     }
 
     #[test]

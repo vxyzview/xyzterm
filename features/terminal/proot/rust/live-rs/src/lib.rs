@@ -368,7 +368,8 @@ mod tests {
         LIVE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// A trivial traced child: it asks to be traced and stops itself.
+    /// A trivial traced child: it asks to be traced, stops itself, and then
+    /// waits for signals (so a later SIGSTOP finds it alive, not a zombie).
     fn traced_child() -> i32 {
         // SAFETY: fork() in a test: the child only calls async-signal-safe
         // functions before stopping.
@@ -384,7 +385,9 @@ mod tests {
                     std::ptr::null_mut::<c_void>(),
                 );
                 libc::raise(libc::SIGSTOP);
-                libc::_exit(0);
+                loop {
+                    libc::pause();
+                }
             }
         }
         // Parent: wait for the child's stop.
@@ -583,5 +586,8 @@ mod tests {
         }
     }
 }
+pub mod event_context;
 pub mod event_loop;
 pub mod ptrace_hooks;
+#[cfg(test)]
+pub mod test_support;

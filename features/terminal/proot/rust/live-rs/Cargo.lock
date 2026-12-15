@@ -7,6 +7,13 @@ name = "abi-rs"
 version = "0.1.0"
 
 [[package]]
+name = "chain-rs"
+version = "0.1.0"
+dependencies = [
+ "sysnum-rs",
+]
+
+[[package]]
 name = "elf-rs"
 version = "0.1.0"
 
@@ -36,13 +43,15 @@ name = "live-rs"
 version = "0.1.0"
 dependencies = [
  "abi-rs",
+ "chain-rs",
  "event-rs",
  "extension-rs",
  "libc",
  "pipe-shadow-rs",
  "ptrace-rs",
- "ptrace-wait-rs",
  "reg-rs",
+ "seccomp-rs",
+ "syscall-rs",
  "tracee-registry-rs",
 ]
 
@@ -66,11 +75,26 @@ name = "ptrace-user-rs"
 version = "0.1.0"
 
 [[package]]
-name = "ptrace-wait-rs"
+name = "reg-rs"
 version = "0.1.0"
 
 [[package]]
-name = "reg-rs"
+name = "seccomp-rs"
+version = "0.1.0"
+dependencies = [
+ "sysnum-rs",
+]
+
+[[package]]
+name = "syscall-rs"
+version = "0.1.0"
+dependencies = [
+ "chain-rs",
+ "reg-rs",
+]
+
+[[package]]
+name = "sysnum-rs"
 version = "0.1.0"
 
 [[package]]
