@@ -20,9 +20,15 @@ pub mod regs;
 pub const PATH_MAX: usize = 4096;
 
 /// `SYSCALL_AVOIDER`, as the guest ABI sees it: the syscall PRoot replaces
-/// the ones it answers itself with. `-1` on most architectures (the kernel
-/// then cancels the call), `222` (tuxcall) on ARM.
+/// the ones it answers itself with. `-1` on AArch64 ("Syscall -2 appears to
+/// cause some odd side effects"), `222` (tuxcall) on ARM EABI, `-2`
+/// elsewhere (`arch.h`).
+#[cfg(target_arch = "aarch64")]
 pub const SYSCALL_AVOIDER: i64 = -1;
+#[cfg(target_arch = "arm")]
+pub const SYSCALL_AVOIDER: i64 = 222;
+#[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
+pub const SYSCALL_AVOIDER: i64 = -2;
 
 /// The syscall PRoot uses to void a syscall (`PR_void`), as `set_sysnum()`
 /// takes it.
