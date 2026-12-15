@@ -240,6 +240,61 @@ fn libc_errno() -> i32 {
     std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
 }
 
+/// The process creation of `launch_process()` (`tracee/event.c`): fork, and
+/// in the child restore the default SIGPIPE disposition, ask to be traced,
+/// stop for the tracer, run `before_exec` (the seccomp filter, when it is
+/// enabled) and exec `exe` with `argv`. Returns the child's pid, or -errno
+/// when the fork failed.
+///
+/// The parent gets the child's first stop (SIGSTOP) through `waitpid(2)`, as
+/// the C's event loop does. The child never returns: a failed exec ends it.
+pub fn launch_process(
+    exe: &std::ffi::CStr,
+    argv: &[&std::ffi::CStr],
+    before_exec: impl FnOnce(),
+) -> Result<i32, i32> {
+    // SAFETY: fork(2) takes no arguments; the child runs only
+    // async-signal-safe calls before exec.
+    let pid = unsafe { libc::fork() };
+    if pid < 0 {
+        return Err(libc_errno());
+    }
+    if pid == 0 {
+        // The child. SIG_IGN survives fork and execve: give the guest the
+        // disposition it would have on a normal system.
+        // SAFETY: signal(2) with plain values, in our own child.
+        unsafe {
+            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+        }
+        let status = ptrace(
+            ptrace_rs::request::TRACEME as u32,
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        );
+        if status < 0 {
+            // SAFETY: the child ends here; no Rust cleanup runs in it.
+            unsafe { libc::_exit(1) };
+        }
+        // Synchronize with the tracer's event loop: without it, the tracer
+        // only sees the return from the next execve(2).
+        // SAFETY: kill(2) with plain values.
+        unsafe {
+            libc::kill(libc::getpid(), libc::SIGSTOP);
+        }
+        before_exec();
+        let mut pointers: Vec<*const libc::c_char> = argv.iter().map(|arg| arg.as_ptr()).collect();
+        pointers.push(std::ptr::null());
+        // SAFETY: the pointers are NUL-terminated strings that live in the
+        // parent's memory, copied by execv(2) before it replaces the image.
+        unsafe {
+            libc::execv(exe.as_ptr(), pointers.as_ptr());
+            libc::_exit(1);
+        }
+    }
+    Ok(pid)
+}
+
 /// Read `length` bytes at `address` in the tracee: the C's `read_vm()`.
 pub fn read_vm(tracee: LiveTracee, address: u64, buffer: &mut [u8]) -> Result<(), i32> {
     let local = libc::iovec {
@@ -457,6 +512,40 @@ mod tests {
                     break;
                 }
             }
+        }
+    }
+
+    /// Launch a real child and trace it: it stops itself, execs /bin/true,
+    /// traps on the exec, then exits 0.
+    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+    #[test]
+    fn a_real_child_is_launched_and_traced() {
+        let _live = live_guard();
+
+        let exe = std::ffi::CString::new("/bin/true").unwrap();
+        let arg0 = std::ffi::CString::new("true").unwrap();
+        let pid = launch_process(&exe, &[&arg0], || {}).expect("forked");
+
+        // The child stops itself first.
+        let mut status = 0;
+        // SAFETY: our own child, a live status buffer.
+        assert_eq!(unsafe { libc::waitpid(pid, &mut status, 0) }, pid);
+        assert!(libc::WIFSTOPPED(status));
+        assert_eq!(libc::WSTOPSIG(status), libc::SIGSTOP);
+
+        assert_eq!(ptrace_setoptions(pid, libc::PTRACE_O_TRACEEXEC as u64), 0);
+        assert!(restart_tracee(pid, ptrace_rs::request::CONT as i32, 0));
+
+        // Then the exec trap, then the exit.
+        loop {
+            let (waited, status) = wait_any_tracee().expect("a child event");
+            assert_eq!(waited, pid);
+            if libc::WIFEXITED(status) {
+                assert_eq!(libc::WEXITSTATUS(status), 0);
+                break;
+            }
+            assert!(libc::WIFSTOPPED(status));
+            assert!(restart_tracee(pid, ptrace_rs::request::CONT as i32, 0));
         }
     }
 }
