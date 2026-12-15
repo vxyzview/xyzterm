@@ -35,6 +35,7 @@ pub fn has_arch_sysnum(abi: std::ffi::c_int, sysnum: sysnum::Sysnum) -> bool {
 /// `translate_sysnum` as `rust_anything_translate_sysnum`, for shadow builds beside the
 /// original.
 #[cfg(feature = "shadow")]
+// SAFETY: a name no C code defines.
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_anything_translate_sysnum(
     abi: std::ffi::c_int,
