@@ -149,8 +149,62 @@ pub fn unset_id(id: u32) -> bool {
 }
 
 /// `UNCHANGED_ID(id)`: unset, or already the effective id.
-pub fn unchanged_id(id: u32, config: &FakeId) -> bool {
-    unset_id(id) || id == config.euid
+pub fn unchanged_id(id: u32, effective: u32) -> bool {
+    unset_id(id) || id == effective
+}
+
+/// Which family of ids a setter acts on: the user's or the group's. The C
+/// macros take it as the `type` token of `r ## type ## id`; the privilege
+/// checks always read the effective *user* id.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum IdKind {
+    /// `uid`: ruid, euid, suid, fsuid.
+    User,
+    /// `gid`: rgid, egid, sgid, fsgid.
+    Group,
+}
+
+/// `(r{type}id, e{type}id, s{type}id, fs{type}id)`.
+fn ids(config: &FakeId, kind: IdKind) -> (u32, u32, u32, u32) {
+    match kind {
+        IdKind::User => (config.ruid, config.euid, config.suid, config.fsuid),
+        IdKind::Group => (config.rgid, config.egid, config.sgid, config.fsgid),
+    }
+}
+
+/// Set the ids `None` leaves unchanged; the effective one also sets the file
+/// system id, as the C macros do.
+fn set_ids(
+    config: &mut FakeId,
+    kind: IdKind,
+    real: Option<u32>,
+    effective: Option<u32>,
+    saved: Option<u32>,
+) {
+    let (real_id, effective_id, saved_id, fs_id) = match kind {
+        IdKind::User => (
+            &mut config.ruid,
+            &mut config.euid,
+            &mut config.suid,
+            &mut config.fsuid,
+        ),
+        IdKind::Group => (
+            &mut config.rgid,
+            &mut config.egid,
+            &mut config.sgid,
+            &mut config.fsgid,
+        ),
+    };
+    if let Some(real) = real {
+        *real_id = real;
+    }
+    if let Some(effective) = effective {
+        *effective_id = effective;
+        *fs_id = effective;
+    }
+    if let Some(saved) = saved {
+        *saved_id = saved;
+    }
 }
 
 /// What one of the id setters answers: the C returns -EPERM or 0 (having
@@ -159,55 +213,52 @@ pub type SetIdStatus = Result<(), i32>;
 
 /// Port of `SETXID(id, version)` (`extension/fake_id0/fake_id0.c`):
 /// setuid(2) and setgid(2).
-pub fn set_xid(id: u32, config: &mut FakeId) -> SetIdStatus {
+pub fn set_xid(id: u32, kind: IdKind, config: &mut FakeId) -> SetIdStatus {
     let prev_root = config.prev_root();
-    let allowed = config.euid == 0
-        || config.caps_active
-        || id == config.ruid
-        || id == config.euid
-        || id == config.suid;
+    let (real, effective, saved, _) = ids(config, kind);
+    let allowed =
+        config.euid == 0 || config.caps_active || id == real || id == effective || id == saved;
     if !allowed {
         return Err(EPERM);
     }
     if config.euid == 0 || config.caps_active {
-        config.ruid = id;
-        config.suid = id;
+        set_ids(config, kind, Some(id), None, Some(id));
     }
-    config.euid = id;
-    config.fsuid = id;
+    set_ids(config, kind, None, Some(id), None);
     config.maybe_drop_caps(prev_root);
     Ok(())
 }
 
 /// Port of `SETREXID(id, version)` (`extension/fake_id0/fake_id0.c`):
 /// setreuid(2) and setregid(2), from the real and effective ids.
-pub fn set_rexid(real: u32, effective: u32, config: &mut FakeId) -> SetIdStatus {
+pub fn set_rexid(real: u32, effective: u32, kind: IdKind, config: &mut FakeId) -> SetIdStatus {
     let prev_root = config.prev_root();
+    let (old_real, old_effective, old_saved, _) = ids(config, kind);
     let allowed = config.euid == 0
         || config.caps_active
-        || (unchanged_id(effective, config) && unchanged_id(real, config))
-        || (real == config.euid && (effective == config.ruid || unchanged_id(effective, config)))
-        || (effective == config.ruid && (real == config.euid || unchanged_id(real, config)))
-        || (effective == config.suid && unchanged_id(real, config));
+        || (unchanged_id(effective, old_effective) && unchanged_id(real, old_real))
+        || (real == old_effective
+            && (effective == old_real || unchanged_id(effective, old_effective)))
+        || (effective == old_real && (real == old_effective || unchanged_id(real, old_real)))
+        || (effective == old_saved && unchanged_id(real, old_real));
     if !allowed {
         return Err(EPERM);
     }
 
     if !unset_id(effective) {
-        if effective != config.ruid {
-            config.suid = effective;
+        if effective != old_real {
+            set_ids(config, kind, None, None, Some(effective));
         }
-        config.euid = effective;
-        config.fsuid = effective;
+        set_ids(config, kind, None, Some(effective), None);
     }
 
-    // Since it changes the current ruid value, this has to be done after
-    // euid handling.
+    // Since it changes the current real id, this has to be done after the
+    // effective id handling.
     if !unset_id(real) {
         if !unset_id(effective) {
-            config.suid = effective;
+            set_ids(config, kind, None, None, Some(effective));
         }
-        config.ruid = real;
+        set_ids(config, kind, Some(real), None, None);
     }
 
     config.maybe_drop_caps(prev_root);
@@ -216,9 +267,16 @@ pub fn set_rexid(real: u32, effective: u32, config: &mut FakeId) -> SetIdStatus 
 
 /// Port of `SETRESXID(type, version)` (`extension/fake_id0/fake_id0.c`):
 /// setresuid(2) and setresgid(2).
-pub fn set_resxid(real: u32, effective: u32, saved: u32, config: &mut FakeId) -> SetIdStatus {
+pub fn set_resxid(
+    real: u32,
+    effective: u32,
+    saved: u32,
+    kind: IdKind,
+    config: &mut FakeId,
+) -> SetIdStatus {
     let prev_root = config.prev_root();
-    let equals_any = |id: u32| id == config.ruid || id == config.euid || id == config.suid;
+    let (old_real, old_effective, old_saved, _) = ids(config, kind);
+    let equals_any = |id: u32| id == old_real || id == old_effective || id == old_saved;
     let allowed = config.euid == 0
         || config.caps_active
         || ((unset_id(real) || equals_any(real))
@@ -229,14 +287,13 @@ pub fn set_resxid(real: u32, effective: u32, saved: u32, config: &mut FakeId) ->
     }
 
     if !unset_id(real) {
-        config.ruid = real;
+        set_ids(config, kind, Some(real), None, None);
     }
     if !unset_id(effective) {
-        config.euid = effective;
-        config.fsuid = effective;
+        set_ids(config, kind, None, Some(effective), None);
     }
     if !unset_id(saved) {
-        config.suid = saved;
+        set_ids(config, kind, None, None, Some(saved));
     }
 
     config.maybe_drop_caps(prev_root);
@@ -248,33 +305,29 @@ pub fn set_resxid(real: u32, effective: u32, saved: u32, config: &mut FakeId) ->
 /// but the previous one is answered either way: the C pokes it in
 /// SYSARG_RESULT and always returns 0.
 pub fn set_fsxid(fs_id: u32, config: &mut FakeId) -> u32 {
-    set_fsxid_of(fs_id, false, config)
+    set_fsxid_of(fs_id, IdKind::User, config)
 }
 
 /// [`set_fsxid`], for the group: `SETFSXID(g)`, which sets `fsgid`.
 pub fn set_fsgid(fs_id: u32, config: &mut FakeId) -> u32 {
-    set_fsxid_of(fs_id, true, config)
+    set_fsxid_of(fs_id, IdKind::Group, config)
 }
 
 /// `SETFSXID()`: the file system id is set if the tracee may, and the
 /// previous one is always answered (man setfsuid).
-fn set_fsxid_of(fs_id: u32, group: bool, config: &mut FakeId) -> u32 {
-    let (old_fs_id, current_fs_id, real_id, saved_id) = if group {
-        (config.fsgid, config.fsgid, config.rgid, config.sgid)
-    } else {
-        (config.fsuid, config.fsuid, config.ruid, config.suid)
-    };
+fn set_fsxid_of(fs_id: u32, kind: IdKind, config: &mut FakeId) -> u32 {
+    let (real_id, effective_id, saved_id, current_fs_id) = ids(config, kind);
+    let old_fs_id = current_fs_id;
     let allowed = config.euid == 0
         || config.caps_active
         || fs_id == current_fs_id
         || fs_id == real_id
-        || fs_id == config.euid
+        || fs_id == effective_id
         || fs_id == saved_id;
     if allowed {
-        if group {
-            config.fsgid = fs_id;
-        } else {
-            config.fsuid = fs_id;
+        match kind {
+            IdKind::User => config.fsuid = fs_id,
+            IdKind::Group => config.fsgid = fs_id,
         }
     }
     old_fs_id
@@ -451,11 +504,9 @@ pub fn handle_stat_exit_end(
 /// ids. `abi2` is `get_abi(tracee) == ABI_2`; on the architectures where the
 /// 32-bit ABI is the only one (not x86_64, not arm64), it is always 16-bit.
 pub fn is_16bit_id_syscall(sysnum: i32, abi2: bool, only_32bit: bool) -> bool {
-    const PR_GETRESUID: i32 = 118;
-    const PR_GETRESGID: i32 = 120;
-
-    if sysnum != PR_GETRESUID && sysnum != PR_GETRESGID {
-        return false;
+    match sysnum_rs::sysnum::Sysnum::from_number(sysnum) {
+        Some(sysnum_rs::sysnum::Sysnum::getresuid | sysnum_rs::sysnum::Sysnum::getresgid) => {}
+        _ => return false,
     }
     if only_32bit {
         true
@@ -994,10 +1045,10 @@ pub fn handle_l2s_meta_event(rename: bool, old_path: &[u8], new_path: &[u8]) -> 
     }
 }
 
-/// `offsetof(struct stat, st_uid)` of the host ABI (x86_64: 28).
-pub const OFFSETOF_STAT_UID_64: i64 = 28;
-/// `offsetof(struct stat, st_gid)` of the host ABI (x86_64: 32).
-pub const OFFSETOF_STAT_GID_64: i64 = 32;
+/// `offsetof(struct stat, st_uid)` of the host ABI (arm64: 24, x86_64: 28).
+pub const OFFSETOF_STAT_UID_64: i64 = std::mem::offset_of!(libc::stat, st_uid) as i64;
+/// `offsetof(struct stat, st_gid)` of the host ABI (arm64: 28, x86_64: 32).
+pub const OFFSETOF_STAT_GID_64: i64 = std::mem::offset_of!(libc::stat, st_gid) as i64;
 /// `OFFSETOF_STAT_UID_32` of a 32-bit tracee on x86_64 and arm64 (24).
 pub const OFFSETOF_STAT_UID_32: i64 = 24;
 /// `OFFSETOF_STAT_GID_32` of a 32-bit tracee on x86_64 and arm64 (28).
@@ -1789,35 +1840,20 @@ pub fn override_permissions(
         // Restore the previous mode of any non final components.
         perms_mode
     } else {
-        // The syscalls, by number: chmod, fchmodat, fchmodat2, then the
-        // stat ones which leave the final component alone.
-        const PR_CHMOD: i32 = 15;
-        const PR_FCHMODAT: i32 = 268;
-        const PR_FCHMODAT2: i32 = 452;
-        const PR_FSTATAT64: i32 = 187;
-        const PR_LSTAT: i32 = 107;
-        const PR_LSTAT64: i32 = 196;
-        const PR_NEWFSTATAT: i32 = 262;
-        const PR_OLDSTAT: i32 = 18;
-        const PR_OLD_LSTAT: i32 = 84;
-        const PR_STAT: i32 = 106;
-        const PR_STAT64: i32 = 195;
-        const PR_STATFS: i32 = 137;
-        const PR_STATFS64: i32 = 194;
-        const PR_STATX: i32 = 332;
+        // The syscalls, by their Sysnum, as the C's switch.
         const AT_SYMLINK_NOFOLLOW: u32 = 0x100;
 
-        match sysnum {
+        match sysnum_rs::sysnum::Sysnum::from_number(sysnum) {
             // For chmod syscalls: restore the new mode of the final
             // component.
-            PR_CHMOD => modes.chmod,
-            PR_FCHMODAT => modes.fchmodat,
+            Some(sysnum_rs::sysnum::Sysnum::chmod) => modes.chmod,
+            Some(sysnum_rs::sysnum::Sysnum::fchmodat) => modes.fchmodat,
             // The mode of a symlink can't be changed: with
             // AT_SYMLINK_NOFOLLOW the syscall fails with EOPNOTSUPP and
             // leaves everything as is. Don't hand the new mode over to the
             // target of the symlink, which is the file stat(2) looked at:
             // restore its previous mode.
-            PR_FCHMODAT2 => {
+            Some(sysnum_rs::sysnum::Sysnum::fchmodat2) => {
                 if (modes.fchmodat2_flags & AT_SYMLINK_NOFOLLOW) != 0
                     && (lstat_mode & S_IFMT) == 0o120000
                 {
@@ -1828,8 +1864,19 @@ pub fn override_permissions(
             }
             // For stat syscalls: don't touch the mode of the final
             // component.
-            PR_FSTATAT64 | PR_LSTAT | PR_LSTAT64 | PR_NEWFSTATAT | PR_OLDSTAT | PR_OLD_LSTAT
-            | PR_STAT | PR_STAT64 | PR_STATFS | PR_STATFS64 | PR_STATX => return None,
+            Some(
+                sysnum_rs::sysnum::Sysnum::fstatat64
+                | sysnum_rs::sysnum::Sysnum::lstat
+                | sysnum_rs::sysnum::Sysnum::lstat64
+                | sysnum_rs::sysnum::Sysnum::newfstatat
+                | sysnum_rs::sysnum::Sysnum::oldstat
+                | sysnum_rs::sysnum::Sysnum::oldlstat
+                | sysnum_rs::sysnum::Sysnum::stat
+                | sysnum_rs::sysnum::Sysnum::stat64
+                | sysnum_rs::sysnum::Sysnum::statfs
+                | sysnum_rs::sysnum::Sysnum::statfs64
+                | sysnum_rs::sysnum::Sysnum::statx,
+            ) => return None,
             // Otherwise: restore the previous mode of the final component.
             _ => perms_mode,
         }
@@ -3001,9 +3048,9 @@ pub fn handle_sysexit_end<T: SymlinkSizeTracee>(tracee: &mut T) -> i32 {
 pub const STAT_SIZE_OFFSET: usize = 48;
 
 /// `sizeof(struct stat)` of the tracee's ABI: the struct `Stat` describes
-/// (the 64-bit one), 144 bytes.
+/// (the 64-bit one, 128 bytes on arm64 and 144 on x86_64).
 pub fn stat_size() -> usize {
-    144
+    std::mem::size_of::<libc::stat>()
 }
 
 /// What the path-checking handlers of fake_id0 need from the tracee: its
@@ -3380,7 +3427,12 @@ pub fn handle_unlink_enter_end(
                 // way remove_orphaned_meta_files() calls them.
                 let mut answers: Vec<bool> = Vec::new();
                 for entry in &entries {
-                    if entry == b"." || entry == b".." || !entry.starts_with(META_TAG.as_bytes()) {
+                    if entry == b"." || entry == b".." {
+                        // The C skips them.
+                        continue;
+                    }
+                    if !entry.starts_with(META_TAG.as_bytes()) {
+                        // The C's `goto end`: nothing is removed.
                         break;
                     }
                     if entry.len() > META_TAG.len() {
@@ -4409,7 +4461,7 @@ mod tests {
             is_final: true,
         };
         assert_eq!(
-            override_permissions(&access, 15, &modes),
+            override_permissions(&access, Sysnum::chmod as i32, &modes),
             Some(PermissionOverride {
                 new_mode: 0o600,
                 restore_mode: 0o600
@@ -4422,16 +4474,25 @@ mod tests {
             stat_mode: None,
             is_final: true,
         };
-        assert_eq!(override_permissions(&access, 15, &modes), None);
+        assert_eq!(
+            override_permissions(&access, Sysnum::chmod as i32, &modes),
+            None
+        );
         // Already rwx for the owner: nothing.
         let access = HostPathAccess {
             lstat_mode: Some(0o100700),
             ..HostPathAccess::default()
         };
-        assert_eq!(override_permissions(&access, 15, &modes), None);
+        assert_eq!(
+            override_permissions(&access, Sysnum::chmod as i32, &modes),
+            None
+        );
         // No lstat: nothing.
         let access = HostPathAccess::default();
-        assert_eq!(override_permissions(&access, 15, &modes), None);
+        assert_eq!(
+            override_permissions(&access, Sysnum::chmod as i32, &modes),
+            None
+        );
 
         // A directory always gets x.
         let access = HostPathAccess {
@@ -4440,7 +4501,7 @@ mod tests {
             ..HostPathAccess::default()
         };
         assert_eq!(
-            override_permissions(&access, 15, &modes),
+            override_permissions(&access, Sysnum::chmod as i32, &modes),
             Some(PermissionOverride {
                 new_mode: 0o700,
                 restore_mode: 0o040600
@@ -4453,14 +4514,17 @@ mod tests {
             stat_mode: None,
             is_final: true,
         };
-        assert_eq!(override_permissions(&link, 15, &modes), None);
+        assert_eq!(
+            override_permissions(&link, Sysnum::chmod as i32, &modes),
+            None
+        );
         let link = HostPathAccess {
             lstat_mode: Some(0o120777),
             stat_mode: Some(0o100400),
             is_final: true,
         };
         assert_eq!(
-            override_permissions(&link, 15, &modes),
+            override_permissions(&link, Sysnum::chmod as i32, &modes),
             Some(PermissionOverride {
                 new_mode: 0o600,
                 restore_mode: 0o600
@@ -4468,13 +4532,25 @@ mod tests {
         );
 
         // The stat syscalls leave the final component alone...
-        for sysnum in [107, 196, 262, 187, 332, 106, 195, 137, 194, 18] {
+        for sysnum in [
+            Sysnum::lstat,
+            Sysnum::lstat64,
+            Sysnum::newfstatat,
+            Sysnum::fstatat64,
+            Sysnum::statx,
+            Sysnum::stat,
+            Sysnum::stat64,
+            Sysnum::statfs,
+            Sysnum::statfs64,
+            Sysnum::oldstat,
+            Sysnum::oldlstat,
+        ] {
             let access = HostPathAccess {
                 lstat_mode: Some(0o100644),
                 is_final: true,
                 ..HostPathAccess::default()
             };
-            assert_eq!(override_permissions(&access, sysnum, &modes), None);
+            assert_eq!(override_permissions(&access, sysnum as i32, &modes), None);
         }
         // ...but a non final one is always restored to its previous mode.
         let access = HostPathAccess {
@@ -4483,7 +4559,7 @@ mod tests {
             ..HostPathAccess::default()
         };
         assert_eq!(
-            override_permissions(&access, 107, &modes)
+            override_permissions(&access, Sysnum::lstat as i32, &modes)
                 .unwrap()
                 .restore_mode,
             0o100044
@@ -4500,13 +4576,13 @@ mod tests {
             is_final: true,
         };
         assert_eq!(
-            override_permissions(&link, 452, &modes_nofollow)
+            override_permissions(&link, Sysnum::fchmodat2 as i32, &modes_nofollow)
                 .unwrap()
                 .restore_mode,
             0o100400
         );
         assert_eq!(
-            override_permissions(&link, 452, &modes)
+            override_permissions(&link, Sysnum::fchmodat2 as i32, &modes)
                 .unwrap()
                 .restore_mode,
             0o660
@@ -4519,7 +4595,7 @@ mod tests {
             ..HostPathAccess::default()
         };
         assert_eq!(
-            override_permissions(&access, 257, &modes)
+            override_permissions(&access, Sysnum::getcwd as i32, &modes)
                 .unwrap()
                 .restore_mode,
             0o100044
@@ -5724,6 +5800,8 @@ mod tests {
         tracee.dirs.insert(
             b"/work/dir".to_vec(),
             vec![
+                b".".to_vec(),
+                b"..".to_vec(),
                 b".proot-meta-file.gone".to_vec(),
                 b".proot-meta-file.also".to_vec(),
             ],
@@ -6025,13 +6103,17 @@ mod tests {
     #[test]
     fn only_the_legacy_getres_id_calls_are_16_bit() {
         // getresuid32, or any other syscall: never.
-        assert!(!is_16bit_id_syscall(119, true, false));
+        assert!(!is_16bit_id_syscall(
+            Sysnum::getresuid32 as i32,
+            true,
+            false
+        ));
         // On a 64-bit architecture, only the 32-bit ABI.
-        assert!(is_16bit_id_syscall(118, true, false));
-        assert!(!is_16bit_id_syscall(118, false, false));
+        assert!(is_16bit_id_syscall(Sysnum::getresuid as i32, true, false));
+        assert!(!is_16bit_id_syscall(Sysnum::getresuid as i32, false, false));
         // On a 32-bit one, always.
-        assert!(is_16bit_id_syscall(118, false, true));
-        assert!(is_16bit_id_syscall(120, false, true));
+        assert!(is_16bit_id_syscall(Sysnum::getresuid as i32, false, true));
+        assert!(is_16bit_id_syscall(Sysnum::getresgid as i32, false, true));
 
         // A 16-bit id keeps its low 2 bytes only.
         assert_eq!(poke_mem_id(65537, true), (1u16).to_ne_bytes().to_vec());
@@ -6048,9 +6130,9 @@ mod tests {
             suid: 1000,
             ..FakeId::default()
         };
-        assert_eq!(set_xid(1000, &mut config), Ok(()));
+        assert_eq!(set_xid(1000, IdKind::User, &mut config), Ok(()));
         assert_eq!(config.euid, 1000);
-        assert_eq!(set_xid(0, &mut config), Err(EPERM));
+        assert_eq!(set_xid(0, IdKind::User, &mut config), Err(EPERM));
 
         // Root may set anything, but leaves root: its capabilities are
         // dropped.
@@ -6061,7 +6143,7 @@ mod tests {
             caps_active: true,
             ..FakeId::default()
         };
-        assert_eq!(set_xid(1000, &mut config), Ok(()));
+        assert_eq!(set_xid(1000, IdKind::User, &mut config), Ok(()));
         assert_eq!(
             (config.ruid, config.euid, config.suid, config.fsuid),
             (1000, 1000, 1000, 1000)
@@ -6077,7 +6159,7 @@ mod tests {
             keep_caps: true,
             ..FakeId::default()
         };
-        assert_eq!(set_xid(1000, &mut config), Ok(()));
+        assert_eq!(set_xid(1000, IdKind::User, &mut config), Ok(()));
         assert!(config.caps_active);
 
         // setreuid may swap the real and effective ids.
@@ -6087,13 +6169,13 @@ mod tests {
             suid: 2000,
             ..FakeId::default()
         };
-        assert_eq!(set_rexid(2000, 1000, &mut config), Ok(()));
+        assert_eq!(set_rexid(2000, 1000, IdKind::User, &mut config), Ok(()));
         // The new effective id becomes the saved one: 1000.
         assert_eq!((config.ruid, config.euid, config.suid), (2000, 1000, 1000));
         // -1 leaves an id alone.
-        assert_eq!(set_rexid(u32::MAX, 2000, &mut config), Ok(()));
+        assert_eq!(set_rexid(u32::MAX, 2000, IdKind::User, &mut config), Ok(()));
         assert_eq!((config.ruid, config.euid), (2000, 2000));
-        assert_eq!(set_rexid(0, 0, &mut config), Err(EPERM));
+        assert_eq!(set_rexid(0, 0, IdKind::User, &mut config), Err(EPERM));
 
         // setresuid sets each one, -1 leaving it alone.
         let mut config = FakeId {
@@ -6102,12 +6184,15 @@ mod tests {
             suid: 0,
             ..FakeId::default()
         };
-        assert_eq!(set_resxid(1, 2, 3, &mut config), Ok(()));
+        assert_eq!(set_resxid(1, 2, 3, IdKind::User, &mut config), Ok(()));
         assert_eq!(
             (config.ruid, config.euid, config.fsuid, config.suid),
             (1, 2, 2, 3)
         );
-        assert_eq!(set_resxid(u32::MAX, 1, u32::MAX, &mut config), Ok(()));
+        assert_eq!(
+            set_resxid(u32::MAX, 1, u32::MAX, IdKind::User, &mut config),
+            Ok(())
+        );
         assert_eq!((config.ruid, config.euid, config.suid), (1, 1, 3));
         // Starting from root, any value is allowed.
         let mut config = FakeId {
@@ -6116,9 +6201,102 @@ mod tests {
             suid: 0,
             ..FakeId::default()
         };
-        assert_eq!(set_resxid(10, 20, 30, &mut config), Ok(()));
+        assert_eq!(set_resxid(10, 20, 30, IdKind::User, &mut config), Ok(()));
         // Then only the three.
-        assert_eq!(set_resxid(40, 20, 30, &mut config), Err(EPERM));
+        assert_eq!(
+            set_resxid(40, 20, 30, IdKind::User, &mut config),
+            Err(EPERM)
+        );
+    }
+
+    #[test]
+    fn the_group_setters_change_the_group_ids_only() {
+        // setgid(2) sets gids, never uids (the C's SETXID(gid)).
+        let mut config = FakeId {
+            ruid: 0,
+            euid: 0,
+            suid: 0,
+            rgid: 1000,
+            egid: 1000,
+            sgid: 1000,
+            ..FakeId::default()
+        };
+        assert_eq!(set_xid(0, IdKind::Group, &mut config), Ok(()));
+        assert_eq!(
+            (config.rgid, config.egid, config.sgid, config.fsgid),
+            (0, 0, 0, 0)
+        );
+        assert_eq!(
+            (config.ruid, config.euid, config.suid, config.fsuid),
+            (0, 0, 0, 0),
+            "the user ids are untouched"
+        );
+
+        // An unprivileged setgid to the effective gid succeeds; to another, no.
+        let mut config = FakeId {
+            ruid: 1000,
+            euid: 1000,
+            suid: 1000,
+            rgid: 2000,
+            egid: 2000,
+            sgid: 2000,
+            ..FakeId::default()
+        };
+        assert_eq!(set_xid(2000, IdKind::Group, &mut config), Ok(()));
+        assert_eq!(set_xid(3000, IdKind::Group, &mut config), Err(EPERM));
+
+        // setregid and setresgid too.
+        let mut config = FakeId {
+            ruid: 0,
+            euid: 0,
+            suid: 0,
+            rgid: 0,
+            egid: 0,
+            sgid: 0,
+            ..FakeId::default()
+        };
+        assert_eq!(set_rexid(100, 200, IdKind::Group, &mut config), Ok(()));
+        assert_eq!((config.rgid, config.egid, config.sgid), (100, 200, 200));
+        assert_eq!(set_resxid(1, 2, 3, IdKind::Group, &mut config), Ok(()));
+        assert_eq!(
+            (config.rgid, config.egid, config.fsgid, config.sgid),
+            (1, 2, 2, 3)
+        );
+        assert_eq!(
+            (config.ruid, config.euid, config.suid, config.fsuid),
+            (0, 0, 0, 0)
+        );
+    }
+
+    #[test]
+    fn setfsgid_compares_the_group_ids() {
+        // euid 1234 matches none of the group ids: refused, the old fsgid
+        // answered.
+        let mut config = FakeId {
+            euid: 1234,
+            egid: 2000,
+            rgid: 2000,
+            sgid: 2000,
+            fsgid: 5000,
+            ..FakeId::default()
+        };
+        assert_eq!(set_fsgid(1234, &mut config), 5000);
+        assert_eq!(config.fsgid, 5000);
+
+        // The effective group id is one of them.
+        assert_eq!(set_fsgid(2000, &mut config), 5000);
+        assert_eq!(config.fsgid, 2000);
+        assert_eq!(set_fsgid(1234, &mut config), 2000);
+        assert_eq!(config.fsgid, 2000, "still not allowed");
+
+        // setfsuid compares the user ids.
+        let mut config = FakeId {
+            euid: 1234,
+            ruid: 1234,
+            ..FakeId::default()
+        };
+        assert_eq!(set_fsxid(1234, &mut config), 0);
+        assert_eq!(config.fsuid, 1234);
     }
 
     #[test]
@@ -6249,12 +6427,16 @@ pub fn dispatch_sigsys(sysnum: Sysnum, args: &[u64; 3], config: &mut FakeId) -> 
     let saved = args[2] as u32;
 
     let status = match sysnum {
-        Sysnum::setuid | Sysnum::setuid32 => set_xid(id, config),
-        Sysnum::setgid | Sysnum::setgid32 => set_xid(id, config),
-        Sysnum::setreuid | Sysnum::setreuid32 => set_rexid(real, effective, config),
-        Sysnum::setregid | Sysnum::setregid32 => set_rexid(real, effective, config),
-        Sysnum::setresuid | Sysnum::setresuid32 => set_resxid(real, effective, saved, config),
-        Sysnum::setresgid | Sysnum::setresgid32 => set_resxid(real, effective, saved, config),
+        Sysnum::setuid | Sysnum::setuid32 => set_xid(id, IdKind::User, config),
+        Sysnum::setgid | Sysnum::setgid32 => set_xid(id, IdKind::Group, config),
+        Sysnum::setreuid | Sysnum::setreuid32 => set_rexid(real, effective, IdKind::User, config),
+        Sysnum::setregid | Sysnum::setregid32 => set_rexid(real, effective, IdKind::Group, config),
+        Sysnum::setresuid | Sysnum::setresuid32 => {
+            set_resxid(real, effective, saved, IdKind::User, config)
+        }
+        Sysnum::setresgid | Sysnum::setresgid32 => {
+            set_resxid(real, effective, saved, IdKind::Group, config)
+        }
         Sysnum::setfsuid | Sysnum::setfsuid32 => {
             return SigsysAction::Answered(set_fsxid(id, config) as u64)
         }
@@ -7159,9 +7341,11 @@ mod sysexit_end_tests {
             ..FakeId::default()
         };
         // uid and gid of the stat structure: the host ids.
-        let mut statbuf = vec![0u8; 136];
-        statbuf[28..32].copy_from_slice(&1000u32.to_ne_bytes());
-        statbuf[32..36].copy_from_slice(&1000u32.to_ne_bytes());
+        let mut statbuf = vec![0u8; stat_size()];
+        let uid = offsetof_stat_uid(false) as usize;
+        let gid = offsetof_stat_gid(false) as usize;
+        statbuf[uid..uid + 4].copy_from_slice(&1000u32.to_ne_bytes());
+        statbuf[gid..gid + 4].copy_from_slice(&1000u32.to_ne_bytes());
         let mut memory = FakeMemory::with(0x2000, statbuf);
         let action = dispatch_sysexit_end(context(&mut memory, &mut config));
         assert_eq!(
@@ -7248,17 +7432,17 @@ mod sysexit_end_tests {
 
     #[test]
     fn getresuid_is_flagged_by_the_abi() {
-        // getresuid (118): 16-bit on a 32-bit-only ABI, 32-bit otherwise.
-        assert!(is_16bit_id_syscall(118, false, true));
-        assert!(!is_16bit_id_syscall(118, false, false));
+        // getresuid: 16-bit on a 32-bit-only ABI, 32-bit otherwise.
+        assert!(is_16bit_id_syscall(Sysnum::getresuid as i32, false, true));
+        assert!(!is_16bit_id_syscall(Sysnum::getresuid as i32, false, false));
         // On the 32-bit ABI of a 64-bit kernel (abi2), 16-bit too.
-        assert!(is_16bit_id_syscall(118, true, false));
-        // getresgid (120) likewise.
-        assert!(is_16bit_id_syscall(120, true, false));
-        // getresuid32 (165) is not one of the legacy ones.
-        assert!(!is_16bit_id_syscall(165, true, true));
+        assert!(is_16bit_id_syscall(Sysnum::getresuid as i32, true, false));
+        // getresgid likewise.
+        assert!(is_16bit_id_syscall(Sysnum::getresgid as i32, true, false));
+        // getresuid32 is not one of the legacy ones.
+        assert!(!is_16bit_id_syscall(Sysnum::getresuid32 as i32, true, true));
         // Anything else is not an id syscall.
-        assert!(!is_16bit_id_syscall(15, false, true));
+        assert!(!is_16bit_id_syscall(Sysnum::chmod as i32, false, true));
     }
 
     #[test]
