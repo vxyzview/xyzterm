@@ -246,6 +246,9 @@ impl ExitHost for ExitStage<'_> {
         // to keep (the C's push is a no-op there).
         if self.syscall_result() >= 0 {
             self.tracee.set_restore_original_regs(false);
+            // Its descriptors opened with O_CLOEXEC were closed without
+            // close(2), see remember_fd_path().
+            self.fs.fd_paths.borrow_mut().forget(self.pid, -1);
         }
     }
 
