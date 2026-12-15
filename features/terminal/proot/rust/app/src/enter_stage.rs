@@ -211,7 +211,7 @@ impl EnterHost for EnterStage<'_> {
         path: &[u8],
         deref_final: bool,
     ) -> Result<Vec<u8>, i32> {
-        self.fs.translate_path(dir_fd, path, deref_final)
+        self.fs.translate_path(self.pid, dir_fd, path, deref_final)
     }
 
     fn keep_bound_file(&mut self, _host_path: &[u8], _guest_path: &[u8]) -> i32 {
@@ -226,7 +226,9 @@ impl EnterHost for EnterStage<'_> {
         path: &[u8],
         deref_final: bool,
     ) -> Result<(Vec<u8>, Vec<u8>), i32> {
-        let translated = self.fs.translate_path_guest(dir_fd, path, deref_final)?;
+        let translated = self
+            .fs
+            .translate_path_guest(self.pid, dir_fd, path, deref_final)?;
         Ok((
             translated.host_path.into_bytes(),
             translated.guest_path.into_bytes(),
@@ -294,7 +296,7 @@ impl EnterHost for EnterStage<'_> {
         // at the exit stage; that bookkeeping is not ported yet, so the path
         // is only translated and written back here.
         let deref_final = path_string_rs::open_derefs_final(flags);
-        let new_path = match self.fs.translate_path(dirfd, path, deref_final) {
+        let new_path = match self.fs.translate_path(self.pid, dirfd, path, deref_final) {
             Ok(path) => path,
             Err(status) => return status,
         };
@@ -349,7 +351,7 @@ impl EnterHost for EnterStage<'_> {
 
     fn detranslate_path(&mut self, path: &[u8]) -> Result<Vec<u8>, i32> {
         let mut path = path.to_vec();
-        self.fs.detranslate_path(&mut path, None)?;
+        self.fs.detranslate_path(self.pid, &mut path, None)?;
         Ok(path)
     }
 

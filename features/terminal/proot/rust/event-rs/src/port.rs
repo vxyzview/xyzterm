@@ -55,6 +55,9 @@ pub trait EventLoopHooks {
     fn restart_tracee(&mut self, pid: i32, signal: i32);
     /// `note(NULL, ERROR, SYSTEM, "waitpid()")`.
     fn note_waitpid_error(&mut self);
+    /// The tracee @pid has executed its new program (the PTRACE_EVENT_EXEC
+    /// stop), after `get_execve_tracee()`: the app commits the new state.
+    fn execve_done(&mut self, _pid: i32) {}
 }
 
 /// `EINTR`, as the positive errno the C compares.
@@ -121,6 +124,7 @@ pub fn event_loop_with(hooks: &mut dyn EventLoopHooks) -> i32 {
         // reported with the PID of the leader.
         if wifstopped(tracee_status) && (tracee_status & 0xfff00) >> 8 == EXEC_EVENT {
             tracee = hooks.get_execve_tracee(tracee);
+            hooks.execve_done(tracee);
         }
 
         hooks.set_running(tracee, false);

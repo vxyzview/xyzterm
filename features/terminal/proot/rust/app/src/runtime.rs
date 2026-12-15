@@ -205,12 +205,12 @@ impl StartupHooks for Runtime {
         0
     }
 
-    fn initialize_cwd(&mut self, _tracee: i32, state: &mut ProotState) -> i32 {
+    fn initialize_cwd(&mut self, tracee: i32, state: &mut ProotState) -> i32 {
         let Some(fs) = self.fs.as_mut() else {
             let mut host = path_canon_rs::RealFilesystemHost;
             return cli_rs::proot::initialize_cwd(state, &mut host) as i32;
         };
-        let mut host = fs.host();
+        let mut host = fs.host(tracee);
         let status = cli_rs::proot::initialize_cwd(state, &mut host) as i32;
         if status == 0
             && let Some(cwd) = state.config.cwd.as_deref()
@@ -262,6 +262,10 @@ impl StartupHooks for Runtime {
             Ok(child) => {
                 // The first tracee is the child from now on.
                 self.tracees.set_pid(tracee, child);
+                if let Some(fs) = self.fs.as_mut() {
+                    fs.pid = child;
+                    fs.set_exe(child, exe.as_bytes());
+                }
                 (0, false)
             }
             Err(errno) => {
@@ -289,10 +293,38 @@ impl StartupHooks for Runtime {
     fn free_tracee(&mut self, tracee: i32) {
         // TALLOC_FREE(tracee): the registry forgets it.
         self.tracees.remove(tracee);
+        if let Some(fs) = self.fs.as_mut() {
+            fs.forget_exe(tracee);
+        }
     }
 }
 
 impl EventRuntime for Runtime {
+    fn child_attached(&mut self, child: i32, parent: i32) {
+        // attach_child() gives the child a copy of its parent's exe (the C
+        // shares the string; execve(2) replaces it).
+        if let Some(fs) = self.fs.as_mut()
+            && let Some(exe) = fs.exe(parent).map(<[u8]>::to_vec)
+        {
+            fs.set_exe(child, &exe);
+        }
+    }
+
+    fn execve_done(&mut self, pid: i32) {
+        // The C commits tracee->new_exe, which its execve enter stage built.
+        // The kernel knows the new program already: read it and detranslate.
+        use std::os::unix::ffi::OsStrExt;
+        let Some(fs) = self.fs.as_mut() else {
+            return;
+        };
+        let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe")) else {
+            return;
+        };
+        let mut path = exe.as_os_str().as_bytes().to_vec();
+        let _ = fs.detranslate_path(pid, &mut path, None);
+        fs.set_exe(pid, &path);
+    }
+
     fn check_architecture(&mut self, _tracees: &mut Tracees, _pid: i32) {}
 
     fn handle_ptracee_event(

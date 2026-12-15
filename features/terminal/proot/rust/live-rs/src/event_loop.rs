@@ -224,11 +224,13 @@ impl<R: EventRuntime> LiveEventLoop<R> {
         match request {
             ChildRequest::NewChild { pid, clone_flags } => {
                 let mut notes = Vec::new();
+                let mut attached = Vec::new();
                 {
                     let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
                     let mut hooks = LiveChildHooks {
                         states: &mut self.states,
                         notes: &mut notes,
+                        attached: &mut attached,
                     };
                     let mut child_regs = LiveChildRegs {
                         pid,
@@ -245,6 +247,9 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                         &mut child_regs,
                     );
                 }
+                for (child, parent) in attached {
+                    self.runtime.child_attached(child, parent);
+                }
                 self.note_all(notes);
             }
             ChildRequest::AdoptHeld => {
@@ -259,10 +264,12 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                 }
                 let held = self.held_children();
                 let mut notes = Vec::new();
+                let mut attached = Vec::new();
                 {
                     let mut hooks = LiveChildHooks {
                         states: &mut self.states,
                         notes: &mut notes,
+                        attached: &mut attached,
                     };
                     self.lifecycle.adopt_held_children(
                         &mut hooks,
@@ -270,6 +277,9 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                         &mut self.pending_children,
                         &held,
                     );
+                }
+                for (child, parent) in attached {
+                    self.runtime.child_attached(child, parent);
                 }
                 self.note_all(notes);
             }
@@ -283,10 +293,12 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                 .max(0) as u64;
                 let result = regs.peek_reg(RegVersion::Current, Reg::Result) as i64;
                 let mut notes = Vec::new();
+                let mut attached = Vec::new();
                 {
                     let mut hooks = LiveChildHooks {
                         states: &mut self.states,
                         notes: &mut notes,
+                        attached: &mut attached,
                     };
                     self.lifecycle.resolve_pending_child(
                         &mut hooks,
@@ -296,6 +308,9 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                         original_sysnum,
                         result,
                     );
+                }
+                for (child, parent) in attached {
+                    self.runtime.child_attached(child, parent);
                 }
                 self.note_all(notes);
             }
@@ -515,6 +530,10 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
         }
     }
 
+    fn execve_done(&mut self, pid: i32) {
+        self.runtime.execve_done(pid);
+    }
+
     fn note_waitpid_error(&mut self) {}
 }
 
@@ -523,6 +542,7 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
 struct LiveChildHooks<'a> {
     states: &'a mut std::collections::HashMap<i32, TraceeState>,
     notes: &'a mut Vec<(i32, String)>,
+    attached: &'a mut Vec<(i32, i32)>,
 }
 
 impl ChildHooks for LiveChildHooks<'_> {
@@ -575,21 +595,24 @@ impl ChildHooks for LiveChildHooks<'_> {
     }
 
     fn inherit_event_state(&mut self, child: i32, parent: i32) {
-        let Some(parent) = self.states.get(&parent) else {
+        let Some(parent_state) = self.states.get(&parent) else {
             return;
         };
         let (seccomp, sysexit_pending, exe_is_null) = (
-            parent.event.seccomp,
-            parent.event.sysexit_pending,
-            parent.event.exe_is_null,
+            parent_state.event.seccomp,
+            parent_state.event.sysexit_pending,
+            parent_state.event.exe_is_null,
         );
-        let child = self
+        let child_state = self
             .states
             .entry(child)
             .or_insert_with(|| TraceeState::new(0));
-        child.event.seccomp = seccomp;
-        child.event.sysexit_pending = sysexit_pending;
-        child.event.exe_is_null = exe_is_null;
+        child_state.event.seccomp = seccomp;
+        child_state.event.sysexit_pending = sysexit_pending;
+        child_state.event.exe_is_null = exe_is_null;
+        // The app copies the state the C keeps on its Tracee (the
+        // file-system name-space, the exe, ...).
+        self.attached.push((child, parent));
     }
 
     fn note(&mut self, parent: i32, message: &str) {

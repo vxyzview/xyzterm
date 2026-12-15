@@ -9,6 +9,8 @@
 //! boundary converts with [`String::from_utf8_lossy`] (the port's known
 //! limitation: non-UTF-8 paths are not kept byte for byte there).
 
+use std::collections::BTreeMap;
+
 use binding_rs::{Bindings, Side};
 use path_canon_rs::{Host, Translated, translate_path_guest};
 use path_proc_rs::Comparison;
@@ -25,6 +27,10 @@ pub struct GuestFs {
     pub fd_paths: FdPaths,
     /// `tracee->pid`: whose descriptors the fd paths are.
     pub pid: i32,
+    /// `tracee->exe` of each tracee, by pid: the guest path of the program
+    /// it runs, for the `/proc/<pid>/exe` emulation.  The C keeps it on each
+    /// `Tracee`; this name-space is shared by them here.
+    pub exes: BTreeMap<i32, Vec<u8>>,
 }
 
 impl GuestFs {
@@ -57,6 +63,9 @@ impl GuestFs {
                 fd_paths: &mut fd_paths,
                 cwd: &cwd_for_host,
                 pid,
+                // No tracee runs yet: the binding canonicalization only
+                // needs the bindings themselves.
+                exe: b"",
                 glue_type,
             };
             // The C ignores the status: a binding that cannot be
@@ -71,7 +80,23 @@ impl GuestFs {
             cwd: cwd.to_vec(),
             fd_paths,
             pid,
+            exes: BTreeMap::new(),
         }
+    }
+
+    /// `tracee->exe = ...`: the guest path of the program @pid runs.
+    pub fn set_exe(&mut self, pid: i32, exe: &[u8]) {
+        self.exes.insert(pid, exe.to_vec());
+    }
+
+    /// The exe of @pid, if known.
+    pub fn exe(&self, pid: i32) -> Option<&[u8]> {
+        self.exes.get(&pid).map(Vec::as_slice)
+    }
+
+    /// Forget the exe of @pid: its tracee is freed.
+    pub fn forget_exe(&mut self, pid: i32) {
+        self.exes.remove(&pid);
     }
 
     /// The host path of the guest rootfs (`get_root()`).
@@ -82,13 +107,14 @@ impl GuestFs {
             .unwrap_or_else(|| b"/".to_vec())
     }
 
-    /// The state lent to the ported path functions.
-    pub fn host(&mut self) -> FsHost<'_> {
+    /// The state lent to the ported path functions of the tracee @pid.
+    pub fn host(&mut self, pid: i32) -> FsHost<'_> {
         FsHost {
             bindings: BindingAccess::Borrowed(&mut self.bindings),
             fd_paths: &mut self.fd_paths,
             cwd: &self.cwd,
-            pid: self.pid,
+            pid,
+            exe: self.exes.get(&pid).map(Vec::as_slice).unwrap_or_default(),
             glue_type: 0,
         }
     }
@@ -97,11 +123,12 @@ impl GuestFs {
     /// the host path of a guest path.
     pub fn translate_path(
         &mut self,
+        pid: i32,
         dir_fd: i32,
         user_path: &[u8],
         deref_final: bool,
     ) -> Result<Vec<u8>, i32> {
-        self.translate_path_guest(dir_fd, user_path, deref_final)
+        self.translate_path_guest(pid, dir_fd, user_path, deref_final)
             .map(|translated| translated.host_path.into_bytes())
     }
 
@@ -109,13 +136,14 @@ impl GuestFs {
     /// guest path.
     pub fn translate_path_guest(
         &mut self,
+        pid: i32,
         dir_fd: i32,
         user_path: &[u8],
         deref_final: bool,
     ) -> Result<Translated, i32> {
         let cwd = String::from_utf8_lossy(&self.cwd).into_owned();
         let user_path = String::from_utf8_lossy(user_path).into_owned();
-        let mut host = self.host();
+        let mut host = self.host(pid);
         translate_path_guest(&mut host, &cwd, dir_fd, &user_path, deref_final, true)
     }
 
@@ -123,11 +151,12 @@ impl GuestFs {
     /// leading part of a translated path.
     pub fn detranslate_path(
         &mut self,
+        pid: i32,
         path: &mut Vec<u8>,
         referrer: Option<&[u8]>,
     ) -> Result<isize, i32> {
         let root = self.root();
-        let mut host = self.host();
+        let mut host = self.host(pid);
         detranslate_path(&mut host, &root, path, referrer)
     }
 
@@ -172,6 +201,8 @@ pub struct FsHost<'a> {
     fd_paths: &'a mut FdPaths,
     cwd: &'a [u8],
     pid: i32,
+    /// `tracee->exe` of the tracee @pid.
+    exe: &'a [u8],
     glue_type: u32,
 }
 
@@ -186,8 +217,7 @@ impl FsHost<'_> {
 
     fn known_tracee(&self) -> path_proc_rs::KnownTracee {
         path_proc_rs::KnownTracee {
-            // The exe of the guest is not kept here yet.
-            exe: Vec::new(),
+            exe: self.exe.to_vec(),
             cwd: self.cwd.to_vec(),
             root: self.root(),
         }
@@ -426,12 +456,14 @@ mod tests {
         );
 
         // The guest's "/etc/passwd" is the rootfs one.
-        let translated = fs.translate_path(AT_FDCWD, b"/etc/passwd", true).unwrap();
+        let translated = fs
+            .translate_path(42, AT_FDCWD, b"/etc/passwd", true)
+            .unwrap();
         assert_eq!(translated, bytes(&passwd));
 
         // And back: the root is removed.
         let mut path = translated;
-        fs.detranslate_path(&mut path, None).unwrap();
+        fs.detranslate_path(42, &mut path, None).unwrap();
         assert_eq!(path, b"/etc/passwd");
     }
 
@@ -455,11 +487,13 @@ mod tests {
 
         // A file under the binding goes to its host directory, existing or
         // not (the final component is not checked).
-        let translated = fs.translate_path(AT_FDCWD, b"/mnt/file", true).unwrap();
+        let translated = fs.translate_path(42, AT_FDCWD, b"/mnt/file", true).unwrap();
         assert_eq!(translated, [bytes(&bound), b"/file".to_vec()].concat());
 
         // The root binding still answers everything else.
-        let translated = fs.translate_path(AT_FDCWD, b"/etc/hosts", true).unwrap();
+        let translated = fs
+            .translate_path(42, AT_FDCWD, b"/etc/hosts", true)
+            .unwrap();
         assert_eq!(
             translated,
             [bytes(&tree.0), b"/rootfs/etc/hosts".to_vec()].concat()
@@ -478,7 +512,7 @@ mod tests {
         );
 
         assert_eq!(
-            fs.translate_path(AT_FDCWD, b"a", true).unwrap(),
+            fs.translate_path(42, AT_FDCWD, b"a", true).unwrap(),
             bytes(&file)
         );
     }

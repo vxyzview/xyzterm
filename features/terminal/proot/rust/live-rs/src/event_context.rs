@@ -32,6 +32,12 @@ pub const SYS_SECCOMP: i32 = 1;
 pub trait EventRuntime: SyscallHost {
     /// `check_architecture(tracee)`.
     fn check_architecture(&mut self, tracees: &mut Tracees, pid: i32);
+    /// The child lifecycle registered @child as a child of @parent: the
+    /// state a fork copies (the file-system name-space, its exe, ...).
+    fn child_attached(&mut self, child: i32, parent: i32);
+    /// The tracee @pid has executed its new program (the PTRACE_EVENT_EXEC
+    /// stop): the state an execve(2) commits.
+    fn execve_done(&mut self, pid: i32);
     /// `handle_ptracee_event(tracee, tracee_status)`: true to keep stopped.
     fn handle_ptracee_event(&mut self, tracees: &mut Tracees, pid: i32, tracee_status: i32)
         -> bool;
@@ -454,6 +460,8 @@ mod tests {
         fn check_architecture(&mut self, _tracees: &mut Tracees, pid: i32) {
             self.checked.push(pid);
         }
+        fn child_attached(&mut self, _child: i32, _parent: i32) {}
+        fn execve_done(&mut self, _pid: i32) {}
         fn handle_ptracee_event(
             &mut self,
             _tracees: &mut Tracees,

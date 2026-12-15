@@ -139,7 +139,7 @@ impl ExitTracee for ExitStage<'_> {
 
     fn translate_path(&mut self, user_path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32> {
         self.fs
-            .translate_path(-100 /* AT_FDCWD */, user_path, deref_final)
+            .translate_path(self.pid, -100 /* AT_FDCWD */, user_path, deref_final)
     }
 
     fn lstat(&mut self, path: &[u8]) -> Result<u32, i32> {
@@ -231,7 +231,7 @@ impl ExitHost for ExitStage<'_> {
 
     fn detranslate_path(&mut self, path: &mut Vec<u8>, referer: Option<&[u8]>) -> Result<i32, i32> {
         self.fs
-            .detranslate_path(path, referer)
+            .detranslate_path(self.pid, path, referer)
             .map(|length| length as i32)
     }
 
