@@ -519,7 +519,10 @@ mod tests {
                 "/",
                 "/bin/sh",
                 "-c",
-                "echo hi | cat >/dev/null"
+                // /bin/cat, not the PATH's: some runners ship a hardened
+                // multicall coreutils that refuses to run under any proot
+                // (it compares argv[0] with /proc/self/exe).
+                "echo hi | /bin/cat >/dev/null"
             ]),
             Some(ExitCode::SUCCESS)
         );
@@ -583,9 +586,10 @@ mod tests {
     #[test]
     fn a_file_written_by_the_guest_is_there() {
         let path = std::env::temp_dir().join(format!("proot-rs-test-{}", std::process::id()));
+        // The read builtin, not cat: the runner's PATH may hold a hardened
+        // multicall coreutils (see the pipeline test).
         let script = format!(
-            "echo hello > '{}' && cat '{}'",
-            path.display(),
+            "echo hello > '0' && read line < '0' && [ \"$line\" = hello ]",
             path.display()
         );
         assert_eq!(
