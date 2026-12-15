@@ -1577,9 +1577,15 @@ pub const O_NOFOLLOW: u64 = 0o400000;
 pub enum OpenEnter {
     /// Nothing to do.
     Nothing,
-    /// Write a meta file with these owner and group (the mode is the
-    /// masked one), then continue.
-    WriteMeta { mode: u32, owner: u32, group: u32 },
+    /// Poke `poke_mode` in the mode argument, write a meta file with
+    /// `meta_mode` (the umask is applied there) for these owner and group,
+    /// then continue.
+    WriteMeta {
+        poke_mode: u32,
+        meta_mode: u32,
+        owner: u32,
+        group: u32,
+    },
     /// Fail with this error.
     Deny(i32),
 }
@@ -1603,11 +1609,11 @@ pub fn handle_open_enter_end(
         // Many open calls include O_CREAT even if the file exists: its
         // permissions still need to be checked.
         if !orig_exists {
-            // The meta file records the mode the file will have, umask
-            // applied, and is created with at least 0700 for the owner.
-            let mode = mode | 0o700;
+            // The kernel gets at least 0700 for the owner; the meta file
+            // records the mode the file will have, umask applied.
             return OpenEnter::WriteMeta {
-                mode,
+                poke_mode: mode | 0o700,
+                meta_mode: mode,
                 owner: config.euid,
                 group: config.egid,
             };
@@ -1633,13 +1639,13 @@ pub fn handle_open_enter_end(
 /// `orig_exists` says whether the path exists (the syscall then returns
 /// EEXIST by itself), `mode` is the mode argument.
 ///
-/// Returns the mode to write in the meta file (`None` for nothing to do):
-/// it is poked as `mode|0700` in the syscall argument.
-pub fn handle_mk_enter_end(orig_exists: bool, mode: u32) -> Option<u32> {
+/// Returns `(poke_mode, meta_mode)` (`None` for nothing to do): the kernel
+/// gets `mode|0700`, the meta file records `mode` (umask applied).
+pub fn handle_mk_enter_end(orig_exists: bool, mode: u32) -> Option<(u32, u32)> {
     if orig_exists {
         return None;
     }
-    Some(mode | 0o700)
+    Some((mode | 0o700, mode))
 }
 
 /// Port of `int handle_rename_exit_end(Tracee *tracee, Reg oldpath_sysarg,
@@ -4723,7 +4729,8 @@ mod tests {
 
     #[test]
     fn a_mk_writes_the_meta_file_of_a_new_file() {
-        assert_eq!(handle_mk_enter_end(false, 0o644), Some(0o744));
+        // The kernel gets mode|0700, the meta file the mode itself.
+        assert_eq!(handle_mk_enter_end(false, 0o644), Some((0o744, 0o644)));
         // The file exists: the syscall answers EEXIST, nothing to write.
         assert_eq!(handle_mk_enter_end(true, 0o644), None);
     }
@@ -4746,7 +4753,8 @@ mod tests {
         assert_eq!(
             handle_open_enter_end(O_CREAT | O_WRONLY, false, false, 0o644, &config, 7),
             OpenEnter::WriteMeta {
-                mode: 0o644 | 0o700,
+                poke_mode: 0o644 | 0o700,
+                meta_mode: 0o644,
                 owner: 1000,
                 group: 100
             }
