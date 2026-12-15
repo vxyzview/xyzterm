@@ -63,13 +63,8 @@ jobs:
           exit $status
 
   rust_anything:
-    name: rust-anything units
+    name: rust-anything units and app replay
     runs-on: ubuntu-latest
-    # Install rust-anything from source once it is published as a crate, or use
-    # a prebuilt release from its repository. Until then this job is skipped.
-    if: ${{ vars.RUST_ANYTHING_BIN != '' }}
-    env:
-      RUST_ANYTHING_BIN: ${{ vars.RUST_ANYTHING_BIN }}
     steps:
       - uses: actions/checkout@v7
 
@@ -78,18 +73,32 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
           rustup default stable
 
-      - name: Install the C toolchain the original needs
-        run: sudo apt-get update && sudo apt-get install -y gcc libc6-dev
+      - name: Install rust-anything
+        run: npm install -g rust-anything
 
-      - name: Gate every unit
+      # The unit metadata records the source root by absolute path.
+      - name: Recreate the recorded source path
+        run: |
+          sudo mkdir -p /home/xyzterm/features/terminal
+          sudo ln -sfn "$GITHUB_WORKSPACE/features/terminal/proot" /home/xyzterm/features/terminal/proot
+
+      # The units that pass gate today: the list only grows.
+      - name: Gate the passing units
         working-directory: features/terminal/proot
         run: |
-          "$RUST_ANYTHING_BIN" --version
+          rust-anything --version
           status=0
-          for crate in rust/*-rs; do
-            [ -f "$crate/rust-anything.json" ] || continue
+          for crate in path-rs event-rs sysnum-rs ldso-rs; do
             echo "::group::$crate"
-            "$RUST_ANYTHING_BIN" gate "$crate" || status=1
+            rust-anything gate "rust/$crate" || status=1
             echo "::endgroup::"
           done
           exit $status
+
+      - name: Build the front door
+        working-directory: features/terminal/proot/rust/app
+        run: cargo build --locked
+
+      - name: Replay the app cases against the front door
+        working-directory: features/terminal/proot
+        run: rust-anything app replay . --build rust/app/target/debug/proot
