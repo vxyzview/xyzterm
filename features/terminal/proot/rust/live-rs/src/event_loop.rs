@@ -7,6 +7,7 @@
 
 use crate::{restart_tracee, wait_any_tracee, LiveRegisterIo, LiveTracee};
 use event_rs::port::{wifstopped, EventLoopHooks};
+use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use pipe_shadow_rs::{Clock, PipeOs, PipeShadows, Timespec};
 use reg_rs::{Arch, RegisterIo, Tracee as RegTracee};
 use tracee_registry_rs::Tracees;
@@ -127,6 +128,8 @@ pub struct LiveEventLoop {
     last_waited: Option<i32>,
     /// The shadow pipes of `syscall/pipe_shadow.c`.
     pub shadows: PipeShadows<LiveClock, LivePipeOs>,
+    /// The extensions of each tracee (`tracee->extensions`).
+    pub extensions: ExtensionRegistry,
 }
 
 impl Default for LiveEventLoop {
@@ -138,6 +141,7 @@ impl Default for LiveEventLoop {
             exec_former_pid: std::collections::HashMap::new(),
             last_waited: None,
             shadows: PipeShadows::new(LiveClock, LivePipeOs),
+            extensions: ExtensionRegistry::new(),
         }
     }
 }
@@ -159,9 +163,19 @@ impl LiveEventLoop {
 
 impl EventLoopHooks for LiveEventLoop {
     fn free_terminated_tracees(&mut self) {
+        // A freed tracee takes its register cache and extensions with it.
+        let terminated: Vec<i32> = self
+            .tracees
+            .iter()
+            .filter(|tracee| tracee.terminated)
+            .map(|tracee| tracee.pid)
+            .collect();
         self.tracees.free_terminated_tracees();
         let alive: Vec<i32> = self.tracees.iter().map(|tracee| tracee.pid).collect();
         self.regs.retain(|pid, _| alive.contains(pid));
+        for pid in terminated {
+            self.extensions.remove(pid);
+        }
     }
 
     fn shadow_pipes_reap(&mut self) {
@@ -225,8 +239,15 @@ impl EventLoopHooks for LiveEventLoop {
         }
     }
 
-    fn notify_extensions_new_status(&mut self, _pid: i32, _tracee_status: i32) -> bool {
-        true
+    fn notify_extensions_new_status(&mut self, pid: i32, tracee_status: i32) -> bool {
+        // notify_extensions(tracee, NEW_STATUS, tracee_status, 0) != 0: the
+        // extension handled the event, the loop skips the tracee.
+        match self.extensions.get(pid, false) {
+            Some(extensions) => {
+                extensions.notify(ExtensionEvent::NewStatus, tracee_status as i64, 0) != 0
+            }
+            None => false,
+        }
     }
 
     fn has_ptracer(&self, pid: i32) -> bool {
@@ -300,6 +321,31 @@ mod tests {
 
         live.free_terminated_tracees();
         assert!(live.tracees.is_empty());
+    }
+
+    #[test]
+    fn a_new_status_reaches_the_extensions() {
+        fn callback(
+            _extension: &mut extension_rs::Extension,
+            event: ExtensionEvent,
+            data1: i64,
+            _data2: i64,
+        ) -> i32 {
+            // Claim the stop status 0x7f.
+            (event == ExtensionEvent::NewStatus && data1 == 0x7f) as i32
+        }
+
+        let mut live = LiveEventLoop::new(Arch::Arm64);
+        live.tracees.new_tracee(7);
+        live.extensions
+            .get(7, true)
+            .unwrap()
+            .new_extension(callback);
+
+        assert!(live.notify_extensions_new_status(7, 0x7f));
+        assert!(!live.notify_extensions_new_status(7, 0x1234));
+        // No extensions for another tracee.
+        assert!(!live.notify_extensions_new_status(8, 0x7f));
     }
 
     #[test]

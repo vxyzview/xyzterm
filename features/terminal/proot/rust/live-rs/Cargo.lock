@@ -18,6 +18,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "extension-rs"
+version = "0.1.0"
+dependencies = [
+ "note-rs",
+ "tracee-registry-rs",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -29,6 +37,7 @@ version = "0.1.0"
 dependencies = [
  "abi-rs",
  "event-rs",
+ "extension-rs",
  "libc",
  "pipe-shadow-rs",
  "ptrace-rs",
@@ -36,6 +45,10 @@ dependencies = [
  "reg-rs",
  "tracee-registry-rs",
 ]
+
+[[package]]
+name = "note-rs"
+version = "0.1.0"
 
 [[package]]
 name = "pipe-shadow-rs"
