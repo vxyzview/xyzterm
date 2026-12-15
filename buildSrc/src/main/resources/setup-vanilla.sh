@@ -18,7 +18,7 @@ apt-get install -y --no-install-recommends \
     nodejs npm \
     grep ripgrep fd-find \
     ffmpeg imagemagick \
-    git gh \
+    git gh openssh-client \
     libgl1 libsndfile1 libopenblas-dev \
     build-essential
 
