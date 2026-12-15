@@ -1,0 +1,327 @@
+//! The app's host for the ported exit stage (`syscall/exit.c`): the tracee's
+//! registers and memory over the guest file-system name-space, the extension
+//! registry and the event tracee state.
+//!
+//! [`ExitStage`] is the C's `Tracee` for one exit translation, split by what
+//! Rust can borrow together, as [`crate::enter_stage::EnterStage`] is.
+
+use crate::guest_fs::GuestFs;
+use extension_rs::{ExtensionEvent, ExtensionRegistry};
+use syscall_exit_rs::{ExitEvent, ExitHost, ExitReg, ExitRegs, ExitTracee, translate_syscall_exit};
+use syscall_rs::{Reg, SyscallRegs, TraceeState};
+
+/// `PATH_MAX`.
+const PATH_MAX: usize = 4096;
+
+/// The mapping of the exit stage's registers to the bank's.
+fn bank_reg(reg: ExitReg) -> Reg {
+    match reg {
+        ExitReg::Arg1 => Reg::Arg1,
+        ExitReg::Arg2 => Reg::Arg2,
+        ExitReg::Arg3 => Reg::Arg3,
+        ExitReg::Arg4 => Reg::Arg4,
+        ExitReg::Arg6 => Reg::Arg6,
+        ExitReg::Result => Reg::Result,
+    }
+}
+
+/// The memory of the tracee, by pid.
+struct LiveMemory {
+    pid: i32,
+}
+
+impl mem_rs::RemoteMemory for LiveMemory {
+    fn read_vm(&self, dest: &mut [u8], address: u64) -> Result<(), mem_rs::ShortRead> {
+        live_rs::read_vm(live_rs::LiveTracee { pid: self.pid }, address, dest)
+            .map_err(|_| mem_rs::ShortRead)
+    }
+
+    fn write_vm(&self, source: &[u8], address: u64) -> Result<(), mem_rs::ShortRead> {
+        live_rs::write_vm(live_rs::LiveTracee { pid: self.pid }, address, source)
+            .map_err(|_| mem_rs::ShortRead)
+    }
+
+    fn write_vectored(&self, sources: &[&[u8]], address: u64) -> Result<(), mem_rs::ShortRead> {
+        let mut offset = 0;
+        for source in sources {
+            self.write_vm(source, address + offset)?;
+            offset += source.len() as u64;
+        }
+        Ok(())
+    }
+
+    fn peek_word(&self, address: u64) -> Result<u64, i32> {
+        live_rs::peek_word(self.pid, address)
+    }
+
+    fn poke_word(&self, address: u64, value: u64) -> Result<(), i32> {
+        live_rs::poke_word(self.pid, address, value)
+    }
+
+    fn sizeof_word(&self) -> usize {
+        8
+    }
+
+    fn is_32on64(&self) -> bool {
+        false
+    }
+
+    fn page_size(&self) -> usize {
+        // SAFETY: sysconf(_SC_PAGE_SIZE) reads a constant.
+        let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+        if size > 0 { size as usize } else { 4096 }
+    }
+}
+
+/// The exit stage of one translation.
+pub struct ExitStage<'a> {
+    /// The guest name-space (`tracee->fs`).
+    pub fs: &'a mut GuestFs,
+    /// `tracee->extensions`.
+    pub extensions: &'a mut ExtensionRegistry,
+    /// The event state of the tracee.
+    pub tracee: &'a mut dyn TraceeState,
+    /// The registers.
+    pub regs: &'a mut dyn SyscallRegs,
+    /// `tracee->pid`.
+    pub pid: i32,
+    /// `tracee->verbose`.
+    pub verbose: i32,
+}
+
+impl ExitStage<'_> {
+    fn memory(&self) -> LiveMemory {
+        LiveMemory { pid: self.pid }
+    }
+
+    fn notify(&mut self, event: ExtensionEvent) -> i32 {
+        match self.extensions.get(self.pid, false) {
+            Some(extensions) => extensions.notify(event, 0, 0),
+            None => 0,
+        }
+    }
+}
+
+impl ExitRegs for ExitStage<'_> {
+    fn peek(&self, original: bool, reg: ExitReg) -> u64 {
+        self.regs.peek(original, bank_reg(reg))
+    }
+
+    fn peek_modified(&self, reg: ExitReg) -> u64 {
+        self.regs.peek_modified(bank_reg(reg))
+    }
+
+    fn poke(&mut self, reg: ExitReg, value: u64) {
+        self.regs.poke(bank_reg(reg), value)
+    }
+}
+
+impl ExitTracee for ExitStage<'_> {
+    fn regs(&mut self) -> &mut dyn ExitRegs {
+        self
+    }
+
+    fn pid(&self) -> i32 {
+        self.pid
+    }
+
+    fn cwd(&self) -> &[u8] {
+        &self.fs.cwd
+    }
+
+    fn set_cwd(&mut self, cwd: &[u8]) {
+        self.fs.cwd = cwd.to_vec();
+    }
+
+    fn covered_cwd(&self) -> Option<&[u8]> {
+        None
+    }
+
+    fn translate_path(&mut self, user_path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32> {
+        self.fs
+            .translate_path(-100 /* AT_FDCWD */, user_path, deref_final)
+    }
+
+    fn lstat(&mut self, path: &[u8]) -> Result<u32, i32> {
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::MetadataExt;
+        std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(path))
+            .map(|metadata| metadata.mode())
+            .map_err(|error| -error.raw_os_error().unwrap_or(5))
+    }
+
+    fn read_data(&mut self, address: u64, buffer: &mut [u8]) -> Result<(), i32> {
+        let memory = self.memory();
+        mem_rs::read_data(&memory, address, buffer)
+    }
+
+    fn write_data(&mut self, address: u64, buffer: &[u8]) -> Result<(), i32> {
+        let memory = self.memory();
+        mem_rs::write_data(&memory, address, buffer)
+    }
+
+    fn read_path(&mut self, address: u64) -> Result<Vec<u8>, i32> {
+        let memory = self.memory();
+        let mut buffer = vec![0u8; PATH_MAX];
+        let length = mem_rs::read_path(&memory, address, &mut buffer)?;
+        buffer.truncate(length.saturating_sub(1));
+        Ok(buffer)
+    }
+
+    fn verbose(&mut self, level: i32, message: &str) {
+        if self.verbose >= level {
+            eprintln!("proot info: vpid {}: {message}", 1);
+        }
+    }
+
+    fn shadow_new_pipe(&mut self, _read_fd: i32) {
+        // The shadow pipe table lives in the live event loop, which the exit
+        // stage is not given: pipes are not shadowed for now (their real
+        // capacity is used, as on a native system).
+    }
+}
+
+impl ExitHost for ExitStage<'_> {
+    fn original_sysnum(&self) -> i32 {
+        self.regs.original_sysnum()
+    }
+
+    fn syscall_result(&self) -> i64 {
+        self.regs.peek(false, Reg::Result) as i64
+    }
+
+    fn poke_result(&mut self, value: i64) {
+        self.regs.poke(Reg::Result, value as u64)
+    }
+
+    fn notify_exit_extensions(&mut self, event: ExitEvent) -> i32 {
+        let event = match event {
+            ExitEvent::Start => ExtensionEvent::SyscallExitStart,
+            ExitEvent::End => ExtensionEvent::SyscallExitEnd,
+        };
+        self.notify(event)
+    }
+
+    fn is_voided_syscall_modified(&self) -> bool {
+        // is_voided_syscall(tracee, MODIFIED): the avoider in the MODIFIED
+        // bank, but not in ORIGINAL.
+        // A 32-bit ABI on a 64-bit kernel is not detected live yet: the
+        // avoider is compared whole.
+        let avoider = syscall_rs::SYSCALL_AVOIDER as u64;
+        self.regs.peek_modified(Reg::Num) == avoider && self.regs.peek(true, Reg::Num) != avoider
+    }
+
+    fn peek_modified(&self, reg: ExitReg) -> u64 {
+        self.regs.peek_modified(bank_reg(reg))
+    }
+
+    fn word_size(&self) -> usize {
+        8
+    }
+
+    fn peek_word(&mut self, address: u64) -> Result<u64, i32> {
+        let memory = self.memory();
+        mem_rs::peek_word(&memory, address)
+    }
+
+    fn poke_word(&mut self, address: u64, value: u64) -> Result<(), i32> {
+        let memory = self.memory();
+        mem_rs::poke_word(&memory, address, value)
+    }
+
+    fn detranslate_path(&mut self, path: &mut Vec<u8>, referer: Option<&[u8]>) -> Result<i32, i32> {
+        self.fs
+            .detranslate_path(path, referer)
+            .map(|length| length as i32)
+    }
+
+    fn brk_exit(&mut self) {
+        // The heap state is not tracked by the live runtime yet.
+    }
+
+    fn execve_exit(&mut self) {
+        // The exec bookkeeping (execve-exit-rs) is not wired yet.
+    }
+
+    fn statx_exit(&mut self) -> i32 {
+        // Nothing emulates statx here: the kernel's answer stands (the C
+        // keeps it too, unless statx is missing and it emulates it).
+        self.syscall_result() as i32
+    }
+
+    fn ptrace_exit(&mut self) -> i32 {
+        // Ptrace emulation is not wired: keep the kernel's result.
+        self.syscall_result() as i32
+    }
+
+    fn wait_exit(&mut self) -> i32 {
+        // Only reached when wait4(2) is being emulated, which is not wired.
+        self.syscall_result() as i32
+    }
+
+    fn waits_in_proot(&self) -> bool {
+        // The tracee's ptracer state is not consulted: the kernel's wait
+        // result is left alone.
+        false
+    }
+
+    fn setrlimit_exit(&mut self, _is_prlimit64: bool) -> i32 {
+        // The stack limit adjustment (rlimit-rs) is not wired: keep the
+        // kernel's result.
+        0
+    }
+
+    fn restart_enosys_syscall(&mut self) {
+        // Restart the syscall as the tracee asked it: the ORIGINAL number.
+        let original = self.regs.peek(true, Reg::Num);
+        self.regs.poke(Reg::Num, original);
+    }
+
+    fn prctl_exit(&mut self) {
+        // The auxv and no_new_privs observation is not wired yet.
+    }
+
+    fn socket_exit(&mut self, _sysnum: i32) -> i32 {
+        // The netlink socket emulation is not wired: the kernel's result is
+        // kept (the driver pokes whatever is returned).
+        self.syscall_result() as i32
+    }
+
+    fn translate_socketcall_exit(
+        &mut self,
+        _sock_addr: u64,
+        _size_addr: u64,
+        _max_size: u64,
+    ) -> i32 {
+        // The sockaddr detranslation (socket-rs) is not wired: 0 leaves the
+        // result alone.
+        0
+    }
+
+    fn open_exit(&mut self, _sysnum: i32) {
+        // The auxv tracking is not wired yet.
+    }
+
+    fn read_exit(&mut self) {
+        // The auxv patch is not wired yet.
+    }
+
+    fn chroot_exit(&mut self) -> i32 {
+        // Guest chroot(2) is not emulated yet: the kernel's result stands
+        // (the enter stage asked it with "/", so it changed nothing).
+        self.syscall_result() as i32
+    }
+
+    fn is_abi2(&self) -> bool {
+        false
+    }
+
+    fn status(&self) -> i32 {
+        self.tracee.status()
+    }
+}
+
+/// Drive the ported exit stage over `stage`.
+pub fn translate(stage: &mut ExitStage<'_>) {
+    translate_syscall_exit(stage);
+}

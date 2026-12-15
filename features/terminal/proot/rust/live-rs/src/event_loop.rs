@@ -145,9 +145,6 @@ pub struct LiveEventLoop<R: EventRuntime> {
     /// `EXEC_EVENT`'s PTRACE_GETEVENTMSG answer, by pid, when the event
     /// handler read it.
     pub exec_former_pid: std::collections::HashMap<i32, i64>,
-    /// The tracee `waitpid()` returned in the last loop iteration, the C's
-    /// `tracee` local.
-    last_waited: Option<i32>,
     /// The shadow pipes of `syscall/pipe_shadow.c`.
     pub shadows: PipeShadows<LiveClock, LivePipeOs>,
     /// The extensions of each tracee (`tracee->extensions`).
@@ -167,7 +164,6 @@ impl<R: EventRuntime + Default> Default for LiveEventLoop<R> {
             arch: None,
             regs: std::collections::HashMap::new(),
             exec_former_pid: std::collections::HashMap::new(),
-            last_waited: None,
             shadows: PipeShadows::new(LiveClock, LivePipeOs),
             extensions: ExtensionRegistry::new(),
             states: std::collections::HashMap::new(),
@@ -239,17 +235,14 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
     }
 
     fn wait_any_tracee(&mut self) -> Result<(i32, i32), i32> {
-        let waited = wait_any_tracee();
-        if let Ok((pid, _)) = waited {
-            self.last_waited = Some(pid);
-        }
-        waited
+        wait_any_tracee()
     }
 
     fn get_or_create_tracee(&mut self, pid: i32) -> i32 {
-        let current = self.last_waited;
+        // The C: get_tracee(NULL, pid, true) - no current tracee, so an
+        // unknown pid is created (a forked child first heard from here).
         self.tracees
-            .get_tracee(current, pid, true)
+            .get_tracee(None, pid, true)
             .map(|tracee| tracee.pid)
             .unwrap_or(pid)
     }

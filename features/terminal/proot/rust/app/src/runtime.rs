@@ -15,6 +15,7 @@ use std::ffi::CString;
 use std::process::ExitCode;
 
 use crate::enter_stage;
+use crate::exit_stage;
 use crate::guest_fs::GuestFs;
 use chain_rs::Chain;
 use cli_rs::proot::{Environment, ExtensionKind, ProotState, StartupHooks, StartupOutcome};
@@ -388,11 +389,27 @@ impl SyscallHost for Runtime {
 
     fn translate_syscall_exit(
         &mut self,
-        _pid: i32,
-        _tracee: &mut dyn syscall_rs::TraceeState,
-        _regs: &mut dyn syscall_rs::SyscallRegs,
+        pid: i32,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: &mut dyn syscall_rs::SyscallRegs,
     ) {
-        // The exit stage's app host is the next piece.
+        // The exit stage runs with the enter stage: both are partial until
+        // the fork bookkeeping is wired (see enter_stage).
+        if std::env::var_os("PROOT_RUST_ENTER").is_none() {
+            return;
+        }
+        let Some(fs) = self.fs.as_mut() else {
+            return;
+        };
+        let mut stage = exit_stage::ExitStage {
+            fs,
+            extensions: &mut self.extensions,
+            tracee,
+            regs,
+            pid,
+            verbose: self.verbose,
+        };
+        exit_stage::translate(&mut stage);
     }
 
     fn chain_next_syscall(&mut self) {}

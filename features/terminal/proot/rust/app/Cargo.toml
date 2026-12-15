@@ -23,6 +23,7 @@ path-canon-rs = { path = "../path-canon-rs" }
 path-proc-rs = { path = "../path-proc-rs" }
 path-string-rs = { path = "../path-string-rs" }
 syscall-enter-rs = { path = "../syscall-enter-rs" }
+syscall-exit-rs = { path = "../syscall-exit-rs" }
 reg-rs = { path = "../reg-rs" }
 syscall-rs = { path = "../syscall-rs" }
 tracee-registry-rs = { path = "../tracee-registry-rs" }

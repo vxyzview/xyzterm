@@ -1,5 +1,6 @@
 mod cli;
 mod enter_stage;
+mod exit_stage;
 mod guest_fs;
 mod original;
 mod runtime;

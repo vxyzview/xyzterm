@@ -228,6 +228,7 @@ dependencies = [
  "path-string-rs",
  "reg-rs",
  "syscall-enter-rs",
+ "syscall-exit-rs",
  "syscall-rs",
  "tracee-registry-rs",
 ]
@@ -269,6 +270,14 @@ name = "syscall-enter-rs"
 version = "0.1.0"
 dependencies = [
  "syscall-rs",
+ "sysnum-rs",
+]
+
+[[package]]
+name = "syscall-exit-rs"
+version = "0.1.0"
+dependencies = [
+ "path-string-rs",
  "sysnum-rs",
 ]
 

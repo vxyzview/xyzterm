@@ -251,10 +251,10 @@ impl EnterHost for EnterStage<'_> {
     }
 
     fn force_fork_sysexit(&mut self) {
-        // The child registration (tracee-child-rs) is not wired into the
-        // runtime yet: forcing the exit stop of the fork-like syscall leaves
-        // the parent and the unregistered child deadlocked in the event
-        // loop, so the stop is not requested until that bookkeeping lands.
+        // The child lifecycle (tracee-child-rs) is not wired into the runtime
+        // yet: with the forced exit stop of the fork-like syscall the parent
+        // deadlocks in the event loop, waiting for a child it never attached.
+        // Request the stop once new_child() is wired.
     }
 
     fn read_string(&mut self, address: u64, size: usize) -> Result<Vec<u8>, i32> {
