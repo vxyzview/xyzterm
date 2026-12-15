@@ -1697,6 +1697,29 @@ pub fn openat_to_dup(
     Some(fd_num)
 }
 
+/// Port of the open/openat/creat exit stage of `handle_sysexit_end()`
+/// (`extension/fake_id0/fake_id0.c`, USERLAND only): a meta file created for
+/// a file that no longer exists is removed.
+///
+/// `file_exists` and `meta_exists` are the C's `path_exists(path) == 0` and
+/// `path_exists(meta_path) == 0`. Returns the meta path to unlink, if any.
+pub fn remove_meta_file_of_a_gone_file(
+    file_exists: bool,
+    meta_path: &[u8],
+    meta_exists: bool,
+) -> Option<Vec<u8>> {
+    // If the file exists, it doesn't matter if a metafile exists.
+    if file_exists {
+        return None;
+    }
+    // If the metafile exists and the original file does not, delete it.
+    if meta_exists {
+        Some(meta_path.to_vec())
+    } else {
+        None
+    }
+}
+
 /// Port of `int handle_open_enter_end(Tracee *tracee, Reg fd_sysarg, Reg
 /// path_sysarg, Reg flags_sysarg, Reg mode_sysarg, Config *config)`
 /// (`extension/fake_id0/open.c`), once the path is known: what an open(2)
@@ -4870,6 +4893,25 @@ mod tests {
         assert_eq!(
             handle_rename_exit_end(-17, RENAME_EXCHANGE, false, true),
             RenameExit::Nothing
+        );
+    }
+
+    #[test]
+    fn a_meta_file_of_a_gone_file_is_removed() {
+        // The file is there: nothing.
+        assert_eq!(
+            remove_meta_file_of_a_gone_file(true, b"/d/.proot-meta-file.f", true),
+            None
+        );
+        // Gone, no meta file: nothing.
+        assert_eq!(
+            remove_meta_file_of_a_gone_file(false, b"/d/.proot-meta-file.f", false),
+            None
+        );
+        // Gone but its meta file remains: it is removed.
+        assert_eq!(
+            remove_meta_file_of_a_gone_file(false, b"/d/.proot-meta-file.f", true),
+            Some(b"/d/.proot-meta-file.f".to_vec())
         );
     }
 
