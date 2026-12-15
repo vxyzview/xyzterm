@@ -30,18 +30,31 @@ pub const SYS_SECCOMP: i32 = 1;
 /// [`SyscallHost`] is the seam of the syscall translation, reused as is: the
 /// app provides the enter/exit stages, so the live context never stubs one.
 pub trait EventRuntime: SyscallHost {
-    /// `resolve_pending_child(tracee)`.
-    fn resolve_pending_child(&mut self, pid: i32);
+    /// `resolve_pending_child(tracee)`; the registry is the loop's, as the C
+    /// reaches its global one.
+    fn resolve_pending_child(&mut self, tracees: &mut Tracees, pid: i32);
     /// `new_child(tracee, clone_flags)`.
-    fn new_child(&mut self, pid: i32, clone_flags: u64);
+    fn new_child(
+        &mut self,
+        tracees: &mut Tracees,
+        extensions: &mut ExtensionRegistry,
+        pid: i32,
+        clone_flags: u64,
+    );
     /// `adopt_held_children()`.
-    fn adopt_held_children(&mut self);
+    fn adopt_held_children(&mut self, tracees: &mut Tracees);
     /// `check_architecture(tracee)`.
-    fn check_architecture(&mut self, pid: i32);
+    fn check_architecture(&mut self, tracees: &mut Tracees, pid: i32);
     /// `handle_ptracee_event(tracee, tracee_status)`: true to keep stopped.
-    fn handle_ptracee_event(&mut self, pid: i32, tracee_status: i32) -> bool;
+    fn handle_ptracee_event(&mut self, tracees: &mut Tracees, pid: i32, tracee_status: i32)
+        -> bool;
     /// `handle_seccomp_event(tracee)`: the signal to deliver.
-    fn handle_seccomp_event(&mut self, pid: i32) -> i32;
+    fn handle_seccomp_event(
+        &mut self,
+        tracees: &mut Tracees,
+        extensions: &mut ExtensionRegistry,
+        pid: i32,
+    ) -> i32;
     /// The C's `note(tracee, level, kind, message)`, formatted by the app.
     fn note(&mut self, pid: i32, message: &str);
 }
@@ -152,19 +165,20 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
     }
 
     fn resolve_pending_child(&mut self) {
-        self.runtime.resolve_pending_child(self.pid);
+        self.runtime.resolve_pending_child(self.tracees, self.pid);
     }
 
     fn new_child(&mut self, clone_flags: u64) {
-        self.runtime.new_child(self.pid, clone_flags);
+        self.runtime
+            .new_child(self.tracees, self.extensions, self.pid, clone_flags);
     }
 
     fn adopt_held_children(&mut self) {
-        self.runtime.adopt_held_children();
+        self.runtime.adopt_held_children(self.tracees);
     }
 
     fn check_architecture(&mut self) {
-        self.runtime.check_architecture(self.pid);
+        self.runtime.check_architecture(self.tracees, self.pid);
     }
 
     fn terminate_tracee(&mut self) {
@@ -176,7 +190,8 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
     }
 
     fn handle_ptracee_event(&mut self, tracee_status: i32) -> bool {
-        self.runtime.handle_ptracee_event(self.pid, tracee_status)
+        self.runtime
+            .handle_ptracee_event(self.tracees, self.pid, tracee_status)
     }
 
     fn notify_extensions_new_status(&mut self, tracee_status: i32) -> bool {
@@ -228,7 +243,8 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
     }
 
     fn handle_seccomp_event(&mut self) -> i32 {
-        self.runtime.handle_seccomp_event(self.pid)
+        self.runtime
+            .handle_seccomp_event(self.tracees, self.extensions, self.pid)
     }
 
     fn sys_seccomp(&self) -> i32 {
@@ -317,21 +333,37 @@ mod tests {
     }
 
     impl EventRuntime for RecordingRuntime {
-        fn resolve_pending_child(&mut self, _pid: i32) {}
-        fn new_child(&mut self, pid: i32, clone_flags: u64) {
+        fn resolve_pending_child(&mut self, _tracees: &mut Tracees, _pid: i32) {}
+        fn new_child(
+            &mut self,
+            _tracees: &mut Tracees,
+            _extensions: &mut ExtensionRegistry,
+            pid: i32,
+            clone_flags: u64,
+        ) {
             self.children.push((pid, clone_flags));
         }
-        fn adopt_held_children(&mut self) {
+        fn adopt_held_children(&mut self, _tracees: &mut Tracees) {
             self.adopted += 1;
         }
-        fn check_architecture(&mut self, pid: i32) {
+        fn check_architecture(&mut self, _tracees: &mut Tracees, pid: i32) {
             self.checked.push(pid);
         }
-        fn handle_ptracee_event(&mut self, pid: i32, tracee_status: i32) -> bool {
+        fn handle_ptracee_event(
+            &mut self,
+            _tracees: &mut Tracees,
+            pid: i32,
+            tracee_status: i32,
+        ) -> bool {
             self.ptracee_events.push((pid, tracee_status));
             false
         }
-        fn handle_seccomp_event(&mut self, pid: i32) -> i32 {
+        fn handle_seccomp_event(
+            &mut self,
+            _tracees: &mut Tracees,
+            _extensions: &mut ExtensionRegistry,
+            pid: i32,
+        ) -> i32 {
             self.seccomp_events.push(pid);
             0
         }

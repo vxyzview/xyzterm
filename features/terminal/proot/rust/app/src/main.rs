@@ -1,5 +1,6 @@
 mod cli;
 mod original;
+mod runtime;
 mod units;
 
 use std::ffi::OsString;
@@ -8,6 +9,21 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     original::report_fallbacks();
     let argv: Vec<OsString> = std::env::args_os().collect();
+
+    // The opt-in Rust runtime (`PROOT_RUST_LAUNCH`): the whole startup of
+    // main() and the live event loop. The C stays the default until the app
+    // cases prove it (ADR-005).
+    if std::env::var_os("PROOT_RUST_LAUNCH").is_some() {
+        let strings: Option<Vec<String>> = argv
+            .iter()
+            .map(|arg| arg.to_str().map(str::to_owned))
+            .collect();
+        if let Some(strings) = strings
+            && let Some(code) = runtime::launch(&strings)
+        {
+            return code;
+        }
+    }
 
     // The ported PRoot CLI answers help, version, usage and option errors.
     if let Some(code) = ported_cli(&argv) {

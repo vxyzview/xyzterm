@@ -115,6 +115,14 @@ impl Tracees {
         self.entries.last_mut().expect("just pushed")
     }
 
+    /// `tracee->pid = pid`: the first tracee takes its child's pid once
+    /// `launch_process()` forked it (the C mutates the same field).
+    pub fn set_pid(&mut self, old_pid: i32, new_pid: i32) {
+        if let Some(tracee) = self.entries.iter_mut().find(|tracee| tracee.pid == old_pid) {
+            tracee.pid = new_pid;
+        }
+    }
+
     /// `get_tracee(current_tracee, pid, create)`: the tracee of `pid`, with
     /// its `ctx` collector flushed first, or a new one when `create`.
     ///

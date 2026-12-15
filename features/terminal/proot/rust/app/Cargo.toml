@@ -11,6 +11,14 @@ path = "src/main.rs"
 
 [dependencies]
 clap = "4"
+chain-rs = { path = "../chain-rs" }
 cli-rs = { path = "../cli-rs" }
+event-rs = { path = "../event-rs" }
+extension-rs = { path = "../extension-rs" }
+libc = "0.2"
+live-rs = { path = "../live-rs" }
+reg-rs = { path = "../reg-rs" }
+syscall-rs = { path = "../syscall-rs" }
+tracee-registry-rs = { path = "../tracee-registry-rs" }
 
 [workspace]

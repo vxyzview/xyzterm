@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "abi-rs"
+version = "0.1.0"
+
+[[package]]
 name = "anstream"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -53,6 +57,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "chain-rs"
+version = "0.1.0"
+dependencies = [
+ "sysnum-rs",
+]
+
+[[package]]
 name = "clap"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -97,6 +108,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
 
 [[package]]
+name = "elf-rs"
+version = "0.1.0"
+
+[[package]]
+name = "event-rs"
+version = "0.1.0"
+dependencies = [
+ "elf-rs",
+]
+
+[[package]]
 name = "extension-rs"
 version = "0.1.0"
 dependencies = [
@@ -109,6 +131,29 @@ name = "is_terminal_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
+
+[[package]]
+name = "libc"
+version = "0.2.191"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+
+[[package]]
+name = "live-rs"
+version = "0.1.0"
+dependencies = [
+ "abi-rs",
+ "chain-rs",
+ "event-rs",
+ "extension-rs",
+ "libc",
+ "pipe-shadow-rs",
+ "ptrace-rs",
+ "reg-rs",
+ "seccomp-rs",
+ "syscall-rs",
+ "tracee-registry-rs",
+]
 
 [[package]]
 name = "note-rs"
@@ -142,22 +187,68 @@ dependencies = [
 ]
 
 [[package]]
+name = "pipe-shadow-rs"
+version = "0.1.0"
+
+[[package]]
 name = "proot"
 version = "0.1.0"
 dependencies = [
+ "chain-rs",
  "clap",
  "cli-rs",
+ "event-rs",
+ "extension-rs",
+ "libc",
+ "live-rs",
+ "reg-rs",
+ "syscall-rs",
+ "tracee-registry-rs",
 ]
+
+[[package]]
+name = "ptrace-rs"
+version = "0.1.0"
+dependencies = [
+ "ptrace-user-rs",
+]
+
+[[package]]
+name = "ptrace-user-rs"
+version = "0.1.0"
+
+[[package]]
+name = "reg-rs"
+version = "0.1.0"
 
 [[package]]
 name = "replace-rs"
 version = "0.1.0"
 
 [[package]]
+name = "seccomp-rs"
+version = "0.1.0"
+dependencies = [
+ "sysnum-rs",
+]
+
+[[package]]
 name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
+
+[[package]]
+name = "syscall-rs"
+version = "0.1.0"
+dependencies = [
+ "chain-rs",
+ "reg-rs",
+]
+
+[[package]]
+name = "sysnum-rs"
+version = "0.1.0"
 
 [[package]]
 name = "tracee-registry-rs"

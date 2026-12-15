@@ -2,6 +2,9 @@
 //! nothing, so each test overrides only what it observes.
 
 use chain_rs::Chain;
+use extension_rs::ExtensionRegistry;
+use syscall_rs::{ExtensionEvent, SyscallHost};
+use tracee_registry_rs::Tracees;
 
 /// The live tests share the process's children: they run one at a time, so
 /// `waitpid(-1)` never reaps another one's child.
@@ -9,7 +12,6 @@ pub fn live_guard() -> std::sync::MutexGuard<'static, ()> {
     static LIVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LIVE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
-use syscall_rs::{ExtensionEvent, SyscallHost};
 
 use crate::event_context::EventRuntime;
 
@@ -65,14 +67,31 @@ impl SyscallHost for NoopRuntime {
 }
 
 impl EventRuntime for NoopRuntime {
-    fn resolve_pending_child(&mut self, _pid: i32) {}
-    fn new_child(&mut self, _pid: i32, _clone_flags: u64) {}
-    fn adopt_held_children(&mut self) {}
-    fn check_architecture(&mut self, _pid: i32) {}
-    fn handle_ptracee_event(&mut self, _pid: i32, _tracee_status: i32) -> bool {
+    fn resolve_pending_child(&mut self, _tracees: &mut Tracees, _pid: i32) {}
+    fn new_child(
+        &mut self,
+        _tracees: &mut Tracees,
+        _extensions: &mut ExtensionRegistry,
+        _pid: i32,
+        _clone_flags: u64,
+    ) {
+    }
+    fn adopt_held_children(&mut self, _tracees: &mut Tracees) {}
+    fn check_architecture(&mut self, _tracees: &mut Tracees, _pid: i32) {}
+    fn handle_ptracee_event(
+        &mut self,
+        _tracees: &mut Tracees,
+        _pid: i32,
+        _tracee_status: i32,
+    ) -> bool {
         false
     }
-    fn handle_seccomp_event(&mut self, _pid: i32) -> i32 {
+    fn handle_seccomp_event(
+        &mut self,
+        _tracees: &mut Tracees,
+        _extensions: &mut ExtensionRegistry,
+        _pid: i32,
+    ) -> i32 {
         0
     }
     fn note(&mut self, _pid: i32, _message: &str) {}

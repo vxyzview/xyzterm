@@ -310,7 +310,8 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
     fn handle_ptracee_event(&mut self, pid: i32, tracee_status: i32) -> bool {
         // The ported handle_ptracee_event() decides with the ptracee's event
         // context; the app runtime owns that state.
-        self.runtime.handle_ptracee_event(pid, tracee_status)
+        self.runtime
+            .handle_ptracee_event(&mut self.tracees, pid, tracee_status)
     }
 
     fn handle_tracee_event(&mut self, pid: i32, tracee_status: i32) -> i32 {
@@ -383,7 +384,7 @@ mod tests {
         let _live = crate::test_support::live_guard();
         let exe = std::ffi::CString::new("/bin/true").unwrap();
         let arg0 = std::ffi::CString::new("true").unwrap();
-        let child = crate::launch_process(&exe, &[&arg0], || {}).expect("forked");
+        let child = crate::launch_process(&exe, &[&arg0], || {}, |_| {}).expect("forked");
 
         let arch = if cfg!(target_arch = "aarch64") {
             Arch::Arm64

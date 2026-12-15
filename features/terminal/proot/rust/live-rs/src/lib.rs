@@ -263,11 +263,13 @@ pub fn kernel_supports_ptrace_event_seccomp() -> bool {
 /// when the fork failed.
 ///
 /// The parent gets the child's first stop (SIGSTOP) through `waitpid(2)`, as
-/// the C's event loop does. The child never returns: a failed exec ends it.
+/// the C's event loop does. The child never returns: a failed exec runs
+/// `on_exec_failure(errno)` (the C's caller prints its help there) and ends.
 pub fn launch_process(
     exe: &std::ffi::CStr,
     argv: &[&std::ffi::CStr],
     before_exec: impl FnOnce(),
+    on_exec_failure: impl FnOnce(i32),
 ) -> Result<i32, i32> {
     // SAFETY: fork(2) takes no arguments; the child runs only
     // async-signal-safe calls before exec.
@@ -302,9 +304,11 @@ pub fn launch_process(
         let mut pointers: Vec<*const libc::c_char> = argv.iter().map(|arg| arg.as_ptr()).collect();
         pointers.push(std::ptr::null());
         // SAFETY: the pointers are NUL-terminated strings that live in the
-        // parent's memory, copied by execv(2) before it replaces the image.
+        // parent's memory, copied by execvp(3) before it replaces the image.
+        // execvp, like the C: a command without a slash is looked up on PATH.
         unsafe {
-            libc::execv(exe.as_ptr(), pointers.as_ptr());
+            libc::execvp(exe.as_ptr(), pointers.as_ptr());
+            on_exec_failure(libc_errno());
             libc::_exit(1);
         }
     }
@@ -552,7 +556,7 @@ mod tests {
 
         let exe = std::ffi::CString::new("/bin/true").unwrap();
         let arg0 = std::ffi::CString::new("true").unwrap();
-        let pid = launch_process(&exe, &[&arg0], || {}).expect("forked");
+        let pid = launch_process(&exe, &[&arg0], || {}, |_| {}).expect("forked");
 
         // The child stops itself first.
         let mut status = 0;
