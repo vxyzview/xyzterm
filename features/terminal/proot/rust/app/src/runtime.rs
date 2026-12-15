@@ -204,17 +204,15 @@ impl StartupHooks for Runtime {
     }
 
     fn launch_process(&mut self, tracee: i32, argv: &[String]) -> (i32, bool) {
-        const DEFAULT_ARGV: [&str; 1] = ["-sh"];
-        let argv: Vec<String> = if argv.is_empty() {
-            DEFAULT_ARGV.iter().map(|arg| arg.to_string()).collect()
+        // execvp(tracee->exe, argv[0] != NULL ? argv : default_argv): with
+        // no command, tracee->exe is the default shell of initialize_exe()
+        // and the shell's argv[0] is "-sh".
+        let (exe, argv) = if argv.is_empty() {
+            ("/bin/sh".to_string(), vec!["-sh".to_string()])
         } else {
-            argv.to_vec()
+            (argv[0].clone(), argv.to_vec())
         };
-        self.exe = argv.first().cloned();
-
-        let Some(exe) = self.exe.clone() else {
-            return (-libc::EINVAL, false);
-        };
+        self.exe = Some(exe.clone());
         let Ok(exe) = CString::new(exe) else {
             return (-libc::EINVAL, false);
         };
