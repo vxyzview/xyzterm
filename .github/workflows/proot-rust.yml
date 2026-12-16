@@ -95,7 +95,7 @@ jobs:
         run: |
           cd features/terminal/proot/src/main/cpp
           address=$(gcc -E -dM -DNO_LIBC_HEADER arch.h | awk '/^#define LOADER_ADDRESS / { print $3 }')
-          gcc -fPIC -ffreestanding -g0 -no-pie -static -nostdlib \
+          gcc -I. -fPIC -ffreestanding -g0 -no-pie -static -nostdlib \
             -Wl,-Ttext="$address",--rosegment,-z,noexecstack \
             loader/loader.c loader/assembly.S -o "$RUNNER_TEMP/libloader.so" 2>&1 | head -40 | while IFS= read -r line; do echo "::error::$line"; done
           test -f "$RUNNER_TEMP/libloader.so"

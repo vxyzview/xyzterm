@@ -627,8 +627,7 @@ impl DetranslateHost for FsHost<'_> {
     fn recall_fd_path(&mut self, pid: i32, fd: i32, path: &mut Vec<u8>) -> bool {
         let bindings = self.bindings.get();
         let host = FdHost { bindings };
-        let recalled = recall_fd_path(&self.fd_paths, &host, pid, fd, path);
-        recalled
+        recall_fd_path(&self.fd_paths, &host, pid, fd, path)
     }
 }
 
