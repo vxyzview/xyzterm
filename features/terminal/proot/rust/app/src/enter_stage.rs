@@ -9,9 +9,9 @@
 use crate::exec_state::ExecState;
 use crate::guest_fs::GuestFs;
 use crate::heap_bridge;
+use crate::tracee_mem::{LiveMemory, SocketMemory, alloc_on_stack};
 use execve_enter_rs::ExecuteeEnterTracee;
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
-use mem_rs::{RemoteMemory, ShortRead};
 use reg_rs::Arch;
 use std::os::unix::ffi::OsStrExt;
 use syscall_enter_rs::{EnterEvent, EnterHost, translate_syscall_enter};
@@ -23,79 +23,6 @@ const PATH_MAX: usize = 4096;
 const O_ACCMODE: u64 = 3;
 const O_RDONLY: u64 = 0;
 
-/// The tracee's memory, by pid: whole buffers through `process_vm_readv(2)` /
-/// `process_vm_writev(2)`, words through `ptrace(2)`.
-struct LiveMemory {
-    pid: i32,
-}
-
-impl RemoteMemory for LiveMemory {
-    fn read_vm(&self, dest: &mut [u8], address: u64) -> Result<(), ShortRead> {
-        live_rs::read_vm(live_rs::LiveTracee { pid: self.pid }, address, dest)
-            .map_err(|_| ShortRead)
-    }
-
-    fn write_vm(&self, source: &[u8], address: u64) -> Result<(), ShortRead> {
-        live_rs::write_vm(live_rs::LiveTracee { pid: self.pid }, address, source)
-            .map_err(|_| ShortRead)
-    }
-
-    fn write_vectored(&self, sources: &[&[u8]], address: u64) -> Result<(), ShortRead> {
-        let mut offset = 0;
-        for source in sources {
-            self.write_vm(source, address + offset)?;
-            offset += source.len() as u64;
-        }
-        Ok(())
-    }
-
-    fn peek_word(&self, address: u64) -> Result<u64, i32> {
-        live_rs::peek_word(self.pid, address)
-    }
-
-    fn poke_word(&self, address: u64, value: u64) -> Result<(), i32> {
-        live_rs::poke_word(self.pid, address, value)
-    }
-
-    fn sizeof_word(&self) -> usize {
-        // The 64-bit ABIs of the product; a 32-bit tracee on a 64-bit kernel
-        // (is_32on64) is not modelled yet.
-        8
-    }
-
-    fn is_32on64(&self) -> bool {
-        false
-    }
-
-    fn page_size(&self) -> usize {
-        // SAFETY: sysconf(_SC_PAGE_SIZE) reads a constant.
-        let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-        if size > 0 { size as usize } else { 4096 }
-    }
-}
-
-impl aoxp_rs::RemoteMemory for LiveMemory {
-    fn read_data(&self, dest: &mut [u8], address: u64) -> Result<(), i32> {
-        mem_rs::read_data(self, address, dest)
-    }
-
-    fn read_string(&self, dest: &mut [u8], address: u64) -> Result<usize, i32> {
-        mem_rs::read_string(self, address, dest)
-    }
-
-    fn peek_word(&self, address: u64) -> Result<u64, i32> {
-        mem_rs::peek_word(self, address)
-    }
-
-    fn sizeof_word(&self) -> usize {
-        8
-    }
-
-    fn is_32on64_mode(&self) -> bool {
-        false
-    }
-}
-
 /// The enter stage of one translation.
 pub struct EnterStage<'a> {
     /// The guest name-space (`tracee->fs`).
@@ -104,6 +31,8 @@ pub struct EnterStage<'a> {
     pub exec: &'a mut ExecState,
     /// The emulated heap (`tracee->heap`).
     pub heap: &'a mut heap_rs::HeapState,
+    /// The translated socket paths (the C statics of `syscall/socket.c`).
+    pub sockets: &'a mut socket_rs::SocketTranslator,
     /// `tracee->extensions`.
     pub extensions: &'a mut ExtensionRegistry,
     /// The event state of the tracee.
@@ -146,27 +75,7 @@ impl EnterStage<'_> {
     /// `alloc_mem(tracee, size)`: a block below the stack pointer, which is
     /// lowered (0 on error, as the C).
     fn alloc(&mut self, size: usize) -> u64 {
-        let stack_pointer = self.regs.peek(false, Reg::StackPointer);
-        let original_stack_pointer = self.regs.peek(true, Reg::StackPointer);
-        // The x86_64 ABI's red zone; the other targets have none.
-        let red_zone = if stack_pointer == original_stack_pointer && self.arch == Arch::X86_64 {
-            128
-        } else {
-            0
-        };
-        match mem_rs::alloc_mem(
-            stack_pointer,
-            original_stack_pointer,
-            size as i64,
-            red_zone,
-            self.tracee.is_enter_stage(),
-        ) {
-            Ok(address) => {
-                self.regs.poke(Reg::StackPointer, address);
-                address
-            }
-            Err(_) => 0,
-        }
+        alloc_on_stack(self.regs, self.tracee, self.arch, size)
     }
 }
 
@@ -293,12 +202,13 @@ impl EnterHost for EnterStage<'_> {
     }
 
     fn handle_specific(&mut self, sysnum: i32) -> Option<i32> {
-        if sysnum == sysnum_rs::sysnum::Sysnum::brk as i32 {
+        use sysnum_rs::sysnum::Sysnum;
+        if sysnum == Sysnum::brk as i32 {
             self.brk_enter();
             return Some(0);
         }
-        // The per-syscall specific cases (mount, ptrace, wait, the socket
-        // family, ...) are not wired yet.
+        // The other specific cases (mount, ptrace, wait, the rest of the
+        // socket family, ...) are not wired yet.
         None
     }
 
@@ -415,6 +325,40 @@ impl EnterHost for EnterStage<'_> {
         // to keep the new program's registers.
         self.exec.skip_proot_loader = self.skip_proot_loader();
         status
+    }
+
+    fn socketcall_enter(&mut self, address: u64, size: u64, is_bind: bool) -> (i32, u64, u64) {
+        let temp_directory = path_temp_rs::get_temp_directory();
+        let temp_directory = temp_directory.to_string_lossy().into_owned();
+        let translated = {
+            let mut memory = SocketMemory {
+                pid: self.pid,
+                fs: &mut *self.fs,
+                regs: &mut *self.regs,
+                tracee: &mut *self.tracee,
+                arch: self.arch,
+            };
+            self.sockets.translate_socketcall_enter(
+                &mut memory,
+                address,
+                size as usize,
+                is_bind,
+                &temp_directory,
+            )
+        };
+        match translated {
+            // The C's 1: the address and size were rewritten.
+            Ok(Some(address)) => (1, address, socket_rs::SIZEOF_SOCKADDR_UN as u64),
+            Ok(None) => (0, address, size),
+            Err(status) => (status, address, size),
+        }
+    }
+
+    fn note_long_bind(&mut self) {
+        // The exit stage finishes this bind(2), see prepare_long_bind().
+        if self.sockets.pending_bind().is_some() {
+            self.request_sysexit();
+        }
     }
 
     fn note_error(&mut self, message: &str) {

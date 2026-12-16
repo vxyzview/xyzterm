@@ -8,6 +8,7 @@
 use crate::exec_state::ExecState;
 use crate::guest_fs::GuestFs;
 use crate::heap_bridge;
+use crate::tracee_mem::{LiveMemory, SocketMemory};
 use execve_exit_rs::ExecveExitTracee;
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use syscall_exit_rs::{ExitEvent, ExitHost, ExitReg, ExitRegs, ExitTracee, translate_syscall_exit};
@@ -28,54 +29,6 @@ fn bank_reg(reg: ExitReg) -> Reg {
     }
 }
 
-/// The memory of the tracee, by pid.
-struct LiveMemory {
-    pid: i32,
-}
-
-impl mem_rs::RemoteMemory for LiveMemory {
-    fn read_vm(&self, dest: &mut [u8], address: u64) -> Result<(), mem_rs::ShortRead> {
-        live_rs::read_vm(live_rs::LiveTracee { pid: self.pid }, address, dest)
-            .map_err(|_| mem_rs::ShortRead)
-    }
-
-    fn write_vm(&self, source: &[u8], address: u64) -> Result<(), mem_rs::ShortRead> {
-        live_rs::write_vm(live_rs::LiveTracee { pid: self.pid }, address, source)
-            .map_err(|_| mem_rs::ShortRead)
-    }
-
-    fn write_vectored(&self, sources: &[&[u8]], address: u64) -> Result<(), mem_rs::ShortRead> {
-        let mut offset = 0;
-        for source in sources {
-            self.write_vm(source, address + offset)?;
-            offset += source.len() as u64;
-        }
-        Ok(())
-    }
-
-    fn peek_word(&self, address: u64) -> Result<u64, i32> {
-        live_rs::peek_word(self.pid, address)
-    }
-
-    fn poke_word(&self, address: u64, value: u64) -> Result<(), i32> {
-        live_rs::poke_word(self.pid, address, value)
-    }
-
-    fn sizeof_word(&self) -> usize {
-        8
-    }
-
-    fn is_32on64(&self) -> bool {
-        false
-    }
-
-    fn page_size(&self) -> usize {
-        // SAFETY: sysconf(_SC_PAGE_SIZE) reads a constant.
-        let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-        if size > 0 { size as usize } else { 4096 }
-    }
-}
-
 /// The exit stage of one translation.
 pub struct ExitStage<'a> {
     /// The guest name-space (`tracee->fs`).
@@ -84,6 +37,8 @@ pub struct ExitStage<'a> {
     pub exec: &'a mut ExecState,
     /// The emulated heap (`tracee->heap`).
     pub heap: &'a mut heap_rs::HeapState,
+    /// The translated socket paths (the C statics of `syscall/socket.c`).
+    pub sockets: &'a mut socket_rs::SocketTranslator,
     /// `tracee->extensions`.
     pub extensions: &'a mut ExtensionRegistry,
     /// The event state of the tracee.
@@ -424,21 +379,36 @@ impl ExitHost for ExitStage<'_> {
         self.tracee.set_restart_how(syscall_rs::PTRACE_SYSCALL);
     }
 
-    fn socket_exit(&mut self, _sysnum: i32) -> i32 {
-        // The netlink socket emulation is not wired: the kernel's result is
-        // kept (the driver pokes whatever is returned).
-        self.syscall_result() as i32
+    fn socket_exit(&mut self, sysnum: i32) -> i32 {
+        use sysnum_rs::sysnum::Sysnum;
+        let result = self.syscall_result() as i32;
+        // The socket was bound to a temporary path, see prepare_long_bind().
+        if (sysnum == Sysnum::bind as i32 || sysnum == Sysnum::connect as i32)
+            && self.sockets.pending_bind().is_some()
+        {
+            let mut memory = SocketMemory {
+                pid: self.pid,
+                fs: &mut *self.fs,
+                regs: &mut *self.regs,
+                tracee: &mut *self.tracee,
+                arch: crate::runtime::HOST_ARCH,
+            };
+            return self.sockets.finish_socket_bind(&mut memory, result);
+        }
+        // The netlink socket bookkeeping is not wired: the kernel's result.
+        result
     }
 
-    fn translate_socketcall_exit(
-        &mut self,
-        _sock_addr: u64,
-        _size_addr: u64,
-        _max_size: u64,
-    ) -> i32 {
-        // The sockaddr detranslation (socket-rs) is not wired: 0 leaves the
-        // result alone.
-        0
+    fn translate_socketcall_exit(&mut self, sock_addr: u64, size_addr: u64, max_size: u64) -> i32 {
+        let mut memory = SocketMemory {
+            pid: self.pid,
+            fs: &mut *self.fs,
+            regs: &mut *self.regs,
+            tracee: &mut *self.tracee,
+            arch: crate::runtime::HOST_ARCH,
+        };
+        self.sockets
+            .translate_socketcall_exit(&mut memory, sock_addr, size_addr, max_size)
     }
 
     fn chroot_exit(&mut self) -> i32 {

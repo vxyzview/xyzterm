@@ -6,6 +6,7 @@ mod guest_fs;
 mod heap_bridge;
 mod original;
 mod runtime;
+mod tracee_mem;
 mod units;
 
 use std::ffi::OsString;

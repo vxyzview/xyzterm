@@ -250,6 +250,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "path-temp-rs"
+version = "0.1.0"
+
+[[package]]
 name = "pipe-shadow-rs"
 version = "0.1.0"
 
@@ -275,9 +279,11 @@ dependencies = [
  "path-canon-rs",
  "path-proc-rs",
  "path-string-rs",
+ "path-temp-rs",
  "reg-rs",
  "rlimit-rs",
  "shebang-rs",
+ "socket-rs",
  "syscall-enter-rs",
  "syscall-exit-rs",
  "syscall-rs",
@@ -320,6 +326,14 @@ name = "shebang-rs"
 version = "0.1.0"
 dependencies = [
  "aoxp-rs",
+]
+
+[[package]]
+name = "socket-rs"
+version = "0.1.0"
+dependencies = [
+ "path-rs",
+ "path-temp-rs",
 ]
 
 [[package]]

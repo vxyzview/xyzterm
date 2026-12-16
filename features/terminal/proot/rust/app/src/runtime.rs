@@ -51,6 +51,9 @@ pub struct Runtime {
     pub exec: std::collections::HashMap<i32, ExecState>,
     /// The emulated heap of each tracee (`tracee->heap`): a fork copies it.
     pub heaps: std::collections::HashMap<i32, heap_rs::HeapState>,
+    /// `socket_rs::SocketTranslator`: the C statics of `syscall/socket.c`
+    /// (aliases, renamed sockets, the pending bind).
+    pub sockets: socket_rs::SocketTranslator,
     /// `tracee->qemu`, from the CLI: the emulator command prefix.
     qemu: Option<Vec<String>>,
     /// `global_verbose_level`.
@@ -73,6 +76,7 @@ impl Default for Runtime {
             fs: std::collections::HashMap::new(),
             exec: std::collections::HashMap::new(),
             heaps: std::collections::HashMap::new(),
+            sockets: socket_rs::SocketTranslator::default(),
             qemu: None,
             verbose: 0,
             tracees: Tracees::default(),
@@ -485,6 +489,7 @@ impl SyscallHost for Runtime {
             fs,
             exec,
             heap,
+            sockets: &mut self.sockets,
             extensions: &mut self.extensions,
             tracee,
             regs,
@@ -513,6 +518,7 @@ impl SyscallHost for Runtime {
             fs,
             exec,
             heap,
+            sockets: &mut self.sockets,
             extensions: &mut self.extensions,
             tracee,
             regs,
@@ -795,6 +801,30 @@ mod tests {
             Some(ExitCode::SUCCESS)
         );
         assert_eq!(std::fs::read_to_string(&marker).unwrap(), "hi\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A Unix socket bound in the guest is created at the translated host
+    /// path: the bind and connect addresses go through the name-space.
+    #[test]
+    fn a_unix_socket_is_bound_at_the_translated_path() {
+        let dir = std::env::temp_dir().join(format!("proot-rs-socket-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = "import socket; s = socket.socket(socket.AF_UNIX); s.bind('/xyz/sock')";
+        assert_eq!(
+            run(&[
+                "proot",
+                "-r",
+                "/",
+                "-b",
+                &format!("{}:/xyz", dir.display()),
+                "python3",
+                "-c",
+                script
+            ]),
+            Some(ExitCode::SUCCESS)
+        );
+        assert!(dir.join("sock").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

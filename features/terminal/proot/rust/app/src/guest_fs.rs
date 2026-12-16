@@ -138,6 +138,13 @@ impl GuestFs {
         }
     }
 
+    /// `insort_binding3(tracee, ...)`: add a binding while running (the
+    /// socket translation makes symlinks it has to expose).
+    pub fn insort_binding3(&mut self, host_path: &[u8], guest_path: &[u8]) -> bool {
+        self.bindings.insort_binding3(host_path, guest_path);
+        true
+    }
+
     /// `translate_path(tracee, result, dir_fd, user_path, deref_final)`:
     /// the host path of a guest path.
     pub fn translate_path(
