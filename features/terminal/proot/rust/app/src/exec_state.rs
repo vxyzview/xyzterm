@@ -34,4 +34,7 @@ pub struct ExecState {
     pub qemu: Option<Vec<String>>,
     /// `tracee->heap->disabled`.
     pub heap_disabled: bool,
+    /// `tracee->opening_with_openat2`: this openat is the one PRoot made of
+    /// an openat2, so its descriptor is remembered too.
+    pub opening_with_openat2: bool,
 }

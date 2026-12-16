@@ -310,6 +310,23 @@ impl ExitHost for ExitStage<'_> {
 
     fn open_exit(&mut self, sysnum: i32) {
         let result = self.syscall_result();
+        // See translate_open_path(): remember the guest path the descriptor
+        // was opened through.
+        if let Some(guest_path) = self.fs.opened_guest_path.take()
+            && result >= 0
+        {
+            let fd_paths = std::rc::Rc::clone(&self.fs.fd_paths);
+            let mut fd_paths = fd_paths.borrow_mut();
+            let host = self.fs.host(self.pid);
+            eprintln!(
+                "DEBUG remember pid={} fd={} guest={:?}",
+                self.pid,
+                result,
+                String::from_utf8_lossy(&guest_path)
+            );
+            fd_paths.remember(&host, self.pid, result as i32, &guest_path);
+            eprintln!("DEBUG remembered count={}", fd_paths.count());
+        }
         if result < 0 {
             return;
         }

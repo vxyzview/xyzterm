@@ -64,6 +64,36 @@ jobs:
           done
           exit $status
 
+  loader:
+    name: The loader path (execve through libloader)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # The loader the C extracts from its own binary, built as the CMake
+      # build does (see src/main/cpp/CMakeLists.txt, build_loader).
+      - name: Build the loader for the host
+        run: |
+          cd features/terminal/proot/src/main/cpp
+          address=$(gcc -E -dM -DNO_LIBC_HEADER arch.h | awk '/^#define LOADER_ADDRESS / { print $3 }')
+          gcc -fPIC -ffreestanding -g0 -no-pie -static -nostdlib \
+            -Wl,-Ttext="$address",--rosegment,-z,noexecstack \
+            loader/loader.c loader/assembly.S -o "$RUNNER_TEMP/libloader.so"
+
+      # The runtime tests then go through the loader: execve builds the load
+      # script, the loader maps the program and its interpreter, and the
+      # exit stage patches the auxv and starts it.
+      - name: Test the app with the loader
+        working-directory: features/terminal/proot/rust/app
+        env:
+          PROOT_LOADER: ${{ runner.temp }}/libloader.so
+        run: cargo test --locked
+
   rust_anything:
     name: rust-anything units and app replay
     runs-on: ubuntu-latest

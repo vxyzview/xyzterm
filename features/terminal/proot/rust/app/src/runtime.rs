@@ -804,6 +804,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A descriptor opened through one of two guest paths to the same host
+    /// directory is reported through the one it was opened with, not the one
+    /// detranslation would pick.
+    #[test]
+    fn a_proc_fd_readlink_uses_the_opened_guest_path() {
+        let dir = std::env::temp_dir().join(format!("proot-rs-fdpath-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("f"), "").unwrap();
+        let bind = |guest: &str| format!("{}:{guest}", dir.display());
+        let script = "import os\n\
+                      fd = os.open('/abc/f', os.O_PATH)\n\
+                      link = os.readlink('/proc/self/fd/%d' % fd)\n\
+                      assert link == '/abc/f', link";
+        assert_eq!(
+            run(&[
+                "proot",
+                "-r",
+                "/",
+                "-b",
+                &bind("/xyz"),
+                "-b",
+                &bind("/abc"),
+                "python3",
+                "-c",
+                script
+            ]),
+            Some(ExitCode::SUCCESS)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A Unix socket bound in the guest is created at the translated host
     /// path: the bind and connect addresses go through the name-space.
     #[test]

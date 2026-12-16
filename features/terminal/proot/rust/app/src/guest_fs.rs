@@ -31,6 +31,9 @@ pub struct GuestFs {
     pub fd_paths: Rc<RefCell<FdPaths>>,
     /// `tracee->pid`: whose name-space this is.
     pub pid: i32,
+    /// `tracee->opened_guest_path`: the guest path of the open(2)-like
+    /// syscall being made, for the descriptor it returns to be remembered.
+    pub opened_guest_path: Option<Vec<u8>>,
     /// `tracee->exe` of each tracee, by pid: the guest path of the program
     /// it runs, for the `/proc/<pid>/exe` emulation.  The C keeps it on each
     /// `Tracee`; one table shared by the copied name-spaces keeps them in
@@ -87,6 +90,7 @@ impl GuestFs {
             bindings,
             cwd: cwd.to_vec(),
             fd_paths,
+            opened_guest_path: None,
             pid,
             exes: Rc::new(RefCell::new(BTreeMap::new())),
         }
@@ -103,6 +107,7 @@ impl GuestFs {
             bindings: self.bindings.clone(),
             cwd: self.cwd.clone(),
             fd_paths: Rc::clone(&self.fd_paths),
+            opened_guest_path: None,
             pid: child,
             exes: Rc::clone(&self.exes),
         }
@@ -512,7 +517,13 @@ impl DetranslateHost for FsHost<'_> {
     fn recall_fd_path(&mut self, pid: i32, fd: i32, path: &mut Vec<u8>) -> bool {
         let bindings = self.bindings.get();
         let host = FdHost { bindings };
-        recall_fd_path(&self.fd_paths, &host, pid, fd, path)
+        let recalled = recall_fd_path(&self.fd_paths, &host, pid, fd, path);
+        eprintln!(
+            "DEBUG recall pid={pid} fd={fd} path={:?} count={} -> {recalled}",
+            String::from_utf8_lossy(path),
+            self.fd_paths.count()
+        );
+        recalled
     }
 }
 

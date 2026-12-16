@@ -49,27 +49,27 @@ impl EnterStage<'_> {
     fn memory(&self) -> LiveMemory {
         LiveMemory { pid: self.pid }
     }
+    /// `deref_fd_link(tracee, guest_path, NULL)`: the guest path, rewritten
+    /// when it named a descriptor, or `None` when the C's call failed.
+    fn deref_fd_link(&mut self, mut guest_path: Vec<u8>) -> Option<Vec<u8>> {
+        use path_string_rs::FdPathHost;
 
-    /// `translate_brk_enter()`: the heap emulation, over the tracee's banks.
-    fn brk_enter(&mut self) {
-        self.heap.tracee.abi = 0;
-        self.heap.tracee.verbose = 0;
-        // The BSS is the last mapping of the program being executed.
-        self.heap.tracee.mappings = match &self.exec.load_info {
-            Some(execve_enter_rs::EnterLoadInfo::Loaded(load_info)) => load_info
-                .mappings
-                .iter()
-                .map(|mapping| heap_rs::Mapping {
-                    addr: mapping.addr,
-                    length: mapping.length,
-                })
-                .collect(),
-            _ => Vec::new(),
+        let fs = std::cell::RefCell::new(&mut *self.fs);
+        let pid = self.pid;
+        let substitute = |path: &mut Vec<u8>| -> Result<(), i32> {
+            fs.borrow_mut()
+                .host(pid)
+                .substitute_binding_guest(path)
+                .map(|_| ())
         };
-        self.heap.tracee.modified_sysnum = heap_rs::Sysnum::Brk;
-        let previous = heap_bridge::pull(self.regs, self.heap, self.exec.heap_disabled);
-        heap_rs::translate_brk_enter(self.heap);
-        self.exec.heap_disabled = heap_bridge::push(self.regs, self.heap, previous);
+        let detranslate = |referee: &mut Vec<u8>, link: &[u8]| -> Result<(), i32> {
+            fs.borrow_mut()
+                .detranslate_path(pid, referee, Some(link))
+                .map(|_| ())
+        };
+        path_string_rs::deref_fd_link(&mut guest_path, None, substitute, detranslate)
+            .ok()
+            .map(|_| guest_path)
     }
 
     /// `alloc_mem(tracee, size)`: a block below the stack pointer, which is
@@ -201,14 +201,9 @@ impl EnterHost for EnterStage<'_> {
         false
     }
 
-    fn handle_specific(&mut self, sysnum: i32) -> Option<i32> {
-        use sysnum_rs::sysnum::Sysnum;
-        if sysnum == Sysnum::brk as i32 {
-            self.brk_enter();
-            return Some(0);
-        }
-        // The other specific cases (mount, ptrace, wait, the rest of the
-        // socket family, ...) are not wired yet.
+    fn handle_specific(&mut self, _sysnum: i32) -> Option<i32> {
+        // The remaining specific cases (mount, ptrace, wait, the rest of
+        // the socket family, ...) are not wired yet.
         None
     }
 
@@ -255,30 +250,71 @@ impl EnterHost for EnterStage<'_> {
         path: &[u8],
         reg: Reg,
         flags: u64,
-        _remember: bool,
+        remember: bool,
     ) -> i32 {
-        // The C keeps the guest path on the tracee to remember the descriptor
-        // at the exit stage; that bookkeeping is not ported yet, so the path
-        // is only translated and written back here.
+        eprintln!(
+            "DEBUG translate_open_path remember={remember} flags={flags:#x} path={:?}",
+            String::from_utf8_lossy(path)
+        );
+        self.fs.opened_guest_path = None;
         let deref_final = path_string_rs::open_derefs_final(flags);
-        let new_path = match self.fs.translate_path(self.pid, dirfd, path, deref_final) {
-            Ok(path) => path,
+
+        if !remember {
+            let new_path = match self.fs.translate_path(self.pid, dirfd, path, deref_final) {
+                Ok(path) => path,
+                Err(status) => return status,
+            };
+            return match EnterHost::set_sysarg_path(self, &new_path, reg) {
+                Ok(()) => 0,
+                Err(status) => status,
+            };
+        }
+
+        // Special case where the argument was NULL.
+        if path.is_empty() {
+            return 0;
+        }
+
+        let translated = match self
+            .fs
+            .translate_path_guest(self.pid, dirfd, path, deref_final)
+        {
+            Ok(translated) => translated,
             Err(status) => return status,
         };
-        match EnterHost::set_sysarg_path(self, &new_path, reg) {
-            Ok(()) => 0,
-            Err(status) => status,
+        let host_path = translated.host_path.into_bytes();
+        if let Err(status) = EnterHost::set_sysarg_path(self, &host_path, reg) {
+            return status;
         }
+
+        // Not remembering a descriptor is harmless.
+        if translated.guest_path.is_empty() {
+            return 0;
+        }
+
+        // Opened through "/proc/self/fd/<FD>", it refers to the same file as
+        // the descriptor <FD>.
+        let Some(guest_path) = self.deref_fd_link(translated.guest_path.into_bytes()) else {
+            return 0;
+        };
+
+        self.fs.opened_guest_path = Some(guest_path);
+        // The descriptor is only known at the exit stage.
+        self.request_sysexit();
+        0
     }
 
     fn is_open_path(&self, flags: u64) -> bool {
         path_string_rs::is_open_path(flags)
     }
 
-    fn take_opening_with_openat2(&mut self, _flags: u64) -> bool {
-        // The openat2 rewrite's flag is not on the tracee state yet; an
-        // O_PATH descriptor is still remembered through is_open_path().
-        false
+    fn take_opening_with_openat2(&mut self, flags: u64) -> bool {
+        // is_opening_with_openat2(flags, tracee->opening_with_openat2), then
+        // the flag is cleared: the C does this at each openat.
+        let opening =
+            path_string_rs::is_opening_with_openat2(flags, self.exec.opening_with_openat2);
+        self.exec.opening_with_openat2 = false;
+        opening
     }
 
     fn maybe_redirect_userns_file(&mut self, reg: Reg, flags: u64) {
@@ -359,6 +395,27 @@ impl EnterHost for EnterStage<'_> {
         if self.sockets.pending_bind().is_some() {
             self.request_sysexit();
         }
+    }
+
+    fn brk_enter(&mut self) {
+        self.heap.tracee.abi = 0;
+        self.heap.tracee.verbose = 0;
+        // The BSS is the last mapping of the program being executed.
+        self.heap.tracee.mappings = match &self.exec.load_info {
+            Some(execve_enter_rs::EnterLoadInfo::Loaded(load_info)) => load_info
+                .mappings
+                .iter()
+                .map(|mapping| heap_rs::Mapping {
+                    addr: mapping.addr,
+                    length: mapping.length,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        self.heap.tracee.modified_sysnum = heap_rs::Sysnum::Brk;
+        let previous = heap_bridge::pull(self.regs, self.heap, self.exec.heap_disabled);
+        heap_rs::translate_brk_enter(self.heap);
+        self.exec.heap_disabled = heap_bridge::push(self.regs, self.heap, previous);
     }
 
     fn note_error(&mut self, message: &str) {
