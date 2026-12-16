@@ -5,7 +5,9 @@
 //! [`ExitStage`] is the C's `Tracee` for one exit translation, split by what
 //! Rust can borrow together, as [`crate::enter_stage::EnterStage`] is.
 
+use crate::exec_state::ExecState;
 use crate::guest_fs::GuestFs;
+use execve_exit_rs::ExecveExitTracee;
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use syscall_exit_rs::{ExitEvent, ExitHost, ExitReg, ExitRegs, ExitTracee, translate_syscall_exit};
 use syscall_rs::{Reg, SyscallRegs, TraceeState};
@@ -77,6 +79,8 @@ impl mem_rs::RemoteMemory for LiveMemory {
 pub struct ExitStage<'a> {
     /// The guest name-space (`tracee->fs`).
     pub fs: &'a mut GuestFs,
+    /// The execve state (`tracee->load_info`, `new_exe`, ...).
+    pub exec: &'a mut ExecState,
     /// `tracee->extensions`.
     pub extensions: &'a mut ExtensionRegistry,
     /// The event state of the tracee.
@@ -240,16 +244,7 @@ impl ExitHost for ExitStage<'_> {
     }
 
     fn execve_exit(&mut self) {
-        // The exec bookkeeping (execve-exit-rs) is not wired yet.  What it
-        // must not do is restore the ORIGINAL registers over the new
-        // program's: after a successful execve(2) the kernel's are the ones
-        // to keep (the C's push is a no-op there).
-        if self.syscall_result() >= 0 {
-            self.tracee.set_restore_original_regs(false);
-            // Its descriptors opened with O_CLOEXEC were closed without
-            // close(2), see remember_fd_path().
-            self.fs.fd_paths.borrow_mut().forget(self.pid, -1);
-        }
+        execve_exit_rs::translate_execve_exit(self);
     }
 
     fn statx_exit(&mut self) -> i32 {
@@ -405,6 +400,166 @@ impl rlimit_rs::StackLimit for StackLimitOn<'_, '_> {
         let mut error = std::io::stderr();
         let _ =
             std::io::Write::write_fmt(&mut error, format_args!("proot info: vpid 1: {message}\n"));
+    }
+}
+
+/// The register names of the execve exit, in the syscall bank's names:
+/// `None` for the x86-only ones.  On arm64 the C's offset table aliases
+/// them to the first register (`RTLD_FINI` is x0 at program startup).
+fn execve_bank_reg(reg: reg_rs::Reg) -> Option<Reg> {
+    match reg {
+        reg_rs::Reg::Num => Some(Reg::Num),
+        reg_rs::Reg::Arg1 => Some(Reg::Arg1),
+        reg_rs::Reg::Arg2 => Some(Reg::Arg2),
+        reg_rs::Reg::Arg3 => Some(Reg::Arg3),
+        reg_rs::Reg::Arg4 => Some(Reg::Arg4),
+        reg_rs::Reg::Arg5 => Some(Reg::Arg5),
+        reg_rs::Reg::Arg6 => Some(Reg::Arg6),
+        reg_rs::Reg::Result => Some(Reg::Result),
+        reg_rs::Reg::StackPointer => Some(Reg::StackPointer),
+        reg_rs::Reg::InstrPointer => Some(Reg::InstructionPointer),
+        reg_rs::Reg::RtldFini | reg_rs::Reg::StateFlags | reg_rs::Reg::UserArg1 => None,
+    }
+}
+
+impl execve_exit_rs::ExecveExitRegs for ExitStage<'_> {
+    fn peek(&mut self, version: reg_rs::RegVersion, reg: reg_rs::Reg) -> u64 {
+        match execve_bank_reg(reg) {
+            Some(reg) => self.regs.peek(version == reg_rs::RegVersion::Original, reg),
+            // The C would alias it to the first register: read 0 rather
+            // than a wrong register.
+            None => 0,
+        }
+    }
+
+    fn poke(&mut self, reg: reg_rs::Reg, value: u64) -> bool {
+        match execve_bank_reg(reg) {
+            Some(reg) => {
+                self.regs.poke(reg, value);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn set_sysnum(&mut self, num: i32) {
+        self.regs.set_sysnum(num);
+    }
+
+    fn save_current_regs_as_original(&mut self) {
+        self.regs.save_current(true);
+    }
+}
+
+impl ExecveExitTracee for ExitStage<'_> {
+    fn regs(&mut self) -> &mut dyn execve_exit_rs::ExecveExitRegs {
+        self
+    }
+
+    fn skip_proot_loader(&self) -> bool {
+        self.exec.skip_proot_loader
+    }
+
+    fn set_restore_original_regs(&mut self, value: bool) {
+        self.tracee.set_restore_original_regs(value);
+    }
+
+    fn set_seen_execve(&mut self, value: bool) {
+        self.exec.seen_execve = value;
+    }
+
+    fn is_notification_ptraced_load_done(&self) -> bool {
+        // IS_NOTIFICATION_PTRACED_LOAD_DONE(): only an externally ptraced
+        // tracee has a proot event pending, and the registry's ptracee state
+        // is not reachable from a translation yet.
+        false
+    }
+
+    fn pid(&self) -> i32 {
+        self.pid
+    }
+
+    fn ptracer_has_trace_exec(&self) -> bool {
+        // as_ptracee.options & PTRACE_O_TRACEEXEC: no externally ptraced
+        // tracee is modelled yet.
+        false
+    }
+
+    fn kill_trap(&mut self) {
+        // SAFETY: kill(2) on our own tracee has no memory contract.
+        unsafe {
+            libc::kill(self.pid, libc::SIGTRAP);
+        }
+    }
+
+    fn bind_proc_pid_auxv(&mut self) -> Option<()> {
+        // The guest binding of /proc/<pid>/auxv (auxv-rs write and the
+        // binding table) is not wired yet.
+        None
+    }
+
+    fn forget_fd_paths(&mut self) {
+        self.fs.fd_paths.borrow_mut().forget(self.pid, -1);
+    }
+
+    fn unshare_netlink_fds_after_execve(&mut self) {
+        // The netlink descriptors of a tracee are not tracked yet.
+    }
+
+    fn commit_new_exe(&mut self) {
+        if let Some(new_exe) = self.exec.new_exe.clone() {
+            self.fs.set_exe(self.pid, &new_exe);
+        }
+    }
+
+    fn reset_heap(&mut self) {
+        // The heap emulation is not wired into the runtime yet.
+    }
+
+    fn mem_prepare_after_execve(&mut self) {
+        // Only the pokedata workaround of 32-bit kernels needs it.
+    }
+
+    fn transfer_load_script(&mut self) -> i32 {
+        let Some(execve_enter_rs::EnterLoadInfo::Loaded(load_info)) = self.exec.load_info.clone()
+        else {
+            return 0;
+        };
+        let params = load_script_transfer_rs::TransferParams {
+            stack_pointer: self.regs.peek(false, Reg::StackPointer),
+            word_size: 8,
+            is_32on64: false,
+            is_ptraced: false,
+            page_size: {
+                // SAFETY: sysconf(_SC_PAGE_SIZE) reads a constant.
+                let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+                if size > 0 { size as u64 } else { 4096 }
+            },
+        };
+        match load_script_transfer_rs::transfer_load_script(self, &load_info, params) {
+            Ok(_) => 0,
+            Err(status) => status,
+        }
+    }
+}
+
+impl load_script_transfer_rs::TraceeMemory for ExitStage<'_> {
+    fn poke_stack_pointer(&mut self, value: u64) {
+        self.regs.poke(Reg::StackPointer, value);
+    }
+
+    fn poke_userarg1(&mut self, value: u64) {
+        // USERARG_1 is SYSARG_1 (the first register) on every product ABI.
+        self.regs.poke(Reg::Arg1, value);
+    }
+
+    fn write_data(&mut self, address: u64, data: &[u8]) -> Result<(), i32> {
+        let memory = self.memory();
+        mem_rs::write_data(&memory, address, data)
+    }
+
+    fn keep_current_registers(&mut self) {
+        self.regs.save_current(true);
     }
 }
 

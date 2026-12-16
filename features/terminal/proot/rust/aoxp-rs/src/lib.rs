@@ -339,6 +339,23 @@ pub fn fetch_array_of_xpointers(
 /// `writev_data()`.
 pub type WriteData<'a> = &'a mut dyn FnMut(&dyn RemoteMemory, u64, &[u8]) -> Result<(), i32>;
 
+/// The size of the block `push_array_of_xpointers()` writes at the address the
+/// caller allocates: the pointer table and every modified pointee. The C
+/// computes it inside `push_array_of_xpointers()` before `alloc_mem()`.
+pub fn sizeof_array_of_xpointers(
+    array: &mut ArrayOfXPointers,
+    memory: &dyn RemoteMemory,
+) -> Result<usize, i32> {
+    let word = memory.sizeof_word();
+    let mut total_size = array.length() * word;
+    for i in 0..array.length() {
+        if array.xpointers[i].local.is_some() {
+            total_size += array.sizeof_xpointee(memory, i)?;
+        }
+    }
+    Ok(total_size)
+}
+
 /// `push_array_of_xpointers(array, reg)`: writes the modified pointees and
 /// the pointer table into the tracee's memory at `address`, and returns the
 /// address of the table.

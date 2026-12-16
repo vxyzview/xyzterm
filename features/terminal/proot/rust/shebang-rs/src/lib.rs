@@ -208,6 +208,14 @@ pub trait ExecContext {
     fn file(&mut self) -> &mut dyn ShebangFile;
 }
 
+/// The bytes of a C string buffer: up to its NUL.
+fn c_str(buffer: &[u8]) -> &[u8] {
+    &buffer[..buffer
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(buffer.len())]
+}
+
 /// Port of `expand_shebang()`: expand in argv the shebang of `user_path`, if
 /// any.
 ///
@@ -230,7 +238,8 @@ pub fn expand_shebang(
         let old_user_path = user_path.clone();
 
         // Extract into user_path and argument the shebang from host_path.
-        let shebang = extract_shebang(context.file(), host_path)?;
+        // The C buffer is a C string: open(2) stops at its NUL.
+        let shebang = extract_shebang(context.file(), c_str(host_path))?;
         let Some(shebang) = shebang else {
             break; // No more shebang.
         };
@@ -405,5 +414,76 @@ mod tests {
         let shebang = extract(&content).unwrap().unwrap();
         assert_eq!(shebang.user_path.len(), BINPRM_BUF_SIZE - 3);
         assert_eq!(shebang.argument, b"");
+    }
+
+    /// The `ExecContext` of the app: translate to "/host" + path and write it
+    /// into the caller's buffer, NUL-terminated, as the C's char[] is.
+    struct Context {
+        files: Files,
+    }
+
+    impl ExecContext for Context {
+        fn translate_and_check_exec(
+            &mut self,
+            host_path: &mut [u8],
+            user_path: &[u8],
+        ) -> Result<(), i32> {
+            // A rootfs join: "/host" is the root, the path is from it.
+            let mut host = b"/host".to_vec();
+            if !user_path.starts_with(b"/") {
+                host.push(b'/');
+            }
+            host.extend_from_slice(user_path);
+            host_path[..host.len()].copy_from_slice(&host);
+            host_path[host.len()] = 0;
+            Ok(())
+        }
+
+        fn file(&mut self) -> &mut dyn ShebangFile {
+            &mut self.files
+        }
+    }
+
+    /// The C's host_path is a PATH_MAX buffer: the bytes after the NUL are
+    /// stale, and open(2) stops at the NUL.
+    #[test]
+    fn a_shebang_is_expanded_over_a_buffer_bigger_than_the_path() {
+        use aoxp_rs::{StringPointee, XPointer};
+
+        let mut files = Files::default();
+        files.add(b"/host/script", b"#!/bin/sh -x\necho hi\n");
+        files.add(b"/host/bin/sh", b"");
+        let mut context = Context { files };
+
+        let mut array = ArrayOfXPointers::new();
+        array.xpointers.push(XPointer {
+            remote: 0x1000,
+            local: None,
+        });
+        array.xpointers.push(XPointer {
+            remote: 0,
+            local: None,
+        });
+        array.set_pointee(std::rc::Rc::new(StringPointee));
+        let mut argv = Some(array);
+
+        let mut host_path = vec![0u8; 4096];
+        let mut user_path = b"script".to_vec();
+        assert_eq!(
+            expand_shebang(&mut context, &mut host_path, &mut user_path, &mut argv),
+            Ok(1)
+        );
+        assert_eq!(user_path, b"/bin/sh");
+        let argv = argv.unwrap();
+        assert_eq!(argv.xpointers.len(), 4);
+        assert_eq!(
+            argv.xpointers[0].local.as_deref(),
+            Some(b"/bin/sh\0".as_slice())
+        );
+        assert_eq!(argv.xpointers[1].local.as_deref(), Some(b"-x\0".as_slice()));
+        assert_eq!(
+            argv.xpointers[2].local.as_deref(),
+            Some(b"script\0".as_slice())
+        );
     }
 }

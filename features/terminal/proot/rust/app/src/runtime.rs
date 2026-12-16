@@ -15,6 +15,7 @@ use std::ffi::CString;
 use std::process::ExitCode;
 
 use crate::enter_stage;
+use crate::exec_state::ExecState;
 use crate::exit_stage;
 use crate::guest_fs::GuestFs;
 use chain_rs::Chain;
@@ -45,6 +46,11 @@ pub struct Runtime {
     /// The guest file-system name-space of each tracee (`tracee->fs`), once
     /// the bindings are installed: a fork copies it, an execve keeps it.
     pub fs: std::collections::HashMap<i32, GuestFs>,
+    /// The execve state of each tracee (`tracee->load_info`, `new_exe`, ...):
+    /// a fork copies it, an execve fills it.
+    pub exec: std::collections::HashMap<i32, ExecState>,
+    /// `tracee->qemu`, from the CLI: the emulator command prefix.
+    qemu: Option<Vec<String>>,
     /// `global_verbose_level`.
     pub verbose: i32,
     /// `tracees`: every tracee, by pid (the handle the C side would see).
@@ -63,6 +69,8 @@ impl Default for Runtime {
         Runtime {
             arch: HOST_ARCH,
             fs: std::collections::HashMap::new(),
+            exec: std::collections::HashMap::new(),
+            qemu: None,
             verbose: 0,
             tracees: Tracees::default(),
             extensions: ExtensionRegistry::new(),
@@ -201,6 +209,7 @@ impl StartupHooks for Runtime {
         // (the raw -w value, canonicalized after this).
         let cwd = state.config.cwd.clone().unwrap_or_default();
         let pairs = state.config.user_bindings.clone();
+        self.qemu = state.config.qemu.clone();
         self.fs
             .insert(tracee, GuestFs::initialize(tracee, &pairs, cwd.as_bytes()));
         0
@@ -290,6 +299,10 @@ impl StartupHooks for Runtime {
                     fs.set_exe(child, exe.as_bytes());
                     self.fs.insert(child, fs);
                 }
+                if let Some(mut exec) = self.exec.remove(&tracee) {
+                    exec.qemu = self.qemu.clone();
+                    self.exec.insert(child, exec);
+                }
                 (0, false)
             }
             Err(errno) => {
@@ -339,6 +352,15 @@ impl EventRuntime for Runtime {
         if let Some(child_fs) = source {
             self.fs.insert(child, child_fs);
         }
+        if !self.exec.contains_key(&child)
+            && let Some(parent_exec) = self
+                .exec
+                .get(&parent)
+                .or_else(|| self.exec.values().next())
+                .cloned()
+        {
+            self.exec.insert(child, parent_exec);
+        }
     }
 
     fn tracee_freed(&mut self, pid: i32) {
@@ -346,6 +368,7 @@ impl EventRuntime for Runtime {
             fs.forget_exe(pid);
         }
         self.fs.remove(&pid);
+        self.exec.remove(&pid);
     }
 
     fn tracee_renamed(&mut self, from: i32, to: i32) {
@@ -353,6 +376,9 @@ impl EventRuntime for Runtime {
         // was; the leader's entry is gone, so is its name-space.
         if let Some(fs) = self.fs.remove(&from) {
             self.fs.insert(to, fs);
+        }
+        if let Some(exec) = self.exec.remove(&from) {
+            self.exec.insert(to, exec);
         }
     }
 
@@ -431,8 +457,14 @@ impl SyscallHost for Runtime {
             // would have no tracee->fs at all: leave the syscall alone.
             return 0;
         };
+        let qemu = self.qemu.clone();
+        let exec = self.exec.entry(pid).or_insert_with(|| ExecState {
+            qemu,
+            ..ExecState::default()
+        });
         let mut stage = enter_stage::EnterStage {
             fs,
+            exec,
             extensions: &mut self.extensions,
             tracee,
             regs,
@@ -451,8 +483,14 @@ impl SyscallHost for Runtime {
         let Some(fs) = self.fs.get_mut(&pid) else {
             return;
         };
+        let qemu = self.qemu.clone();
+        let exec = self.exec.entry(pid).or_insert_with(|| ExecState {
+            qemu,
+            ..ExecState::default()
+        });
         let mut stage = exit_stage::ExitStage {
             fs,
+            exec,
             extensions: &mut self.extensions,
             tracee,
             regs,
@@ -699,6 +737,31 @@ mod tests {
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "/\n");
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// A script is executed through its shebang: the enter stage rewrites
+    /// the execve into the interpreter with the script in argv.
+    #[test]
+    fn a_script_runs_through_its_shebang() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("proot-rs-shebang-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("hello.sh");
+        let marker = dir.join("ran");
+        std::fs::write(
+            &script,
+            format!("#!/bin/sh\necho hi > '{}'\n", marker.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(
+            run(&["proot", "-r", "/", script.to_str().unwrap()]),
+            Some(ExitCode::SUCCESS)
+        );
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), "hi\n");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// setrlimit(2) in the guest: PRoot raises its own stack soft limit to

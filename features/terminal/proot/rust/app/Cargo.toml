@@ -11,17 +11,22 @@ path = "src/main.rs"
 
 [dependencies]
 clap = "4"
+aoxp-rs = { path = "../aoxp-rs" }
 binding-rs = { path = "../binding-rs" }
 chain-rs = { path = "../chain-rs" }
 cli-rs = { path = "../cli-rs" }
 event-rs = { path = "../event-rs" }
+execve-enter-rs = { path = "../execve-enter-rs" }
+execve-exit-rs = { path = "../execve-exit-rs" }
 extension-rs = { path = "../extension-rs" }
 libc = "0.2"
 live-rs = { path = "../live-rs" }
+load-script-transfer-rs = { path = "../load-script-transfer-rs" }
 mem-rs = { path = "../mem-rs" }
 path-canon-rs = { path = "../path-canon-rs" }
 path-proc-rs = { path = "../path-proc-rs" }
 path-string-rs = { path = "../path-string-rs" }
+shebang-rs = { path = "../shebang-rs" }
 syscall-enter-rs = { path = "../syscall-enter-rs" }
 syscall-exit-rs = { path = "../syscall-exit-rs" }
 reg-rs = { path = "../reg-rs" }
