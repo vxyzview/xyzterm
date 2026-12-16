@@ -434,6 +434,18 @@ impl Bindings {
         0
     }
 
+    /// The pending half of `new_binding()`: add the binding to the table and
+    /// to the pending list, for `initialize_binding()` to canonicalize and
+    /// then insert in the guest and host lists. The host path is taken as
+    /// given (the caller resolves it, as `new_binding()` does with realpath).
+    pub fn insort_pending_binding(&mut self, host_path: &[u8], guest_path: &[u8]) -> usize {
+        let index = self.bindings.len();
+        self.bindings.push(Binding::new(host_path, guest_path));
+        self.freed.push(false);
+        self.insort_binding(Side::Pending, index);
+        index
+    }
+
     /// Port of `insort_binding3()` followed by `insort_binding2()`: create
     /// a binding and insert it in the guest and host lists, sorted so the
     /// longest path comes first. The index of the new binding is returned.

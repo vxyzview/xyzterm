@@ -8,20 +8,21 @@ pub const PATH_MAX: usize = 4096;
 
 /// Port of `chop_finality()`: drop a final "/" or "/.", so the path can be
 /// used as a binding key. An empty path and "/" keep their meaning.
+///
+/// Done on the string, not byte by byte: '/' and '.' are ASCII, so a UTF-8
+/// path can only end with them as whole characters, and slicing them off
+/// keeps every other byte unchanged (the C works on bytes; the result is the
+/// same, but non-ASCII bytes are not re-encoded).
 pub fn chop_finality(path: &str) -> String {
-    let bytes = path.as_bytes();
-    let length = bytes.len();
+    let length = path.len();
 
-    if length >= 2 && bytes[length - 2] == b'/' && bytes[length - 1] == b'.' {
-        bytes[..if length > 2 { length - 2 } else { 1 }].to_vec()
-    } else if length > 1 && bytes[length - 1] == b'/' {
-        bytes[..length - 1].to_vec()
+    if length >= 2 && path.ends_with("/.") {
+        path[..if length > 2 { length - 2 } else { 1 }].to_string()
+    } else if length > 1 && path.ends_with('/') {
+        path[..length - 1].to_string()
     } else {
-        bytes.to_vec()
+        path.to_string()
     }
-    .into_iter()
-    .map(char::from)
-    .collect()
 }
 
 /// Port of `join_paths()` for two or three paths (the C is variadic): the
@@ -1077,6 +1078,14 @@ pub fn translate_path_parent_of<T: Fn(i32, &[u8], bool) -> Result<Vec<u8>, i32>>
 #[cfg(test)]
 mod translate_tests {
     use super::*;
+
+    #[test]
+    fn chop_finality_keeps_non_ascii_bytes() {
+        // A byte-to-char round trip would re-encode these into different UTF-8.
+        assert_eq!(chop_finality("/mnt/café/"), "/mnt/café");
+        assert_eq!(chop_finality("/mnt/café/."), "/mnt/café");
+        assert_eq!(chop_finality("/会话/"), "/会话");
+    }
 
     #[test]
     fn the_cwd_is_covered_only_when_the_mount_covers_it() {

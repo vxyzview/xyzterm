@@ -334,6 +334,7 @@ where
         Err(status) => return ExitAction::UpdateResult(status),
     };
     let status = match detranslate_path(tracee, &mut old_path) {
+        Ok(status) if status < 0 => return ExitAction::UpdateResult(status),
         Ok(status) => status,
         Err(status) => return ExitAction::UpdateResult(status),
     };
@@ -359,6 +360,7 @@ where
         Err(status) => return ExitAction::UpdateResult(status),
     };
     let status = match detranslate_path(tracee, &mut new_path) {
+        Ok(status) if status < 0 => return ExitAction::UpdateResult(status),
         Ok(status) => status,
         Err(status) => return ExitAction::UpdateResult(status),
     };
@@ -508,6 +510,9 @@ where
     }
 
     let status = match detranslate_path(tracee, &mut referee, Some(&referer)) {
+        // The C breaks out with the negative status; treating it as 0 would
+        // resize the buffer to a huge length below.
+        Ok(status) if status < 0 => return ExitAction::UpdateResult(status),
         Ok(status) => status,
         Err(status) => return ExitAction::UpdateResult(status),
     };

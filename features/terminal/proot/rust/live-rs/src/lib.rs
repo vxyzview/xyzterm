@@ -409,6 +409,12 @@ pub fn read_vm(tracee: LiveTracee, address: u64, buffer: &mut [u8]) -> Result<()
     if result < 0 {
         return Err(libc_errno());
     }
+    // The C compares the status to the requested size: a short transfer (the
+    // remote range crossed an unmapped page) must take the word-by-word path,
+    // or a truncated path would be translated as if it were complete.
+    if result as usize != buffer.len() {
+        return Err(libc::EIO);
+    }
     Ok(())
 }
 
@@ -426,6 +432,10 @@ pub fn write_vm(tracee: LiveTracee, address: u64, buffer: &[u8]) -> Result<(), i
     let result = unsafe { libc::process_vm_writev(tracee.pid, &local, 1, &remote, 1, 0) };
     if result < 0 {
         return Err(libc_errno());
+    }
+    // A short write would leave part of the translated path unwritten (see read_vm).
+    if result as usize != buffer.len() {
+        return Err(libc::EIO);
     }
     Ok(())
 }

@@ -47,7 +47,10 @@ impl GuestFs {
         let mut bindings = Bindings::new();
         for (host, guest) in pairs {
             let guest = guest.as_deref().unwrap_or(host);
-            bindings.insort_binding3(host.as_bytes(), guest.as_bytes());
+            // The C's new_binding(): the binding waits in the pending list until
+            // initialize_binding() canonicalizes it (below), so it must not be
+            // inserted in the guest/host lists yet.
+            bindings.insort_pending_binding(host.as_bytes(), guest.as_bytes());
         }
 
         // initialize_bindings(): the last pending binding is "/", the one
