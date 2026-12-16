@@ -23,6 +23,13 @@ pub struct ExecState {
     pub ignore_loader_syscalls: bool,
     /// `tracee->seen_execve`.
     pub seen_execve: bool,
+    /// `tracee->execfn_addr`: the argv[0] pointer of the initial stack,
+    /// patched into AT_EXECFN (the kernel set it to the loader's path).
+    pub execfn_addr: u64,
+    /// `tracee->auxv_fd`: the descriptor of /proc/self/auxv, while open.
+    pub auxv_fd: Option<i32>,
+    /// `tracee->no_new_privs`: the guest asked for it.
+    pub no_new_privs: bool,
     /// `tracee->qemu`: the emulator command, from the CLI.
     pub qemu: Option<Vec<String>>,
     /// `tracee->heap->disabled`.

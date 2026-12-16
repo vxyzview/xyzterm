@@ -254,6 +254,7 @@ name = "proot"
 version = "0.1.0"
 dependencies = [
  "aoxp-rs",
+ "auxv-rs",
  "binding-rs",
  "chain-rs",
  "clap",
@@ -275,6 +276,7 @@ dependencies = [
  "syscall-enter-rs",
  "syscall-exit-rs",
  "syscall-rs",
+ "sysnum-rs",
  "tracee-registry-rs",
 ]
 

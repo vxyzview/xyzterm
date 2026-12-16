@@ -98,6 +98,26 @@ impl ExitStage<'_> {
         LiveMemory { pid: self.pid }
     }
 
+    /// Scan an auxv buffer of the tracee for `AT_EXECFN` and patch its value
+    /// to argv[0] (the loader temp file path is what the kernel wrote).
+    fn patch_execfn(&mut self, buffer: u64, length: u64) {
+        let entry_size = 2 * 8;
+        let mut offset = 0u64;
+        while offset + entry_size <= length {
+            let Ok(r#type) = self.peek_word(buffer + offset) else {
+                break;
+            };
+            if r#type == auxv_rs::port::AT_NULL {
+                break;
+            }
+            if r#type == auxv_rs::port::AT_EXECFN {
+                let _ = self.poke_word(buffer + offset + 8, self.exec.execfn_addr);
+                break;
+            }
+            offset += entry_size;
+        }
+    }
+
     fn notify(&mut self, event: ExtensionEvent) -> i32 {
         match self.extensions.get(self.pid, false) {
             Some(extensions) => extensions.notify(event, 0, 0),
@@ -295,7 +315,108 @@ impl ExitHost for ExitStage<'_> {
     }
 
     fn prctl_exit(&mut self) {
-        // The auxv and no_new_privs observation is not wired yet.
+        /// `PR_SET_NO_NEW_PRIVS`.
+        const PR_SET_NO_NEW_PRIVS: u64 = 38;
+        /// `PR_GET_AUXV` ("AUXV").
+        const PR_GET_AUXV: u64 = 0x4155_5856;
+
+        let option = self.regs.peek(true, Reg::Arg1);
+        if option == PR_SET_NO_NEW_PRIVS {
+            // A successful call implies arg2 == 1, the only value the
+            // kernel accepts.  Only the guest's own calls count: PRoot
+            // sets the real flag before the initial execve.
+            if self.exec.seen_execve && self.syscall_result() == 0 {
+                self.exec.no_new_privs = true;
+            }
+            return;
+        }
+        if option != PR_GET_AUXV {
+            return;
+        }
+        // Error or no execfn to fix: nothing to do.
+        let result = self.syscall_result();
+        if result < 0 || self.exec.execfn_addr == 0 {
+            return;
+        }
+        // If the auxv size exceeds the buffer argument, the kernel wrote
+        // nothing.
+        let buf_max = self.regs.peek(true, Reg::Arg3);
+        if result as u64 > buf_max {
+            return;
+        }
+        let buf_addr = self.regs.peek(true, Reg::Arg2);
+        self.patch_execfn(buf_addr, result as u64);
+    }
+
+    fn open_exit(&mut self, sysnum: i32) {
+        let result = self.syscall_result();
+        if result < 0 {
+            return;
+        }
+        if self.exec.execfn_addr == 0 {
+            return;
+        }
+        // Track /proc/self/auxv opens so read() results can be patched:
+        // needed on kernels < 6.4 where prctl(PR_GET_AUXV) is absent and
+        // callers read /proc/self/auxv directly.
+        let path_reg = if sysnum == sysnum_rs::sysnum::Sysnum::open as i32 {
+            Reg::Arg1
+        } else {
+            Reg::Arg2
+        };
+        let address = self.regs.peek(true, path_reg);
+        let mut path = vec![0u8; b"/proc/self/auxv".len()];
+        if mem_rs::read_string(&self.memory(), address, &mut path).is_err() {
+            return;
+        }
+        let path = &path[..path
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(path.len())];
+        if path != b"/proc/self/auxv" {
+            return;
+        }
+        self.exec.auxv_fd = Some(result as i32);
+        self.tracee.set_sysexit_pending(true);
+        self.tracee.set_restart_how(syscall_rs::PTRACE_SYSCALL);
+    }
+
+    fn read_exit(&mut self) {
+        let Some(auxv_fd) = self.exec.auxv_fd else {
+            return;
+        };
+        if self.exec.execfn_addr == 0 {
+            return;
+        }
+        let result = self.syscall_result();
+        if result == 0 || result < 0 {
+            return;
+        }
+        // The tracee's fd argument, from the ORIGINAL registers.
+        if self.regs.peek(true, Reg::Arg1) as i32 != auxv_fd {
+            return;
+        }
+        // close(2) is seen only when it happens to stop: this number may
+        // refer to another file by now.  The kernel reports
+        // "/proc/<PID>/auxv" for "/proc/self/auxv".
+        {
+            let mut link = Vec::new();
+            let host = self.fs.host(self.pid);
+            if path_string_rs::FdPathHost::readlink_proc_pid_fd(&host, self.pid, auxv_fd, &mut link)
+                .is_err()
+                || !link.starts_with(b"/proc/")
+                || !link.ends_with(b"/auxv")
+            {
+                self.exec.auxv_fd = None;
+                return;
+            }
+        }
+        let buf_addr = self.regs.peek(true, Reg::Arg2);
+        self.patch_execfn(buf_addr, result as u64);
+        // Stay in PTRACE_SYSCALL mode to intercept the next read(2) or
+        // close(2) of auxv_fd.
+        self.tracee.set_sysexit_pending(true);
+        self.tracee.set_restart_how(syscall_rs::PTRACE_SYSCALL);
     }
 
     fn socket_exit(&mut self, _sysnum: i32) -> i32 {
@@ -313,14 +434,6 @@ impl ExitHost for ExitStage<'_> {
         // The sockaddr detranslation (socket-rs) is not wired: 0 leaves the
         // result alone.
         0
-    }
-
-    fn open_exit(&mut self, _sysnum: i32) {
-        // The auxv tracking is not wired yet.
-    }
-
-    fn read_exit(&mut self) {
-        // The auxv patch is not wired yet.
     }
 
     fn chroot_exit(&mut self) -> i32 {
@@ -525,8 +638,12 @@ impl ExecveExitTracee for ExitStage<'_> {
         else {
             return 0;
         };
+        let stack_pointer = self.regs.peek(false, Reg::StackPointer);
+        // The C: execfn_addr = peek_word(stack_pointer + sizeof_word), the
+        // argv[0] pointer the kernel's AT_EXECFN does not have.
+        self.exec.execfn_addr = self.peek_word(stack_pointer + 8).unwrap_or(0);
         let params = load_script_transfer_rs::TransferParams {
-            stack_pointer: self.regs.peek(false, Reg::StackPointer),
+            stack_pointer,
             word_size: 8,
             is_32on64: false,
             is_ptraced: false,
