@@ -162,6 +162,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "heap-rs"
+version = "0.1.0"
+
+[[package]]
 name = "is_terminal_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -263,6 +267,7 @@ dependencies = [
  "execve-enter-rs",
  "execve-exit-rs",
  "extension-rs",
+ "heap-rs",
  "libc",
  "live-rs",
  "load-script-transfer-rs",

@@ -8,6 +8,7 @@
 
 use crate::exec_state::ExecState;
 use crate::guest_fs::GuestFs;
+use crate::heap_bridge;
 use execve_enter_rs::ExecuteeEnterTracee;
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use mem_rs::{RemoteMemory, ShortRead};
@@ -101,6 +102,8 @@ pub struct EnterStage<'a> {
     pub fs: &'a mut GuestFs,
     /// The execve state (`tracee->load_info`, `new_exe`, ...).
     pub exec: &'a mut ExecState,
+    /// The emulated heap (`tracee->heap`).
+    pub heap: &'a mut heap_rs::HeapState,
     /// `tracee->extensions`.
     pub extensions: &'a mut ExtensionRegistry,
     /// The event state of the tracee.
@@ -116,6 +119,28 @@ pub struct EnterStage<'a> {
 impl EnterStage<'_> {
     fn memory(&self) -> LiveMemory {
         LiveMemory { pid: self.pid }
+    }
+
+    /// `translate_brk_enter()`: the heap emulation, over the tracee's banks.
+    fn brk_enter(&mut self) {
+        self.heap.tracee.abi = 0;
+        self.heap.tracee.verbose = 0;
+        // The BSS is the last mapping of the program being executed.
+        self.heap.tracee.mappings = match &self.exec.load_info {
+            Some(execve_enter_rs::EnterLoadInfo::Loaded(load_info)) => load_info
+                .mappings
+                .iter()
+                .map(|mapping| heap_rs::Mapping {
+                    addr: mapping.addr,
+                    length: mapping.length,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        self.heap.tracee.modified_sysnum = heap_rs::Sysnum::Brk;
+        let previous = heap_bridge::pull(self.regs, self.heap, self.exec.heap_disabled);
+        heap_rs::translate_brk_enter(self.heap);
+        self.exec.heap_disabled = heap_bridge::push(self.regs, self.heap, previous);
     }
 
     /// `alloc_mem(tracee, size)`: a block below the stack pointer, which is
@@ -267,10 +292,13 @@ impl EnterHost for EnterStage<'_> {
         false
     }
 
-    fn handle_specific(&mut self, _sysnum: i32) -> Option<i32> {
-        // The C's default: the generic cases above are all there is to do.
-        // The per-syscall specific cases (execve, mount, ptrace, ...) are
-        // not wired yet.
+    fn handle_specific(&mut self, sysnum: i32) -> Option<i32> {
+        if sysnum == sysnum_rs::sysnum::Sysnum::brk as i32 {
+            self.brk_enter();
+            return Some(0);
+        }
+        // The per-syscall specific cases (mount, ptrace, wait, the socket
+        // family, ...) are not wired yet.
         None
     }
 

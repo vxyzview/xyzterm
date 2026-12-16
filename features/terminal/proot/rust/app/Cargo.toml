@@ -20,6 +20,7 @@ event-rs = { path = "../event-rs" }
 execve-enter-rs = { path = "../execve-enter-rs" }
 execve-exit-rs = { path = "../execve-exit-rs" }
 extension-rs = { path = "../extension-rs" }
+heap-rs = { path = "../heap-rs" }
 libc = "0.2"
 live-rs = { path = "../live-rs" }
 load-script-transfer-rs = { path = "../load-script-transfer-rs" }

@@ -3,6 +3,7 @@ mod enter_stage;
 mod exec_state;
 mod exit_stage;
 mod guest_fs;
+mod heap_bridge;
 mod original;
 mod runtime;
 mod units;

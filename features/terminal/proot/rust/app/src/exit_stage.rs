@@ -7,6 +7,7 @@
 
 use crate::exec_state::ExecState;
 use crate::guest_fs::GuestFs;
+use crate::heap_bridge;
 use execve_exit_rs::ExecveExitTracee;
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use syscall_exit_rs::{ExitEvent, ExitHost, ExitReg, ExitRegs, ExitTracee, translate_syscall_exit};
@@ -81,6 +82,8 @@ pub struct ExitStage<'a> {
     pub fs: &'a mut GuestFs,
     /// The execve state (`tracee->load_info`, `new_exe`, ...).
     pub exec: &'a mut ExecState,
+    /// The emulated heap (`tracee->heap`).
+    pub heap: &'a mut heap_rs::HeapState,
     /// `tracee->extensions`.
     pub extensions: &'a mut ExtensionRegistry,
     /// The event state of the tracee.
@@ -260,7 +263,9 @@ impl ExitHost for ExitStage<'_> {
     }
 
     fn brk_exit(&mut self) {
-        // The heap state is not tracked by the live runtime yet.
+        let previous = heap_bridge::pull(self.regs, self.heap, self.exec.heap_disabled);
+        heap_rs::translate_brk_exit(self.heap);
+        self.exec.heap_disabled = heap_bridge::push(self.regs, self.heap, previous);
     }
 
     fn execve_exit(&mut self) {
@@ -626,7 +631,9 @@ impl ExecveExitTracee for ExitStage<'_> {
     }
 
     fn reset_heap(&mut self) {
-        // The heap emulation is not wired into the runtime yet.
+        // A new process has no heap (the C zeroes it).
+        self.heap.tracee.heap = heap_rs::Heap::default();
+        self.exec.heap_disabled = false;
     }
 
     fn mem_prepare_after_execve(&mut self) {

@@ -49,6 +49,8 @@ pub struct Runtime {
     /// The execve state of each tracee (`tracee->load_info`, `new_exe`, ...):
     /// a fork copies it, an execve fills it.
     pub exec: std::collections::HashMap<i32, ExecState>,
+    /// The emulated heap of each tracee (`tracee->heap`): a fork copies it.
+    pub heaps: std::collections::HashMap<i32, heap_rs::HeapState>,
     /// `tracee->qemu`, from the CLI: the emulator command prefix.
     qemu: Option<Vec<String>>,
     /// `global_verbose_level`.
@@ -70,6 +72,7 @@ impl Default for Runtime {
             arch: HOST_ARCH,
             fs: std::collections::HashMap::new(),
             exec: std::collections::HashMap::new(),
+            heaps: std::collections::HashMap::new(),
             qemu: None,
             verbose: 0,
             tracees: Tracees::default(),
@@ -361,6 +364,17 @@ impl EventRuntime for Runtime {
         {
             self.exec.insert(child, parent_exec);
         }
+        // The C copies the heap (or shares it under CLONE_VM, which the
+        // registry's single heap per pid cannot tell apart yet).
+        if !self.heaps.contains_key(&child)
+            && let Some(parent_heap) = self
+                .heaps
+                .get(&parent)
+                .or_else(|| self.heaps.values().next())
+                .cloned()
+        {
+            self.heaps.insert(child, parent_heap);
+        }
     }
 
     fn tracee_freed(&mut self, pid: i32) {
@@ -369,6 +383,7 @@ impl EventRuntime for Runtime {
         }
         self.fs.remove(&pid);
         self.exec.remove(&pid);
+        self.heaps.remove(&pid);
     }
 
     fn tracee_renamed(&mut self, from: i32, to: i32) {
@@ -379,6 +394,9 @@ impl EventRuntime for Runtime {
         }
         if let Some(exec) = self.exec.remove(&from) {
             self.exec.insert(to, exec);
+        }
+        if let Some(heap) = self.heaps.remove(&from) {
+            self.heaps.insert(to, heap);
         }
     }
 
@@ -462,9 +480,11 @@ impl SyscallHost for Runtime {
             qemu,
             ..ExecState::default()
         });
+        let heap = self.heaps.entry(pid).or_insert_with(new_heap);
         let mut stage = enter_stage::EnterStage {
             fs,
             exec,
+            heap,
             extensions: &mut self.extensions,
             tracee,
             regs,
@@ -488,9 +508,11 @@ impl SyscallHost for Runtime {
             qemu,
             ..ExecState::default()
         });
+        let heap = self.heaps.entry(pid).or_insert_with(new_heap);
         let mut stage = exit_stage::ExitStage {
             fs,
             exec,
+            heap,
             extensions: &mut self.extensions,
             tracee,
             regs,
@@ -515,6 +537,18 @@ impl SyscallHost for Runtime {
     fn kernel_cancels_voided_syscall(&self) -> bool {
         syscall_rs::kernel_cancels_voided_syscall(syscall_rs::SYSCALL_AVOIDER)
     }
+}
+
+/// The heap of a new tracee: the host's page size for its lazy
+/// `heap_offset` initialisation.
+fn new_heap() -> heap_rs::HeapState {
+    let mut heap = heap_rs::HeapState::new(heap_rs::Tracee::new(0));
+    // SAFETY: sysconf(_SC_PAGE_SIZE) reads a constant.
+    let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    if page_size > 0 {
+        heap.page_size = Some(page_size as u64);
+    }
+    heap
 }
 
 /// Run the guest command through the Rust runtime, or `None` when the C
