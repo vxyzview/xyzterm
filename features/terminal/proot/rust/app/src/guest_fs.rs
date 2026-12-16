@@ -131,6 +131,104 @@ impl GuestFs {
             .unwrap_or_else(|| b"/".to_vec())
     }
 
+    /// `apply_emulated_chroot()`: the kernel never makes the guest's
+    /// chroot(2) -- the kernel gets host paths, which it would look up from
+    /// the new root. The new root becomes the root binding of a name-space
+    /// of this tracee's own; the bindings below it stay at their paths from
+    /// there, the others can't be reached anymore. When `permitted` is
+    /// false, the path is only checked, as the kernel does first, and the
+    /// call fails with -EPERM. Returns the C's status.
+    pub fn apply_chroot(&mut self, new_root: &[u8], permitted: bool) -> Result<(), i32> {
+        use std::os::unix::ffi::OsStrExt;
+
+        // The kernel rejects an empty path.
+        if new_root.is_empty() {
+            return Err(-2); // -ENOENT
+        }
+
+        let old_cwd = String::from_utf8_lossy(&self.cwd).into_owned();
+        let user_path = String::from_utf8_lossy(new_root).into_owned();
+
+        // Canonicalize the guest path, as the guest paths of the bindings
+        // are, so that it compares with them.
+        let new_root_guest = {
+            let mut host = self.host(self.pid);
+            path_canon_rs::guest_canonicalize(&mut host, &old_cwd, &user_path)?
+        };
+
+        let new_root_host = self.translate_path(self.pid, -100, new_root_guest.as_bytes(), true)?;
+        let new_root_host = std::fs::canonicalize(std::ffi::OsStr::from_bytes(&new_root_host))
+            .map_err(|error| -error.raw_os_error().unwrap_or(2))?;
+        let metadata = std::fs::metadata(&new_root_host)
+            .map_err(|error| -error.raw_os_error().unwrap_or(2))?;
+        if !metadata.is_dir() {
+            return Err(-20); // -ENOTDIR
+        }
+
+        // The kernel checks the permission to search the new root before
+        // the privilege.
+        if !permitted {
+            let root =
+                std::ffi::CString::new(new_root_host.as_os_str().as_bytes()).map_err(|_| -22)?;
+            // SAFETY: root is a valid NUL-terminated string.
+            return if unsafe { libc::access(root.as_ptr(), libc::X_OK) } < 0 {
+                Err(-std::io::Error::last_os_error().raw_os_error().unwrap_or(13))
+            } else {
+                Err(-1) // -EPERM
+            };
+        }
+
+        // Nothing changes when the new root is the current one.
+        if self.root() == new_root_host.as_os_str().as_bytes() {
+            return Ok(());
+        }
+
+        // The working directory, as a host path.
+        let cwd_host = self.translate_path(self.pid, -100, &self.cwd.clone(), true)?;
+
+        // A binding below the new root moves along with it:
+        // "/new_root/proc" becomes "/proc".  The root is initialized first
+        // (initialize() takes the pending bindings from the end), then the
+        // moved ones in the guest list's order.
+        let length = new_root_guest.len();
+        let mut pairs: Vec<(String, Option<String>)> = Vec::new();
+        for binding in self.bindings.entries(Side::Guest) {
+            if path_proc_rs::compare_paths(new_root_guest.as_bytes(), &binding.guest.path)
+                != Comparison::Path1IsPrefix
+            {
+                continue;
+            }
+            let guest = &binding.guest.path[if length == 1 { 0 } else { length }..];
+            pairs.push((
+                String::from_utf8_lossy(&binding.host.path).into_owned(),
+                Some(String::from_utf8_lossy(guest).into_owned()),
+            ));
+        }
+        pairs.reverse();
+        pairs.push((
+            String::from_utf8_lossy(new_root_host.as_os_str().as_bytes()).into_owned(),
+            Some("/".to_string()),
+        ));
+
+        // The tables the C keeps outside the name-space stay.
+        let fd_paths = Rc::clone(&self.fd_paths);
+        let exes = Rc::clone(&self.exes);
+        let cwd = self.cwd.clone();
+        let mut new_fs = GuestFs::initialize(self.pid, &pairs, &cwd);
+        new_fs.fd_paths = fd_paths;
+        new_fs.exes = exes;
+
+        // The working directory stays, it's "/" once out of reach.
+        let mut cwd = cwd_host;
+        new_fs.cwd = match new_fs.detranslate_path(self.pid, &mut cwd, None) {
+            Ok(_) => cwd,
+            Err(_) => b"/".to_vec(),
+        };
+
+        *self = new_fs;
+        Ok(())
+    }
+
     /// The state lent to the ported path functions of the tracee @pid.
     pub fn host(&mut self, pid: i32) -> FsHost<'_> {
         FsHost {
@@ -630,6 +728,58 @@ mod tests {
             translated,
             [bytes(&tree.0), b"/rootfs/etc/hosts".to_vec()].concat()
         );
+    }
+
+    #[test]
+    fn a_chroot_keeps_the_bindings_below_the_new_root() {
+        let tree = TempTree::new();
+        let rootfs = bytes(&tree.dir("rootfs"));
+        let new_root = tree.dir("rootfs/newroot");
+        tree.dir("rootfs/newroot/sub");
+        tree.file("rootfs/newroot/etc/passwd");
+        let elsewhere = tree.dir("elsewhere");
+        tree.file("elsewhere/file");
+
+        let mut fs = GuestFs::initialize(
+            1,
+            &[
+                (
+                    String::from_utf8(rootfs.clone()).unwrap(),
+                    Some("/".to_string()),
+                ),
+                (
+                    String::from_utf8(bytes(&elsewhere)).unwrap(),
+                    Some("/newroot/mnt".to_string()),
+                ),
+            ],
+            b"/",
+        );
+        fs.set_exe(1, b"/bin/sh");
+        fs.cwd = b"/newroot/sub".to_vec();
+
+        fs.apply_chroot(b"/newroot", true).unwrap();
+
+        // The new root is the root binding ...
+        assert_eq!(fs.root(), bytes(&new_root));
+        // ... the binding below it moved along ...
+        let translated = fs.translate_path(1, AT_FDCWD, b"/mnt/file", true).unwrap();
+        use std::os::unix::ffi::OsStrExt;
+        assert_eq!(
+            translated,
+            std::fs::canonicalize(elsewhere.join("file"))
+                .unwrap()
+                .as_os_str()
+                .as_bytes()
+                .to_vec()
+        );
+        // ... the working directory stayed ...
+        assert_eq!(fs.cwd, b"/sub");
+        // ... and the tables outside the name-space are kept.
+        assert_eq!(fs.exes.borrow().get(&1), Some(&b"/bin/sh".to_vec()));
+
+        // A path that can't be searched is -EPERM when not permitted, and
+        // only checked otherwise.
+        assert_eq!(fs.apply_chroot(b"/", false), Err(-1));
     }
 
     #[test]

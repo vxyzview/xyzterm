@@ -429,9 +429,21 @@ impl ExitHost for ExitStage<'_> {
     }
 
     fn chroot_exit(&mut self) -> i32 {
-        // Guest chroot(2) is not emulated yet: the kernel's result stands
-        // (the enter stage asked it with "/", so it changed nothing).
-        self.syscall_result() as i32
+        let result = self.syscall_result() as i32;
+        // The kernel made chroot("/") instead, to tell whether the tracee
+        // may make chroot(2): see the enter stage.
+        if result != 0 && result != -libc::EPERM {
+            return result;
+        }
+        let address = self.regs.peek(true, Reg::Arg1);
+        let path = match self.read_path(address) {
+            Ok(path) => path,
+            Err(status) => return status,
+        };
+        match self.fs.apply_chroot(&path, result == 0) {
+            Ok(()) => 0,
+            Err(status) => status,
+        }
     }
 
     fn is_abi2(&self) -> bool {

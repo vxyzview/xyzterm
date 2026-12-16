@@ -53,13 +53,25 @@ jobs:
         working-directory: features/terminal/proot/rust
         run: |
           status=0
+          # A failure is an annotation, so it is visible without the logs.
+          annotate() {
+            local file="$1"; shift
+            echo "::error file=$file::$*"
+          }
           for manifest in */Cargo.toml; do
             dir=$(dirname "$manifest")
             echo "::group::$dir"
-            # A failure is an annotation, so it is visible without the logs.
-            (cd "$dir" && cargo test --locked) || { echo "::error file=$dir::cargo test failed"; status=1; }
-            (cd "$dir" && cargo fmt --check) || { echo "::error file=$dir::cargo fmt --check failed"; status=1; }
-            (cd "$dir" && cargo clippy --all-targets -- -D warnings) || { echo "::error file=$dir::cargo clippy failed"; status=1; }
+            out=$(cd "$dir" && cargo test --locked 2>&1) || {
+              annotate "$dir" "cargo test failed"
+              echo "$out" | grep -aE '^test .*FAILED|panicked at|^error(\[|:)' | head -8 | while IFS= read -r line; do annotate "$dir" "$line"; done
+              status=1
+            }
+            (cd "$dir" && cargo fmt --check) || { annotate "$dir" "cargo fmt --check failed"; status=1; }
+            out=$(cd "$dir" && cargo clippy --all-targets -- -D warnings 2>&1) || {
+              annotate "$dir" "cargo clippy failed"
+              echo "$out" | grep -aE '^error' | head -8 | while IFS= read -r line; do annotate "$dir" "$line"; done
+              status=1
+            }
             echo "::endgroup::"
           done
           exit $status
@@ -83,7 +95,8 @@ jobs:
           address=$(gcc -E -dM -DNO_LIBC_HEADER arch.h | awk '/^#define LOADER_ADDRESS / { print $3 }')
           gcc -fPIC -ffreestanding -g0 -no-pie -static -nostdlib \
             -Wl,-Ttext="$address",--rosegment,-z,noexecstack \
-            loader/loader.c loader/assembly.S -o "$RUNNER_TEMP/libloader.so"
+            loader/loader.c loader/assembly.S -o "$RUNNER_TEMP/libloader.so" 2>&1 | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+          test -f "$RUNNER_TEMP/libloader.so"
 
       # The runtime tests then go through the loader: execve builds the load
       # script, the loader maps the program and its interpreter, and the
