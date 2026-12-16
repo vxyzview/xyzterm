@@ -38,7 +38,7 @@ Tap the icon and you are in a shell. No code editor, no file manager, no extensi
 
 | | |
 |---|---|
-| **Real Debian Linux, no root** | A proot userspace rootfs per ABI (`arm`, `arm64`, `x86_64`, `x86`), bundled inside the APK and installed on first launch. No privileged binaries, no unlocked bootloader, no warranty voided. |
+| **Real Debian Linux, no root** | A proot userspace rootfs per ABI (`arm64`, `arm`), bundled inside the APK and installed on first launch. No privileged binaries, no unlocked bootloader, no warranty voided. |
 | **Full terminal emulator** | Configurable font, font size, cursor style, scrollback buffer and colors, with in-terminal scrollback search. |
 | **Extra-keys row** | ESC / CTRL / ALT / arrows / TAB / HOME / END / PGUP / PGDN one tap away, fully customizable in [Termux extra-keys JSON format](https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row) with live validation. |
 | **Hardware keyboard, mouse, gamepad** | Ctrl/Alt/Shift pass through, mouse reporting works in TUI apps, controller buttons map to Enter/Esc/Tab/Page keys. Default shortcuts are in [KEYBINDS.md](docs/KEYBINDS.md). |

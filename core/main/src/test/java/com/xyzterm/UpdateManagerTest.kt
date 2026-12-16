@@ -23,25 +23,14 @@ class UpdateManagerTest {
     }
 
     @Test
-    fun x86_64_devices_download_the_x86_64_asset() {
-        assertEquals(
-            "xyzterm-1.0.0-x86_64.apk",
-            updateApkName("1.0.0", arrayOf("x86_64", "x86")),
-        )
+    fun the_most_preferred_abi_wins() {
+        // SUPPORTED_ABIS is ordered: the first entry is the one the device prefers.
+        assertEquals("xyzterm-1.0.0-arm.apk", updateApkName("1.0.0", arrayOf("armeabi-v7a", "arm64-v8a")))
     }
 
     @Test
-    fun x86_devices_download_the_x86_asset() {
-        assertEquals("xyzterm-1.0.0-x86.apk", updateApkName("1.0.0", arrayOf("x86")))
-    }
-
-    @Test
-    fun the_most_preferred_abi_wins_over_a_translatable_one() {
-        // An x86_64 emulator that also advertises arm64 translation must get its native APK.
-        assertEquals(
-            "xyzterm-1.0.0-x86_64.apk",
-            updateApkName("1.0.0", arrayOf("x86_64", "x86", "arm64-v8a")),
-        )
+    fun unsupported_abis_download_nothing() {
+        assertEquals(null, updateApkName("1.0.0", arrayOf("x86_64", "x86")))
     }
 
     @Test

@@ -40,10 +40,6 @@ jobs:
             task: assembleArmRelease
           - abi: arm64
             task: assembleArm64Release
-          - abi: x86
-            task: assembleX86Release
-          - abi: x86_64
-            task: assembleX86_64Release
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -113,7 +109,7 @@ jobs:
           unzip -l "$apk" | grep "assets/terminal/" || true
           unzip -l "$apk" | grep -q "assets/terminal/rootfs-$abi.zip"
           unzip -l "$apk" | grep -q "assets/terminal/rootfs-$abi.tsv"
-          for other in arm arm64 x86 x86_64; do
+          for other in arm arm64; do
             if [ "$other" != "$abi" ] && unzip -l "$apk" | grep -q "assets/terminal/rootfs-$other.zip"; then
               echo "Wrong rootfs bundled in $apk" >&2
               exit 1
@@ -153,7 +149,7 @@ jobs:
       # Per-commit upload target: <version>-<commit>.apk so each build is distinct.
       - name: Rename APKs with version + commit
         run: |
-          for abi in arm arm64 x86 x86_64; do
+          for abi in arm arm64; do
             apk=$(find "apk/apk-$abi" -name '*.apk' | head -1)
             cp "$apk" "apk/xyzterm-${{ env.VERSION }}-${{ env.COMMIT_HASH }}-$abi.apk"
           done
@@ -167,7 +163,7 @@ jobs:
           VERSION: ${{ env.VERSION }}
           COMMIT_HASH: ${{ env.COMMIT_HASH }}
         run: |
-          for abi in arm arm64 x86 x86_64; do
+          for abi in arm arm64; do
             FILE="apk/xyzterm-$VERSION-$COMMIT_HASH-$abi.apk"
             RESP=$(curl -s -T "$FILE" \
               -u ":$PIXELDRAIN_API_KEY" \

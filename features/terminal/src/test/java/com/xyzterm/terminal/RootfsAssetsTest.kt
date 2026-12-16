@@ -16,13 +16,8 @@ class RootfsAssetsTest {
     }
 
     @Test
-    fun x86_64_device_selects_x86_64_asset() {
-        assertEquals(ROOTFS_X86_64, rootfsAssetForAbi(arrayOf("x86_64", "x86")))
-    }
-
-    @Test
-    fun x86_device_selects_x86_asset() {
-        assertEquals(ROOTFS_X86, rootfsAssetForAbi(arrayOf("x86")))
+    fun unsupported_abi_selects_nothing() {
+        assertNull(rootfsAssetForAbi(arrayOf("x86_64", "x86")))
     }
 
     @Test

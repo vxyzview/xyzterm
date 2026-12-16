@@ -30,15 +30,12 @@ internal val RELEASE_TAG = Regex("""^v?\d+\.\d+\.\d+(?:-[\w.]+)?$""")
 
 /** Matches the per-ABI names produced by android.yml and build-pixeldrain.yml. */
 internal fun updateApkName(version: String, supportedAbis: Array<String>): String? {
-    // First supported ABI wins: SUPPORTED_ABIS is ordered most-preferred first, and an emulator
-    // with arm translation must still get its native x86_64 APK.
+    // First supported ABI wins: SUPPORTED_ABIS is ordered most-preferred first.
     val abi =
         supportedAbis.firstNotNullOfOrNull { abi ->
             when {
                 abi.contains("arm64-v8a") -> "arm64"
-                abi == "x86_64" -> "x86_64"
                 abi.contains("armeabi") -> "arm"
-                abi == "x86" -> "x86"
                 else -> null
             }
         } ?: return null

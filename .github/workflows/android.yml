@@ -105,7 +105,7 @@ jobs:
 
       - name: Rename APKs with version
         run: |
-          for abi in arm arm64 x86 x86_64; do
+          for abi in arm arm64; do
             apk=$(find "app/build/outputs/apk/$abi/release" -name '*.apk' | head -1)
             mv "$apk" "app/xyzterm-${{ env.VERSION }}-$abi.apk"
           done
@@ -150,8 +150,8 @@ jobs:
           - The default Linux environment is now vanilla Debian (latest stable), replacing the previous Alpine Linux rootfs.
 
           ### Requirements and install
-          - Android 8.0+ (`minSdk 26`), `arm64-v8a`, `armeabi-v7a`, `x86_64` or `x86`.
-          - Install `xyzterm-__VERSION__-arm64.apk` (arm64), `xyzterm-__VERSION__-arm.apk` (armv7), `xyzterm-__VERSION__-x86_64.apk` (x86_64) or `xyzterm-__VERSION__-x86.apk` (x86). The Debian rootfs is bundled and staged locally on first launch; there is no download.
+          - Android 8.0+ (`minSdk 26`), `arm64-v8a` or `armeabi-v7a`.
+          - Install `xyzterm-__VERSION__-arm64.apk` (arm64) or `xyzterm-__VERSION__-arm.apk` (armv7). The Debian rootfs is bundled and staged locally on first launch; there is no download.
           - Coming from an older version? The 1.2.4 notes list the full feature and fix set.
 
           Licensed under GPL-3.0-or-later. Built from source on GitHub Actions.
@@ -159,14 +159,12 @@ jobs:
           # The heredoc is quoted to keep backticks literal; substitute the real
           # version afterwards so notes never advertise the previous release.
           sed -i "s/__VERSION__/${VERSION}/g" "$NOTES_FILE"
-          printf '\nBuilt from commit `%s`. APKs: `xyzterm-%s-arm.apk` (armv7), `xyzterm-%s-arm64.apk` (arm64), `xyzterm-%s-x86.apk` (x86) and `xyzterm-%s-x86_64.apk` (x86_64). F-Droid metadata: [fdroid/metadata/com.xyzterm.app.yml](fdroid/metadata/com.xyzterm.app.yml).\n' \
-            "${{ env.COMMIT_HASH }}" "${{ env.VERSION }}" "${{ env.VERSION }}" "${{ env.VERSION }}" "${{ env.VERSION }}" >> "$NOTES_FILE"
+          printf '\nBuilt from commit `%s`. APKs: `xyzterm-%s-arm.apk` (armv7) and `xyzterm-%s-arm64.apk` (arm64). F-Droid metadata: [fdroid/metadata/com.xyzterm.app.yml](fdroid/metadata/com.xyzterm.app.yml).\n' \
+            "${{ env.COMMIT_HASH }}" "${{ env.VERSION }}" "${{ env.VERSION }}" >> "$NOTES_FILE"
           # shellcheck disable=SC2086
           gh release create "$TAG" \
             "app/xyzterm-${{ env.VERSION }}-arm.apk" \
             "app/xyzterm-${{ env.VERSION }}-arm64.apk" \
-            "app/xyzterm-${{ env.VERSION }}-x86.apk" \
-            "app/xyzterm-${{ env.VERSION }}-x86_64.apk" \
             --title "xyzterm ${{ env.VERSION }}" \
             $PRERELEASE_FLAG \
             --notes-file "$NOTES_FILE" \
