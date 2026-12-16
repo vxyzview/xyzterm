@@ -554,6 +554,10 @@ fn new_heap() -> heap_rs::HeapState {
     if page_size > 0 {
         heap.page_size = Some(page_size as u64);
     }
+    // The C prefers mmap2(2) only when the ABI has it (the ABI_2 of a 32-bit
+    // tracee is not modelled, so the default ABI).
+    let mmap2 = sysnum_rs::port::detranslate_sysnum(0, sysnum_rs::sysnum::Sysnum::mmap2 as i32);
+    heap.mmap2_available = mmap2 as i64 != syscall_rs::SYSCALL_AVOIDER;
     heap
 }
 

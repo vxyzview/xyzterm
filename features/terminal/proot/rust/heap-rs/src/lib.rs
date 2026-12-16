@@ -194,6 +194,9 @@ pub struct HeapState {
     /// What `sysconf(_SC_PAGE_SIZE)` answers here, injected so the address
     /// computations are testable.
     pub page_size: Option<Word>,
+    /// Whether the ABI has `mmap2(2)`: `detranslate_sysnum(get_abi(tracee),
+    /// PR_mmap2) != SYSCALL_AVOIDER`. The C prefers it when it has one.
+    pub mmap2_available: bool,
     /// The tracee.
     pub tracee: Tracee,
 }
@@ -204,6 +207,7 @@ impl HeapState {
         HeapState {
             heap_offset: 0,
             page_size: None,
+            mmap2_available: true,
             tracee,
         }
     }
@@ -237,6 +241,7 @@ pub fn translate_brk_enter(state: &mut HeapState) {
 
     state.ensure_offset();
     let heap_offset = state.heap_offset;
+    let mmap2_available = state.mmap2_available;
     let tracee = &mut state.tracee;
 
     let new_brk_address = tracee.peek_reg(RegVersion::Current, Reg::SysArg1);
@@ -264,7 +269,11 @@ pub fn translate_brk_enter(state: &mut HeapState) {
         // I don't understand yet why mmap(2) fails (EFAULT) on
         // architectures that also have mmap2(2); the C prefers mmap2
         // unless its detranslation is SYSCALL_AVOIDER.
-        tracee.set_sysnum(Sysnum::Mmap2);
+        tracee.set_sysnum(if mmap2_available {
+            Sysnum::Mmap2
+        } else {
+            Sysnum::Mmap
+        });
         tracee.poke_reg(Reg::SysArg1, new_brk_address); // address
         tracee.poke_reg(Reg::SysArg2, heap_offset); // length
         tracee.poke_reg(Reg::SysArg3, PROT_READ_WRITE); // prot
@@ -391,6 +400,17 @@ mod tests {
             },
         ];
         state
+    }
+
+    #[test]
+    fn without_mmap2_the_heap_uses_mmap() {
+        let mut state = state();
+        state.mmap2_available = false;
+        state.tracee.poke_reg(Reg::SysArg1, 0);
+
+        translate_brk_enter(&mut state);
+
+        assert_eq!(state.tracee.modified_sysnum, Sysnum::Mmap);
     }
 
     #[test]
