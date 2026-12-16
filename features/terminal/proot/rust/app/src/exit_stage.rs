@@ -389,7 +389,7 @@ impl ExitHost for ExitStage<'_> {
             return;
         }
         let result = self.syscall_result();
-        if result == 0 || result < 0 {
+        if result <= 0 {
             return;
         }
         // The tracee's fd argument, from the ORIGINAL registers.
