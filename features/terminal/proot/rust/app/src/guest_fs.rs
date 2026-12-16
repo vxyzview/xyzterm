@@ -241,6 +241,18 @@ impl GuestFs {
         }
     }
 
+    /// Remember the guest path a descriptor was opened through: the C's
+    /// `fd_paths` update in `open_exit`, which needs the binding table to
+    /// translate the path back and the descriptor table mutably at once.
+    pub fn remember_fd_path(&mut self, pid: i32, fd: i32, guest_path: &[u8]) {
+        let host = FdHost {
+            bindings: &self.bindings,
+        };
+        self.fd_paths
+            .borrow_mut()
+            .remember(&host, pid, fd, guest_path);
+    }
+
     /// `insort_binding3(tracee, ...)`: add a binding while running (the
     /// socket translation makes symlinks it has to expose).
     pub fn insort_binding3(&mut self, host_path: &[u8], guest_path: &[u8]) -> bool {
@@ -616,11 +628,6 @@ impl DetranslateHost for FsHost<'_> {
         let bindings = self.bindings.get();
         let host = FdHost { bindings };
         let recalled = recall_fd_path(&self.fd_paths, &host, pid, fd, path);
-        eprintln!(
-            "DEBUG recall pid={pid} fd={fd} path={:?} count={} -> {recalled}",
-            String::from_utf8_lossy(path),
-            self.fd_paths.count()
-        );
         recalled
     }
 }

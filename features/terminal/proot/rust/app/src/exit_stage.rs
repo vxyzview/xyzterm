@@ -315,17 +315,8 @@ impl ExitHost for ExitStage<'_> {
         if let Some(guest_path) = self.fs.opened_guest_path.take()
             && result >= 0
         {
-            let fd_paths = std::rc::Rc::clone(&self.fs.fd_paths);
-            let mut fd_paths = fd_paths.borrow_mut();
-            let host = self.fs.host(self.pid);
-            eprintln!(
-                "DEBUG remember pid={} fd={} guest={:?}",
-                self.pid,
-                result,
-                String::from_utf8_lossy(&guest_path)
-            );
-            fd_paths.remember(&host, self.pid, result as i32, &guest_path);
-            eprintln!("DEBUG remembered count={}", fd_paths.count());
+            self.fs
+                .remember_fd_path(self.pid, result as i32, &guest_path);
         }
         if result < 0 {
             return;

@@ -252,10 +252,6 @@ impl EnterHost for EnterStage<'_> {
         flags: u64,
         remember: bool,
     ) -> i32 {
-        eprintln!(
-            "DEBUG translate_open_path remember={remember} flags={flags:#x} path={:?}",
-            String::from_utf8_lossy(path)
-        );
         self.fs.opened_guest_path = None;
         let deref_final = path_string_rs::open_derefs_final(flags);
 

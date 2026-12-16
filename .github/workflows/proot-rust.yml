@@ -64,6 +64,8 @@ jobs:
             out=$(cd "$dir" && cargo test --locked 2>&1) || {
               annotate "$dir" "cargo test failed"
               echo "$out" | grep -aE '^test .*FAILED|panicked at|^error(\[|:)' | head -8 | while IFS= read -r line; do annotate "$dir" "$line"; done
+              # The lines after each panic (assertion values) are what a fix needs.
+              echo "$out" | grep -a -A12 'panicked at' | head -120
               status=1
             }
             (cd "$dir" && cargo fmt --check) || { annotate "$dir" "cargo fmt --check failed"; status=1; }
