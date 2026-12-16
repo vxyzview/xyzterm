@@ -6,6 +6,10 @@ plugins {
     alias(libs.plugins.ktfmt)
 }
 
+// One number to bump per release; each ABI flavor gets a stable offset from it.
+// 1.1.5 shipped 23/24 on another line; never reuse a versionCode.
+private val BASE_VERSION_CODE = 27
+
 android {
     namespace = "com.xyzterm.app"
     compileSdk = 37
@@ -20,8 +24,7 @@ android {
         targetSdk = 37
 
         // versioning
-        // 1.1.5 shipped 23/24 on another line; never reuse a versionCode.
-        versionCode = 27
+        versionCode = BASE_VERSION_CODE
         versionName = "1.2.5"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -38,22 +41,22 @@ android {
     productFlavors {
         create("arm") {
             dimension = "abi"
-            versionCode = 27
+            versionCode = BASE_VERSION_CODE
             ndk { abiFilters += "armeabi-v7a" }
         }
         create("arm64") {
             dimension = "abi"
-            versionCode = 28
+            versionCode = BASE_VERSION_CODE + 1
             ndk { abiFilters += "arm64-v8a" }
         }
         create("x86") {
             dimension = "abi"
-            versionCode = 29
+            versionCode = BASE_VERSION_CODE + 2
             ndk { abiFilters += "x86" }
         }
         create("x86_64") {
             dimension = "abi"
-            versionCode = 30
+            versionCode = BASE_VERSION_CODE + 3
             ndk { abiFilters += "x86_64" }
         }
     }
