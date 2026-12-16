@@ -30,14 +30,18 @@ internal val RELEASE_TAG = Regex("""^v?\d+\.\d+\.\d+(?:-[\w.]+)?$""")
 
 /** Matches the per-ABI names produced by android.yml and build-pixeldrain.yml. */
 internal fun updateApkName(version: String, supportedAbis: Array<String>): String? {
+    // First supported ABI wins: SUPPORTED_ABIS is ordered most-preferred first, and an emulator
+    // with arm translation must still get its native x86_64 APK.
     val abi =
-        when {
-            supportedAbis.any { it.contains("arm64-v8a") } -> "arm64"
-            supportedAbis.any { it == "x86_64" } -> "x86_64"
-            supportedAbis.any { it.contains("arm") } -> "arm"
-            supportedAbis.any { it == "x86" } -> "x86"
-            else -> return null
-        }
+        supportedAbis.firstNotNullOfOrNull { abi ->
+            when {
+                abi.contains("arm64-v8a") -> "arm64"
+                abi == "x86_64" -> "x86_64"
+                abi.contains("armeabi") -> "arm"
+                abi == "x86" -> "x86"
+                else -> null
+            }
+        } ?: return null
     return "xyzterm-$version-$abi.apk"
 }
 
@@ -103,8 +107,6 @@ object UpdateManager {
     fun checkForUpdates(activity: Activity) {
         if (!Settings.check_for_update) return
         if (installedFromStore()) return
-        // No arm rootfs exists for x86 devices; don't offer an update we cannot install.
-        if (Build.SUPPORTED_ABIS.none { it.contains("arm") }) return
         val now = System.currentTimeMillis()
         if (now - Preference.getLong(LAST_UPDATE_CHECK_KEY, 0L) < UPDATE_INTERVAL_MS) return
         // Stamp optimistically so parallel opens don't stack checks; a failed

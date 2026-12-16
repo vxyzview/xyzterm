@@ -13,6 +13,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsProvider
 import android.util.Log
 import android.webkit.MimeTypeMap
+import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
@@ -132,10 +133,10 @@ class DocumentProvider : DocumentsProvider() {
     @Throws(FileNotFoundException::class)
     override fun deleteDocument(documentId: String) {
         val file = getFileForDocId(documentId)
-        // deleteRecursively() so a non-empty directory actually deletes instead of
-        // silently failing (file.delete() returns false on non-empty dirs).
-        val deleted = if (file.isDirectory) file.deleteRecursively() else file.delete()
-        if (!deleted) {
+        // The home root is the whole user data set; deleting it must not be possible by accident.
+        if (isHomeRoot(file)) throw FileNotFoundException("Refusing to delete the home root: $documentId")
+        // deleteSafely() so a symlinked folder loses only the link, never the target's contents.
+        if (!file.deleteSafely()) {
             throw FileNotFoundException("Failed to delete document with id $documentId")
         }
     }
@@ -157,27 +158,29 @@ class DocumentProvider : DocumentsProvider() {
         // name, to produce a match.
         val pending = LinkedList<File>()
         pending.add(parent)
+        val home = sandboxHomeDir().canonicalPath
+        // A symlink loop inside $HOME would otherwise re-list the same directory forever.
+        val visited = HashSet<String>()
         val normalizedQuery = query.lowercase(Locale.getDefault())
 
         val MAX_SEARCH_RESULTS = 50
         while (!pending.isEmpty() && result.count < MAX_SEARCH_RESULTS) {
             val file = pending.removeFirst()
             // Avoid directories outside the $HOME directory linked with symlinks (to avoid e.g. search
-            // through the whole SD card).
-            var isInsideHome: Boolean =
+            // through the whole SD card). The root itself canonicalizes to exactly $HOME.
+            val canonical =
                 try {
-                    file.canonicalPath.startsWith("${sandboxHomeDir().canonicalPath}${File.separator}")
+                    file.canonicalPath
                 } catch (e: IOException) {
                     // Fail closed: on canonicalization error, skip rather than search outside $HOME.
-                    false
+                    continue
                 }
-            if (isInsideHome) {
-                if (file.isDirectory) {
-                    file.listFiles()?.let { Collections.addAll(pending, *it) }
-                } else {
-                    if (file.name.lowercase(Locale.getDefault()).contains(normalizedQuery)) {
-                        includeFile(result, null, file)
-                    }
+            if (canonical != home && !canonical.startsWith("$home${File.separator}")) continue
+            if (file.isDirectory) {
+                if (visited.add(canonical)) file.listFiles()?.let { Collections.addAll(pending, *it) }
+            } else {
+                if (file.name.lowercase(Locale.getDefault()).contains(normalizedQuery)) {
+                    includeFile(result, null, file)
                 }
             }
         }
@@ -187,11 +190,14 @@ class DocumentProvider : DocumentsProvider() {
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
         return runCatching {
+                val home = sandboxHomeDir().canonicalPath
+                fun inHome(path: String) = path == home || path.startsWith("$home${File.separator}")
                 val parent = File(parentDocumentId).canonicalPath
                 val child = File(documentId).canonicalPath
                 // ponytail: canonical containment, not naive string prefix (a name like
-                // "homeX" would have matched the old prefix check).
-                child != parent && child.startsWith("$parent${File.separator}")
+                // "homeX" would have matched the old prefix check), and never outside home:
+                // ids are forgeable paths, so probing /data or symlink targets must answer false.
+                inHome(parent) && inHome(child) && child != parent && child.startsWith("$parent${File.separator}")
             }
             .getOrDefault(false)
     }
@@ -219,10 +225,9 @@ class DocumentProvider : DocumentsProvider() {
         } else if (file.canWrite()) {
             flags = flags or DocumentsContract.Document.FLAG_SUPPORTS_WRITE
         }
-        if (file.parentFile?.canWrite() == true) flags = flags or DocumentsContract.Document.FLAG_SUPPORTS_DELETE
-
-        val parentFile = file.parentFile
-        if (parentFile != null && parentFile.canWrite()) {
+        // The home root itself is not a user document: offering delete/rename on it would let a
+        // client wipe or strand the whole home with one call (see deleteDocument/renameDocument).
+        if (!isHomeRoot(file) && file.parentFile?.canWrite() == true) {
             flags = flags or DocumentsContract.Document.FLAG_SUPPORTS_DELETE
             flags = flags or DocumentsContract.Document.FLAG_SUPPORTS_RENAME
         }
@@ -244,6 +249,9 @@ class DocumentProvider : DocumentsProvider() {
     @Throws(FileNotFoundException::class)
     override fun renameDocument(documentId: String, displayName: String): String {
         val file = getFileForDocId(documentId)
+        // Renaming the home root would strand every file at local/<new name> while sandboxHomeDir()
+        // silently recreates an empty home.
+        if (isHomeRoot(file)) throw FileNotFoundException("Refusing to rename the home root: $documentId")
         val parent =
             file.parentFile ?: throw FileNotFoundException("Failed to rename root document with id $documentId")
 
@@ -288,8 +296,13 @@ class DocumentProvider : DocumentsProvider() {
                 if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                 else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
 
-            // No DONT_KILL_APP: let Android restart the process so the provider is registered.
-            context.packageManager.setComponentEnabledSetting(componentName, newState, 0)
+            // DONT_KILL_APP: the provider's enabled state is read fresh by the system on the next
+            // query, so there is no reason to kill the process (and every running shell with it).
+            context.packageManager.setComponentEnabledSetting(
+                componentName,
+                newState,
+                PackageManager.DONT_KILL_APP,
+            )
         }
 
         private const val ALL_MIME_TYPES = "*/*"
@@ -347,6 +360,12 @@ class DocumentProvider : DocumentsProvider() {
             }
             return f
         }
+
+        /** True when [file] resolves to the exposed home root itself, not a document inside it. */
+        private fun isHomeRoot(file: File): Boolean = runCatching {
+            file.canonicalPath == sandboxHomeDir().canonicalPath
+        }
+            .getOrDefault(false)
 
         private fun getMimeType(file: File): String {
             if (file.isDirectory) {

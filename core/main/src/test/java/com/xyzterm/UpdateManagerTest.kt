@@ -36,6 +36,15 @@ class UpdateManagerTest {
     }
 
     @Test
+    fun the_most_preferred_abi_wins_over_a_translatable_one() {
+        // An x86_64 emulator that also advertises arm64 translation must get its native APK.
+        assertEquals(
+            "xyzterm-1.0.0-x86_64.apk",
+            updateApkName("1.0.0", arrayOf("x86_64", "x86", "arm64-v8a")),
+        )
+    }
+
+    @Test
     fun prerelease_tags_are_still_newer_than_installed() {
         assertTrue(UpdateManager.isNewer("v1.1.0-rc1", "v1.0.7"))
         assertFalse(UpdateManager.isNewer("v1.0.7", "v1.1.0-rc1"))

@@ -73,6 +73,7 @@ fun AppBackupScreen(activity: SettingsActivity) {
                             // Snapshot current settings before any wipe so a failed
                             // restore can roll back instead of leaving them half-cleared.
                             val snapshot = Preference.getAll()
+                            var wiped = false
                             try {
                                 val type = object : TypeToken<Map<String, Any>>() {}.type
                                 val content = uri.toFileObject(true).readText()
@@ -104,6 +105,7 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                 }
 
                                 Preference.clearData()
+                                wiped = true
                                 coerced.forEach { (key, value) -> Preference.put(key, value) }
                                 // Device-bound values were never in the archive; keep this
                                 // device's own ones instead of letting clearData() wipe them.
@@ -123,14 +125,18 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                 toast(strings.import_successful)
                             } catch (e: Exception) {
                                 e.printStackTrace()
-                                // ponytail: roll back to the pre-restore snapshot so a
-                                // failed import doesn't leave settings half-wiped.
-                                Preference.clearData()
-                                snapshot.forEach { entry ->
-                                    val v = entry.value
-                                    if (v != null) Preference.put(entry.key, v)
+                                // ponytail: roll back to the pre-restore snapshot only if the
+                                // wipe actually started. A read/parse failure has nothing to
+                                // undo, and re-clearing would flip the app to defaults and risk
+                                // losing them if the process died before the async apply.
+                                if (wiped) {
+                                    Preference.clearData()
+                                    snapshot.forEach { entry ->
+                                        val v = entry.value
+                                        if (v != null) Preference.put(entry.key, v)
+                                    }
+                                    FeatureRegistry.syncToggles()
                                 }
-                                FeatureRegistry.syncToggles()
                                 toast(strings.import_failed)
                             }
                         }

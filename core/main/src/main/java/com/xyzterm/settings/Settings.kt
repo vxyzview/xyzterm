@@ -109,7 +109,7 @@ object Settings {
     var default_shell by CachedPreference("default_shell", "bash")
     var terminal_extra_keys by CachedPreference("terminal_extra_keys", DEFAULT_TERMINAL_EXTRA_KEYS)
     var current_lang: String by
-        CachedPreference("current_lang", application!!.resources.configuration.locales[0].language)
+        CachedPreference("current_lang", application!!.resources.configuration.locales[0].toLanguageTag())
 
     // Long settings
     var last_version_code by CachedPreference("last_version_code", -1L)

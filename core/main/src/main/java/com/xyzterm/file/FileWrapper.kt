@@ -118,11 +118,8 @@ class FileWrapper(var file: File) : FileObject {
 
     override suspend fun delete(): Boolean =
         withContext(Dispatchers.IO) {
-            return@withContext if (isDirectory()) {
-                file.deleteRecursively()
-            } else {
-                file.delete()
-            }
+            // deleteSafely() unlinks symlinks instead of recursing through them.
+            return@withContext file.deleteSafely()
         }
 
     override suspend fun toUri(): Uri =

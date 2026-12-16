@@ -46,6 +46,15 @@ fun File.createDirIfNot(): File {
     return this
 }
 
+/**
+ * Deletes this file or directory without following symlinks: a symlink is unlinked, never descended into, so deleting a
+ * shortcut cannot destroy its target's contents. Returns false when anything could not be deleted.
+ */
+fun File.deleteSafely(): Boolean {
+    if (java.nio.file.Files.isSymbolicLink(toPath()) || !isDirectory) return delete()
+    return listFiles()?.all { it.deleteSafely() } != false && delete()
+}
+
 suspend fun FileObject.createDirIfNot(): FileObject {
     if (exists().not()) {
         mkdirs()
