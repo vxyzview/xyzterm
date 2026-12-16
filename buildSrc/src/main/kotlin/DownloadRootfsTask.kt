@@ -24,6 +24,10 @@ private val TRIMMABLE =
     listOf(
         "usr/share/doc",
         "usr/share/info",
+        // man(1) is not installed, so the pages are dead weight.
+        "usr/share/man",
+        // The shell runs with LANG=C.UTF-8 by default; translated messages are opt-in via apt.
+        "usr/share/locale",
     )
 
 /**
@@ -53,18 +57,12 @@ abstract class DownloadRootfsTask : DefaultTask() {
 
     @get:OutputDirectory abstract val arm64AssetsDir: DirectoryProperty
 
-    @get:OutputDirectory abstract val x86AssetsDir: DirectoryProperty
-
-    @get:OutputDirectory abstract val x86_64AssetsDir: DirectoryProperty
-
     @TaskAction
     fun download() {
         val dirs =
             mapOf(
                 "arm" to armAssetsDir.get().asFile,
                 "arm64" to arm64AssetsDir.get().asFile,
-                "x86" to x86AssetsDir.get().asFile,
-                "x86_64" to x86_64AssetsDir.get().asFile,
             )
         val suite = debianSuite.get()
         val mirror = debianMirror.get().trimEnd('/')
@@ -75,11 +73,11 @@ abstract class DownloadRootfsTask : DefaultTask() {
         val verifyGpg = hasGpgv()
         val sudo = needsSudo()
 
-        // The four ABIs are independent bootstraps and this task dominates
+        // The ABIs are independent bootstraps and this task dominates
         // build time, so run them in parallel and propagate the first failure.
         val failure = AtomicReference<Throwable?>(null)
         val threads =
-            mapOf("arm" to "armhf", "arm64" to "arm64", "x86" to "i386", "x86_64" to "amd64")
+            mapOf("arm" to "armhf", "arm64" to "arm64")
                 .map { (abi, debianArch) ->
                     Thread {
                             try {
@@ -124,7 +122,21 @@ abstract class DownloadRootfsTask : DefaultTask() {
             mutableListOf<String>().apply {
                 if (sudo) add("sudo")
                 addAll(listOf("env", "DEBOOTSTRAP_DIR=${debootstrap.second.absolutePath}"))
-                addAll(listOf("sh", debootstrap.first.absolutePath, "--foreign", "--arch=$debianArch", "--include=starship"))
+                // minbase: only required packages plus apt. The default variant also
+                // ships "important" ones (systemd, udev, iproute2, cron, ...) that do
+                // nothing inside proot and cost ~46 MiB per ABI.
+                // Included on top: starship (the prompt), ca-certificates (apt over
+                // HTTPS; standard priority, so no variant ships it) and nano ($EDITOR).
+                addAll(
+                    listOf(
+                        "sh",
+                        debootstrap.first.absolutePath,
+                        "--foreign",
+                        "--arch=$debianArch",
+                        "--variant=minbase",
+                        "--include=starship,ca-certificates,nano",
+                    ),
+                )
             }
         // Without gpgv on the build host debootstrap cannot verify the signed
         // Release file; the mirror is still fetched over HTTPS.

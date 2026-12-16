@@ -60,14 +60,6 @@ app/src/arm64/assets/terminal/rootfs-arm64.zip
 app/src/arm64/assets/terminal/rootfs-arm64.tsv
 app/src/arm64/assets/terminal/rootfs-arm64.zip.part
 
-app/src/x86/assets/terminal/rootfs-x86.zip
-app/src/x86/assets/terminal/rootfs-x86.tsv
-app/src/x86/assets/terminal/rootfs-x86.zip.part
-
-app/src/x86_64/assets/terminal/rootfs-x86_64.zip
-app/src/x86_64/assets/terminal/rootfs-x86_64.tsv
-app/src/x86_64/assets/terminal/rootfs-x86_64.zip.part
-
 # Rust proot port build output
 /features/terminal/rust/target/
 

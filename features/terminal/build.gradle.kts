@@ -43,8 +43,6 @@ val downloadRootfs =
         stagingDir.set(layout.buildDirectory.dir("rootfs"))
         armAssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm/assets/terminal"))
         arm64AssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm64/assets/terminal"))
-        x86AssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/x86/assets/terminal"))
-        x86_64AssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/x86_64/assets/terminal"))
     }
 
 tasks.named("preBuild") { dependsOn(downloadRootfs) }

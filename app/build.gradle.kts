@@ -49,22 +49,10 @@ android {
             versionCode = BASE_VERSION_CODE + 1
             ndk { abiFilters += "arm64-v8a" }
         }
-        create("x86") {
-            dimension = "abi"
-            versionCode = BASE_VERSION_CODE + 2
-            ndk { abiFilters += "x86" }
-        }
-        create("x86_64") {
-            dimension = "abi"
-            versionCode = BASE_VERSION_CODE + 3
-            ndk { abiFilters += "x86_64" }
-        }
     }
     sourceSets {
         getByName("arm") { assets.directories.add("src/arm/assets") }
         getByName("arm64") { assets.directories.add("src/arm64/assets") }
-        getByName("x86") { assets.directories.add("src/x86/assets") }
-        getByName("x86_64") { assets.directories.add("src/x86_64/assets") }
     }
 
     androidResources {
