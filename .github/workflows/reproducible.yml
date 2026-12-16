@@ -23,10 +23,12 @@ on:
 jobs:
   verify-reproducibility:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -53,7 +55,7 @@ jobs:
 
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
 
       - name: Setup exact SDK versions (cmdline-tools, cmake, ndk)
         run: |
@@ -94,7 +96,7 @@ jobs:
       - name: Install Python Tools
         run: |
           python3 -m pip install --upgrade pip
-          pip install apksigcopier git+https://github.com/obfusk/reproducible-apk-tools.git
+          pip install apksigcopier git+https://github.com/obfusk/reproducible-apk-tools.git@9401d827a2404827ec3de6cb90a879d9fbd3f60d
 
       - name: Install apkdiff utility
         run: |
@@ -316,7 +318,7 @@ jobs:
 
       - name: Upload Diffoscope Report
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: diffoscope-report
           path: diffoscope-report/
