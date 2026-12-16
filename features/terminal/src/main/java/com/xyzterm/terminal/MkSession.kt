@@ -13,6 +13,7 @@ import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.settings.Settings
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -28,7 +29,9 @@ object MkSession {
             }
         // Suffix by the raw id so distinct ids that sanitize identically
         // (e.g. "a/b" vs "a_b") never share — and delete — each other's tmp dir.
-        return "${base}_${id.hashCode().toUInt().toString(36)}"
+        // clean is ASCII, so the char cap is also a byte cap: the result must stay a valid
+        // file name (255 bytes) even for a 255-byte cwd-derived id.
+        return "${base.take(200)}_${id.hashCode().toUInt().toString(36)}"
     }
 
     /** Everything the [TerminalSession] constructor needs, assembled off the main thread. */
@@ -85,7 +88,11 @@ object MkSession {
             tmpDir.deleteRecursively()
         }
 
-        tmpDir.mkdirs()
+        // Ignoring a failure here leaves PROOT_TMP_DIR pointing at a missing dir and every
+        // execve in the session fails; surface it instead.
+        if (!tmpDir.exists() && !tmpDir.mkdirs()) {
+            throw IOException("failed to create session tmp dir: ${tmpDir.absolutePath}")
+        }
 
         val envMap = SandboxEnv.build(context, tmpDir.absolutePath)
         envMap["WKDIR"] = workingDir
@@ -125,7 +132,9 @@ object MkSession {
             workingDir = workingDir,
             processCwd = localDir(context).absolutePath,
             shell = shell,
-            args = arrayOf("-c", *args),
+            // An empty argument list means an interactive shell (failsafe mode, or a command with no
+            // arguments): "sh -c" without a command string exits immediately.
+            args = if (args.isEmpty()) arrayOf() else arrayOf("-c", *args),
             env = env,
         )
     }
@@ -139,8 +148,11 @@ fun getPwd(
         return pendingWorkingDir
     }
 
-    if (context is Activity && context.intent.hasExtra("cwd")) {
-        return context.intent.getStringExtra("cwd").toString()
+    // A wrong-typed extra reads as null (Bundle.getString warns instead of throwing),
+    // so only a real string is used.
+    val intentCwd = if (context is Activity) context.intent.getStringExtra("cwd") else null
+    if (intentCwd != null) {
+        return intentCwd
     }
 
     return if (Settings.sandbox) {

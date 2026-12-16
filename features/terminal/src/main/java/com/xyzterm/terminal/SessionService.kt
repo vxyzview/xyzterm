@@ -53,7 +53,9 @@ class SessionService : Service() {
     private val sessionCreationMutex = Mutex()
     val sessionList = mutableStateListOf<String>()
     var currentSession = mutableStateOf("main")
-    var restorePending = false
+
+    // Written on Main, read from backup threads (hasActiveWork): volatile so they see it.
+    @Volatile var restorePending = false
     // The active shell is usable before the remaining saved shells finish building.
     private var activePublished = false
     private val restoreCallbacks = mutableListOf<() -> Unit>()
@@ -280,8 +282,8 @@ class SessionService : Service() {
     private val binder = SessionBinder()
     private val notificationManager by lazy { getSystemService(NotificationManager::class.java) }
 
-    /** True while shells are running or being restored — backups and restores must wait. */
-    fun hasActiveWork(): Boolean = restorePending || sessionList.isNotEmpty()
+    /** True while shells are running or being restored - backups and restores must wait. */
+    fun hasActiveWork(): Boolean = restorePending || sessions.isNotEmpty()
 
     /** Runs [callback] once the in-flight session restore has published, or immediately. */
     fun onRestored(callback: () -> Unit) {

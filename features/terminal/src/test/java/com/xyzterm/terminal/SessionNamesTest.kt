@@ -36,6 +36,12 @@ class SessionNamesTest {
     }
 
     @Test
+    fun rejects_overlong_name() {
+        assertFalse(isValidSessionName("a".repeat(MAX_SESSION_NAME_LENGTH + 1)))
+        assertTrue(isValidSessionName("a".repeat(MAX_SESSION_NAME_LENGTH)))
+    }
+
+    @Test
     fun accepts_ordinary_names() {
         assertTrue(isValidSessionName("main"))
         assertTrue(isValidSessionName("my project"))

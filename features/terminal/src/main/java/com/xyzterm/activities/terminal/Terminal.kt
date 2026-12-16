@@ -245,17 +245,25 @@ class Terminal : AppCompatActivity() {
             return
         }
 
+        // A wrong-typed extra reads as null (Bundle.getString warns instead of throwing).
         val pwd = intent.getStringExtra("cwd") ?: return
         terminalView.get() ?: return
 
-        val sessionId = File(pwd).name.takeIf { it.isNotBlank() } ?: return
-
-        // Already open for this directory: just switch to it.
+        val dirName = File(pwd).name
         val existing = binder.getSessionInfoByPwd(pwd)
         if (existing != null) {
             lifecycleScope.launch(Dispatchers.Main) { this@Terminal.changeSession(existing.id) }
             return
         }
+        // The id is the folder's base name, and createSession reuses an existing session with the
+        // same id: a different folder named "src" must not show the other "src" session's shell.
+        val baseId = dirName.takeIf { isValidSessionName(it) } ?: "session"
+        val sessionId =
+            if (binder.getSession(baseId) == null) {
+                baseId
+            } else {
+                "$baseId-${pwd.hashCode().toUInt().toString(36)}"
+            }
         // No shell attached yet: attachOrCreateSession creates one at this cwd
         // (getPwd reads the intent), so creating a second one here would leave a
         // stray session behind and attach the wrong one.

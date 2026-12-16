@@ -21,8 +21,10 @@ object UserBindings {
         val result = decodeUncached(json)
         synchronized(this) {
             if (cachedJson != json) {
-                cachedJson = json
+                // Result first, then its key: a reader that sees the new key is guaranteed to
+                // see the matching result (two independent volatile writes have no such order).
                 cachedResult = result
+                cachedJson = json
             }
         }
         return result

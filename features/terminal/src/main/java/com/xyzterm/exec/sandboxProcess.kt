@@ -54,8 +54,10 @@ private fun systemBindings(): List<Binding> {
     val built = buildSystemBindings()
     synchronized(sandboxProcessLock) {
         if (cachedSandboxFlag != flag) {
-            cachedSandboxFlag = flag
+            // Bindings first, then the flag: a reader that sees the new flag is guaranteed to
+            // see the matching bindings (two independent volatile writes have no such order).
             cachedSystemBindings = built
+            cachedSandboxFlag = flag
         }
     }
     return cachedSystemBindings
