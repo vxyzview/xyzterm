@@ -274,10 +274,23 @@ impl ExitHost for ExitStage<'_> {
         false
     }
 
-    fn setrlimit_exit(&mut self, _is_prlimit64: bool) -> i32 {
-        // The stack limit adjustment (rlimit-rs) is not wired: keep the
-        // kernel's result.
-        0
+    fn setrlimit_exit(&mut self, is_prlimit64: bool) -> i32 {
+        // The resource and the address of the new limit are the ORIGINAL
+        // registers: prlimit64's are SYSARG_2 and SYSARG_3, setrlimit's
+        // SYSARG_1 and SYSARG_2.
+        let (sysarg, next) = if is_prlimit64 {
+            (Reg::Arg2, Reg::Arg3)
+        } else {
+            (Reg::Arg1, Reg::Arg2)
+        };
+        let resource = self.regs.peek(true, sysarg);
+        let address = self.regs.peek(true, next);
+        rlimit_rs::translate_setrlimit_exit(
+            &mut StackLimitOn(self),
+            is_prlimit64,
+            resource,
+            address,
+        )
     }
 
     fn restart_enosys_syscall(&mut self) {
@@ -327,6 +340,71 @@ impl ExitHost for ExitStage<'_> {
 
     fn status(&self) -> i32 {
         self.tracee.status()
+    }
+}
+
+/// The stack-limit decision over this stage: the tracee's memory and
+/// PRoot's own limits.
+struct StackLimitOn<'a, 'b>(&'a mut ExitStage<'b>);
+
+impl rlimit_rs::StackLimit for StackLimitOn<'_, '_> {
+    fn peek_uint64(&mut self, address: u64) -> Result<u64, i32> {
+        let memory = self.0.memory();
+        mem_rs::peek_word(&memory, address)
+    }
+
+    fn peek_word(&mut self, address: u64) -> Result<u64, i32> {
+        let memory = self.0.memory();
+        mem_rs::peek_word(&memory, address)
+    }
+
+    fn is_32on64_mode(&self) -> bool {
+        false
+    }
+
+    fn prlimit64(
+        &mut self,
+        new_limit: Option<rlimit_rs::RLimit>,
+        old: Option<&mut rlimit_rs::RLimit>,
+    ) -> Result<(), i32> {
+        let new = new_limit.map(|limit| libc::rlimit64 {
+            rlim_cur: limit.rlim_cur,
+            rlim_max: limit.rlim_max,
+        });
+        let mut old_limit = libc::rlimit64 {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: prlimit64 reads the new limit and writes the old one
+        // through pointers that outlive the call.
+        let status = unsafe {
+            libc::prlimit64(
+                0,
+                libc::RLIMIT_STACK,
+                new.as_ref().map_or(std::ptr::null(), |limit| limit),
+                if old.is_some() {
+                    &mut old_limit
+                } else {
+                    std::ptr::null_mut()
+                },
+            )
+        };
+        if status < 0 {
+            return Err(-std::io::Error::last_os_error().raw_os_error().unwrap_or(1));
+        }
+        if let Some(old) = old {
+            *old = rlimit_rs::RLimit {
+                rlim_cur: old_limit.rlim_cur,
+                rlim_max: old_limit.rlim_max,
+            };
+        }
+        Ok(())
+    }
+
+    fn verbose(&self, message: &str) {
+        let mut error = std::io::stderr();
+        let _ =
+            std::io::Write::write_fmt(&mut error, format_args!("proot info: vpid 1: {message}\n"));
     }
 }
 

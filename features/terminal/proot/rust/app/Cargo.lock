@@ -228,6 +228,7 @@ dependencies = [
  "path-proc-rs",
  "path-string-rs",
  "reg-rs",
+ "rlimit-rs",
  "syscall-enter-rs",
  "syscall-exit-rs",
  "syscall-rs",
@@ -251,6 +252,10 @@ version = "0.1.0"
 
 [[package]]
 name = "replace-rs"
+version = "0.1.0"
+
+[[package]]
+name = "rlimit-rs"
 version = "0.1.0"
 
 [[package]]

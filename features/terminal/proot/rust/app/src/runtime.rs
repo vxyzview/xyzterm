@@ -531,6 +531,11 @@ mod tests {
 
     fn run(argv: &[&str]) -> Option<ExitCode> {
         let _live = LIVE.lock().unwrap_or_else(|poison| poison.into_inner());
+        run_unlocked(argv)
+    }
+
+    /// [`run`] without the lock, for a test that keeps it across its checks.
+    fn run_unlocked(argv: &[&str]) -> Option<ExitCode> {
         let argv: Vec<String> = argv.iter().map(|arg| arg.to_string()).collect();
         launch(&argv)
     }
@@ -694,5 +699,42 @@ mod tests {
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "/\n");
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// setrlimit(2) in the guest: PRoot raises its own stack soft limit to
+    /// the tracee's (the kernel bug workaround of rlimit-rs). The lock is
+    /// held across the check: the limit is this process's.
+    #[test]
+    fn a_guest_stack_limit_is_mirrored_on_proot() {
+        let _live = LIVE.lock().unwrap_or_else(|poison| poison.into_inner());
+        let mut before = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: getrlimit writes into our own struct.
+        assert_eq!(
+            unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut before) },
+            0
+        );
+        // What the tracee asks for: more than ours, within the hard limit.
+        let target = before
+            .rlim_max
+            .min(before.rlim_cur.saturating_add(64 * 1024 * 1024));
+        let target = (target / 1024) * 1024;
+        let script = format!("ulimit -s {}", target / 1024);
+        assert_eq!(
+            run_unlocked(&["proot", "-r", "/", "/bin/sh", "-c", &script]),
+            Some(ExitCode::SUCCESS)
+        );
+        let mut after = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: getrlimit writes into our own struct.
+        assert_eq!(
+            unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut after) },
+            0
+        );
+        assert!(after.rlim_cur >= target);
     }
 }

@@ -25,6 +25,7 @@ path-string-rs = { path = "../path-string-rs" }
 syscall-enter-rs = { path = "../syscall-enter-rs" }
 syscall-exit-rs = { path = "../syscall-exit-rs" }
 reg-rs = { path = "../reg-rs" }
+rlimit-rs = { path = "../rlimit-rs" }
 syscall-rs = { path = "../syscall-rs" }
 tracee-registry-rs = { path = "../tracee-registry-rs" }
 
