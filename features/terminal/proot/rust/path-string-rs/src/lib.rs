@@ -416,7 +416,12 @@ pub fn recall_fd_path<H: FdPathHost>(
             continue;
         }
 
-        if entry.host != *path {
+        // The C compares C strings: the path may carry its NUL.
+        let path_len = path
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(path.len());
+        if entry.host != path[..path_len] {
             return false;
         }
 
@@ -1534,6 +1539,11 @@ mod fd_paths_tests {
         );
 
         let mut path = b"/host/data/file".to_vec();
+        assert!(recall_fd_path(&fd_paths, &host, 42, 3, &mut path));
+        assert_eq!(path, b"/data/file");
+
+        // The caller's path is the C's NUL-terminated buffer.
+        let mut path = b"/host/data/file\0".to_vec();
         assert!(recall_fd_path(&fd_paths, &host, 42, 3, &mut path));
         assert_eq!(path, b"/data/file");
     }

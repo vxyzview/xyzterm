@@ -836,7 +836,8 @@ fn detranslate_path_without_referer_closure_of<H: ExitHost>(
 
 /// No extension answers `READLINK_PROC_FD` here.
 fn no_proc_fd_extension(_proc_fd: &mut ProcFd) -> Result<(), i32> {
-    Err(-38) // -ENOSYS
+    // The C's notify_extensions() with no extension to handle the event: 0.
+    Ok(())
 }
 
 /// The `end:` label of `translate_syscall_exit()`.
@@ -1411,6 +1412,38 @@ mod tests {
             ),
             ExitAction::UpdateResult(-22)
         );
+    }
+
+    #[test]
+    fn a_proc_fd_readlink_without_extension_continues() {
+        // The C's notify_extensions() answers 0 with no extension: the
+        // readlink is not turned into an -ENOSYS.
+        let mut tracee = Tracee::default();
+        let mut memory = vec![0u8; 0x400];
+        memory[0x200..0x20f].copy_from_slice(b"/host/data/file");
+        memory[0x300..0x30f].copy_from_slice(b"/proc/123/fd/3\0");
+        tracee.memory = memory;
+        tracee.regs.original[index(ExitReg::Arg2)] = 0x200;
+        tracee.regs.original[index(ExitReg::Arg3)] = 128;
+        tracee.regs.modified[index(ExitReg::Arg1)] = 0x300;
+
+        let action = readlink_exit(
+            &mut tracee,
+            true,
+            15,
+            |_, _| None,
+            |pid, fd| {
+                assert_eq!((pid, fd), (123, 3));
+                Ok(b"/host/data/file".to_vec())
+            },
+            |_tracee, path, referer| {
+                assert_eq!(referer, Some(b"/proc/123/fd/3".as_slice()));
+                assert_eq!(path.as_slice(), b"/host/data/file\0");
+                Ok(0)
+            },
+            no_proc_fd_extension,
+        );
+        assert_eq!(action, ExitAction::Done);
     }
 
     #[derive(Default)]
