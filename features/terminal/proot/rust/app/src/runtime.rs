@@ -27,6 +27,16 @@ use reg_rs::Arch;
 use syscall_rs::{ExtensionEvent, SyscallHost};
 use tracee_registry_rs::Tracees;
 
+/// The extensions a tracee's list holds: what the C keeps as Extension
+/// objects with their callbacks, one flag each.
+#[derive(Clone, Copy, Default)]
+pub struct ExtensionFlags {
+    /// -H, `hidden_files_callback`.
+    pub hidden_files: bool,
+    /// -L, `fix_symlink_size_callback`.
+    pub fix_symlink_size: bool,
+}
+
 /// The architecture of the host this binary runs on.
 pub const HOST_ARCH: Arch = if cfg!(target_arch = "aarch64") {
     Arch::Arm64
@@ -64,8 +74,9 @@ pub struct Runtime {
     /// The fake_id0 configuration of each tracee, by pid (the extension's
     /// `config` in the C's list).
     pub fake_id0: crate::extension_ctx::FakeId0Configs,
-    /// The tracees whose extension list holds hidden files (-H), by pid.
-    pub hidden_files: std::collections::HashSet<i32>,
+    /// The extensions each tracee's list holds, by pid (the C's Extension
+    /// objects with their callbacks).
+    pub extension_flags: std::collections::HashMap<i32, ExtensionFlags>,
     /// The command `launch_process()` execs (the C's `tracee->exe`), for the
     /// execve help.
     exe: Option<String>,
@@ -86,7 +97,7 @@ impl Default for Runtime {
             tracees: Tracees::default(),
             extensions: ExtensionRegistry::new(),
             fake_id0: crate::extension_ctx::FakeId0Configs::new(),
-            hidden_files: std::collections::HashSet::new(),
+            extension_flags: std::collections::HashMap::new(),
             exe: None,
             chain: Chain::default(),
         }
@@ -222,7 +233,16 @@ impl StartupHooks for Runtime {
             // extension filters getdents(2) entries at the syscall exit (see
             // ExitStage::notify).
             ExtensionKind::HiddenFiles => {
-                self.hidden_files.insert(tracee);
+                self.extension_flags.entry(tracee).or_default().hidden_files = true;
+                0
+            }
+            // initialize_extension(tracee, fix_symlink_size_callback, NULL):
+            // the lstat(2) exit stage corrects the size of a link's stat.
+            ExtensionKind::FixSymlinkSize => {
+                self.extension_flags
+                    .entry(tracee)
+                    .or_default()
+                    .fix_symlink_size = true;
                 0
             }
         }
@@ -336,8 +356,8 @@ impl StartupHooks for Runtime {
                 if let Some(fake_id0) = self.fake_id0.remove(&tracee) {
                     self.fake_id0.insert(child, fake_id0);
                 }
-                if self.hidden_files.remove(&tracee) {
-                    self.hidden_files.insert(child);
+                if let Some(flags) = self.extension_flags.remove(&tracee) {
+                    self.extension_flags.insert(child, flags);
                 }
                 (0, false)
             }
@@ -410,8 +430,8 @@ impl EventRuntime for Runtime {
         }
         // inherit_extensions(): the child gets its own copy of every
         // extension of its parent.
-        if self.hidden_files.contains(&parent) {
-            self.hidden_files.insert(child);
+        if let Some(flags) = self.extension_flags.get(&parent).copied() {
+            self.extension_flags.entry(child).or_insert(flags);
         }
         // inherit_extensions(): fake_id0 asks for a copy of its config
         // (INHERIT_CHILD), so uid/gid changes in one process stay local.
@@ -432,7 +452,7 @@ impl EventRuntime for Runtime {
         self.exec.remove(&pid);
         self.heaps.remove(&pid);
         self.fake_id0.remove(&pid);
-        self.hidden_files.remove(&pid);
+        self.extension_flags.remove(&pid);
     }
 
     fn tracee_renamed(&mut self, from: i32, to: i32) {
@@ -450,8 +470,8 @@ impl EventRuntime for Runtime {
         if let Some(fake_id0) = self.fake_id0.remove(&from) {
             self.fake_id0.insert(to, fake_id0);
         }
-        if self.hidden_files.remove(&from) {
-            self.hidden_files.insert(to);
+        if let Some(flags) = self.extension_flags.remove(&from) {
+            self.extension_flags.insert(to, flags);
         }
     }
 
@@ -567,7 +587,7 @@ impl SyscallHost for Runtime {
             ..ExecState::default()
         });
         let heap = self.heaps.entry(pid).or_insert_with(new_heap);
-        let hidden_files = self.hidden_files.contains(&pid);
+        let extension_flags = self.extension_flags.get(&pid).copied().unwrap_or_default();
         let mut stage = exit_stage::ExitStage {
             fs,
             exec,
@@ -578,7 +598,7 @@ impl SyscallHost for Runtime {
             tracee,
             regs,
             chain: &mut self.chain,
-            hidden_files,
+            extension_flags,
             pid,
             verbose: self.verbose,
         };
@@ -796,6 +816,26 @@ mod tests {
             run(&["proot", "-H", "-r", "/", "/bin/sh", "-c", &visible]),
             Some(ExitCode::SUCCESS),
             "-H leaves the other entries listed"
+        );
+    }
+
+    /// -L: fix_symlink_size runs at the lstat exit of a symlink and patches
+    /// the stat buffer; the shell's test -L reads that buffer back, so a
+    /// wrong layout or size write would break it.
+    #[test]
+    fn a_symlink_is_seen_through_fix_symlink_size() {
+        let dir = std::env::temp_dir().join(format!("proot-fixlink-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let link = dir.join("link");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink("target", &link).unwrap();
+        let script = format!(
+            "test -L {link} && test \"$(readlink {link})\" = target",
+            link = link.display()
+        );
+        assert_eq!(
+            run(&["proot", "-L", "-r", "/", "/bin/sh", "-c", &script]),
+            Some(ExitCode::SUCCESS)
         );
     }
 

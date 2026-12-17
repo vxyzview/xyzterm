@@ -1894,6 +1894,8 @@ pub enum ExtensionKind {
     FakeId0,
     /// `hidden_files_callback`.
     HiddenFiles,
+    /// `fix_symlink_size_callback`.
+    FixSymlinkSize,
 }
 
 /// The extension to initialize for an option's request, and its CLI
@@ -1909,6 +1911,10 @@ pub fn extension_request_kind(
         ExtensionRequest::HiddenFiles => {
             ::core::option::Option::Some((ExtensionKind::HiddenFiles, ::core::option::Option::None))
         }
+        ExtensionRequest::FixSymlinkSize => ::core::option::Option::Some((
+            ExtensionKind::FixSymlinkSize,
+            ::core::option::Option::None,
+        )),
         _ => ::core::option::Option::None,
     }
 }

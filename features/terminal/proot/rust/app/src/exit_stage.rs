@@ -48,8 +48,8 @@ pub struct ExitStage<'a> {
     pub fake_id0: &'a mut crate::extension_ctx::FakeId0Configs,
     /// `tracee->chain`, the chained syscalls (hidden files reissue getdents).
     pub chain: &'a mut Chain,
-    /// Whether the hidden files extension (-H) is enabled for this tracee.
-    pub hidden_files: bool,
+    /// The extensions of this tracee's list (see [`ExtensionFlags`]).
+    pub extension_flags: crate::runtime::ExtensionFlags,
     /// The event state of the tracee.
     pub tracee: &'a mut dyn TraceeState,
     /// The registers.
@@ -122,7 +122,7 @@ impl ExitStage<'_> {
         // hidden_files_callback: at the exit of getdents(2)/getdents64(2) it
         // drops the .proot-prefixed entries from the buffer. (The chain exit
         // runs it too: a reissued getdents comes back through here.)
-        if self.hidden_files
+        if self.extension_flags.hidden_files
             && matches!(
                 event,
                 ExtensionEvent::SyscallExitEnd | ExtensionEvent::SyscallChainedExit
@@ -137,6 +137,14 @@ impl ExitStage<'_> {
             adapter.chain.chain = std::mem::take(adapter.stage.chain);
             let status = hidden_files_rs::handle_getdents(&mut adapter);
             *adapter.stage.chain = std::mem::take(&mut adapter.chain.chain);
+            if status != 0 {
+                return status;
+            }
+        }
+        // fix_symlink_size_callback: at the exit of a successful lstat(2) it
+        // patches the size of a link's stat buffer.
+        if self.extension_flags.fix_symlink_size && event == ExtensionEvent::SyscallExitEnd {
+            let status = fix_symlink_size_rs::handle_sysexit_end(self);
             if status != 0 {
                 return status;
             }
@@ -319,6 +327,57 @@ impl hidden_files_rs::GetdentsTracee for GetdentsAdapter<'_, '_> {
 
     fn chain_state(&mut self) -> &mut chain_rs::Tracee {
         &mut self.chain
+    }
+}
+
+impl fix_symlink_size_rs::SymlinkSizeTracee for ExitStage<'_> {
+    fn get_sysnum(&mut self, original: bool) -> i32 {
+        if original {
+            self.regs.original_sysnum()
+        } else {
+            self.regs.current_sysnum()
+        }
+    }
+
+    fn peek_reg(&mut self, bank: fix_symlink_size_rs::Bank, arg: u32) -> u64 {
+        let Some(reg) = getdents_reg(arg) else {
+            return 0;
+        };
+        match bank {
+            fix_symlink_size_rs::Bank::Current => self.regs.peek(false, reg),
+            fix_symlink_size_rs::Bank::Original => self.regs.peek(true, reg),
+            fix_symlink_size_rs::Bank::Modified => self.regs.peek_modified(reg),
+        }
+    }
+
+    fn read_string(&mut self, src: u64, max: usize) -> Result<Vec<u8>, i32> {
+        let memory = self.memory();
+        let mut buffer = vec![0u8; max];
+        let length = mem_rs::read_string(&memory, src, &mut buffer)?;
+        buffer.truncate(length);
+        Ok(buffer)
+    }
+
+    fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
+        self.read_tracee_data(src, size)
+    }
+
+    fn write_data(&mut self, dst: u64, data: &[u8]) -> Result<(), i32> {
+        self.write_tracee_data(dst, data)
+    }
+
+    fn lstat(&mut self, path: &[u8]) -> Result<statx_rs::Stat, i32> {
+        let path = std::ffi::OsStr::from_bytes(path);
+        let metadata =
+            std::fs::symlink_metadata(path).map_err(|error| -error.raw_os_error().unwrap_or(2))?;
+        Ok(statx_stat(metadata))
+    }
+
+    fn readlink(&mut self, path: &[u8]) -> Result<Vec<u8>, i32> {
+        let path = std::ffi::OsStr::from_bytes(path);
+        std::fs::read_link(path)
+            .map(|path| path.as_os_str().as_bytes().to_vec())
+            .map_err(|error| -error.raw_os_error().unwrap_or(2))
     }
 }
 

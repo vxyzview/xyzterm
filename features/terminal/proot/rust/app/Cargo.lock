@@ -166,6 +166,16 @@ name = "fake-id0-rs"
 version = "0.1.0"
 
 [[package]]
+name = "fix-symlink-size-rs"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "replace-rs",
+ "statx-rs",
+ "sysnum-rs",
+]
+
+[[package]]
 name = "heap-rs"
 version = "0.1.0"
 
@@ -294,6 +304,7 @@ dependencies = [
  "execve-exit-rs",
  "extension-rs",
  "fake-id0-rs",
+ "fix-symlink-size-rs",
  "heap-rs",
  "hidden-files-rs",
  "libc",
