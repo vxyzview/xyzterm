@@ -694,8 +694,9 @@ fn kompat_config(string: &str) -> Option<kompat_rs::KompatConfig> {
 
 /// The running kernel's `struct utsname`, as the C reads it with uname(2).
 fn host_utsname() -> kompat_rs::Utsname {
-    // SAFETY: uname writes into the whole initialized struct.
+    // SAFETY: an all-zero utsname is a valid value of the struct.
     let mut name: libc::utsname = unsafe { std::mem::zeroed() };
+    // SAFETY: uname writes into the whole struct.
     if unsafe { libc::uname(&mut name) } < 0 {
         return kompat_rs::Utsname::default();
     }
@@ -1229,10 +1230,8 @@ mod tests {
             rlim_max: 0,
         };
         // SAFETY: getrlimit writes into our own struct.
-        assert_eq!(
-            unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut before) },
-            0
-        );
+        let before_status = unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut before) };
+        assert_eq!(before_status, 0);
         // What the tracee asks for: more than ours, within the hard limit.
         let target = before
             .rlim_max
@@ -1248,10 +1247,8 @@ mod tests {
             rlim_max: 0,
         };
         // SAFETY: getrlimit writes into our own struct.
-        assert_eq!(
-            unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut after) },
-            0
-        );
+        let after_status = unsafe { libc::getrlimit(libc::RLIMIT_STACK, &mut after) };
+        assert_eq!(after_status, 0);
         assert!(after.rlim_cur >= target);
     }
 }
