@@ -732,13 +732,13 @@ mod tests {
 
         let script = format!(
             "set -e; \
-             mount --bind {source} {target}; \
-             test \"$(cat {target}/file)\" = bound; \
-             umount {target}; \
-             test -z \"$(ls -A {target})\"; \
-             mount -t tmpfs tmpfs {target}; \
-             echo tmp > {target}/t; \
-             test \"$(cat {target}/t)\" = tmp",
+             mount --bind {source} {target} || exit 10; \
+             test \"$(cat {target}/file)\" = bound || exit 11; \
+             umount {target} || exit 12; \
+             test -z \"$(ls -A {target})\" || exit 13; \
+             mount -t tmpfs tmpfs {target} || exit 14; \
+             echo tmp > {target}/t || exit 15; \
+             test \"$(cat {target}/t)\" = tmp || exit 16",
             source = source.display(),
             target = target.display(),
         );

@@ -379,9 +379,29 @@ impl EnterHost for EnterStage<'_> {
         self.fs.bind_mount_emulated
     }
 
-    fn handle_specific(&mut self, _sysnum: i32) -> Option<i32> {
-        // The remaining specific cases (mount, ptrace, wait, the rest of
-        // the socket family, ...) are not wired yet.
+    fn handle_specific(&mut self, sysnum: i32) -> Option<i32> {
+        // The file-descriptor based mount API has no emulation. Letting it
+        // reach the kernel would either fail (no CAP_SYS_ADMIN) or, when
+        // PRoot runs as root, really mount behind the bindings' back: report
+        // it as missing, like kernels before 5.2 do, so libmount falls back
+        // to mount(2), which is emulated. This is the C's case list.
+        let name = sysnum_rs::sysnum::Sysnum::from_number(sysnum).map(|sysnum| sysnum.name());
+        if matches!(
+            name,
+            Some(
+                "fsopen"
+                    | "fsconfig"
+                    | "fsmount"
+                    | "fspick"
+                    | "move_mount"
+                    | "mount_setattr"
+                    | "open_tree_attr"
+            )
+        ) {
+            return Some(-38); // -ENOSYS
+        }
+        // The remaining specific cases (ptrace, wait, the rest of the
+        // socket family, ...) are not wired yet.
         None
     }
 
