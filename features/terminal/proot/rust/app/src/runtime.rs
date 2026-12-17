@@ -748,7 +748,7 @@ mod tests {
         let umount = if std::env::var_os("PROOT_LOADER").is_some() {
             ""
         } else {
-            "umount {target} >>{diag} 2>&1; u=$?; test $u = 0 || {{ echo \"umount status $u\" >> {diag}; exit 13; }}; test ! -e {target}/file || exit 17;"
+            "umount {target} >>{diag} 2>&1; u=$?; test $u = 0 || { echo \"umount status $u\" >> {diag}; exit 13; }; test ! -e {target}/file || exit 17;"
         };
         let umount = umount
             .replace("{target}", &target.display().to_string())
