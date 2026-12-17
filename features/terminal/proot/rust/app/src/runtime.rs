@@ -5,11 +5,10 @@
 //! the front door only ever receives opaque handles (a pid), never a pointer
 //! into Rust state.
 //!
-//! This is the first milestone of `main()`'s runtime: the guest is launched
-//! and supervised by the ported event loop. The syscall translation stages
-//! are not wired yet, so the loop changes nothing (the runtime has no exe):
-//! for a guest rootfs of `/` with no binding that is what the C does, and the
-//! C stays the default for everything else (ADR-005).
+//! This is `main()`'s runtime: the guest is launched and supervised by the
+//! ported event loop, and the enter and exit stages translate its syscalls.
+//! It answers by default (ADR-005); `PROOT_RUST_LAUNCH=0` opts back into the
+//! C, which main() keeps for that and for a command line that is not UTF-8.
 
 use std::ffi::CString;
 use std::process::ExitCode;
@@ -597,8 +596,9 @@ fn new_heap() -> heap_rs::HeapState {
 /// Run the guest command through the Rust runtime, or `None` when the C
 /// should keep it.
 ///
-/// This is the opt-in milestone path (`PROOT_RUST_LAUNCH`): the C stays the
-/// default until the app cases prove the Rust runtime.
+/// This is the default path (`PROOT_RUST_LAUNCH=0` opts back into the C):
+/// main() falls back to the original only for the opt-out and a command
+/// line that is not UTF-8.
 pub fn launch(argv: &[String]) -> Option<ExitCode> {
     let vars = || std::env::vars().map(|(name, value)| format!("{name}={value}"));
     let environment = Environment::from_vars(vars());

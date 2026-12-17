@@ -17,10 +17,12 @@ fn main() -> ExitCode {
     original::report_fallbacks();
     let argv: Vec<OsString> = std::env::args_os().collect();
 
-    // The opt-in Rust runtime (`PROOT_RUST_LAUNCH`): the whole startup of
-    // main() and the live event loop. The C stays the default until the app
-    // cases prove it (ADR-005).
-    if std::env::var_os("PROOT_RUST_LAUNCH").is_some() {
+    // The Rust runtime: the whole startup of main() and the live event loop.
+    // It is the default now that the app cases pass through it (ADR-005);
+    // `PROOT_RUST_LAUNCH=0` opts back into the C, which also answers a
+    // command line that is not UTF-8.
+    let rust_launch = std::env::var_os("PROOT_RUST_LAUNCH").is_none_or(|value| value != "0");
+    if rust_launch {
         let strings: Option<Vec<String>> = argv
             .iter()
             .map(|arg| arg.to_str().map(str::to_owned))
