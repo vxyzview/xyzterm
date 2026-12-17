@@ -729,19 +729,22 @@ mod tests {
         let diag = dir.join("diag");
         std::fs::create_dir_all(&source).unwrap();
         std::fs::create_dir_all(&target).unwrap();
-        std::fs::write(source.join("file"), "bound").unwrap();
+        std::fs::write(source.join("file"), "bound\n").unwrap();
 
+        // The shell builtins only: the CI runner's hardened coreutils
+        // multicall refuses to run under any proot (see the fake-id tests).
         let script = format!(
             "set -e; \
-             mount --bind {source} {target} || exit 10; \
-             ls -la {target} > {diag} 2>&1 || true; \
-             cat {target}/file >> {diag} 2>&1 || true; \
-             test \"$(cat {target}/file)\" = bound || exit 11; \
+             mount --bind {source} {target} 2>{diag} || exit 10; \
+             read x < {target}/file 2>>{diag} || true; \
+             echo \"read: $x\" >> {diag}; \
+             test \"$x\" = bound || exit 11; \
              umount {target} || exit 12; \
-             test -z \"$(ls -A {target})\" || exit 13; \
+             test ! -e {target}/file || exit 13; \
              mount -t tmpfs tmpfs {target} || exit 14; \
              echo tmp > {target}/t || exit 15; \
-             test \"$(cat {target}/t)\" = tmp || exit 16",
+             read y < {target}/t || exit 16; \
+             test \"$y\" = tmp || exit 16",
             source = source.display(),
             target = target.display(),
             diag = diag.display(),
