@@ -10,6 +10,7 @@ use crate::exec_state::ExecState;
 use crate::guest_fs::GuestFs;
 use crate::heap_bridge;
 use crate::tracee_mem::{LiveMemory, SocketMemory, alloc_on_stack};
+use binding_rs::Bindings;
 use execve_enter_rs::ExecuteeEnterTracee;
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use reg_rs::Arch;
@@ -53,6 +54,31 @@ impl EnterStage<'_> {
     fn memory(&self) -> LiveMemory {
         LiveMemory { pid: self.pid }
     }
+
+    /// `notify_extensions(tracee, TRANSLATED_PATH, path, 0)` for the
+    /// mountinfo extension (`extension/mountinfo/mountinfo.c`): an
+    /// open(2)/openat(2) of `/proc/<pid>/mountinfo` is redirected to a
+    /// synthesized table. The registry's TRANSLATED_PATH event is not wired,
+    /// so the extension's callback runs here.
+    fn notify_mountinfo(&mut self, path: &mut Vec<u8>) {
+        // PROOT_NO_MOUNTINFO skips the extension, as the C's cli.c does.
+        static MOUNTINFO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if !*MOUNTINFO.get_or_init(|| std::env::var_os("PROOT_NO_MOUNTINFO").is_none()) {
+            return;
+        }
+        let sysnum = self.regs.original_sysnum();
+        let name = sysnum_rs::sysnum::Sysnum::from_number(sysnum).map(|sysnum| sysnum.name());
+        if !matches!(name, Some("open" | "openat")) {
+            return;
+        }
+        let mut host = MountinfoHost {
+            fs: &mut *self.fs,
+            pid: self.pid,
+            bindings: None,
+        };
+        mountinfo_rs::check_open_path(&mut host, path, self.pid);
+    }
+
     /// `deref_fd_link(tracee, guest_path, NULL)`: the guest path, rewritten
     /// when it named a descriptor, or `None` when the C's call failed.
     fn deref_fd_link(&mut self, mut guest_path: Vec<u8>) -> Option<Vec<u8>> {
@@ -323,7 +349,11 @@ impl EnterHost for EnterStage<'_> {
         path: &[u8],
         deref_final: bool,
     ) -> Result<Vec<u8>, i32> {
-        self.fs.translate_path(self.pid, dir_fd, path, deref_final)
+        let mut translated = self
+            .fs
+            .translate_path(self.pid, dir_fd, path, deref_final)?;
+        self.notify_mountinfo(&mut translated);
+        Ok(translated)
     }
 
     fn keep_bound_file(&mut self, _host_path: &[u8], _guest_path: &[u8]) -> i32 {
@@ -454,7 +484,7 @@ impl EnterHost for EnterStage<'_> {
         let deref_final = path_string_rs::open_derefs_final(flags);
 
         if !remember {
-            let new_path = match self.fs.translate_path(self.pid, dirfd, path, deref_final) {
+            let new_path = match EnterHost::translate_path(self, dirfd, path, deref_final) {
                 Ok(path) => path,
                 Err(status) => return status,
             };
@@ -476,7 +506,8 @@ impl EnterHost for EnterStage<'_> {
             Ok(translated) => translated,
             Err(status) => return status,
         };
-        let host_path = translated.host_path.into_bytes();
+        let mut host_path = translated.host_path.into_bytes();
+        self.notify_mountinfo(&mut host_path);
         if let Err(status) = EnterHost::set_sysarg_path(self, &host_path, reg) {
             return status;
         }
@@ -684,6 +715,63 @@ impl execve_enter_rs::ExecFileSystem for GuestFileSystem<'_> {
     fn translate_path(&mut self, user_path: &str) -> Result<String, i32> {
         self.translate(user_path.as_bytes())
             .map(|host| String::from_utf8_lossy(&host).into_owned())
+    }
+}
+
+/// The C's `target_tracee->fs` for the mountinfo extension
+/// (`mountinfo_rs::MountinfoHost`): the guest name-space of one tracee.
+struct MountinfoHost<'a> {
+    fs: &'a mut GuestFs,
+    /// `target_tracee->pid`.
+    pid: i32,
+    /// `target_tracee->fs->bindings.guest`, cloned on first use: the trait
+    /// returns a reference while `fs` is borrowed mutably as well.
+    bindings: Option<Bindings>,
+}
+
+impl mountinfo_rs::MountinfoHost for MountinfoHost<'_> {
+    fn translate_root(&mut self, target_pid: i32) -> Result<Vec<u8>, i32> {
+        // The C looks any tracee up by pid; this stage only has its own
+        // name-space, and /proc/self translates to this tracee's host pid.
+        // shortcut: another tracee's /proc/<pid>/mountinfo is not synthesized.
+        if target_pid != self.pid {
+            return Err(-1); // -EPERM
+        }
+        self.fs
+            .translate_path(self.pid, -100 /* AT_FDCWD */, b"/", true)
+    }
+
+    fn read_lines(&mut self, path: &[u8]) -> Option<Vec<String>> {
+        use std::os::unix::ffi::OsStrExt;
+        let data = std::fs::read(std::ffi::OsStr::from_bytes(path)).ok()?;
+        // getline() keeps the newlines the table writers rely on.
+        Some(
+            data.split_inclusive(|&byte| byte == b'\n')
+                .map(|line| String::from_utf8_lossy(line).into_owned())
+                .collect(),
+        )
+    }
+
+    fn create_temp_file(&mut self, template: &str) -> Option<Vec<u8>> {
+        use std::os::unix::ffi::OsStrExt;
+        let entry = path_temp_rs::create_temp_file(template).ok()?;
+        let path = entry.path().as_os_str().as_bytes().to_vec();
+        // The guest opens the file after this returns: keep it alive with
+        // the name-space, as the C's talloc context does.
+        self.fs.mountinfo_files.borrow_mut().push(entry);
+        Some(path)
+    }
+
+    fn write_file(&mut self, path: &[u8], content: &[u8]) -> bool {
+        use std::os::unix::ffi::OsStrExt;
+        std::fs::write(std::ffi::OsStr::from_bytes(path), content).is_ok()
+    }
+
+    fn guest_bindings(&mut self, _target_pid: i32) -> Option<&Bindings> {
+        if self.bindings.is_none() {
+            self.bindings = Some(self.fs.bindings.borrow().clone());
+        }
+        self.bindings.as_ref()
     }
 }
 

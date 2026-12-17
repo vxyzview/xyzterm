@@ -51,6 +51,10 @@ pub struct GuestFs {
     /// `tmpfs_list`): kept alive while any copy of the name-space exists,
     /// removed with it.
     pub tmpfs_dirs: Rc<RefCell<Vec<path_temp_rs::TempEntry>>>,
+    /// The synthesized mount tables of the mountinfo extension (the C's
+    /// `create_temp_file(tracee->ctx, "mountinfo")` names): the guest opens
+    /// them after the enter stage returns, so they live with the name-space.
+    pub mountinfo_files: Rc<RefCell<Vec<path_temp_rs::TempEntry>>>,
 }
 
 impl GuestFs {
@@ -110,6 +114,7 @@ impl GuestFs {
             bind_mount_emulated: false,
             covered_cwd: None,
             tmpfs_dirs: Rc::new(RefCell::new(Vec::new())),
+            mountinfo_files: Rc::new(RefCell::new(Vec::new())),
         }
     }
 
@@ -132,6 +137,7 @@ impl GuestFs {
             bind_mount_emulated: self.bind_mount_emulated,
             covered_cwd: self.covered_cwd.clone(),
             tmpfs_dirs: Rc::clone(&self.tmpfs_dirs),
+            mountinfo_files: Rc::clone(&self.mountinfo_files),
         }
     }
 

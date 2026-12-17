@@ -216,6 +216,16 @@ name = "mem-rs"
 version = "0.1.0"
 
 [[package]]
+name = "mountinfo-rs"
+version = "0.1.0"
+dependencies = [
+ "binding-rs",
+ "path-rs",
+ "path-string-rs",
+ "sysnum-rs",
+]
+
+[[package]]
 name = "note-rs"
 version = "0.1.0"
 
@@ -281,6 +291,7 @@ dependencies = [
  "live-rs",
  "load-script-transfer-rs",
  "mem-rs",
+ "mountinfo-rs",
  "path-canon-rs",
  "path-proc-rs",
  "path-string-rs",

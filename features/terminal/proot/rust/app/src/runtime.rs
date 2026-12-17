@@ -203,9 +203,11 @@ impl StartupHooks for Runtime {
         cli: Option<&str>,
     ) -> i32 {
         match callback {
-            // The mountinfo callback is a MountinfoHost over the app's path
-            // translation, not wired yet: it only fixes up /proc/self/mountinfo
-            // displays (PROOT_NO_MOUNTINFO skips it in the C too).
+            // The mountinfo extension has no initialization: its
+            // TRANSLATED_PATH callback runs in the enter stage over the
+            // app's path translation (see EnterStage::notify_mountinfo),
+            // like the C's mountinfo_callback (PROOT_NO_MOUNTINFO skips it
+            // in the C too).
             ExtensionKind::Mountinfo => 0,
             // initialize_extension(tracee, fake_id0_callback, cli): the
             // extension answers the fake ids of the tracee from its meta
@@ -719,7 +721,8 @@ mod tests {
     }
 
     /// mount(2)/umount(2) are emulated as bindings: the bound file is read
-    /// through the target, the tmpfs gets its own directory, and unmounting
+    /// through the target, the binding shows in the guest's mountinfo (so
+    /// umount(8) finds it), the tmpfs gets its own directory, and unmounting
     /// drops the binding again.
     #[test]
     fn a_mount_in_the_guest_is_emulated() {
@@ -730,18 +733,25 @@ mod tests {
         std::fs::create_dir_all(&source).unwrap();
         std::fs::create_dir_all(&target).unwrap();
         std::fs::write(source.join("file"), "bound\n").unwrap();
+        // The guest canonicalizes the paths of its bindings: match them as
+        // they appear in the mount table.
+        let source = std::fs::canonicalize(&source).unwrap();
+        let target = std::fs::canonicalize(&target).unwrap();
 
         // The shell builtins only: the CI runner's hardened coreutils
         // multicall refuses to run under any proot (see the fake-id tests).
-        // umount(8) is not checked: it refuses a path it does not find in
-        // /proc/self/mountinfo ("not mounted"), and the emulated binding only
-        // shows there once the mountinfo extension is wired.
+        // The mount table is scanned with read + case, and umount(8) only
+        // gets a path it finds there.
         let script = format!(
             "set -e; \
              mount --bind {source} {target} 2>{diag} || exit 10; \
              read x < {target}/file 2>>{diag} || true; \
              echo \"read: $x\" >> {diag}; \
              test \"$x\" = bound || exit 11; \
+             found=; while read line; do case \"$line\" in *\" {target} \"*) found=1;; esac; done < /proc/self/mountinfo; \
+             test \"$found\" = 1 || exit 12; \
+             umount {target} 2>>{diag} || exit 13; \
+             test ! -e {target}/file || exit 17; \
              mount -t tmpfs tmpfs {target} || exit 14; \
              echo tmp > {target}/t || exit 15; \
              read y < {target}/t || exit 16; \
