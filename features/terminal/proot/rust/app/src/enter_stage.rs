@@ -45,6 +45,8 @@ pub struct EnterStage<'a> {
     pub pid: i32,
     /// The architecture of the tracee, for the stack red zone.
     pub arch: Arch,
+    /// `tracee->verbose`.
+    pub verbose: i32,
 }
 
 impl EnterStage<'_> {
@@ -145,10 +147,12 @@ impl EnterHost for EnterStage<'_> {
                 regs: &mut *self.regs,
                 tracee: &mut *self.tracee,
                 fs: &mut *self.fs,
+                exec: Some(&mut *self.exec),
                 configs: &mut *self.fake_id0,
+                current_config: None,
                 pid: self.pid,
                 arch: Some(self.arch),
-                verbose: 0,
+                verbose: self.verbose,
             };
             crate::extension_ctx::dispatch(event, &mut context)
         };

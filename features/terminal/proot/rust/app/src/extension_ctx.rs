@@ -18,6 +18,7 @@ use fake_id0_rs::{Abi, Config, Host, Reg as FakeReg, RegVersion, Stat, Tracee};
 use reg_rs::Arch;
 use syscall_rs::{Reg, SyscallRegs, TraceeState};
 
+use crate::exec_state::ExecState;
 use crate::guest_fs::GuestFs;
 use crate::tracee_mem::LiveMemory;
 
@@ -33,10 +34,16 @@ pub struct StageContext<'a> {
     pub tracee: &'a mut dyn TraceeState,
     /// The guest name-space.
     pub fs: &'a mut GuestFs,
+    /// The execve state, for `host_exe` and `skip_proot_loader`.
+    pub exec: Option<&'a mut ExecState>,
     /// The configurations of every tracee, by pid: the current one is taken
     /// out of the map while its handlers run, the others are what
     /// `config_for_pid` reads.
     pub configs: &'a mut FakeId0Configs,
+    /// The configuration of the tracee being handled, kept beside the map
+    /// while it is taken out: `config_for_pid(pid)` answers it, as the C's
+    /// lookup finds the tracee's own extension.
+    pub current_config: Option<Config>,
     /// `tracee->pid`.
     pub pid: i32,
     /// The architecture, when the stage knows it (the enter stage does):
@@ -96,6 +103,14 @@ impl Tracee for StageContext<'_> {
         Abi::Default
     }
 
+    fn read_string(&mut self, src: u64, max_size: usize) -> Result<Vec<u8>, i32> {
+        let memory = LiveMemory { pid: self.pid };
+        let mut string = vec![0u8; max_size];
+        let length = mem_rs::read_string(&memory, src, &mut string)?;
+        string.truncate(length);
+        Ok(string)
+    }
+
     fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
         let memory = LiveMemory { pid: self.pid };
         let mut data = vec![0u8; size];
@@ -139,8 +154,21 @@ impl Tracee for StageContext<'_> {
         path_string_rs::belongs_to_guestfs(&root, path)
     }
 
+    fn host_exe(&self) -> Vec<u8> {
+        self.exec
+            .as_ref()
+            .and_then(|exec| exec.host_exe.clone())
+            .unwrap_or_default()
+    }
+
     fn status(&self) -> i32 {
         self.tracee.status()
+    }
+
+    fn skip_proot_loader(&self) -> bool {
+        self.exec
+            .as_ref()
+            .is_some_and(|exec| exec.skip_proot_loader)
     }
 
     fn request_sysexit(&mut self) {
@@ -148,6 +176,10 @@ impl Tracee for StageContext<'_> {
     }
 
     fn config_for_pid(&mut self, pid: i32) -> Option<Config> {
+        if pid == self.pid {
+            // Its own config is out of the map while its handlers run.
+            return self.current_config.clone();
+        }
         self.configs.get(&pid).cloned()
     }
 
@@ -320,7 +352,9 @@ fn run_fake_id0(
         return 0;
     };
     let mut config = Some(config);
+    context.current_config = config.clone();
     let status = handler(&mut config, context);
+    context.current_config = config.clone();
     if let Some(config) = config {
         context.configs.insert(context.pid, config);
     }

@@ -397,8 +397,10 @@ impl EventRuntime for Runtime {
         // inherit_extensions(): fake_id0 asks for a copy of its config
         // (INHERIT_CHILD), so uid/gid changes in one process stay local.
         if !self.fake_id0.contains_key(&child)
-            && let Some(parent_config) = self.fake_id0.get(&parent).cloned()
+            && let Some(mut parent_config) = self.fake_id0.get(&parent).cloned()
         {
+            // INHERIT_CHILD clears the path of the parent's current syscall.
+            parent_config.pending_path = None;
             self.fake_id0.insert(child, parent_config);
         }
     }
@@ -522,6 +524,7 @@ impl SyscallHost for Runtime {
             regs,
             pid,
             arch: self.arch,
+            verbose: self.verbose,
         };
         enter_stage::translate(&mut stage)
     }

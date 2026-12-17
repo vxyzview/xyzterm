@@ -414,7 +414,12 @@ pub fn handle_statx_syscall(
         state.statx_buf = decode_statx(&data);
     }
 
-    state.host_path = host_path;
+    // The C keeps a C string: stop at the NUL (read_path returns it).
+    state.host_path = host_path
+        .iter()
+        .copied()
+        .take_while(|&byte| byte != 0)
+        .collect();
 
     // Notify extensions.
     if let Err(error) = context.notify_extensions(&mut state) {
