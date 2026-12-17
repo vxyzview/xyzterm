@@ -856,17 +856,21 @@ mod tests {
     }
 
     /// -L: fix_symlink_size runs at the lstat exit of a symlink and patches
-    /// the stat buffer; the shell's test -L reads that buffer back, so a
-    /// wrong layout or size write would break it.
+    /// the stat buffer; the shell's test builtins read that buffer back, so
+    /// a wrong layout or size write would break them.
     #[test]
     fn a_symlink_is_seen_through_fix_symlink_size() {
         let dir = std::env::temp_dir().join(format!("proot-fixlink-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("target");
         let link = dir.join("link");
+        std::fs::write(&target, "").unwrap();
         let _ = std::fs::remove_file(&link);
         std::os::unix::fs::symlink("target", &link).unwrap();
+        // Only shell builtins: the runner's coreutils refuse to run under
+        // any proot (see the fake-id0 tests).
         let script = format!(
-            "test -L {link} && test \"$(readlink {link})\" = target",
+            "test -L {link} && test -e {link} && test -f {link} && test ! -d {link}",
             link = link.display()
         );
         assert_eq!(
