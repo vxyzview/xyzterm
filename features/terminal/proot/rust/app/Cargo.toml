@@ -47,6 +47,7 @@ tracee-registry-rs = { path = "../tracee-registry-rs" }
 kompat-rs = { path = "../kompat-rs" }
 abi-rs = { path = "../abi-rs" }
 note-rs = { path = "../note-rs" }
+path-rs = { path = "../path-rs" }
 
 [workspace]
 

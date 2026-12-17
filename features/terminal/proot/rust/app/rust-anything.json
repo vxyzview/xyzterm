@@ -2,5 +2,15 @@
   "schema": "rust-anything/front-door@1",
   "name": "proot",
   "commands": [],
-  "units": []
+  "units": [
+    {
+      "name": "path",
+      "crate": "path-rs",
+      "path": "../path-rs",
+      "commands": [
+        "proot"
+      ],
+      "switch": "RUST_ANYTHING_UNIT_PATH"
+    }
+  ]
 }

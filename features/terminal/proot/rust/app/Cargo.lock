@@ -334,6 +334,7 @@ dependencies = [
  "note-rs",
  "path-canon-rs",
  "path-proc-rs",
+ "path-rs",
  "path-string-rs",
  "path-temp-rs",
  "port-switch-rs",
