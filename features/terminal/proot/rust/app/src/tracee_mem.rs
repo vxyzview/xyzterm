@@ -55,6 +55,22 @@ impl RemoteMemory for LiveMemory {
     }
 }
 
+impl auxv_rs::port::RemoteMemory for LiveMemory {
+    fn read_vm(&self, dest: &mut [u8], address: u64) -> Result<(), auxv_rs::port::ShortRead> {
+        <LiveMemory as RemoteMemory>::read_vm(self, dest, address)
+            .map_err(|_| auxv_rs::port::ShortRead)
+    }
+
+    fn peek_word(&self, address: u64) -> Result<u64, i32> {
+        <LiveMemory as RemoteMemory>::peek_word(self, address)
+    }
+
+    fn sizeof_word(&self) -> usize {
+        // The 64-bit ABIs of the product; a 32-bit tracee is not modelled.
+        8
+    }
+}
+
 impl aoxp_rs::RemoteMemory for LiveMemory {
     fn read_data(&self, dest: &mut [u8], address: u64) -> Result<(), i32> {
         mem_rs::read_data(self, address, dest)

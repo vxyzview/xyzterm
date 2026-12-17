@@ -44,6 +44,11 @@ pub struct EnterStage<'a> {
     pub regs: &'a mut dyn SyscallRegs,
     /// `tracee->pid`.
     pub pid: i32,
+    /// `tracee->chain`, the chained syscalls (kompat reissues some).
+    pub chain: &'a mut chain_rs::Chain,
+    /// The kompat configuration of this tracee (`None` when -k was not
+    /// given, or before its INITIALIZATION).
+    pub kompat: &'a mut Option<kompat_rs::KompatConfig>,
     /// The architecture of the tracee, for the stack red zone.
     pub arch: Arch,
     /// The extensions of this tracee's list (see [`ExtensionFlags`]).
@@ -236,6 +241,94 @@ impl EnterStage<'_> {
     }
 }
 
+impl kompat_rs::KompatTracee for EnterStage<'_> {
+    fn peek_reg(&mut self, original: bool, reg: kompat_rs::Reg) -> u64 {
+        match kompat_reg(reg) {
+            Some(reg) => self.regs.peek(original, reg),
+            None => 0,
+        }
+    }
+
+    fn poke_reg(&mut self, reg: kompat_rs::Reg, value: u64) {
+        if let Some(reg) = kompat_reg(reg) {
+            self.regs.poke(reg, value);
+        }
+    }
+
+    fn get_sysnum(&mut self, modified: bool) -> i32 {
+        if modified {
+            // get_sysnum(tracee, MODIFIED): the neutral number of the bank
+            // the enter stage left.
+            let raw = self.regs.peek_modified(Reg::Num);
+            sysnum_rs::port::translate_sysnum(
+                kompat_rs::abi_index(abi_rs::Abi::Default) as i32,
+                raw,
+            ) as i32
+        } else {
+            self.regs.original_sysnum()
+        }
+    }
+
+    fn set_sysnum(&mut self, sysnum: i32) {
+        self.regs.set_sysnum(sysnum);
+    }
+
+    fn get_abi(&self) -> abi_rs::Abi {
+        // A 32-bit ABI on a 64-bit kernel is not modelled yet.
+        abi_rs::Abi::Default
+    }
+
+    fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
+        let memory = self.memory();
+        let mut data = vec![0u8; size];
+        mem_rs::read_data(&memory, src, &mut data)?;
+        Ok(data)
+    }
+
+    fn write_data(&mut self, dst: u64, src: &[u8]) -> Result<(), i32> {
+        let memory = self.memory();
+        mem_rs::write_data(&memory, dst, src)
+    }
+
+    fn register_chained_syscall(&mut self, sysnum: i32, args: [u64; 6]) {
+        crate::chain_bridge::register_chained_syscall(self.chain, sysnum, args);
+    }
+
+    fn force_chain_final_result(&mut self, result: u64) {
+        crate::chain_bridge::force_chain_final_result(self.chain, result);
+    }
+
+    fn note(&mut self, severity: note_rs::Severity, message: &str) {
+        let severity = match severity {
+            note_rs::Severity::Info => cli_rs::Severity::Info,
+            note_rs::Severity::Warning => cli_rs::Severity::Warning,
+            note_rs::Severity::Error => cli_rs::Severity::Error,
+        };
+        let note = cli_rs::Note {
+            severity,
+            origin: cli_rs::Origin::Internal,
+            message: message.to_string(),
+            errno: None,
+        };
+        eprintln!("{}", note.line("proot"));
+    }
+}
+
+/// The C `Reg` of kompat (SYSARG_1 is 0, SYSARG_RESULT 6) as the syscall
+/// stage's register.
+fn kompat_reg(reg: kompat_rs::Reg) -> Option<Reg> {
+    match reg.0 {
+        0 => Some(Reg::Arg1),
+        1 => Some(Reg::Arg2),
+        2 => Some(Reg::Arg3),
+        3 => Some(Reg::Arg4),
+        4 => Some(Reg::Arg5),
+        5 => Some(Reg::Arg6),
+        6 => Some(Reg::Result),
+        _ => None,
+    }
+}
+
 impl port_switch_rs::PortTracee for EnterStage<'_> {
     fn peek_reg(&mut self, original: bool, arg: u32) -> u64 {
         match enter_reg(arg) {
@@ -353,6 +446,21 @@ impl EnterHost for EnterStage<'_> {
             let sysnum = self.regs.original_sysnum();
             let status = port_switch_rs::handle_sysenter_end(self, sysnum);
             if status != 0 {
+                return status;
+            }
+        }
+        // kompat_callback at SYSCALL_ENTER_END: a syscall of a newer kernel
+        // is replaced with one the virtual release supports.
+        if event == ExtensionEvent::SyscallEnterEnd && self.kompat.is_some() {
+            let mut config = self.kompat.take();
+            let status = kompat_rs::kompat_callback(
+                &mut config,
+                kompat_rs::KompatEvent::SyscallEnterEnd,
+                data1,
+                self,
+            );
+            *self.kompat = config;
+            if status < 0 {
                 return status;
             }
         }

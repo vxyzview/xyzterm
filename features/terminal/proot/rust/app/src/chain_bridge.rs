@@ -102,6 +102,26 @@ pub fn restart_current_syscall_as_chained(
     status
 }
 
+/// `register_chained_syscall(tracee, sysnum, arg1, ...)`: append a syscall to
+/// the chain (see [`chain_rs::register_chained_syscall`]).
+pub fn register_chained_syscall(chain: &mut Chain, sysnum: i32, sysargs: [u64; 6]) {
+    let sysnum =
+        sysnum_rs::sysnum::Sysnum::from_number(sysnum).unwrap_or(sysnum_rs::sysnum::Sysnum::void);
+    let mut bridged = ChainTracee::new(0);
+    bridged.chain = std::mem::take(chain);
+    let _ = chain_rs::register_chained_syscall(&mut bridged, sysnum, sysargs);
+    *chain = bridged.chain;
+}
+
+/// `force_chain_final_result(tracee, result)`: make the chain's last result
+/// this one (see [`chain_rs::force_chain_final_result`]).
+pub fn force_chain_final_result(chain: &mut Chain, result: u64) {
+    let mut bridged = ChainTracee::new(0);
+    bridged.chain = std::mem::take(chain);
+    chain_rs::force_chain_final_result(&mut bridged, result);
+    *chain = bridged.chain;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

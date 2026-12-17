@@ -44,5 +44,9 @@ reg-rs = { path = "../reg-rs" }
 rlimit-rs = { path = "../rlimit-rs" }
 syscall-rs = { path = "../syscall-rs" }
 tracee-registry-rs = { path = "../tracee-registry-rs" }
+kompat-rs = { path = "../kompat-rs" }
+abi-rs = { path = "../abi-rs" }
+note-rs = { path = "../note-rs" }
 
 [workspace]
+

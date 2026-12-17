@@ -79,6 +79,9 @@ pub struct Runtime {
     /// The extensions each tracee's list holds, by pid (the C's Extension
     /// objects with their callbacks).
     pub extension_flags: std::collections::HashMap<i32, ExtensionFlags>,
+    /// The kompat configuration of each tracee, by pid (-k): `None` until
+    /// its INITIALIZATION.
+    pub kompat_configs: std::collections::HashMap<i32, Option<kompat_rs::KompatConfig>>,
     /// The command `launch_process()` execs (the C's `tracee->exe`), for the
     /// execve help.
     exe: Option<String>,
@@ -100,6 +103,7 @@ impl Default for Runtime {
             extensions: ExtensionRegistry::new(),
             fake_id0: crate::extension_ctx::FakeId0Configs::new(),
             extension_flags: std::collections::HashMap::new(),
+            kompat_configs: std::collections::HashMap::new(),
             exe: None,
             chain: Chain::default(),
         }
@@ -253,6 +257,13 @@ impl StartupHooks for Runtime {
                 self.extension_flags.entry(tracee).or_default().port_switch = true;
                 0
             }
+            // initialize_extension(tracee, kompat_callback, cli): the virtual
+            // kernel release is parsed from the host's uname and the -k string.
+            ExtensionKind::Kompat => {
+                self.kompat_configs
+                    .insert(tracee, kompat_config(cli.unwrap_or("")));
+                0
+            }
         }
     }
 
@@ -367,6 +378,9 @@ impl StartupHooks for Runtime {
                 if let Some(flags) = self.extension_flags.remove(&tracee) {
                     self.extension_flags.insert(child, flags);
                 }
+                if let Some(config) = self.kompat_configs.remove(&tracee) {
+                    self.kompat_configs.insert(child, config);
+                }
                 (0, false)
             }
             Err(errno) => {
@@ -441,6 +455,11 @@ impl EventRuntime for Runtime {
         if let Some(flags) = self.extension_flags.get(&parent).copied() {
             self.extension_flags.entry(child).or_insert(flags);
         }
+        // kompat shares its config on fork (INHERIT_PARENT answers 0); the
+        // config never changes after its INITIALIZATION, so a copy is equal.
+        if let Some(config) = self.kompat_configs.get(&parent).cloned() {
+            self.kompat_configs.entry(child).or_insert(config);
+        }
         // inherit_extensions(): fake_id0 asks for a copy of its config
         // (INHERIT_CHILD), so uid/gid changes in one process stay local.
         if !self.fake_id0.contains_key(&child)
@@ -461,6 +480,7 @@ impl EventRuntime for Runtime {
         self.heaps.remove(&pid);
         self.fake_id0.remove(&pid);
         self.extension_flags.remove(&pid);
+        self.kompat_configs.remove(&pid);
     }
 
     fn tracee_renamed(&mut self, from: i32, to: i32) {
@@ -480,6 +500,9 @@ impl EventRuntime for Runtime {
         }
         if let Some(flags) = self.extension_flags.remove(&from) {
             self.extension_flags.insert(to, flags);
+        }
+        if let Some(config) = self.kompat_configs.remove(&from) {
+            self.kompat_configs.insert(to, config);
         }
     }
 
@@ -565,6 +588,7 @@ impl SyscallHost for Runtime {
         });
         let heap = self.heaps.entry(pid).or_insert_with(new_heap);
         let extension_flags = self.extension_flags.get(&pid).copied().unwrap_or_default();
+        let kompat = self.kompat_configs.entry(pid).or_insert(None);
         let mut stage = enter_stage::EnterStage {
             fs,
             exec,
@@ -574,6 +598,8 @@ impl SyscallHost for Runtime {
             fake_id0: &mut self.fake_id0,
             tracee,
             regs,
+            chain: &mut self.chain,
+            kompat,
             pid,
             arch: self.arch,
             extension_flags,
@@ -598,6 +624,7 @@ impl SyscallHost for Runtime {
         });
         let heap = self.heaps.entry(pid).or_insert_with(new_heap);
         let extension_flags = self.extension_flags.get(&pid).copied().unwrap_or_default();
+        let kompat = self.kompat_configs.entry(pid).or_insert(None);
         let mut stage = exit_stage::ExitStage {
             fs,
             exec,
@@ -608,6 +635,7 @@ impl SyscallHost for Runtime {
             tracee,
             regs,
             chain: &mut self.chain,
+            kompat,
             extension_flags,
             pid,
             verbose: self.verbose,
@@ -644,6 +672,49 @@ impl SyscallHost for Runtime {
 
     fn kernel_cancels_voided_syscall(&self) -> bool {
         syscall_rs::kernel_cancels_voided_syscall(syscall_rs::SYSCALL_AVOIDER)
+    }
+}
+
+/// The kompat configuration of `kompat_callback`'s INITIALIZATION: the host
+/// kernel release (from uname) and the -k string, in forced mode
+/// (PROOT_FORCE_KOMPAT) when the environment asks for it.
+fn kompat_config(string: &str) -> Option<kompat_rs::KompatConfig> {
+    let mut config = kompat_rs::KompatConfig {
+        actual_release: 0,
+        virtual_release: 0,
+        utsname: kompat_rs::Utsname::default(),
+        hwcap: 0,
+    };
+    let forced = std::env::var_os("PROOT_FORCE_KOMPAT").is_some();
+    if kompat_rs::parse_utsname(&mut config, string, &host_utsname(), forced) < 0 {
+        return None;
+    }
+    Some(config)
+}
+
+/// The running kernel's `struct utsname`, as the C reads it with uname(2).
+fn host_utsname() -> kompat_rs::Utsname {
+    // SAFETY: uname writes into the whole initialized struct.
+    let mut name: libc::utsname = unsafe { std::mem::zeroed() };
+    if unsafe { libc::uname(&mut name) } < 0 {
+        return kompat_rs::Utsname::default();
+    }
+    fn field(chars: &[libc::c_char]) -> String {
+        let bytes: Vec<u8> = chars
+            .iter()
+            .take_while(|c| **c != 0)
+            // c_char is i8 on x86_64 and u8 on aarch64.
+            .map(|c| c.to_ne_bytes()[0])
+            .collect();
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+    kompat_rs::Utsname {
+        sysname: field(&name.sysname),
+        nodename: field(&name.nodename),
+        release: field(&name.release),
+        version: field(&name.version),
+        machine: field(&name.machine),
+        domainname: field(&name.domainname),
     }
 }
 
@@ -826,6 +897,18 @@ mod tests {
             run(&["proot", "-H", "-r", "/", "/bin/sh", "-c", &visible]),
             Some(ExitCode::SUCCESS),
             "-H leaves the other entries listed"
+        );
+    }
+
+    /// -k: the kompat configuration is parsed and its callbacks run at every
+    /// syscall; with a 4.19 virtual release on a modern kernel nothing needs
+    /// emulating, and the execve auxv adjustment must leave the stack the
+    /// guest runs on intact.
+    #[test]
+    fn a_guest_runs_with_a_virtual_kernel_release() {
+        assert_eq!(
+            run(&["proot", "-k", "4.19", "-r", "/", "/bin/true"]),
+            Some(ExitCode::SUCCESS)
         );
     }
 

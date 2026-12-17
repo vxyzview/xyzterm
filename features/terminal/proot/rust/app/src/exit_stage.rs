@@ -50,6 +50,9 @@ pub struct ExitStage<'a> {
     pub chain: &'a mut Chain,
     /// The extensions of this tracee's list (see [`ExtensionFlags`]).
     pub extension_flags: crate::runtime::ExtensionFlags,
+    /// The kompat configuration of this tracee (`None` when -k was not
+    /// given, or before its INITIALIZATION).
+    pub kompat: &'a mut Option<kompat_rs::KompatConfig>,
     /// The event state of the tracee.
     pub tracee: &'a mut dyn TraceeState,
     /// The registers.
@@ -147,6 +150,24 @@ impl ExitStage<'_> {
             let status = fix_symlink_size_rs::handle_sysexit_end(self);
             if status != 0 {
                 return status;
+            }
+        }
+        // kompat_callback: the exit-start event fixes the ELF auxv after an
+        // execve, the exit-end one adjusts the results of the syscalls the
+        // enter stage replaced.
+        if self.kompat.is_some() {
+            let kompat_event = match event {
+                ExtensionEvent::SyscallExitStart => Some(kompat_rs::KompatEvent::SyscallExitStart),
+                ExtensionEvent::SyscallExitEnd => Some(kompat_rs::KompatEvent::SyscallExitEnd),
+                _ => None,
+            };
+            if let Some(kompat_event) = kompat_event {
+                let mut config = self.kompat.take();
+                let status = kompat_rs::kompat_callback(&mut config, kompat_event, 0, self);
+                *self.kompat = config;
+                if status < 0 {
+                    return status;
+                }
             }
         }
         match self.extensions.get(self.pid, false) {
@@ -328,6 +349,192 @@ impl hidden_files_rs::GetdentsTracee for GetdentsAdapter<'_, '_> {
     fn chain_state(&mut self) -> &mut chain_rs::Tracee {
         &mut self.chain
     }
+}
+
+impl kompat_rs::KompatTracee for ExitStage<'_> {
+    fn peek_reg(&mut self, original: bool, reg: kompat_rs::Reg) -> u64 {
+        match kompat_reg(reg) {
+            Some(reg) => self.regs.peek(original, reg),
+            None => 0,
+        }
+    }
+
+    fn poke_reg(&mut self, reg: kompat_rs::Reg, value: u64) {
+        if let Some(reg) = kompat_reg(reg) {
+            self.regs.poke(reg, value);
+        }
+    }
+
+    fn get_sysnum(&mut self, modified: bool) -> i32 {
+        if modified {
+            let raw = self.regs.peek_modified(Reg::Num);
+            sysnum_rs::port::translate_sysnum(
+                kompat_rs::abi_index(abi_rs::Abi::Default) as i32,
+                raw,
+            ) as i32
+        } else {
+            self.regs.original_sysnum()
+        }
+    }
+
+    fn set_sysnum(&mut self, sysnum: i32) {
+        self.regs.set_sysnum(sysnum);
+    }
+
+    fn get_abi(&self) -> abi_rs::Abi {
+        // A 32-bit ABI on a 64-bit kernel is not modelled yet.
+        abi_rs::Abi::Default
+    }
+
+    fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
+        self.read_tracee_data(src, size)
+    }
+
+    fn write_data(&mut self, dst: u64, src: &[u8]) -> Result<(), i32> {
+        self.write_tracee_data(dst, src)
+    }
+
+    fn register_chained_syscall(&mut self, sysnum: i32, args: [u64; 6]) {
+        crate::chain_bridge::register_chained_syscall(self.chain, sysnum, args);
+    }
+
+    fn force_chain_final_result(&mut self, result: u64) {
+        crate::chain_bridge::force_chain_final_result(self.chain, result);
+    }
+
+    fn note(&mut self, severity: note_rs::Severity, message: &str) {
+        let severity = match severity {
+            note_rs::Severity::Info => cli_rs::Severity::Info,
+            note_rs::Severity::Warning => cli_rs::Severity::Warning,
+            note_rs::Severity::Error => cli_rs::Severity::Error,
+        };
+        let note = cli_rs::Note {
+            severity,
+            origin: cli_rs::Origin::Internal,
+            message: message.to_string(),
+            errno: None,
+        };
+        eprintln!("{}", note.line("proot"));
+    }
+
+    fn adjust_elf_auxv(&mut self) {
+        adjust_aux_vectors(self);
+    }
+}
+
+/// The C `Reg` of kompat (SYSARG_1 is 0, SYSARG_RESULT 6) as the syscall
+/// stage's register.
+fn kompat_reg(reg: kompat_rs::Reg) -> Option<Reg> {
+    match reg.0 {
+        0 => Some(Reg::Arg1),
+        1 => Some(Reg::Arg2),
+        2 => Some(Reg::Arg3),
+        3 => Some(Reg::Arg4),
+        4 => Some(Reg::Arg5),
+        5 => Some(Reg::Arg6),
+        6 => Some(Reg::Result),
+        _ => None,
+    }
+}
+
+/// `AT_SYSINFO`, `AT_SYSINFO_EHDR`, `AT_HWCAP`, `AT_RANDOM`, `AT_IGNORE`
+/// (`<linux/auxvec.h>`).
+const AT_SYSINFO: u64 = 32;
+const AT_SYSINFO_EHDR: u64 = 33;
+const AT_HWCAP: u64 = 16;
+const AT_RANDOM: u64 = 25;
+const AT_IGNORE: u64 = 1;
+
+/// `adjust_elf_auxv(tracee, config)` (kompat.c): discard the AT_SYSINFO*
+/// vectors, patch AT_HWCAP, and when the virtual release predates 2.6.29
+/// add an AT_RANDOM vector, moving argv[]/envp[] one vector down the stack.
+fn adjust_aux_vectors(stage: &mut ExitStage<'_>) {
+    let Some(config) = stage.kompat.clone() else {
+        return;
+    };
+    let word_size = 8;
+    let memory = stage.memory();
+    let stack_pointer = stage.regs.peek(false, Reg::StackPointer);
+    let Ok(vectors_address) = auxv_rs::port::get_elf_aux_vectors_address(&memory, stack_pointer)
+    else {
+        return;
+    };
+    if vectors_address == 0 {
+        return;
+    }
+    let Ok(mut vectors) = auxv_rs::port::fetch_elf_aux_vectors(&memory, vectors_address) else {
+        return;
+    };
+
+    let end = adjust_vectors(&mut vectors, &config);
+
+    // Add the AT_RANDOM vector only if needed.
+    if !end && config.needs_kompat(kompat_rs::kernel_version(2, 6, 29)) {
+        auxv_rs::port::add_elf_aux_vector(&mut vectors, AT_RANDOM, vectors_address);
+
+        // A new vector needs room: argv[] and envp[] move one vector down
+        // the stack, so the new array starts lower.
+        let size = (vectors_address - stack_pointer) as usize;
+        let mut argv_envp = vec![0u8; size];
+        if mem_rs::read_data(&memory, stack_pointer, &mut argv_envp).is_err() {
+            return;
+        }
+        let stack_pointer = stack_pointer - 2 * word_size;
+        let vectors_address = vectors_address - 2 * word_size;
+        // Safe at execve sysexit, but before the transfer: the kernel might
+        // not allow page faults below the stack pointer.
+        stage.regs.poke(Reg::StackPointer, stack_pointer);
+        if mem_rs::write_data(&memory, stack_pointer, &argv_envp).is_err() {
+            return;
+        }
+        push_aux_vectors(stage, &vectors, vectors_address);
+        return;
+    }
+
+    push_aux_vectors(stage, &vectors, vectors_address);
+}
+
+/// The vector edits of `adjust_elf_auxv`: discard AT_SYSINFO*, patch
+/// AT_HWCAP. Returns whether the vectors hold an AT_RANDOM and the kernel is
+/// not forced, which stops before a new AT_RANDOM is added.
+fn adjust_vectors(
+    vectors: &mut [auxv_rs::port::ElfAuxVector],
+    config: &kompat_rs::KompatConfig,
+) -> bool {
+    for vector in vectors.iter_mut() {
+        if vector.r#type == auxv_rs::port::AT_NULL {
+            break;
+        }
+        match vector.r#type {
+            AT_SYSINFO_EHDR | AT_SYSINFO => {
+                vector.r#type = AT_IGNORE;
+                vector.value = 0;
+            }
+            AT_HWCAP => {
+                if config.hwcap != u64::MAX {
+                    vector.value = config.hwcap;
+                }
+            }
+            // Skip only if not in forced mode.
+            AT_RANDOM if config.actual_release != 0 => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// `push_elf_aux_vectors(tracee, vectors, address)`: writes the vectors back
+/// to the tracee's stack.
+fn push_aux_vectors(
+    stage: &mut ExitStage<'_>,
+    vectors: &[auxv_rs::port::ElfAuxVector],
+    address: u64,
+) {
+    let Ok(data) = auxv_rs::port::push_elf_aux_vectors(vectors, 8) else {
+        return;
+    };
+    let memory = stage.memory();
+    let _ = mem_rs::write_data(&memory, address, &data);
 }
 
 impl fix_symlink_size_rs::SymlinkSizeTracee for ExitStage<'_> {
@@ -995,4 +1202,75 @@ impl load_script_transfer_rs::TraceeMemory for ExitStage<'_> {
 /// Drive the ported exit stage over `stage`.
 pub fn translate(stage: &mut ExitStage<'_>) {
     translate_syscall_exit(stage);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use auxv_rs::port::ElfAuxVector;
+
+    fn vector(r#type: u64, value: u64) -> ElfAuxVector {
+        ElfAuxVector { r#type, value }
+    }
+
+    fn config(actual_release: i32, hwcap: u64) -> kompat_rs::KompatConfig {
+        kompat_rs::KompatConfig {
+            actual_release,
+            virtual_release: kompat_rs::kernel_version(4, 19, 0),
+            utsname: kompat_rs::Utsname::default(),
+            hwcap,
+        }
+    }
+
+    /// AT_SYSINFO* become AT_IGNORE and AT_HWCAP takes the virtual value.
+    #[test]
+    fn the_aux_vectors_are_adjusted() {
+        let mut vectors = [
+            vector(AT_HWCAP, 1),
+            vector(AT_SYSINFO_EHDR, 0x400000),
+            vector(AT_SYSINFO, 7),
+            vector(auxv_rs::port::AT_NULL, 0),
+        ];
+        let end = adjust_vectors(&mut vectors, &config(6 * 65536 + 1, 0x1234));
+        assert!(!end);
+        assert_eq!(vectors[0], vector(AT_HWCAP, 0x1234));
+        assert_eq!(vectors[1], vector(AT_IGNORE, 0));
+        assert_eq!(vectors[2], vector(AT_IGNORE, 0));
+    }
+
+    /// The kernel's HWCAP stays when the config has none (-1).
+    #[test]
+    fn the_hwcap_stays_without_an_override() {
+        let mut vectors = [vector(AT_HWCAP, 7), vector(auxv_rs::port::AT_NULL, 0)];
+        adjust_vectors(&mut vectors, &config(6 * 65536 + 1, u64::MAX));
+        assert_eq!(vectors[0], vector(AT_HWCAP, 7));
+    }
+
+    /// An existing AT_RANDOM in non-forced mode stops the edits there, so no
+    /// second AT_RANDOM is added.
+    #[test]
+    fn an_existing_at_random_stops_in_non_forced_mode() {
+        let mut vectors = [
+            vector(AT_RANDOM, 0x1000),
+            vector(AT_SYSINFO_EHDR, 0x400000),
+            vector(auxv_rs::port::AT_NULL, 0),
+        ];
+        let end = adjust_vectors(&mut vectors, &config(6 * 65536 + 1, u64::MAX));
+        assert!(end);
+        // The vectors after AT_RANDOM were not visited, as the C's goto end.
+        assert_eq!(vectors[1], vector(AT_SYSINFO_EHDR, 0x400000));
+    }
+
+    /// In forced mode (actual release 0) the AT_RANDOM does not stop it.
+    #[test]
+    fn at_random_does_not_stop_in_forced_mode() {
+        let mut vectors = [
+            vector(AT_RANDOM, 0x1000),
+            vector(AT_SYSINFO_EHDR, 0x400000),
+            vector(auxv_rs::port::AT_NULL, 0),
+        ];
+        let end = adjust_vectors(&mut vectors, &config(0, u64::MAX));
+        assert!(!end);
+        assert_eq!(vectors[1], vector(AT_IGNORE, 0));
+    }
 }

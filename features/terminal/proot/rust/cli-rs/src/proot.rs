@@ -1898,6 +1898,8 @@ pub enum ExtensionKind {
     FixSymlinkSize,
     /// `port_switch_callback`.
     PortSwitch,
+    /// `kompat_callback`.
+    Kompat,
 }
 
 /// The extension to initialize for an option's request, and its CLI
@@ -1920,6 +1922,10 @@ pub fn extension_request_kind(
         ExtensionRequest::PortSwitch => {
             ::core::option::Option::Some((ExtensionKind::PortSwitch, ::core::option::Option::None))
         }
+        ExtensionRequest::Kompat(cli) => ::core::option::Option::Some((
+            ExtensionKind::Kompat,
+            ::core::option::Option::Some(cli.as_str()),
+        )),
         _ => ::core::option::Option::None,
     }
 }
