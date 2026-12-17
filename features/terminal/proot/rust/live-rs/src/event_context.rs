@@ -420,13 +420,8 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
             abi: 0,
         };
         let mut state = EventState(tracee);
-        self.runtime.handle_seccomp_event(
-            self.tracees,
-            self.extensions,
-            self.pid,
-            &mut state,
-            regs,
-        )
+        self.runtime
+            .handle_seccomp_event(self.tracees, self.extensions, self.pid, &mut state, regs)
     }
 
     fn sys_seccomp(&self) -> i32 {
@@ -571,7 +566,7 @@ mod tests {
         let mut child_requests = Vec::new();
         let ctx = context(
             &mut runtime,
-            regs,
+            &mut regs,
             &mut extensions,
             &mut tracees,
             &filtered,
