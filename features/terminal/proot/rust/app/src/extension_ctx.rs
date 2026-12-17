@@ -175,6 +175,21 @@ impl Tracee for StageContext<'_> {
         syscall_rs::request_sysexit(self.tracee);
     }
 
+    fn apply_emulated_chroot(&mut self, address: u64, permitted: bool) -> i32 {
+        let memory = LiveMemory { pid: self.pid };
+        let mut path = vec![0u8; fake_id0_rs::PATH_MAX];
+        let length = match mem_rs::read_path(&memory, address, &mut path) {
+            Ok(length) => length,
+            Err(status) => return status,
+        };
+        // read_path counts the terminator; the C string is the path.
+        path.truncate(length.saturating_sub(1));
+        match self.fs.apply_chroot(&path, permitted) {
+            Ok(()) => 0,
+            Err(status) => status,
+        }
+    }
+
     fn config_for_pid(&mut self, pid: i32) -> Option<Config> {
         if pid == self.pid {
             // Its own config is out of the map while its handlers run.
