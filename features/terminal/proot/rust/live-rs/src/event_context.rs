@@ -52,6 +52,8 @@ pub trait EventRuntime: SyscallHost {
         tracees: &mut Tracees,
         extensions: &mut ExtensionRegistry,
         pid: i32,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: syscall_rs::regs::TraceeRegs<'_>,
     ) -> i32;
     /// The C's `note(tracee, level, kind, message)`, formatted by the app.
     fn note(&mut self, pid: i32, message: &str);
@@ -182,6 +184,12 @@ impl syscall_rs::TraceeState for EventState<'_> {
     }
     fn set_voided_syscall_cancelled(&mut self, cancelled: bool) {
         self.0.voided_syscall_cancelled = cancelled;
+    }
+    fn restore_sysarg1_after_sigsys(&self) -> bool {
+        self.0.restore_sysarg1_after_sigsys
+    }
+    fn set_restore_sysarg1_after_sigsys(&mut self, restore: bool) {
+        self.0.restore_sysarg1_after_sigsys = restore;
     }
 }
 
@@ -399,9 +407,26 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
             .unwrap_or(0)
     }
 
-    fn handle_seccomp_event(&mut self) -> i32 {
-        self.runtime
-            .handle_seccomp_event(self.tracees, self.extensions, self.pid)
+    fn handle_seccomp_event(&mut self, tracee: &mut EventTracee) -> i32 {
+        let mut io = LiveRegisterIo::new(LiveTracee { pid: self.pid }, self.arch);
+        let mut fetched = tracee.regs_fetched_at_stop;
+        if syscall_rs::regs::fetch_regs_if_needed(self.regs, &mut io, &mut fetched).is_err() {
+            return libc::SIGSYS;
+        }
+        tracee.regs_fetched_at_stop = false;
+        let regs = syscall_rs::regs::TraceeRegs {
+            tracee: self.regs,
+            io: &mut io,
+            abi: 0,
+        };
+        let mut state = EventState(tracee);
+        self.runtime.handle_seccomp_event(
+            self.tracees,
+            self.extensions,
+            self.pid,
+            &mut state,
+            regs,
+        )
     }
 
     fn sys_seccomp(&self) -> i32 {
@@ -503,6 +528,8 @@ mod tests {
             _tracees: &mut Tracees,
             _extensions: &mut ExtensionRegistry,
             pid: i32,
+            _tracee: &mut dyn syscall_rs::TraceeState,
+            _regs: syscall_rs::regs::TraceeRegs<'_>,
         ) -> i32 {
             self.seccomp_events.push(pid);
             0
@@ -544,7 +571,7 @@ mod tests {
         let mut child_requests = Vec::new();
         let ctx = context(
             &mut runtime,
-            &mut regs,
+            regs,
             &mut extensions,
             &mut tracees,
             &filtered,
@@ -589,7 +616,10 @@ mod tests {
             ctx.adopt_held_children();
             ctx.check_architecture();
             assert!(!ctx.handle_ptracee_event(0x7f));
-            assert_eq!(ctx.handle_seccomp_event(), 0);
+            let mut event_tracee = EventTracee::new(1);
+            // The registers are in the cache already (no live ptrace here).
+            event_tracee.regs_fetched_at_stop = true;
+            assert_eq!(ctx.handle_seccomp_event(&mut event_tracee), 0);
             ctx.note("hello");
         }
         assert_eq!(

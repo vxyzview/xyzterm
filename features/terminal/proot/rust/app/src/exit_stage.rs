@@ -205,16 +205,16 @@ impl ExitStage<'_> {
 }
 
 /// The host `stat` family, for statx-rs.
-struct RealMetadata;
+pub(crate) struct RealMetadata;
 
 /// The host path of a buffer the C keeps NUL-terminated.
-fn host_path(path: &[u8]) -> &std::path::Path {
+pub(crate) fn host_path(path: &[u8]) -> &std::path::Path {
     let bytes = path.strip_suffix(&[0]).unwrap_or(path);
     std::path::Path::new(std::ffi::OsStr::from_bytes(bytes))
 }
 
 /// `struct stat` to the fields statx.c reads.
-fn statx_stat(metadata: std::fs::Metadata) -> statx_rs::Stat {
+pub(crate) fn statx_stat(metadata: std::fs::Metadata) -> statx_rs::Stat {
     use std::os::unix::fs::MetadataExt;
     statx_rs::Stat {
         st_dev: metadata.dev(),

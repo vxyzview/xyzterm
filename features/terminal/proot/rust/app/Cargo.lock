@@ -349,6 +349,7 @@ dependencies = [
  "port-switch-rs",
  "reg-rs",
  "rlimit-rs",
+ "seccomp-rewrite-rs",
  "shebang-rs",
  "socket-rs",
  "statx-rs",
@@ -384,6 +385,10 @@ version = "0.1.0"
 
 [[package]]
 name = "rlimit-rs"
+version = "0.1.0"
+
+[[package]]
+name = "seccomp-rewrite-rs"
 version = "0.1.0"
 
 [[package]]

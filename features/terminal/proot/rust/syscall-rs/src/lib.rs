@@ -133,6 +133,10 @@ pub trait TraceeState {
     fn set_restore_original_regs_after_seccomp_event(&mut self, restore: bool);
     /// `tracee->voided_syscall_cancelled`.
     fn set_voided_syscall_cancelled(&mut self, cancelled: bool);
+    /// `tracee->restore_sysarg1_after_sigsys`.
+    fn restore_sysarg1_after_sigsys(&self) -> bool;
+    /// Sets `tracee->restore_sysarg1_after_sigsys`.
+    fn set_restore_sysarg1_after_sigsys(&mut self, restore: bool);
 }
 
 /// Everything `translate_syscall()` drives besides the registers and the
@@ -929,6 +933,10 @@ mod tests {
             self.restore_original_regs = restore;
         }
         fn set_restore_original_regs_after_seccomp_event(&mut self, _restore: bool) {}
+        fn restore_sysarg1_after_sigsys(&self) -> bool {
+            false
+        }
+        fn set_restore_sysarg1_after_sigsys(&mut self, _restore: bool) {}
         fn restore_original_regs(&self) -> bool {
             self.restore_original_regs
         }

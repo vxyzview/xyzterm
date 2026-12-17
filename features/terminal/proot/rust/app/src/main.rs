@@ -10,6 +10,7 @@ mod heap_bridge;
 mod launch;
 mod memfd_probe;
 mod runtime;
+mod seccomp_ctx;
 mod tracee_mem;
 mod units;
 

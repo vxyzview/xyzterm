@@ -39,7 +39,7 @@ impl SyscallHost for NoopRuntime {
         &mut self,
         _pid: i32,
         _tracee: &mut dyn syscall_rs::TraceeState,
-        _regs: &mut dyn syscall_rs::SyscallRegs,
+        _regs: syscall_rs::regs::TraceeRegs<'_>,
     ) -> i32 {
         0
     }
@@ -59,7 +59,7 @@ impl SyscallHost for NoopRuntime {
     fn restart_current_syscall_as_chained(
         &mut self,
         _tracee: &mut dyn syscall_rs::TraceeState,
-        _regs: &mut dyn syscall_rs::SyscallRegs,
+        _regs: syscall_rs::regs::TraceeRegs<'_>,
     ) -> i32 {
         0
     }
@@ -91,6 +91,8 @@ impl EventRuntime for NoopRuntime {
         _tracees: &mut Tracees,
         _extensions: &mut ExtensionRegistry,
         _pid: i32,
+        _tracee: &mut dyn syscall_rs::TraceeState,
+        _regs: syscall_rs::regs::TraceeRegs<'_>,
     ) -> i32 {
         0
     }

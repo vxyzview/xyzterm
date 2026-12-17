@@ -480,8 +480,8 @@ pub trait EventContext {
     fn siginfo_si_code(&self) -> i32;
     /// `siginfo.si_syscall`.
     fn siginfo_si_syscall(&self) -> i32;
-    /// `handle_seccomp_event(tracee)`.
-    fn handle_seccomp_event(&mut self) -> i32;
+    /// `handle_seccomp_event(tracee)`: the signal to deliver.
+    fn handle_seccomp_event(&mut self, tracee: &mut EventTracee) -> i32;
     /// `SYS_SECCOMP`.
     fn sys_seccomp(&self) -> i32;
     /// Note a message (the C's `VERBOSE`/`note`), for the recorded tests.
@@ -751,7 +751,7 @@ pub fn handle_tracee_event(
                         tracee.restore_sysarg1_after_sigsys = false;
                         signal = 0;
                     } else {
-                        signal = context.handle_seccomp_event();
+                        signal = context.handle_seccomp_event(tracee);
                     }
                 } else {
                     context.note("non-seccomp SIGSYS");

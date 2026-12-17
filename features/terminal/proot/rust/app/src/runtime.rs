@@ -84,6 +84,8 @@ pub struct Runtime {
     pub kompat_configs: std::collections::HashMap<i32, Option<kompat_rs::KompatConfig>>,
     /// The ashmem-memfd state of each tracee, by pid (--ashmem-memfd).
     pub ashmem: std::collections::HashMap<i32, ashmem_memfd_rs::AshmemMemfdState>,
+    /// The seccomp handler state of each tracee, by pid (`tracee/seccomp.c`).
+    pub seccomp_rewrite: std::collections::HashMap<i32, seccomp_rewrite_rs::SeccompRewriteState>,
     /// The command `launch_process()` execs (the C's `tracee->exe`), for the
     /// execve help.
     exe: Option<String>,
@@ -107,6 +109,7 @@ impl Default for Runtime {
             extension_flags: std::collections::HashMap::new(),
             kompat_configs: std::collections::HashMap::new(),
             ashmem: std::collections::HashMap::new(),
+            seccomp_rewrite: std::collections::HashMap::new(),
             exe: None,
             chain: Chain::default(),
         }
@@ -511,6 +514,7 @@ impl EventRuntime for Runtime {
         self.extension_flags.remove(&pid);
         self.kompat_configs.remove(&pid);
         self.ashmem.remove(&pid);
+        self.seccomp_rewrite.remove(&pid);
     }
 
     fn tracee_renamed(&mut self, from: i32, to: i32) {
@@ -536,6 +540,9 @@ impl EventRuntime for Runtime {
         }
         if let Some(state) = self.ashmem.remove(&from) {
             self.ashmem.insert(to, state);
+        }
+        if let Some(state) = self.seccomp_rewrite.remove(&from) {
+            self.seccomp_rewrite.insert(to, state);
         }
     }
 
@@ -569,9 +576,64 @@ impl EventRuntime for Runtime {
         &mut self,
         _tracees: &mut Tracees,
         _extensions: &mut ExtensionRegistry,
-        _pid: i32,
+        pid: i32,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: syscall_rs::regs::TraceeRegs<'_>,
     ) -> i32 {
-        0
+        // The C keeps the handler's state on the tracee; here it is kept per
+        // pid and written back to the tracee's own fields before returning.
+        let mut state = self.seccomp_rewrite.remove(&pid).unwrap_or_default();
+        state.restore_original_regs_after_seccomp_event =
+            tracee.restore_original_regs_after_seccomp_event();
+        state.restart_how = tracee.restart_how() as u32;
+        state.restore_original_regs = tracee.restore_original_regs();
+        state.status = tracee.status() as u64;
+        state.restore_sysarg1_after_sigsys = tracee.restore_sysarg1_after_sigsys();
+
+        let Some(fs) = self.fs.get_mut(&pid) else {
+            return 0;
+        };
+        let exec = self.exec.entry(pid).or_insert_with(|| ExecState {
+            qemu: self.qemu.clone(),
+            ..ExecState::default()
+        });
+        let heap = self.heaps.entry(pid).or_insert_with(new_heap);
+        let kompat = self.kompat_configs.entry(pid).or_insert(None);
+        let extension_flags = self.extension_flags.get(&pid).copied().unwrap_or_default();
+        let (signal, state) = {
+            let mut stage = crate::seccomp_ctx::SeccompStage {
+                regs,
+                tracee,
+                chain: &mut self.chain,
+                fs,
+                exec,
+                heap,
+                sockets: &mut self.sockets,
+                extensions: &mut self.extensions,
+                fake_id0: &mut self.fake_id0,
+                ashmem: &mut self.ashmem,
+                kompat,
+                extension_flags,
+                pid,
+                arch: self.arch,
+                verbose: self.verbose,
+                state,
+            };
+            let signal = crate::seccomp_ctx::handle_seccomp_event(&mut stage);
+            let state = core::mem::take(&mut stage.state);
+            (signal, state)
+        };
+
+        // Write the state back to where the event loop reads it.
+        tracee.set_restart_how(state.restart_how as i32);
+        tracee.set_restore_original_regs(state.restore_original_regs);
+        tracee.set_restore_original_regs_after_seccomp_event(
+            state.restore_original_regs_after_seccomp_event,
+        );
+        tracee.set_status(state.status as i32);
+        tracee.set_restore_sysarg1_after_sigsys(state.restore_sysarg1_after_sigsys);
+        self.seccomp_rewrite.insert(pid, state);
+        signal
     }
 
     fn note(&mut self, _pid: i32, message: &str) {

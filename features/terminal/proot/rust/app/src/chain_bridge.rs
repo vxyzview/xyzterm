@@ -199,6 +199,10 @@ mod tests {
         }
         fn set_restore_original_regs_after_seccomp_event(&mut self, _restore: bool) {}
         fn set_voided_syscall_cancelled(&mut self, _cancelled: bool) {}
+        fn restore_sysarg1_after_sigsys(&self) -> bool {
+            false
+        }
+        fn set_restore_sysarg1_after_sigsys(&mut self, _restore: bool) {}
     }
 
     /// The next chained syscall lands in the live registers: its number, its
