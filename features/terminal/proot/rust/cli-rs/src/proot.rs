@@ -1896,6 +1896,8 @@ pub enum ExtensionKind {
     HiddenFiles,
     /// `fix_symlink_size_callback`.
     FixSymlinkSize,
+    /// `port_switch_callback`.
+    PortSwitch,
 }
 
 /// The extension to initialize for an option's request, and its CLI
@@ -1915,6 +1917,9 @@ pub fn extension_request_kind(
             ExtensionKind::FixSymlinkSize,
             ::core::option::Option::None,
         )),
+        ExtensionRequest::PortSwitch => {
+            ::core::option::Option::Some((ExtensionKind::PortSwitch, ::core::option::Option::None))
+        }
         _ => ::core::option::Option::None,
     }
 }

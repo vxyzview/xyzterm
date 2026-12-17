@@ -21,6 +21,7 @@ execve-enter-rs = { path = "../execve-enter-rs" }
 fake-id0-rs = { path = "../fake-id0-rs" }
 hidden-files-rs = { path = "../hidden-files-rs" }
 fix-symlink-size-rs = { path = "../fix-symlink-size-rs" }
+port-switch-rs = { path = "../port-switch-rs" }
 execve-exit-rs = { path = "../execve-exit-rs" }
 extension-rs = { path = "../extension-rs" }
 heap-rs = { path = "../heap-rs" }

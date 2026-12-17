@@ -46,6 +46,8 @@ pub struct EnterStage<'a> {
     pub pid: i32,
     /// The architecture of the tracee, for the stack red zone.
     pub arch: Arch,
+    /// The extensions of this tracee's list (see [`ExtensionFlags`]).
+    pub extension_flags: crate::runtime::ExtensionFlags,
     /// `tracee->verbose`.
     pub verbose: i32,
 }
@@ -234,6 +236,41 @@ impl EnterStage<'_> {
     }
 }
 
+impl port_switch_rs::PortTracee for EnterStage<'_> {
+    fn peek_reg(&mut self, original: bool, arg: u32) -> u64 {
+        match enter_reg(arg) {
+            Some(reg) => self.regs.peek(original, reg),
+            None => 0,
+        }
+    }
+
+    fn write_data(&mut self, dst: u64, data: &[u8]) -> Result<(), i32> {
+        let memory = self.memory();
+        mem_rs::write_data(&memory, dst, data)
+    }
+
+    fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
+        let memory = self.memory();
+        let mut data = vec![0u8; size];
+        mem_rs::read_data(&memory, src, &mut data)?;
+        Ok(data)
+    }
+}
+
+/// `SYSARG_<n>`: 0 is the result, 1..6 the arguments.
+fn enter_reg(arg: u32) -> Option<Reg> {
+    match arg {
+        0 => Some(Reg::Result),
+        1 => Some(Reg::Arg1),
+        2 => Some(Reg::Arg2),
+        3 => Some(Reg::Arg3),
+        4 => Some(Reg::Arg4),
+        5 => Some(Reg::Arg5),
+        6 => Some(Reg::Arg6),
+        _ => None,
+    }
+}
+
 impl SyscallRegs for EnterStage<'_> {
     fn peek(&self, original: bool, reg: Reg) -> u64 {
         self.regs.peek(original, reg)
@@ -309,6 +346,15 @@ impl EnterHost for EnterStage<'_> {
         };
         if fake_status != 0 {
             return fake_status;
+        }
+        // port_switch_callback at SYSCALL_ENTER_END: a reserved port of a
+        // bind, or of a localhost connect/sendto, moves by PORT_ADDITION.
+        if self.extension_flags.port_switch && event == ExtensionEvent::SyscallEnterEnd {
+            let sysnum = self.regs.original_sysnum();
+            let status = port_switch_rs::handle_sysenter_end(self, sysnum);
+            if status != 0 {
+                return status;
+            }
         }
         match self.extensions.get(self.pid, false) {
             Some(extensions) => extensions.notify(event, data1, 0),

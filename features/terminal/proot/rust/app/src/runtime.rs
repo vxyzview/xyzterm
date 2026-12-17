@@ -35,6 +35,8 @@ pub struct ExtensionFlags {
     pub hidden_files: bool,
     /// -L, `fix_symlink_size_callback`.
     pub fix_symlink_size: bool,
+    /// -p, `port_switch_callback`.
+    pub port_switch: bool,
 }
 
 /// The architecture of the host this binary runs on.
@@ -243,6 +245,12 @@ impl StartupHooks for Runtime {
                     .entry(tracee)
                     .or_default()
                     .fix_symlink_size = true;
+                0
+            }
+            // initialize_extension(tracee, port_switch_callback, NULL): the
+            // bind/connect/sendto enter stage switches reserved ports.
+            ExtensionKind::PortSwitch => {
+                self.extension_flags.entry(tracee).or_default().port_switch = true;
                 0
             }
         }
@@ -556,6 +564,7 @@ impl SyscallHost for Runtime {
             ..ExecState::default()
         });
         let heap = self.heaps.entry(pid).or_insert_with(new_heap);
+        let extension_flags = self.extension_flags.get(&pid).copied().unwrap_or_default();
         let mut stage = enter_stage::EnterStage {
             fs,
             exec,
@@ -567,6 +576,7 @@ impl SyscallHost for Runtime {
             regs,
             pid,
             arch: self.arch,
+            extension_flags,
             verbose: self.verbose,
         };
         enter_stage::translate(&mut stage)
@@ -816,6 +826,32 @@ mod tests {
             run(&["proot", "-H", "-r", "/", "/bin/sh", "-c", &visible]),
             Some(ExitCode::SUCCESS),
             "-H leaves the other entries listed"
+        );
+    }
+
+    /// -p: a localhost connect to a reserved port lands on port + 2000 (a
+    /// listener there accepts it). bash's /dev/tcp makes the connect.
+    #[test]
+    fn a_reserved_port_connect_is_switched() {
+        // A port pair whose switched port is free (an earlier run may have
+        // left the fixed one in TIME_WAIT).
+        let (port, listener) = (81u16..200)
+            .find_map(|port| {
+                std::net::TcpListener::bind(("127.0.0.1", port + 2000))
+                    .ok()
+                    .map(|listener| (port, listener))
+            })
+            .expect("a free switched port");
+        let accept = std::thread::spawn(move || listener.accept());
+        let script = format!("exec 3<>/dev/tcp/127.0.0.1/{port}");
+        assert_eq!(
+            run(&["proot", "-p", "-r", "/", "/bin/bash", "-c", &script]),
+            Some(ExitCode::SUCCESS)
+        );
+        assert!(
+            accept.join().unwrap().is_ok(),
+            "the listener on port {} got the connection",
+            port + 2000
         );
     }
 
