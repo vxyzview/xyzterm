@@ -32,7 +32,8 @@ const MAP_ANONYMOUS: Word = 0x20;
 
 /// `O_RDONLY`.
 const O_RDONLY: Word = 0;
-/// `AT_FDCWD`.
+/// `AT_FDCWD`, for the architectures that open with `openat`.
+#[cfg(target_arch = "aarch64")]
 const AT_FDCWD: Word = (-100i64) as Word;
 /// `PR_SET_NAME`.
 const PR_SET_NAME: Word = 15;
