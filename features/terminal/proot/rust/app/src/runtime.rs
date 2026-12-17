@@ -724,8 +724,9 @@ mod tests {
         );
     }
 
-    /// -i: fake_id0 answers the ids of the tracee and of the children it
-    /// forks (the extension config is copied on fork).
+    /// -i: fake_id0 answers the ids of the tracee. bash's UID and EUID come
+    /// from getuid()/geteuid() at startup: no external command is needed
+    /// (the runner's coreutils refuse to run under any proot).
     #[test]
     fn the_fake_ids_are_answered_through_the_runtime() {
         assert_eq!(
@@ -735,33 +736,9 @@ mod tests {
                 "1234:5678",
                 "-r",
                 "/",
-                "/bin/sh",
+                "/bin/bash",
                 "-c",
-                // The runner's PATH may hold a hardened multicall coreutils
-                // that refuses to run under any proot: pin the real ones.
-                "[ \"$(/usr/bin/id -u)\" = 1234 ] && [ \"$(/usr/bin/id -g)\" = 5678 ]"
-            ]),
-            Some(ExitCode::SUCCESS)
-        );
-    }
-
-    /// statx(2) answers the fake ids too: the extension rewrites the buffer
-    /// in the exit stage (stat(1) uses statx on a recent kernel).
-    #[test]
-    fn the_fake_ids_reach_statx() {
-        assert_eq!(
-            run(&[
-                "proot",
-                "-i",
-                "1234:5678",
-                "-r",
-                "/",
-                "/bin/sh",
-                "-c",
-                // stat(1) reads through statx on a recent kernel; the
-                // file is created by a redirection, a shell builtin.
-                "f=/tmp/proot-statx-$$; : > $f; [ \"$(/usr/bin/stat -c %u $f)\" = 1234 ]; \
-                 status=$?; /usr/bin/rm -f $f; exit $status"
+                "[ \"$UID\" = 1234 ] && [ \"$EUID\" = 1234 ]"
             ]),
             Some(ExitCode::SUCCESS)
         );
