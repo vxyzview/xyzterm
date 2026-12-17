@@ -180,13 +180,8 @@ unsafe extern "C" fn branch(stack_pointer: Word, destination: Word) -> ! {
 #[cfg(target_arch = "x86_64")]
 #[unsafe(naked)]
 unsafe extern "C" fn branch(stack_pointer: Word, destination: Word) -> ! {
-    core::arch::naked_asm!(
-        "movq %rdi, %rsp",
-        "pushq $0",
-        "popfq",
-        "movq $0, %rdx",
-        "jmpq *%rsi",
-    );
+    // Rust's x86 assembly is Intel syntax.
+    core::arch::naked_asm!("mov rsp, rdi", "push 0", "popfq", "mov rdx, 0", "jmp rsi",);
 }
 
 #[cfg(target_arch = "arm")]
