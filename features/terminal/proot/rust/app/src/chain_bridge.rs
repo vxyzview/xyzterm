@@ -197,6 +197,7 @@ mod tests {
         fn restore_original_regs_after_seccomp_event(&self) -> bool {
             false
         }
+        fn set_restore_original_regs_after_seccomp_event(&mut self, _restore: bool) {}
         fn set_voided_syscall_cancelled(&mut self, _cancelled: bool) {}
     }
 

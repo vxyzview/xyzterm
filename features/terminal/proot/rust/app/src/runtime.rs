@@ -82,6 +82,8 @@ pub struct Runtime {
     /// The kompat configuration of each tracee, by pid (-k): `None` until
     /// its INITIALIZATION.
     pub kompat_configs: std::collections::HashMap<i32, Option<kompat_rs::KompatConfig>>,
+    /// The ashmem-memfd state of each tracee, by pid (--ashmem-memfd).
+    pub ashmem: std::collections::HashMap<i32, ashmem_memfd_rs::AshmemMemfdState>,
     /// The command `launch_process()` execs (the C's `tracee->exe`), for the
     /// execve help.
     exe: Option<String>,
@@ -104,6 +106,7 @@ impl Default for Runtime {
             fake_id0: crate::extension_ctx::FakeId0Configs::new(),
             extension_flags: std::collections::HashMap::new(),
             kompat_configs: std::collections::HashMap::new(),
+            ashmem: std::collections::HashMap::new(),
             exe: None,
             chain: Chain::default(),
         }
@@ -262,6 +265,22 @@ impl StartupHooks for Runtime {
             ExtensionKind::Kompat => {
                 self.kompat_configs
                     .insert(tracee, kompat_config(cli.unwrap_or("")));
+                0
+            }
+            // initialize_extension(tracee, ashmem_memfd_callback, NULL):
+            // memfd_create(2) is emulated with /dev/ashmem when the host has
+            // no memfd, and fstat(2) of an ashmem descriptor reports its size.
+            ExtensionKind::AshmemMemfd => {
+                let vars: std::collections::BTreeMap<String, String> = std::env::vars().collect();
+                let mut probe = crate::memfd_probe::MemfdProbe;
+                self.ashmem.insert(
+                    tracee,
+                    ashmem_memfd_rs::AshmemMemfdState {
+                        memfd_supported: ashmem_memfd_rs::detect_memfd_support(&vars, &mut probe)
+                            != 0,
+                        ..ashmem_memfd_rs::AshmemMemfdState::default()
+                    },
+                );
                 0
             }
         }
@@ -460,6 +479,16 @@ impl EventRuntime for Runtime {
         if let Some(config) = self.kompat_configs.get(&parent).cloned() {
             self.kompat_configs.entry(child).or_insert(config);
         }
+        // ashmem-memfd's INHERIT_CHILD keeps the parent's probe answer and
+        // starts a fresh chain state.
+        if let Some(parent_state) = self.ashmem.get(&parent).cloned() {
+            self.ashmem
+                .entry(child)
+                .or_insert(ashmem_memfd_rs::AshmemMemfdState {
+                    memfd_supported: parent_state.memfd_supported,
+                    ..ashmem_memfd_rs::AshmemMemfdState::default()
+                });
+        }
         // inherit_extensions(): fake_id0 asks for a copy of its config
         // (INHERIT_CHILD), so uid/gid changes in one process stay local.
         if !self.fake_id0.contains_key(&child)
@@ -481,6 +510,7 @@ impl EventRuntime for Runtime {
         self.fake_id0.remove(&pid);
         self.extension_flags.remove(&pid);
         self.kompat_configs.remove(&pid);
+        self.ashmem.remove(&pid);
     }
 
     fn tracee_renamed(&mut self, from: i32, to: i32) {
@@ -503,6 +533,9 @@ impl EventRuntime for Runtime {
         }
         if let Some(config) = self.kompat_configs.remove(&from) {
             self.kompat_configs.insert(to, config);
+        }
+        if let Some(state) = self.ashmem.remove(&from) {
+            self.ashmem.insert(to, state);
         }
     }
 
@@ -596,6 +629,7 @@ impl SyscallHost for Runtime {
             sockets: &mut self.sockets,
             extensions: &mut self.extensions,
             fake_id0: &mut self.fake_id0,
+            ashmem: &mut self.ashmem,
             tracee,
             regs,
             chain: &mut self.chain,
@@ -632,6 +666,7 @@ impl SyscallHost for Runtime {
             sockets: &mut self.sockets,
             extensions: &mut self.extensions,
             fake_id0: &mut self.fake_id0,
+            ashmem: &mut self.ashmem,
             tracee,
             regs,
             chain: &mut self.chain,
@@ -823,6 +858,22 @@ mod tests {
             run(&["proot", "-r", "/", "/bin/sh", "-c", "true & wait"]),
             Some(ExitCode::SUCCESS)
         );
+    }
+
+    /// --ashmem-memfd initializes the extension's state for the tracee.
+    /// (The option is Android-only in the CLI, as in the C, so the stages
+    /// that use the state run on Android; the crate's own tests cover the
+    /// handlers with a fake host.)
+    #[test]
+    fn the_ashmem_memfd_extension_initializes() {
+        use cli_rs::proot::{ExtensionKind, StartupHooks};
+        let mut runtime = Runtime::default();
+        let pid = std::process::id() as i32;
+        assert_eq!(
+            runtime.initialize_extension(pid, ExtensionKind::AshmemMemfd, None),
+            0
+        );
+        assert!(runtime.ashmem.contains_key(&pid));
     }
 
     /// Two children at once, with pipes between them.

@@ -1,3 +1,4 @@
+mod ashmem_ctx;
 mod chain_bridge;
 mod cli;
 mod enter_stage;
@@ -7,6 +8,7 @@ mod extension_ctx;
 mod guest_fs;
 mod heap_bridge;
 mod launch;
+mod memfd_probe;
 mod runtime;
 mod tracee_mem;
 mod units;

@@ -61,6 +61,14 @@ name = "aoxp-rs"
 version = "0.1.0"
 
 [[package]]
+name = "ashmem-memfd-rs"
+version = "0.1.0"
+dependencies = [
+ "chain-rs",
+ "sysnum-rs",
+]
+
+[[package]]
 name = "auxv-rs"
 version = "0.1.0"
 
@@ -312,6 +320,7 @@ version = "0.1.0"
 dependencies = [
  "abi-rs",
  "aoxp-rs",
+ "ashmem-memfd-rs",
  "auxv-rs",
  "binding-rs",
  "chain-rs",

@@ -1900,6 +1900,8 @@ pub enum ExtensionKind {
     PortSwitch,
     /// `kompat_callback`.
     Kompat,
+    /// `ashmem_memfd_callback`.
+    AshmemMemfd,
 }
 
 /// The extension to initialize for an option's request, and its CLI
@@ -1926,6 +1928,9 @@ pub fn extension_request_kind(
             ExtensionKind::Kompat,
             ::core::option::Option::Some(cli.as_str()),
         )),
+        ExtensionRequest::AshmemMemfd => {
+            ::core::option::Option::Some((ExtensionKind::AshmemMemfd, ::core::option::Option::None))
+        }
         _ => ::core::option::Option::None,
     }
 }

@@ -38,6 +38,8 @@ pub struct EnterStage<'a> {
     pub extensions: &'a mut ExtensionRegistry,
     /// The fake_id0 configuration of each tracee, by pid.
     pub fake_id0: &'a mut crate::extension_ctx::FakeId0Configs,
+    /// The ashmem-memfd state of each tracee, by pid (--ashmem-memfd).
+    pub ashmem: &'a mut std::collections::HashMap<i32, ashmem_memfd_rs::AshmemMemfdState>,
     /// The event state of the tracee.
     pub tracee: &'a mut dyn TraceeState,
     /// The registers.
@@ -462,6 +464,29 @@ impl EnterHost for EnterStage<'_> {
             *self.kompat = config;
             if status < 0 {
                 return status;
+            }
+        }
+        // ashmem_memfd_callback at SYSCALL_ENTER_END: memfd_create(2) is
+        // emulated with /dev/ashmem when the host has no memfd, ftruncate(2)
+        // of an ashmem descriptor becomes ioctl(ASHMEM_SET_SIZE), and the
+        // stat(2) of one is prepared (its size is read at the exit).
+        if event == ExtensionEvent::SyscallEnterEnd {
+            let pid = self.pid;
+            if let Some(mut state) = self.ashmem.remove(&pid) {
+                // INITIALIZATION ran at startup (Runtime::initialize_extension):
+                // these events never read the environment or the probe.
+                let status = crate::ashmem_ctx::AshmemStage::run(
+                    self.regs,
+                    self.tracee,
+                    pid,
+                    self.chain,
+                    &mut state,
+                    ashmem_memfd_rs::Event::SyscallEnterEnd,
+                );
+                self.ashmem.insert(pid, state);
+                if status != 0 {
+                    return status;
+                }
             }
         }
         match self.extensions.get(self.pid, false) {

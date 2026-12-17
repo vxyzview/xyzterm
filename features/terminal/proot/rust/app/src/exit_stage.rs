@@ -46,6 +46,8 @@ pub struct ExitStage<'a> {
     pub extensions: &'a mut ExtensionRegistry,
     /// The fake_id0 configuration of each tracee, by pid.
     pub fake_id0: &'a mut crate::extension_ctx::FakeId0Configs,
+    /// The ashmem-memfd state of each tracee, by pid (--ashmem-memfd).
+    pub ashmem: &'a mut std::collections::HashMap<i32, ashmem_memfd_rs::AshmemMemfdState>,
     /// `tracee->chain`, the chained syscalls (hidden files reissue getdents).
     pub chain: &'a mut Chain,
     /// The extensions of this tracee's list (see [`ExtensionFlags`]).
@@ -166,6 +168,31 @@ impl ExitStage<'_> {
                 let status = kompat_rs::kompat_callback(&mut config, kompat_event, 0, self);
                 *self.kompat = config;
                 if status < 0 {
+                    return status;
+                }
+            }
+        }
+        // ashmem_memfd_callback: at the exit start of a stat(2) of an ashmem
+        // descriptor it chains ioctl(ASHMEM_GET_SIZE), whose exit copies the
+        // size into st_size.
+        let ashmem_event = match event {
+            ExtensionEvent::SyscallExitStart => Some(ashmem_memfd_rs::Event::SyscallExitStart),
+            ExtensionEvent::SyscallChainedExit => Some(ashmem_memfd_rs::Event::SyscallChainedExit),
+            _ => None,
+        };
+        if let Some(ashmem_event) = ashmem_event {
+            let pid = self.pid;
+            if let Some(mut state) = self.ashmem.remove(&pid) {
+                let status = crate::ashmem_ctx::AshmemStage::run(
+                    self.regs,
+                    self.tracee,
+                    pid,
+                    self.chain,
+                    &mut state,
+                    ashmem_event,
+                );
+                self.ashmem.insert(pid, state);
+                if status != 0 {
                     return status;
                 }
             }

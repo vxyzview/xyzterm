@@ -177,6 +177,9 @@ impl syscall_rs::TraceeState for EventState<'_> {
     fn restore_original_regs_after_seccomp_event(&self) -> bool {
         self.0.restore_original_regs_after_seccomp_event
     }
+    fn set_restore_original_regs_after_seccomp_event(&mut self, restore: bool) {
+        self.0.restore_original_regs_after_seccomp_event = restore;
+    }
     fn set_voided_syscall_cancelled(&mut self, cancelled: bool) {
         self.0.voided_syscall_cancelled = cancelled;
     }

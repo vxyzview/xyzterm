@@ -129,6 +129,8 @@ pub trait TraceeState {
     fn restore_original_regs(&self) -> bool;
     /// `tracee->restore_original_regs_after_seccomp_event`.
     fn restore_original_regs_after_seccomp_event(&self) -> bool;
+    /// Sets `tracee->restore_original_regs_after_seccomp_event`.
+    fn set_restore_original_regs_after_seccomp_event(&mut self, restore: bool);
     /// `tracee->voided_syscall_cancelled`.
     fn set_voided_syscall_cancelled(&mut self, cancelled: bool);
 }
@@ -926,6 +928,7 @@ mod tests {
         fn set_restore_original_regs(&mut self, restore: bool) {
             self.restore_original_regs = restore;
         }
+        fn set_restore_original_regs_after_seccomp_event(&mut self, _restore: bool) {}
         fn restore_original_regs(&self) -> bool {
             self.restore_original_regs
         }

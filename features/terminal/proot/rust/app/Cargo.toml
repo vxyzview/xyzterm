@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 clap = "4"
 aoxp-rs = { path = "../aoxp-rs" }
+ashmem-memfd-rs = { path = "../ashmem-memfd-rs" }
 auxv-rs = { path = "../auxv-rs" }
 binding-rs = { path = "../binding-rs" }
 chain-rs = { path = "../chain-rs" }
