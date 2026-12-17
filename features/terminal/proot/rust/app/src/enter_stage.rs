@@ -56,6 +56,20 @@ impl EnterStage<'_> {
     /// `deref_fd_link(tracee, guest_path, NULL)`: the guest path, rewritten
     /// when it named a descriptor, or `None` when the C's call failed.
     fn deref_fd_link(&mut self, mut guest_path: Vec<u8>) -> Option<Vec<u8>> {
+        match self.deref_fd_link_host(&mut guest_path, None) {
+            status if status >= 0 => Some(guest_path),
+            _ => None,
+        }
+    }
+
+    /// `deref_fd_link(tracee, guest_path, host_path)`: 1 when `guest_path`
+    /// named a descriptor (its guest path and, when given, the host path are
+    /// updated), 0 otherwise, -errno on error.
+    fn deref_fd_link_host(
+        &mut self,
+        guest_path: &mut Vec<u8>,
+        host_path: Option<&mut Vec<u8>>,
+    ) -> i32 {
         use path_string_rs::FdPathHost;
 
         let fs = std::cell::RefCell::new(&mut *self.fs);
@@ -71,9 +85,120 @@ impl EnterStage<'_> {
                 .detranslate_path(pid, referee, Some(link))
                 .map(|_| ())
         };
-        path_string_rs::deref_fd_link(&mut guest_path, None, substitute, detranslate)
-            .ok()
-            .map(|_| guest_path)
+        match path_string_rs::deref_fd_link(guest_path, host_path, substitute, detranslate) {
+            Ok(status) => status,
+            Err(status) => status,
+        }
+    }
+
+    /// `canonicalize_mount_target(tracee, user_path, guest_path)`: the
+    /// canonicalized guest path of a mount(2)-like target, dereferenced when
+    /// it names a descriptor.
+    fn canonicalize_mount_target(&mut self, user_path: &[u8]) -> Result<Vec<u8>, i32> {
+        let mut guest_path = self.fs.guest_canonicalize(self.pid, user_path)?;
+        match self.deref_fd_link_host(&mut guest_path, None) {
+            status if status >= 0 => Ok(guest_path),
+            status => Err(status),
+        }
+    }
+
+    /// `emulate_mount()`: emulate the mount(2) the tracee made by adding a
+    /// binding from the source to the canonicalized target.
+    fn emulate_mount(&mut self, src_user: &[u8], target_user: &[u8], fstype: &[u8], flags: u64) {
+        // MS_REMOUNT, MS_BIND (linux/mount.h).
+        const MS_REMOUNT: u64 = 32;
+        const MS_BIND: u64 = 4096;
+
+        if flags & MS_REMOUNT != 0 {
+            return;
+        }
+
+        let mut tmpfs = false;
+        let mut host_path: Vec<u8>;
+        if flags & MS_BIND != 0 {
+            let Ok(mut guest_path) = self.fs.guest_canonicalize(self.pid, src_user) else {
+                return;
+            };
+            let mut deref_host = Vec::new();
+            let status = self.deref_fd_link_host(&mut guest_path, Some(&mut deref_host));
+            if status < 0 {
+                return;
+            }
+            if status == 0 {
+                match self
+                    .fs
+                    .translate_path(self.pid, -100 /* AT_FDCWD */, src_user, true)
+                {
+                    Ok(path) => host_path = path,
+                    Err(_) => return,
+                }
+            } else {
+                host_path = deref_host;
+            }
+        } else if fstype == b"proc" {
+            host_path = b"/proc".to_vec();
+        } else if fstype == b"sysfs" {
+            host_path = b"/sys".to_vec();
+        } else if fstype == b"devtmpfs" {
+            host_path = b"/dev".to_vec();
+        } else if fstype == b"devpts" {
+            host_path = b"/dev/pts".to_vec();
+        } else if fstype == b"tmpfs" {
+            tmpfs = true;
+            host_path = Vec::new();
+        } else {
+            return;
+        }
+
+        let Ok(guest_path) = self.canonicalize_mount_target(target_user) else {
+            return;
+        };
+
+        self.fs.cover_cwd(self.pid, &guest_path);
+
+        if tmpfs {
+            // A fresh empty directory stands for the tmpfs; it lives as long
+            // as the name-space does (the C's tmpfs_list).
+            if let Ok(entry) = path_temp_rs::create_temp_directory("proot-tmpfs-") {
+                use std::os::unix::ffi::OsStrExt;
+                let host = entry.path().as_os_str().as_bytes().to_vec();
+                self.fs.tmpfs_dirs.borrow_mut().push(entry);
+                self.fs.insort_binding3(&host, &guest_path);
+            }
+            return;
+        }
+
+        let chopped = path_string_rs::chop_finality(&String::from_utf8_lossy(&host_path));
+        host_path = chopped.into_bytes();
+
+        if self.fs.insort_binding3(&host_path, &guest_path) && (flags & MS_BIND) != 0 {
+            self.fs.bind_mount_emulated = true;
+        }
+    }
+
+    /// `emulate_umount()`: remove the binding the tracee unmounted.
+    fn emulate_umount(&mut self, target_user: &[u8]) {
+        let Ok(guest_path) = self.canonicalize_mount_target(target_user) else {
+            return;
+        };
+
+        // Never drop the root binding, but the old root pivot_root(".",
+        // ".") stacked over it.
+        if guest_path == b"/" {
+            self.fs.free_host_only_bindings();
+            return;
+        }
+
+        let Some(binding) = self.fs.get_guest_binding(&guest_path) else {
+            return;
+        };
+        // Only drop the binding if its guest path is exactly the target;
+        // otherwise something the tracee didn't ask to unmount (its
+        // containing rootfs, say) would be unbound.
+        if self.fs.binding_guest_path(binding) != guest_path {
+            return;
+        }
+        self.fs.free_binding(binding);
     }
 
     /// `alloc_mem(tracee, size)`: a block below the stack pointer, which is
@@ -222,9 +347,36 @@ impl EnterHost for EnterStage<'_> {
         ))
     }
 
+    fn apply_emulated_mount(&mut self) {
+        // get_sysarg_path(tracee, src_user, SYSARG_1), SYSARG_2, the fstype
+        // string at SYSARG_3 and the flags at SYSARG_4.
+        let Ok(src_user) = self.get_sysarg_path(Reg::Arg1) else {
+            return;
+        };
+        let Ok(target_user) = self.get_sysarg_path(Reg::Arg2) else {
+            return;
+        };
+        let fstype_address = self.regs.peek(false, Reg::Arg3);
+        let fstype = if fstype_address == 0 {
+            Vec::new()
+        } else {
+            self.read_string(fstype_address, 255).unwrap_or_default()
+        };
+        let flags = self.regs.peek(false, Reg::Arg4);
+        self.emulate_mount(&src_user, &target_user, &fstype, flags);
+    }
+
+    fn apply_emulated_umount(&mut self) {
+        let Ok(target_user) = self.get_sysarg_path(Reg::Arg1) else {
+            return;
+        };
+        self.emulate_umount(&target_user);
+    }
+
     fn bind_mount_emulated(&self) -> bool {
-        // Mount emulation is not ported yet: no bind mount was emulated.
-        false
+        // A bind mount was emulated as a binding, so unlink(2) has to keep
+        // the file it removes (see keep_bound_file()).
+        self.fs.bind_mount_emulated
     }
 
     fn handle_specific(&mut self, _sysnum: i32) -> Option<i32> {

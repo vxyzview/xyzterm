@@ -718,6 +718,38 @@ mod tests {
         );
     }
 
+    /// mount(2)/umount(2) are emulated as bindings: the bound file is read
+    /// through the target, the tmpfs gets its own directory, and unmounting
+    /// drops the binding again.
+    #[test]
+    fn a_mount_in_the_guest_is_emulated() {
+        let dir = std::env::temp_dir().join(format!("proot-mount-{}", std::process::id()));
+        let source = dir.join("source");
+        let target = dir.join("target");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(source.join("file"), "bound").unwrap();
+
+        let script = format!(
+            "set -e; \
+             mount --bind {source} {target}; \
+             test \"$(cat {target}/file)\" = bound; \
+             umount {target}; \
+             test -z \"$(ls -A {target})\"; \
+             mount -t tmpfs tmpfs {target}; \
+             echo tmp > {target}/t; \
+             test \"$(cat {target}/t)\" = tmp",
+            source = source.display(),
+            target = target.display(),
+        );
+        assert_eq!(
+            run(&["proot", "-r", "/", "/bin/sh", "-c", &script]),
+            Some(ExitCode::SUCCESS)
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The guest's exit code is the shell's.
     #[test]
     fn the_guest_exit_code_is_kept() {

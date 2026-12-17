@@ -21,8 +21,10 @@ use path_string_rs::{DetranslateHost, FdPathHost, FdPaths, detranslate_path, rec
 /// The guest file-system name-space of one tracee.
 pub struct GuestFs {
     /// `bindings`: the guest and host binding lists, once initialized
-    /// (`pending` is empty then).
-    pub bindings: Bindings,
+    /// (`pending` is empty then). The C shares them between the name-spaces
+    /// of a parent and its children (`talloc_reference`), so a mount(2) one
+    /// process emulated is seen by all of them; a chroot(2) gets a new set.
+    pub bindings: Rc<RefCell<Bindings>>,
     /// `fs->cwd`: the guest working directory.
     pub cwd: Vec<u8>,
     /// `fd_paths[]`: the guest paths descriptors were opened through.  The
@@ -39,6 +41,16 @@ pub struct GuestFs {
     /// `Tracee`; one table shared by the copied name-spaces keeps them in
     /// step.
     pub exes: Rc<RefCell<BTreeMap<i32, Vec<u8>>>>,
+    /// `bind_mount_emulated` (`syscall/enter.c`): a bind mount was emulated
+    /// as a binding, so unlink(2) has to keep the file it removes.
+    pub bind_mount_emulated: bool,
+    /// `fs->covered_cwd`: the host path of the working directory when a
+    /// mount covered it (see `cover_cwd()`), else `None`.
+    pub covered_cwd: Option<Vec<u8>>,
+    /// The directories of the emulated `mount -t tmpfs` bindings (the C's
+    /// `tmpfs_list`): kept alive while any copy of the name-space exists,
+    /// removed with it.
+    pub tmpfs_dirs: Rc<RefCell<Vec<path_temp_rs::TempEntry>>>,
 }
 
 impl GuestFs {
@@ -64,6 +76,7 @@ impl GuestFs {
         // borrow both mutably and immutably).
         let cwd_for_host = cwd.to_vec();
         let fd_paths = Rc::new(RefCell::new(FdPaths::new()));
+        let mut covered_cwd_for_host = None;
         while let Some(index) = bindings.pending_last() {
             let host_path = bindings.binding_at(index).host.path.clone();
             let mode = lstat_mode(&host_path).ok();
@@ -77,6 +90,7 @@ impl GuestFs {
                 // No tracee runs yet: the binding canonicalization only
                 // needs the bindings themselves.
                 exes: &RefCell::new(BTreeMap::new()),
+                covered_cwd: &mut covered_cwd_for_host,
                 glue_type,
             };
             // The C ignores the status: a binding that cannot be
@@ -87,12 +101,15 @@ impl GuestFs {
         }
 
         GuestFs {
-            bindings,
+            bindings: Rc::new(RefCell::new(bindings)),
             cwd: cwd.to_vec(),
             fd_paths,
             opened_guest_path: None,
             pid,
             exes: Rc::new(RefCell::new(BTreeMap::new())),
+            bind_mount_emulated: false,
+            covered_cwd: None,
+            tmpfs_dirs: Rc::new(RefCell::new(Vec::new())),
         }
     }
 
@@ -101,15 +118,20 @@ impl GuestFs {
     /// the C keeps outside it (fd paths, exes) stay shared.
     pub fn fork_for(&self, child: i32) -> GuestFs {
         GuestFs {
-            // A deep copy where the C shares the binding tree: emulated
-            // mount(2) calls would then not propagate between the copies.
-            // shortcut: share the bindings when mount emulation is wired.
-            bindings: self.bindings.clone(),
+            // The C shares the binding tree between the parent's and the
+            // child's name-space (talloc_reference): a mount(2) emulated in
+            // one is seen by the other. A CLONE_NEWNS child gets its own
+            // copy; clone_stripped_newns is not tracked yet.
+            // shortcut: a CLONE_NEWNS child shares the bindings so far.
+            bindings: Rc::clone(&self.bindings),
             cwd: self.cwd.clone(),
             fd_paths: Rc::clone(&self.fd_paths),
             opened_guest_path: None,
             pid: child,
             exes: Rc::clone(&self.exes),
+            bind_mount_emulated: self.bind_mount_emulated,
+            covered_cwd: self.covered_cwd.clone(),
+            tmpfs_dirs: Rc::clone(&self.tmpfs_dirs),
         }
     }
 
@@ -126,6 +148,7 @@ impl GuestFs {
     /// The host path of the guest rootfs (`get_root()`).
     pub fn root(&self) -> Vec<u8> {
         self.bindings
+            .borrow()
             .root()
             .map(<[u8]>::to_vec)
             .unwrap_or_else(|| b"/".to_vec())
@@ -192,17 +215,20 @@ impl GuestFs {
         // moved ones in the guest list's order.
         let length = new_root_guest.len();
         let mut pairs: Vec<(String, Option<String>)> = Vec::new();
-        for binding in self.bindings.entries(Side::Guest) {
-            if path_proc_rs::compare_paths(new_root_guest.as_bytes(), &binding.guest.path)
-                != Comparison::Path1IsPrefix
-            {
-                continue;
+        {
+            let bindings = self.bindings.borrow();
+            for binding in bindings.entries(Side::Guest) {
+                if path_proc_rs::compare_paths(new_root_guest.as_bytes(), &binding.guest.path)
+                    != Comparison::Path1IsPrefix
+                {
+                    continue;
+                }
+                let guest = &binding.guest.path[if length == 1 { 0 } else { length }..];
+                pairs.push((
+                    String::from_utf8_lossy(&binding.host.path).into_owned(),
+                    Some(String::from_utf8_lossy(guest).into_owned()),
+                ));
             }
-            let guest = &binding.guest.path[if length == 1 { 0 } else { length }..];
-            pairs.push((
-                String::from_utf8_lossy(&binding.host.path).into_owned(),
-                Some(String::from_utf8_lossy(guest).into_owned()),
-            ));
         }
         pairs.reverse();
         pairs.push((
@@ -232,11 +258,12 @@ impl GuestFs {
     /// The state lent to the ported path functions of the tracee @pid.
     pub fn host(&mut self, pid: i32) -> FsHost<'_> {
         FsHost {
-            bindings: BindingAccess::Borrowed(&mut self.bindings),
+            bindings: BindingAccess::Borrowed(self.bindings.borrow_mut()),
             fd_paths: self.fd_paths.borrow_mut(),
             cwd: &self.cwd,
             pid,
             exes: &self.exes,
+            covered_cwd: &mut self.covered_cwd,
             glue_type: 0,
         }
     }
@@ -245,8 +272,9 @@ impl GuestFs {
     /// `fd_paths` update in `open_exit`, which needs the binding table to
     /// translate the path back and the descriptor table mutably at once.
     pub fn remember_fd_path(&mut self, pid: i32, fd: i32, guest_path: &[u8]) {
+        let bindings = self.bindings.borrow();
         let host = FdHost {
-            bindings: &self.bindings,
+            bindings: &bindings,
         };
         self.fd_paths
             .borrow_mut()
@@ -256,8 +284,49 @@ impl GuestFs {
     /// `insort_binding3(tracee, ...)`: add a binding while running (the
     /// socket translation makes symlinks it has to expose).
     pub fn insort_binding3(&mut self, host_path: &[u8], guest_path: &[u8]) -> bool {
-        self.bindings.insort_binding3(host_path, guest_path);
+        self.bindings
+            .borrow_mut()
+            .insort_binding3(host_path, guest_path);
         true
+    }
+
+    /// `guest_canonicalize(tracee, user_path, guest_path)`: the canonical
+    /// guest path of @user_path.
+    pub fn guest_canonicalize(&mut self, pid: i32, user_path: &[u8]) -> Result<Vec<u8>, i32> {
+        let cwd = String::from_utf8_lossy(&self.cwd).into_owned();
+        let user_path = String::from_utf8_lossy(user_path).into_owned();
+        let mut host = self.host(pid);
+        path_canon_rs::guest_canonicalize(&mut host, &cwd, &user_path).map(String::into_bytes)
+    }
+
+    /// `cover_cwd(tracee, guest_path)`: remember the host working directory
+    /// when a mount is about to cover it.
+    pub fn cover_cwd(&mut self, pid: i32, guest_path: &[u8]) {
+        let mut host = self.host(pid);
+        path_string_rs::cover_cwd(&mut host, guest_path);
+    }
+
+    /// `get_binding(tracee, GUEST, guest_path)`: the index of the binding.
+    pub fn get_guest_binding(&self, guest_path: &[u8]) -> Option<usize> {
+        self.bindings
+            .borrow()
+            .get_binding(Side::Guest, guest_path)
+            .map(|found| found.binding)
+    }
+
+    /// The guest path of the binding at @index.
+    pub fn binding_guest_path(&self, index: usize) -> Vec<u8> {
+        self.bindings.borrow().binding_at(index).guest.path.clone()
+    }
+
+    /// `free_binding(tracee, binding)`.
+    pub fn free_binding(&mut self, index: usize) {
+        self.bindings.borrow_mut().free_binding(index);
+    }
+
+    /// `free_host_only_bindings(tracee)`.
+    pub fn free_host_only_bindings(&mut self) {
+        self.bindings.borrow_mut().free_host_only_bindings();
     }
 
     /// `translate_path(tracee, result, dir_fd, user_path, deref_final)`:
@@ -394,8 +463,9 @@ impl GuestFs {
     /// `forget_closed_fd_paths(pid)`: drop the remembered descriptors of
     /// `pid` that are closed, or refer to another host path now.
     pub fn forget_closed_fd_paths(&mut self, pid: i32) {
+        let bindings = self.bindings.borrow();
         let host = FdHost {
-            bindings: &self.bindings,
+            bindings: &bindings,
         };
         self.fd_paths.borrow_mut().forget_closed(&host, pid);
     }
@@ -406,7 +476,7 @@ impl GuestFs {
 /// passes the one tracee everywhere; Rust cannot borrow the bindings both
 /// mutably, to initialize them, and immutably, to resolve them).
 enum BindingAccess<'a> {
-    Borrowed(&'a mut Bindings),
+    Borrowed(RefMut<'a, Bindings>),
     Snapshot(Bindings),
 }
 
@@ -434,6 +504,8 @@ pub struct FsHost<'a> {
     pid: i32,
     /// `tracee->exe` of each tracee, by pid.
     exes: &'a RefCell<BTreeMap<i32, Vec<u8>>>,
+    /// `fs->covered_cwd`, for `cover_cwd()`.
+    covered_cwd: &'a mut Option<Vec<u8>>,
     glue_type: u32,
 }
 
@@ -585,6 +657,39 @@ impl Host for FsHost<'_> {
 
     fn extensions_initialized(&self) -> bool {
         self.glue_type == 0
+    }
+}
+
+impl path_string_rs::CoverCwdHost for FsHost<'_> {
+    fn covered_cwd(&self) -> Option<&[u8]> {
+        self.covered_cwd.as_ref().map(Vec::as_slice)
+    }
+
+    fn cwd(&self) -> &[u8] {
+        self.cwd
+    }
+
+    fn translate_cwd(&mut self, host_path: &mut [u8]) -> Result<(), i32> {
+        let cwd = String::from_utf8_lossy(self.cwd).into_owned();
+        let translated = path_canon_rs::translate_path_guest(
+            self, &cwd, -100, /* AT_FDCWD */
+            ".", false, true,
+        )?;
+        let host = translated.host_path.into_bytes();
+        if host.len() + 1 > host_path.len() {
+            return Err(-36); // -ENAMETOOLONG
+        }
+        host_path[..host.len()].copy_from_slice(&host);
+        host_path[host.len()] = 0;
+        Ok(())
+    }
+
+    fn lstat(&mut self, host_path: &[u8]) -> Result<u32, i32> {
+        lstat_mode(host_path)
+    }
+
+    fn set_covered_cwd(&mut self, host_path: &[u8]) {
+        *self.covered_cwd = Some(host_path.to_vec());
     }
 }
 
@@ -828,17 +933,23 @@ mod tests {
 
         // The pending list is emptied, both bindings are installed, and the
         // root is the last one of the guest list.
-        assert_eq!(fs.bindings.pending_last(), None);
-        assert_eq!(fs.bindings.len(Side::Guest), 2);
+        assert_eq!(fs.bindings.borrow().pending_last(), None);
+        assert_eq!(fs.bindings.borrow().len(Side::Guest), 2);
         assert_eq!(fs.root(), rootfs);
         // The binding is found from its guest path, and leads to its host.
         assert_eq!(
-            fs.bindings.get_path_binding(Side::Guest, b"/mnt/x"),
+            fs.bindings
+                .borrow()
+                .get_path_binding(Side::Guest, b"/mnt/x"),
             Some(b"/mnt".as_slice())
         );
-        let found = fs.bindings.get_binding(Side::Guest, b"/mnt/x").unwrap();
+        let found = fs
+            .bindings
+            .borrow()
+            .get_binding(Side::Guest, b"/mnt/x")
+            .unwrap();
         assert_eq!(
-            fs.bindings.binding_at(found.binding).host.path,
+            fs.bindings.borrow().binding_at(found.binding).host.path,
             bytes(&bound)
         );
     }
