@@ -84,6 +84,10 @@ pub trait SyscallRegs {
     fn peek_modified(&self, reg: Reg) -> u64;
     /// `save_current_regs(tracee, version)`, `original` selecting ORIGINAL.
     fn save_current(&mut self, original: bool);
+    /// `tracee->_regs_were_changed = true`: the CURRENT bank must be pushed
+    /// even though [`SyscallRegs::save_current`] just cleared the flag (the C
+    /// re-marks it after saving ORIGINAL, in `execve/exit.c`).
+    fn mark_changed(&mut self);
     /// `set_sysnum(tracee, sysnum)`.
     fn set_sysnum(&mut self, sysnum: i32);
     /// `get_sysnum(tracee, ORIGINAL)`.
@@ -860,6 +864,9 @@ mod tests {
             if original {
                 self.original = self.current.clone();
             }
+        }
+        fn mark_changed(&mut self) {
+            // The fake has no push flag: nothing to mark.
         }
         fn set_sysnum(&mut self, sysnum: i32) {
             self.current.insert(Reg::Num as u8, sysnum as i64 as u64);

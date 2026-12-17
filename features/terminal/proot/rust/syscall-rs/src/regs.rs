@@ -67,6 +67,10 @@ impl SyscallRegs for TraceeRegs<'_> {
         self.tracee.save_current_regs(version);
     }
 
+    fn mark_changed(&mut self) {
+        self.tracee.regs_were_changed = true;
+    }
+
     fn set_sysnum(&mut self, sysnum: i32) {
         let value = sysnum_rs::port::detranslate_sysnum(self.abi, sysnum) as i64 as Word;
         self.tracee.poke_reg(BankReg::Num, value);

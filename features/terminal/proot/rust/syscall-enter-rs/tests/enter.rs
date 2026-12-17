@@ -29,6 +29,10 @@ impl SyscallRegs for Regs {
 
     fn save_current(&mut self, _original: bool) {}
 
+    fn mark_changed(&mut self) {
+        // The fake has no push flag: nothing to mark.
+    }
+
     fn set_sysnum(&mut self, sysnum: i32) {
         self.sysnum = Some(sysnum);
     }
@@ -98,6 +102,9 @@ impl SyscallRegs for Host {
     }
     fn save_current(&mut self, original: bool) {
         self.regs.save_current(original)
+    }
+    fn mark_changed(&mut self) {
+        self.regs.mark_changed()
     }
     fn set_sysnum(&mut self, sysnum: i32) {
         self.regs.set_sysnum(sysnum)
@@ -324,6 +331,9 @@ fn an_error_start_notification_skips_the_translation() {
         fn save_current(&mut self, original: bool) {
             self.0.save_current(original)
         }
+        fn mark_changed(&mut self) {
+            self.0.mark_changed()
+        }
         fn set_sysnum(&mut self, sysnum: i32) {
             self.0.set_sysnum(sysnum)
         }
@@ -429,6 +439,9 @@ fn a_positive_start_notification_returns_zero() {
         }
         fn save_current(&mut self, original: bool) {
             self.0.save_current(original)
+        }
+        fn mark_changed(&mut self) {
+            self.0.mark_changed()
         }
         fn set_sysnum(&mut self, sysnum: i32) {
             self.0.set_sysnum(sysnum)

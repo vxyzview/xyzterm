@@ -92,6 +92,9 @@ impl SyscallRegs for EnterStage<'_> {
     fn save_current(&mut self, original: bool) {
         self.regs.save_current(original)
     }
+    fn mark_changed(&mut self) {
+        self.regs.mark_changed()
+    }
     fn set_sysnum(&mut self, sysnum: i32) {
         self.regs.set_sysnum(sysnum)
     }

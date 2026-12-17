@@ -555,7 +555,11 @@ impl execve_exit_rs::ExecveExitRegs for ExitStage<'_> {
     }
 
     fn save_current_regs_as_original(&mut self) {
+        // The C's save_current_regs(ORIGINAL) followed by
+        // _regs_were_changed = true (execve/exit.c): the poked registers
+        // must still be pushed.
         self.regs.save_current(true);
+        self.regs.mark_changed();
     }
 }
 
@@ -673,7 +677,11 @@ impl load_script_transfer_rs::TraceeMemory for ExitStage<'_> {
     }
 
     fn keep_current_registers(&mut self) {
+        // save_current_regs(ORIGINAL) then _regs_were_changed = true, as the
+        // C's transfer_load_script(): the poked stack pointer and USERARG_1
+        // must still reach the tracee.
         self.regs.save_current(true);
+        self.regs.mark_changed();
     }
 }
 
