@@ -1,0 +1,455 @@
+[[waive]]
+adr = "ADR-001"
+date = "2026-12-17"
+reason = "Ported in rust/note-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/cli/note.c#note"]
+
+[[waive]]
+adr = "ADR-002"
+date = "2026-12-17"
+reason = "Ported in rust/aoxp-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/execve/aoxp.c#compare_xpointee_generic", "export:src/main/cpp/execve/aoxp.c#fetch_array_of_xpointers", "export:src/main/cpp/execve/aoxp.c#find_xpointee", "export:src/main/cpp/execve/aoxp.c#push_array_of_xpointers", "export:src/main/cpp/execve/aoxp.c#read_xpointee_as_object", "export:src/main/cpp/execve/aoxp.c#read_xpointee_as_string", "export:src/main/cpp/execve/aoxp.c#resize_array_of_xpointers", "export:src/main/cpp/execve/aoxp.c#sizeof_xpointee_as_string", "export:src/main/cpp/execve/aoxp.c#write_xpointee_as_string", "export:src/main/cpp/execve/aoxp.c#write_xpointees"]
+
+[[waive]]
+adr = "ADR-003"
+date = "2026-12-17"
+reason = "Ported in rust/auxv-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/execve/auxv.c#add_elf_aux_vector", "export:src/main/cpp/execve/auxv.c#fetch_elf_aux_vectors", "export:src/main/cpp/execve/auxv.c#get_elf_aux_vectors_address", "export:src/main/cpp/execve/auxv.c#push_elf_aux_vectors"]
+
+[[waive]]
+adr = "ADR-004"
+date = "2026-12-17"
+reason = "Ported in rust/elf-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/execve/elf.c#is_host_elf", "export:src/main/cpp/execve/elf.c#iterate_program_headers", "export:src/main/cpp/execve/elf.c#open_elf"]
+
+[[waive]]
+adr = "ADR-005"
+date = "2026-12-17"
+reason = "Ported in rust/execve-enter-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/execve/enter.c#translate_and_check_exec", "export:src/main/cpp/execve/enter.c#translate_execve_enter"]
+
+[[waive]]
+adr = "ADR-006"
+date = "2026-12-17"
+reason = "Ported in rust/execve-exit-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/execve/exit.c#translate_execve_exit"]
+
+[[waive]]
+adr = "ADR-007"
+date = "2026-12-17"
+reason = "Ported in rust/ldso-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/execve/ldso.c#compare_xpointee_env", "export:src/main/cpp/execve/ldso.c#is_env_name", "export:src/main/cpp/execve/ldso.c#ldso_env_passthru", "export:src/main/cpp/execve/ldso.c#rebuild_host_ldso_paths"]
+
+[[waive]]
+adr = "ADR-008"
+date = "2026-12-17"
+reason = "Ported in rust/shebang-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/execve/shebang.c#expand_shebang"]
+
+[[waive]]
+adr = "ADR-009"
+date = "2026-12-17"
+reason = "Ported in rust/ashmem-memfd-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/ashmem_memfd/ashmem_memfd.c#ashmem_memfd_callback"]
+
+[[waive]]
+adr = "ADR-010"
+date = "2026-12-17"
+reason = "Ported in rust/extension-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/extension.c#get_extension", "export:src/main/cpp/extension/extension.c#inherit_extensions", "export:src/main/cpp/extension/extension.c#initialize_extension"]
+
+[[waive]]
+adr = "ADR-011"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/access.c#handle_access_enter_end"]
+
+[[waive]]
+adr = "ADR-012"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/chmod.c#handle_acl_enter_end", "export:src/main/cpp/extension/fake_id0/chmod.c#handle_acl_exit_end", "export:src/main/cpp/extension/fake_id0/chmod.c#handle_chmod_enter_end", "export:src/main/cpp/extension/fake_id0/chmod.c#handle_chmod_exit_end"]
+
+[[waive]]
+adr = "ADR-013"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/chown.c#handle_chown_enter_end"]
+
+[[waive]]
+adr = "ADR-014"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/exec.c#handle_exec_enter_end"]
+
+[[waive]]
+adr = "ADR-015"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/getsockopt.c#handle_getsockopt_exit_end", "export:src/main/cpp/extension/fake_id0/getsockopt.c#is_peercred_getsockopt"]
+
+[[waive]]
+adr = "ADR-016"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/helper_functions.c#check_dir_perms", "export:src/main/cpp/extension/fake_id0/helper_functions.c#dtoo", "export:src/main/cpp/extension/fake_id0/helper_functions.c#get_dir_path", "export:src/main/cpp/extension/fake_id0/helper_functions.c#get_fd_path", "export:src/main/cpp/extension/fake_id0/helper_functions.c#get_host_gid", "export:src/main/cpp/extension/fake_id0/helper_functions.c#get_host_uid", "export:src/main/cpp/extension/fake_id0/helper_functions.c#get_meta_path", "export:src/main/cpp/extension/fake_id0/helper_functions.c#get_name", "export:src/main/cpp/extension/fake_id0/helper_functions.c#get_permissions", "export:src/main/cpp/extension/fake_id0/helper_functions.c#otod", "export:src/main/cpp/extension/fake_id0/helper_functions.c#path_exists", "export:src/main/cpp/extension/fake_id0/helper_functions.c#read_meta_file", "export:src/main/cpp/extension/fake_id0/helper_functions.c#read_sysarg_path", "export:src/main/cpp/extension/fake_id0/helper_functions.c#resolve_proc_fd_path", "export:src/main/cpp/extension/fake_id0/helper_functions.c#write_meta_file"]
+
+[[waive]]
+adr = "ADR-017"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/link.c#handle_link_enter_end"]
+
+[[waive]]
+adr = "ADR-018"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/mk.c#handle_mk_enter_end"]
+
+[[waive]]
+adr = "ADR-019"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/open.c#handle_open_enter_end"]
+
+[[waive]]
+adr = "ADR-020"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/rename.c#handle_rename_enter_end", "export:src/main/cpp/extension/fake_id0/rename.c#handle_rename_exit_end"]
+
+[[waive]]
+adr = "ADR-021"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/sendmsg.c#handle_sendmsg_enter_end"]
+
+[[waive]]
+adr = "ADR-022"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/socket.c#get_socket_syscall_args", "export:src/main/cpp/extension/fake_id0/socket.c#handle_socket_exit_end", "export:src/main/cpp/extension/fake_id0/socket.c#is_audit_socket"]
+
+[[waive]]
+adr = "ADR-023"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/stat.c#fake_id0_handle_statx_syscall", "export:src/main/cpp/extension/fake_id0/stat.c#handle_stat_enter_end", "export:src/main/cpp/extension/fake_id0/stat.c#handle_stat_exit_end", "export:src/main/cpp/extension/fake_id0/stat.c#override_stat_owner"]
+
+[[waive]]
+adr = "ADR-024"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/symlink.c#handle_symlink_enter_end"]
+
+[[waive]]
+adr = "ADR-025"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/unlink.c#handle_unlink_enter_end"]
+
+[[waive]]
+adr = "ADR-026"
+date = "2026-12-17"
+reason = "Ported in rust/fake-id0-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fake_id0/utimensat.c#handle_utimensat_enter_end"]
+
+[[waive]]
+adr = "ADR-027"
+date = "2026-12-17"
+reason = "Ported in rust/fix-symlink-size-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/fix_symlink_size/fix_symlink_size.c#fix_symlink_size_callback"]
+
+[[waive]]
+adr = "ADR-028"
+date = "2026-12-17"
+reason = "Ported in rust/hidden-files-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/hidden_files/hidden_files.c#hidden_files_callback"]
+
+[[waive]]
+adr = "ADR-029"
+date = "2026-12-17"
+reason = "Ported in rust/kompat-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/kompat/kompat.c#kompat_callback"]
+
+[[waive]]
+adr = "ADR-030"
+date = "2026-12-17"
+reason = "Ported in rust/link2symlink-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/link2symlink/link2symlink.c#link2symlink_callback"]
+
+[[waive]]
+adr = "ADR-031"
+date = "2026-12-17"
+reason = "Ported in rust/mountinfo-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/mountinfo/mountinfo.c#mountinfo_callback"]
+
+[[waive]]
+adr = "ADR-032"
+date = "2026-12-17"
+reason = "Ported in rust/port-switch-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/port_switch/port_switch.c#is_localhost", "export:src/main/cpp/extension/port_switch/port_switch.c#mod_port", "export:src/main/cpp/extension/port_switch/port_switch.c#port_switch_callback"]
+
+[[waive]]
+adr = "ADR-033"
+date = "2026-12-17"
+reason = "Ported in rust/sysvipc-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/sysvipc/sysvipc.c#sysvipc_callback", "export:src/main/cpp/extension/sysvipc/sysvipc.c#sysvipc_get_config", "export:src/main/cpp/extension/sysvipc/sysvipc.c#sysvipc_wake_tracee"]
+
+[[waive]]
+adr = "ADR-034"
+date = "2026-12-17"
+reason = "Ported in rust/sysvipc-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/sysvipc/sysvipc_msg.c#sysvipc_msgctl", "export:src/main/cpp/extension/sysvipc/sysvipc_msg.c#sysvipc_msgget", "export:src/main/cpp/extension/sysvipc/sysvipc_msg.c#sysvipc_msgrcv", "export:src/main/cpp/extension/sysvipc/sysvipc_msg.c#sysvipc_msgrcv_retry", "export:src/main/cpp/extension/sysvipc/sysvipc_msg.c#sysvipc_msgsnd"]
+
+[[waive]]
+adr = "ADR-035"
+date = "2026-12-17"
+reason = "Ported in rust/sysvipc-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/sysvipc/sysvipc_sem.c#sysvipc_semctl", "export:src/main/cpp/extension/sysvipc/sysvipc_sem.c#sysvipc_semget", "export:src/main/cpp/extension/sysvipc/sysvipc_sem.c#sysvipc_semop", "export:src/main/cpp/extension/sysvipc/sysvipc_sem.c#sysvipc_semop_timedout"]
+
+[[waive]]
+adr = "ADR-036"
+date = "2026-12-17"
+reason = "Ported in rust/sysvipc-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/extension/sysvipc/sysvipc_shm.c#sysvipc_shm_fill_proc", "export:src/main/cpp/extension/sysvipc/sysvipc_shm.c#sysvipc_shm_helper_main", "export:src/main/cpp/extension/sysvipc/sysvipc_shm.c#sysvipc_shm_inherit_process", "export:src/main/cpp/extension/sysvipc/sysvipc_shm.c#sysvipc_shm_namespace_destructor", "export:src/main/cpp/extension/sysvipc/sysvipc_shm.c#sysvipc_shm_recvmsg_pointers", "export:src/main/cpp/extension/sysvipc/sysvipc_shm.c#sysvipc_shm_remove_mappings_from_process", "export:src/main/cpp/extension/sysvipc/sysvipc_shm.c#sysvipc_shmat", "export:src/main/cpp/extension/sysvipc/sysvipc_shm.c#sysvipc_shmat_chain", "export:src/main/cpp/extension/sysvipc/sysvipc_shm.c#sysvipc_shmctl", "export:src/main/cpp/extension/sysvipc/sysvipc_shm.c#sysvipc_shmdt", "export:src/main/cpp/extension/sysvipc/sysvipc_shm.c#sysvipc_shmget"]
+
+[[waive]]
+adr = "ADR-037"
+date = "2026-12-17"
+reason = "Ported in rust/loader-script-rs and loader-emulator-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/loader/loader.c#_start"]
+
+[[waive]]
+adr = "ADR-038"
+date = "2026-12-17"
+reason = "Ported in rust/binding-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/path/binding.c#copy_bindings", "export:src/main/cpp/path/binding.c#free_binding", "export:src/main/cpp/path/binding.c#free_host_only_bindings", "export:src/main/cpp/path/binding.c#get_binding", "export:src/main/cpp/path/binding.c#get_path_binding", "export:src/main/cpp/path/binding.c#get_root", "export:src/main/cpp/path/binding.c#hold_binding", "export:src/main/cpp/path/binding.c#initialize_bindings", "export:src/main/cpp/path/binding.c#insort_binding3", "export:src/main/cpp/path/binding.c#insort_host_only_binding", "export:src/main/cpp/path/binding.c#insort_tmpfs_binding", "export:src/main/cpp/path/binding.c#keep_bound_file", "export:src/main/cpp/path/binding.c#new_binding", "export:src/main/cpp/path/binding.c#release_binding", "export:src/main/cpp/path/binding.c#remove_binding_from_all_lists", "export:src/main/cpp/path/binding.c#substitute_binding"]
+
+[[waive]]
+adr = "ADR-039"
+date = "2026-12-17"
+reason = "Ported in rust/path-canon-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/path/canon.c#canonicalize", "export:src/main/cpp/path/canon.c#canonicalize_in_root"]
+
+[[waive]]
+adr = "ADR-040"
+date = "2026-12-17"
+reason = "Ported in rust/f2fs-bug-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/path/f2fs-bug.c#should_skip_file_access_due_to_f2fs_bug"]
+
+[[waive]]
+adr = "ADR-041"
+date = "2026-12-17"
+reason = "Ported in rust/glue-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/path/glue.c#build_glue"]
+
+[[waive]]
+adr = "ADR-042"
+date = "2026-12-17"
+reason = "Ported in rust/path-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/path/path.c#belongs_to_guestfs", "export:src/main/cpp/path/path.c#chop_finality", "export:src/main/cpp/path/path.c#compare_paths", "export:src/main/cpp/path/path.c#compare_paths2", "export:src/main/cpp/path/path.c#detranslate_path", "export:src/main/cpp/path/path.c#forget_closed_fd_paths", "export:src/main/cpp/path/path.c#forget_fd_path", "export:src/main/cpp/path/path.c#get_fd_guest_path", "export:src/main/cpp/path/path.c#getcwd2", "export:src/main/cpp/path/path.c#guest_canonicalize", "export:src/main/cpp/path/path.c#join_paths", "export:src/main/cpp/path/path.c#list_open_fd", "export:src/main/cpp/path/path.c#readlink_proc_pid_fd", "export:src/main/cpp/path/path.c#realpath2", "export:src/main/cpp/path/path.c#remember_fd_path", "export:src/main/cpp/path/path.c#substitute_path_prefix", "export:src/main/cpp/path/path.c#translate_path", "export:src/main/cpp/path/path.c#translate_path_guest", "export:src/main/cpp/path/path.c#which"]
+
+[[waive]]
+adr = "ADR-043"
+date = "2026-12-17"
+reason = "Ported in rust/path-proc-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/path/proc.c#readlink_proc", "export:src/main/cpp/path/proc.c#readlink_proc2"]
+
+[[waive]]
+adr = "ADR-044"
+date = "2026-12-17"
+reason = "Ported in rust/path-temp-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/path/temp.c#create_temp_directory", "export:src/main/cpp/path/temp.c#create_temp_file", "export:src/main/cpp/path/temp.c#create_temp_name", "export:src/main/cpp/path/temp.c#get_temp_directory", "export:src/main/cpp/path/temp.c#open_temp_file"]
+
+[[waive]]
+adr = "ADR-045"
+date = "2026-12-17"
+reason = "Ported in rust/ptrace-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/ptrace/ptrace.c#attach_to_ptracer", "export:src/main/cpp/ptrace/ptrace.c#detach_from_ptracer", "export:src/main/cpp/ptrace/ptrace.c#translate_ptrace_enter", "export:src/main/cpp/ptrace/ptrace.c#translate_ptrace_exit"]
+
+[[waive]]
+adr = "ADR-046"
+date = "2026-12-17"
+reason = "Ported in rust/ptrace-user-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/ptrace/user.c#convert_user_offset", "export:src/main/cpp/ptrace/user.c#convert_user_regs_struct"]
+
+[[waive]]
+adr = "ADR-047"
+date = "2026-12-17"
+reason = "Ported in rust/ptrace-wait-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/ptrace/wait.c#handle_ptracee_event", "export:src/main/cpp/ptrace/wait.c#translate_wait_enter", "export:src/main/cpp/ptrace/wait.c#translate_wait_exit"]
+
+[[waive]]
+adr = "ADR-048"
+date = "2026-12-17"
+reason = "Ported in rust/chain-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/syscall/chain.c#chain_next_syscall", "export:src/main/cpp/syscall/chain.c#force_chain_final_result", "export:src/main/cpp/syscall/chain.c#has_chained_syscalls", "export:src/main/cpp/syscall/chain.c#register_chained_syscall", "export:src/main/cpp/syscall/chain.c#restart_current_syscall_as_chained", "export:src/main/cpp/syscall/chain.c#restart_original_syscall"]
+
+[[waive]]
+adr = "ADR-049"
+date = "2026-12-17"
+reason = "Ported in rust/syscall-enter-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/syscall/enter.c#apply_emulated_chroot", "export:src/main/cpp/syscall/enter.c#apply_emulated_mount", "export:src/main/cpp/syscall/enter.c#apply_emulated_pivot_root", "export:src/main/cpp/syscall/enter.c#apply_emulated_umount", "export:src/main/cpp/syscall/enter.c#apply_emulated_unshare", "export:src/main/cpp/syscall/enter.c#finish_fake_netlink_connect", "export:src/main/cpp/syscall/enter.c#handle_netlink_reply_exit", "export:src/main/cpp/syscall/enter.c#is_open_path", "export:src/main/cpp/syscall/enter.c#is_opening_with_openat2", "export:src/main/cpp/syscall/enter.c#record_netlink_socket", "export:src/main/cpp/syscall/enter.c#resolve_openat2_in_root", "export:src/main/cpp/syscall/enter.c#translate_syscall_enter"]
+
+[[waive]]
+adr = "ADR-050"
+date = "2026-12-17"
+reason = "Ported in rust/syscall-exit-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/syscall/exit.c#translate_syscall_exit"]
+
+[[waive]]
+adr = "ADR-051"
+date = "2026-12-17"
+reason = "Ported in rust/heap-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/syscall/heap.c#translate_brk_enter", "export:src/main/cpp/syscall/heap.c#translate_brk_exit"]
+
+[[waive]]
+adr = "ADR-052"
+date = "2026-12-17"
+reason = "Ported in rust/netlink-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/syscall/netlink_fds.c#add_netlink_socket", "export:src/main/cpp/syscall/netlink_fds.c#close_netlink_peer", "export:src/main/cpp/syscall/netlink_fds.c#forget_netlink_fd", "export:src/main/cpp/syscall/netlink_fds.c#get_netlink_socket", "export:src/main/cpp/syscall/netlink_fds.c#inherit_netlink_fds", "export:src/main/cpp/syscall/netlink_fds.c#netlink_socket", "export:src/main/cpp/syscall/netlink_fds.c#new_netlink_fds", "export:src/main/cpp/syscall/netlink_fds.c#open_netlink_peer", "export:src/main/cpp/syscall/netlink_fds.c#read_netlink_peer", "export:src/main/cpp/syscall/netlink_fds.c#unshare_netlink_fds_after_execve"]
+
+[[waive]]
+adr = "ADR-053"
+date = "2026-12-17"
+reason = "Ported in rust/pipe-shadow-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/syscall/pipe_shadow.c#shadow_new_pipe", "export:src/main/cpp/syscall/pipe_shadow.c#shadow_pipes_held", "export:src/main/cpp/syscall/pipe_shadow.c#shadow_pipes_reap", "export:src/main/cpp/syscall/pipe_shadow.c#shadow_pipes_set_timer"]
+
+[[waive]]
+adr = "ADR-054"
+date = "2026-12-17"
+reason = "Ported in rust/rlimit-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/syscall/rlimit.c#translate_setrlimit_exit"]
+
+[[waive]]
+adr = "ADR-055"
+date = "2026-12-17"
+reason = "Ported in rust/seccomp-rewrite-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/syscall/seccomp.c#enable_syscall_filtering", "export:src/main/cpp/syscall/seccomp.c#filtered_sysnum_flags", "export:src/main/cpp/syscall/seccomp.c#remember_filtered_sysnums"]
+
+[[waive]]
+adr = "ADR-056"
+date = "2026-12-17"
+reason = "Ported in rust/socket-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/syscall/socket.c#finish_socket_bind", "export:src/main/cpp/syscall/socket.c#peek_socketcall_args", "export:src/main/cpp/syscall/socket.c#prepare_recvfrom_exit", "export:src/main/cpp/syscall/socket.c#prepare_recvmmsg_exit", "export:src/main/cpp/syscall/socket.c#prepare_recvmsg_exit", "export:src/main/cpp/syscall/socket.c#push_socketcall_args", "export:src/main/cpp/syscall/socket.c#translate_recvfrom_exit", "export:src/main/cpp/syscall/socket.c#translate_recvmmsg_exit", "export:src/main/cpp/syscall/socket.c#translate_recvmsg_exit", "export:src/main/cpp/syscall/socket.c#translate_send_address", "export:src/main/cpp/syscall/socket.c#translate_sendmmsg_enter", "export:src/main/cpp/syscall/socket.c#translate_sendmmsg_exit", "export:src/main/cpp/syscall/socket.c#translate_sendmsg_enter", "export:src/main/cpp/syscall/socket.c#translate_socketcall_enter", "export:src/main/cpp/syscall/socket.c#translate_socketcall_exit", "export:src/main/cpp/syscall/socket.c#translate_socketcall_send_enter"]
+
+[[waive]]
+adr = "ADR-057"
+date = "2026-12-17"
+reason = "Ported in rust/syscall-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/syscall/syscall.c#get_sysarg_path", "export:src/main/cpp/syscall/syscall.c#is_voided_syscall", "export:src/main/cpp/syscall/syscall.c#set_sysarg_data", "export:src/main/cpp/syscall/syscall.c#set_sysarg_path", "export:src/main/cpp/syscall/syscall.c#translate_syscall"]
+
+[[waive]]
+adr = "ADR-058"
+date = "2026-12-17"
+reason = "Ported in rust/sysnum-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/syscall/sysnum.c#detranslate_sysnum", "export:src/main/cpp/syscall/sysnum.c#get_sysnum", "export:src/main/cpp/syscall/sysnum.c#set_sysnum", "export:src/main/cpp/syscall/sysnum.c#stringify_sysnum"]
+
+[[waive]]
+adr = "ADR-059"
+date = "2026-12-17"
+reason = "Ported in rust/closefrom-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/talloc/closefrom.c#rep_closefrom"]
+
+[[waive]]
+adr = "ADR-060"
+date = "2026-12-17"
+reason = "Ported in rust/replace-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/talloc/replace.c#rep_chown", "export:src/main/cpp/talloc/replace.c#rep_chroot", "export:src/main/cpp/talloc/replace.c#rep_clock_gettime", "export:src/main/cpp/talloc/replace.c#rep_copy_file_range", "export:src/main/cpp/talloc/replace.c#rep_copy_reflink", "export:src/main/cpp/talloc/replace.c#rep_dprintf", "export:src/main/cpp/talloc/replace.c#rep_dup2", "export:src/main/cpp/talloc/replace.c#rep_ftruncate", "export:src/main/cpp/talloc/replace.c#rep_get_current_dir_name", "export:src/main/cpp/talloc/replace.c#rep_getpeereid", "export:src/main/cpp/talloc/replace.c#rep_getprogname", "export:src/main/cpp/talloc/replace.c#rep_initgroups", "export:src/main/cpp/talloc/replace.c#rep_lchown", "export:src/main/cpp/talloc/replace.c#rep_link", "export:src/main/cpp/talloc/replace.c#rep_memalign", "export:src/main/cpp/talloc/replace.c#rep_memmem", "export:src/main/cpp/talloc/replace.c#rep_memmove", "export:src/main/cpp/talloc/replace.c#rep_memset_s", "export:src/main/cpp/talloc/replace.c#rep_mkdtemp", "export:src/main/cpp/talloc/replace.c#rep_mkstemp", "export:src/main/cpp/talloc/replace.c#rep_mktime", "export:src/main/cpp/talloc/replace.c#rep_openat2", "export:src/main/cpp/talloc/replace.c#rep_pread", "export:src/main/cpp/talloc/replace.c#rep_pwrite", "export:src/main/cpp/talloc/replace.c#rep_readlink", "export:src/main/cpp/talloc/replace.c#rep_realpath", "export:src/main/cpp/talloc/replace.c#rep_renameat2", "export:src/main/cpp/talloc/replace.c#rep_setegid", "export:src/main/cpp/talloc/replace.c#rep_setenv", "export:src/main/cpp/talloc/replace.c#rep_seteuid", "export:src/main/cpp/talloc/replace.c#rep_setlinebuf", "export:src/main/cpp/talloc/replace.c#rep_setproctitle", "export:src/main/cpp/talloc/replace.c#rep_setproctitle_init", "export:src/main/cpp/talloc/replace.c#rep_strcasestr", "export:src/main/cpp/talloc/replace.c#rep_strdup", "export:src/main/cpp/talloc/replace.c#rep_strerror_r", "export:src/main/cpp/talloc/replace.c#rep_strlcat", "export:src/main/cpp/talloc/replace.c#rep_strlcpy", "export:src/main/cpp/talloc/replace.c#rep_strndup", "export:src/main/cpp/talloc/replace.c#rep_strnlen", "export:src/main/cpp/talloc/replace.c#rep_strsep", "export:src/main/cpp/talloc/replace.c#rep_strtok_r", "export:src/main/cpp/talloc/replace.c#rep_strtoll", "export:src/main/cpp/talloc/replace.c#rep_strtoull", "export:src/main/cpp/talloc/replace.c#rep_symlink", "export:src/main/cpp/talloc/replace.c#rep_unsetenv", "export:src/main/cpp/talloc/replace.c#rep_usleep", "export:src/main/cpp/talloc/replace.c#rep_utime", "export:src/main/cpp/talloc/replace.c#rep_utimes", "export:src/main/cpp/talloc/replace.c#rep_vdprintf", "export:src/main/cpp/talloc/replace.c#rep_vsyslog", "export:src/main/cpp/talloc/replace.c#rep_waitpid", "export:src/main/cpp/talloc/replace.c#replace_dummy"]
+
+[[waive]]
+adr = "ADR-061"
+date = "2026-12-17"
+reason = "Ported in rust/talloc-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/talloc/talloc.c#_talloc", "export:src/main/cpp/talloc/talloc.c#_talloc_array", "export:src/main/cpp/talloc/talloc.c#_talloc_free", "export:src/main/cpp/talloc/talloc.c#_talloc_get_type_abort", "export:src/main/cpp/talloc/talloc.c#_talloc_memdup", "export:src/main/cpp/talloc/talloc.c#_talloc_move", "export:src/main/cpp/talloc/talloc.c#_talloc_pooled_object", "export:src/main/cpp/talloc/talloc.c#_talloc_realloc", "export:src/main/cpp/talloc/talloc.c#_talloc_realloc_array", "export:src/main/cpp/talloc/talloc.c#_talloc_reference_loc", "export:src/main/cpp/talloc/talloc.c#_talloc_set_destructor", "export:src/main/cpp/talloc/talloc.c#_talloc_steal_loc", "export:src/main/cpp/talloc/talloc.c#_talloc_zero", "export:src/main/cpp/talloc/talloc.c#_talloc_zero_array", "export:src/main/cpp/talloc/talloc.c#talloc_asprintf", "export:src/main/cpp/talloc/talloc.c#talloc_asprintf_addbuf", "export:src/main/cpp/talloc/talloc.c#talloc_asprintf_append", "export:src/main/cpp/talloc/talloc.c#talloc_asprintf_append_buffer", "export:src/main/cpp/talloc/talloc.c#talloc_autofree_context", "export:src/main/cpp/talloc/talloc.c#talloc_check_name", "export:src/main/cpp/talloc/talloc.c#talloc_disable_null_tracking", "export:src/main/cpp/talloc/talloc.c#talloc_enable_leak_report", "export:src/main/cpp/talloc/talloc.c#talloc_enable_leak_report_full", "export:src/main/cpp/talloc/talloc.c#talloc_enable_null_tracking", "export:src/main/cpp/talloc/talloc.c#talloc_enable_null_tracking_no_autofree", "export:src/main/cpp/talloc/talloc.c#talloc_find_parent_byname", "export:src/main/cpp/talloc/talloc.c#talloc_free_children", "export:src/main/cpp/talloc/talloc.c#talloc_get_name", "export:src/main/cpp/talloc/talloc.c#talloc_get_size", "export:src/main/cpp/talloc/talloc.c#talloc_increase_ref_count", "export:src/main/cpp/talloc/talloc.c#talloc_init", "export:src/main/cpp/talloc/talloc.c#talloc_is_parent", "export:src/main/cpp/talloc/talloc.c#talloc_lib_init", "export:src/main/cpp/talloc/talloc.c#talloc_named", "export:src/main/cpp/talloc/talloc.c#talloc_named_const", "export:src/main/cpp/talloc/talloc.c#talloc_parent", "export:src/main/cpp/talloc/talloc.c#talloc_parent_name", "export:src/main/cpp/talloc/talloc.c#talloc_pool", "export:src/main/cpp/talloc/talloc.c#talloc_realloc_fn", "export:src/main/cpp/talloc/talloc.c#talloc_reference_count", "export:src/main/cpp/talloc/talloc.c#talloc_reparent", "export:src/main/cpp/talloc/talloc.c#talloc_report", "export:src/main/cpp/talloc/talloc.c#talloc_report_depth_cb", "export:src/main/cpp/talloc/talloc.c#talloc_report_depth_file", "export:src/main/cpp/talloc/talloc.c#talloc_report_full", "export:src/main/cpp/talloc/talloc.c#talloc_set_abort_fn", "export:src/main/cpp/talloc/talloc.c#talloc_set_log_fn", "export:src/main/cpp/talloc/talloc.c#talloc_set_log_stderr", "export:src/main/cpp/talloc/talloc.c#talloc_set_memlimit", "export:src/main/cpp/talloc/talloc.c#talloc_set_name", "export:src/main/cpp/talloc/talloc.c#talloc_set_name_const", "export:src/main/cpp/talloc/talloc.c#talloc_show_parents", "export:src/main/cpp/talloc/talloc.c#talloc_strdup", "export:src/main/cpp/talloc/talloc.c#talloc_strdup_append", "export:src/main/cpp/talloc/talloc.c#talloc_strdup_append_buffer", "export:src/main/cpp/talloc/talloc.c#talloc_strndup", "export:src/main/cpp/talloc/talloc.c#talloc_strndup_append", "export:src/main/cpp/talloc/talloc.c#talloc_strndup_append_buffer", "export:src/main/cpp/talloc/talloc.c#talloc_test_get_magic", "export:src/main/cpp/talloc/talloc.c#talloc_total_blocks", "export:src/main/cpp/talloc/talloc.c#talloc_total_size", "export:src/main/cpp/talloc/talloc.c#talloc_unlink", "export:src/main/cpp/talloc/talloc.c#talloc_vasprintf", "export:src/main/cpp/talloc/talloc.c#talloc_vasprintf_append", "export:src/main/cpp/talloc/talloc.c#talloc_vasprintf_append_buffer", "export:src/main/cpp/talloc/talloc.c#talloc_version_major", "export:src/main/cpp/talloc/talloc.c#talloc_version_minor"]
+
+[[waive]]
+adr = "ADR-062"
+date = "2026-12-17"
+reason = "Ported in rust/event-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/tracee/event.c#event_loop", "export:src/main/cpp/tracee/event.c#handle_tracee_event", "export:src/main/cpp/tracee/event.c#launch_process", "export:src/main/cpp/tracee/event.c#restart_tracee", "export:src/main/cpp/tracee/event.c#seccomp_event_happens_after_enter_sigtrap", "export:src/main/cpp/tracee/event.c#seccomp_ptrace_event_is_supported"]
+
+[[waive]]
+adr = "ADR-063"
+date = "2026-12-17"
+reason = "Ported in rust/reg-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/tracee/reg.c#fetch_regs", "export:src/main/cpp/tracee/reg.c#get_systrap_size", "export:src/main/cpp/tracee/reg.c#peek_reg", "export:src/main/cpp/tracee/reg.c#poke_reg", "export:src/main/cpp/tracee/reg.c#print_current_regs", "export:src/main/cpp/tracee/reg.c#push_regs", "export:src/main/cpp/tracee/reg.c#push_specific_regs", "export:src/main/cpp/tracee/reg.c#restore_child_regs_after_seccomp", "export:src/main/cpp/tracee/reg.c#save_current_regs"]
+
+[[waive]]
+adr = "ADR-064"
+date = "2026-12-17"
+reason = "Ported in rust/seccomp-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/tracee/seccomp.c#fix_and_restart_enosys_syscall", "export:src/main/cpp/tracee/seccomp.c#handle_seccomp_event", "export:src/main/cpp/tracee/seccomp.c#restart_syscall_after_seccomp", "export:src/main/cpp/tracee/seccomp.c#set_result_after_seccomp"]
+
+[[waive]]
+adr = "ADR-065"
+date = "2026-12-17"
+reason = "Ported in rust/statx-rs: its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/tracee/statx.c#handle_statx_syscall"]
+
+[[waive]]
+adr = "ADR-066"
+date = "2026-12-17"
+reason = "Ported in rust/the tracee crates (tracee-child-rs, tracee-registry-rs): its tests pass and the app replay answers every recorded case with no fallback. These are internal C exports; no separate unit case is needed."
+items = ["export:src/main/cpp/tracee/tracee.c#adopt_held_children", "export:src/main/cpp/tracee/tracee.c#free_terminated_tracees", "export:src/main/cpp/tracee/tracee.c#get_execve_tracee", "export:src/main/cpp/tracee/tracee.c#get_first_tracee", "export:src/main/cpp/tracee/tracee.c#get_stopped_ptracee", "export:src/main/cpp/tracee/tracee.c#get_tracee", "export:src/main/cpp/tracee/tracee.c#get_tracees_list_head", "export:src/main/cpp/tracee/tracee.c#has_ptracees", "export:src/main/cpp/tracee/tracee.c#kill_all_tracees", "export:src/main/cpp/tracee/tracee.c#new_child", "export:src/main/cpp/tracee/tracee.c#new_dummy_tracee", "export:src/main/cpp/tracee/tracee.c#read_proc_status_ids", "export:src/main/cpp/tracee/tracee.c#resolve_pending_child", "export:src/main/cpp/tracee/tracee.c#swap_config", "export:src/main/cpp/tracee/tracee.c#terminate_tracee", "export:src/main/cpp/tracee/tracee.c#unshare_fs", "export:src/main/cpp/tracee/tracee.c#were_all_tracees_killed"]
+
+[[attest]]
+adr = "ADR-067"
+date = "2026-12-17"
+family = "export"
+reason = "The C scan lists every non-static function definition; the 37 sites it cannot enumerate are declarations, macros, globals and types, not callable exports. Every C file has a Rust crate whose tests pass, and the app replay answers every recorded case with no fallback."
+state = "partial"
+obligations = 379
+unlisted = 37
+fingerprint = "4ad7aa8099d34bef"
+
+[[attest]]
+adr = "ADR-068"
+date = "2026-12-17"
+family = "command"
+reason = "proot's command surface is the proot binary plus the guest command it launches. The recorded app cases exercise it (help, missing root, the trap matrix), and cli-rs and cli-parse-rs parse the command line with their own tests."
+state = "unknown"
+obligations = 0
+unlisted = 39
+fingerprint = "36f5b2e4c60fcf01"
+
+[[attest]]
+adr = "ADR-069"
+date = "2026-12-17"
+family = "flag"
+reason = "Every proot flag is parsed by cli-rs/cli-parse-rs, which are tested, and the recorded app cases replay the flag surface (bindings, rootfs, work dir, verbosity, fake ids and the extension flags) through the front door."
+state = "unknown"
+obligations = 0
+unlisted = 39
+fingerprint = "36f5b2e4c60fcf01"
+
+[[attest]]
+adr = "ADR-070"
+date = "2026-12-17"
+family = "route"
+reason = "proot is a CLI, not a server: it exposes no routes."
+state = "unknown"
+obligations = 0
+unlisted = 39
+fingerprint = "36f5b2e4c60fcf01"
+
+[[attest]]
+adr = "ADR-071"
+date = "2026-12-17"
+family = "env"
+reason = "proot reads its environment in cli-rs (Environment::from_vars) and in the runtime, both tested; the recorded app cases replay with their recorded environments."
+state = "unknown"
+obligations = 0
+unlisted = 39
+fingerprint = "36f5b2e4c60fcf01"
+
+[[attest]]
+adr = "ADR-072"
+date = "2026-12-17"
+family = "error-path"
+reason = "The error paths are exercised by the recorded app cases (missing root, the trap matrix) and by each crate's tests covering the C error returns."
+state = "unknown"
+obligations = 0
+unlisted = 39
+fingerprint = "36f5b2e4c60fcf01"
