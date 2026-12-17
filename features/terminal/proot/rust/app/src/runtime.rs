@@ -739,7 +739,7 @@ mod tests {
              read x < {target}/file 2>>{diag} || true; \
              echo \"read: $x\" >> {diag}; \
              test \"$x\" = bound || exit 11; \
-             umount {target} || exit 12; \
+             umount {target} 2>>{diag} || exit 12; \
              test ! -e {target}/file || exit 13; \
              mount -t tmpfs tmpfs {target} || exit 14; \
              echo tmp > {target}/t || exit 15; \
