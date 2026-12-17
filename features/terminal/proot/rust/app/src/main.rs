@@ -27,10 +27,14 @@ fn main() -> ExitCode {
             .iter()
             .map(|arg| arg.to_str().map(str::to_owned))
             .collect();
-        if let Some(strings) = strings
-            && let Some(code) = runtime::launch(&strings)
-        {
-            return code;
+        if let Some(strings) = strings {
+            if let Some(code) = runtime::launch(&strings) {
+                return code;
+            }
+            // The runtime declined the command line (an extension it does
+            // not implement yet): the C answers it whole, so skip the ported
+            // CLI's parse to keep its notes from being printed twice.
+            return original::run(&argv[1..]);
         }
     }
 

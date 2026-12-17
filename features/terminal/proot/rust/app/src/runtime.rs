@@ -611,6 +611,12 @@ pub fn launch(argv: &[String]) -> Option<ExitCode> {
 
     let outcome = cli_rs::proot::startup(&mut state, &mut runtime, argv, &environment);
 
+    // A declined command line goes to the C whole: it parses and notes it
+    // itself, so nothing is printed here.
+    if matches!(outcome, StartupOutcome::Decline) {
+        return None;
+    }
+
     // The C's note() prints each diagnostic as it happens; the ones the CLI
     // collected come out here.
     for note in &state.config.notes {
@@ -619,6 +625,8 @@ pub fn launch(argv: &[String]) -> Option<ExitCode> {
 
     match outcome {
         StartupOutcome::Exit(status) => Some(ExitCode::from(status as u8)),
+        // Handled above.
+        StartupOutcome::Decline => None,
         StartupOutcome::Error { exit_failure } => {
             if exit_failure {
                 let name = argv

@@ -1923,6 +1923,10 @@ pub enum StartupOutcome {
         /// The `exit_failure` flag: false when -h or -V was handled.
         exit_failure: bool,
     },
+    /// The command line asks for something this runtime does not implement
+    /// yet (an extension the C initializes inside its option handler): the
+    /// caller hands the whole command line to the original instead.
+    Decline,
 }
 
 /// Port of the body of `main()` (`cli/cli.c:444`), once the command line is
@@ -1954,6 +1958,20 @@ pub fn startup(
         return StartupOutcome::Error {
             exit_failure: !state.config.exit_success,
         };
+    }
+
+    // An extension this runtime does not implement (link2symlink, sysvipc,
+    // hidden files, ...) is initialized inside its C option handler: hand
+    // the whole command line to the C rather than run it without the
+    // extension. Checked before the bindings, which may touch the disk.
+    if state
+        .config
+        .extensions
+        .iter()
+        .any(|request| extension_request_kind(request).is_none())
+    {
+        hooks.free_tracee(tracee);
+        return StartupOutcome::Decline;
     }
 
     // parse_config's tail after the option loop: the bindings, cwd and exe
