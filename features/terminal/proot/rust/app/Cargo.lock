@@ -170,6 +170,14 @@ name = "heap-rs"
 version = "0.1.0"
 
 [[package]]
+name = "hidden-files-rs"
+version = "0.1.0"
+dependencies = [
+ "chain-rs",
+ "sysnum-rs",
+]
+
+[[package]]
 name = "is_terminal_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -287,6 +295,7 @@ dependencies = [
  "extension-rs",
  "fake-id0-rs",
  "heap-rs",
+ "hidden-files-rs",
  "libc",
  "live-rs",
  "load-script-transfer-rs",

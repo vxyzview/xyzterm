@@ -11,6 +11,7 @@ use crate::exec_state::ExecState;
 use crate::guest_fs::GuestFs;
 use crate::heap_bridge;
 use crate::tracee_mem::{LiveMemory, SocketMemory};
+use chain_rs::Chain;
 use execve_exit_rs::ExecveExitTracee;
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use syscall_exit_rs::{ExitEvent, ExitHost, ExitReg, ExitRegs, ExitTracee, translate_syscall_exit};
@@ -45,6 +46,10 @@ pub struct ExitStage<'a> {
     pub extensions: &'a mut ExtensionRegistry,
     /// The fake_id0 configuration of each tracee, by pid.
     pub fake_id0: &'a mut crate::extension_ctx::FakeId0Configs,
+    /// `tracee->chain`, the chained syscalls (hidden files reissue getdents).
+    pub chain: &'a mut Chain,
+    /// Whether the hidden files extension (-H) is enabled for this tracee.
+    pub hidden_files: bool,
     /// The event state of the tracee.
     pub tracee: &'a mut dyn TraceeState,
     /// The registers.
@@ -58,6 +63,20 @@ pub struct ExitStage<'a> {
 impl ExitStage<'_> {
     fn memory(&self) -> LiveMemory {
         LiveMemory { pid: self.pid }
+    }
+
+    /// `read_data(tracee, dst, src, size)`.
+    fn read_tracee_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
+        let memory = self.memory();
+        let mut data = vec![0u8; size];
+        mem_rs::read_data(&memory, src, &mut data)?;
+        Ok(data)
+    }
+
+    /// `write_data(tracee, dst, data)`.
+    fn write_tracee_data(&mut self, dst: u64, data: &[u8]) -> Result<(), i32> {
+        let memory = self.memory();
+        mem_rs::write_data(&memory, dst, data)
     }
 
     /// Scan an auxv buffer of the tracee for `AT_EXECFN` and patch its value
@@ -99,6 +118,28 @@ impl ExitStage<'_> {
         };
         if fake_status != 0 {
             return fake_status;
+        }
+        // hidden_files_callback: at the exit of getdents(2)/getdents64(2) it
+        // drops the .proot-prefixed entries from the buffer. (The chain exit
+        // runs it too: a reissued getdents comes back through here.)
+        if self.hidden_files
+            && matches!(
+                event,
+                ExtensionEvent::SyscallExitEnd | ExtensionEvent::SyscallChainedExit
+            )
+        {
+            // The extension works on the whole C Tracee: the adapter lends it
+            // this stage plus a chain view, written back after the call.
+            let mut adapter = GetdentsAdapter {
+                stage: self,
+                chain: chain_rs::Tracee::new(0),
+            };
+            adapter.chain.chain = std::mem::take(adapter.stage.chain);
+            let status = hidden_files_rs::handle_getdents(&mut adapter);
+            *adapter.stage.chain = std::mem::take(&mut adapter.chain.chain);
+            if status != 0 {
+                return status;
+            }
         }
         match self.extensions.get(self.pid, false) {
             Some(extensions) => extensions.notify(event, 0, 0),
@@ -199,15 +240,11 @@ impl statx_rs::StatxContext for ExitStage<'_> {
     }
 
     fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
-        let memory = self.memory();
-        let mut data = vec![0u8; size];
-        mem_rs::read_data(&memory, src, &mut data)?;
-        Ok(data)
+        self.read_tracee_data(src, size)
     }
 
     fn write_data(&mut self, dst: u64, data: &[u8]) -> Result<(), i32> {
-        let memory = self.memory();
-        mem_rs::write_data(&memory, dst, data)
+        self.write_tracee_data(dst, data)
     }
 
     fn notify_extensions(&mut self, state: &mut statx_rs::StatxState) -> Result<(), i32> {
@@ -226,6 +263,74 @@ impl statx_rs::StatxContext for ExitStage<'_> {
             crate::extension_ctx::dispatch_statx(state, &mut context)
         };
         if status < 0 { Err(status) } else { Ok(()) }
+    }
+}
+
+/// The hidden files extension's view of one exit stage: the stage itself,
+/// plus the chain as the C Tracee carries it (`chain_state()`).
+struct GetdentsAdapter<'a, 'b> {
+    stage: &'a mut ExitStage<'b>,
+    chain: chain_rs::Tracee,
+}
+
+impl hidden_files_rs::GetdentsTracee for GetdentsAdapter<'_, '_> {
+    fn get_sysnum(&mut self, original: bool) -> i32 {
+        if original {
+            self.stage.regs.original_sysnum()
+        } else {
+            self.stage.regs.current_sysnum()
+        }
+    }
+
+    fn peek_reg(&mut self, original: bool, arg: u32) -> u64 {
+        match getdents_reg(arg) {
+            Some(reg) => self.stage.regs.peek(original, reg),
+            None => 0,
+        }
+    }
+
+    fn poke_reg(&mut self, arg: u32, value: u64) {
+        if let Some(reg) = getdents_reg(arg) {
+            self.stage.regs.poke(reg, value);
+        }
+    }
+
+    fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
+        self.stage.read_tracee_data(src, size)
+    }
+
+    fn write_data(&mut self, dst: u64, data: &[u8]) -> Result<(), i32> {
+        self.stage.write_tracee_data(dst, data)
+    }
+
+    fn readlink_proc_pid_fd(&mut self, fd: i32) -> Result<Vec<u8>, i32> {
+        std::fs::read_link(format!("/proc/{}/fd/{fd}", self.stage.pid))
+            .map(|path| path.as_os_str().as_bytes().to_vec())
+            .map_err(|error| -error.raw_os_error().unwrap_or(2))
+    }
+
+    fn belongs_to_guestfs(&mut self, host_path: &[u8]) -> bool {
+        path_string_rs::belongs_to_guestfs(&self.stage.fs.root(), host_path)
+    }
+
+    fn sizeof_word(&mut self) -> usize {
+        8
+    }
+
+    fn chain_state(&mut self) -> &mut chain_rs::Tracee {
+        &mut self.chain
+    }
+}
+
+/// `SYSARG_<n>` for the getdents extension: 0 is the result, 1..3 the
+/// arguments it reads.
+fn getdents_reg(arg: u32) -> Option<Reg> {
+    match arg {
+        0 => Some(Reg::Result),
+        1 => Some(Reg::Arg1),
+        2 => Some(Reg::Arg2),
+        3 => Some(Reg::Arg3),
+        _ => None,
     }
 }
 

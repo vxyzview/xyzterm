@@ -64,6 +64,8 @@ pub struct Runtime {
     /// The fake_id0 configuration of each tracee, by pid (the extension's
     /// `config` in the C's list).
     pub fake_id0: crate::extension_ctx::FakeId0Configs,
+    /// The tracees whose extension list holds hidden files (-H), by pid.
+    pub hidden_files: std::collections::HashSet<i32>,
     /// The command `launch_process()` execs (the C's `tracee->exe`), for the
     /// execve help.
     exe: Option<String>,
@@ -84,6 +86,7 @@ impl Default for Runtime {
             tracees: Tracees::default(),
             extensions: ExtensionRegistry::new(),
             fake_id0: crate::extension_ctx::FakeId0Configs::new(),
+            hidden_files: std::collections::HashSet::new(),
             exe: None,
             chain: Chain::default(),
         }
@@ -215,6 +218,13 @@ impl StartupHooks for Runtime {
                 crate::extension_ctx::initialize(&mut self.fake_id0, tracee, cli.unwrap_or(""));
                 0
             }
+            // initialize_extension(tracee, hidden_files_callback, NULL): the
+            // extension filters getdents(2) entries at the syscall exit (see
+            // ExitStage::notify).
+            ExtensionKind::HiddenFiles => {
+                self.hidden_files.insert(tracee);
+                0
+            }
         }
     }
 
@@ -326,6 +336,9 @@ impl StartupHooks for Runtime {
                 if let Some(fake_id0) = self.fake_id0.remove(&tracee) {
                     self.fake_id0.insert(child, fake_id0);
                 }
+                if self.hidden_files.remove(&tracee) {
+                    self.hidden_files.insert(child);
+                }
                 (0, false)
             }
             Err(errno) => {
@@ -395,6 +408,11 @@ impl EventRuntime for Runtime {
         {
             self.heaps.insert(child, parent_heap);
         }
+        // inherit_extensions(): the child gets its own copy of every
+        // extension of its parent.
+        if self.hidden_files.contains(&parent) {
+            self.hidden_files.insert(child);
+        }
         // inherit_extensions(): fake_id0 asks for a copy of its config
         // (INHERIT_CHILD), so uid/gid changes in one process stay local.
         if !self.fake_id0.contains_key(&child)
@@ -414,6 +432,7 @@ impl EventRuntime for Runtime {
         self.exec.remove(&pid);
         self.heaps.remove(&pid);
         self.fake_id0.remove(&pid);
+        self.hidden_files.remove(&pid);
     }
 
     fn tracee_renamed(&mut self, from: i32, to: i32) {
@@ -430,6 +449,9 @@ impl EventRuntime for Runtime {
         }
         if let Some(fake_id0) = self.fake_id0.remove(&from) {
             self.fake_id0.insert(to, fake_id0);
+        }
+        if self.hidden_files.remove(&from) {
+            self.hidden_files.insert(to);
         }
     }
 
@@ -545,6 +567,7 @@ impl SyscallHost for Runtime {
             ..ExecState::default()
         });
         let heap = self.heaps.entry(pid).or_insert_with(new_heap);
+        let hidden_files = self.hidden_files.contains(&pid);
         let mut stage = exit_stage::ExitStage {
             fs,
             exec,
@@ -554,6 +577,8 @@ impl SyscallHost for Runtime {
             fake_id0: &mut self.fake_id0,
             tracee,
             regs,
+            chain: &mut self.chain,
+            hidden_files,
             pid,
             verbose: self.verbose,
         };
@@ -740,6 +765,37 @@ mod tests {
                 "cd /tmp && pwd >/dev/null"
             ]),
             Some(ExitCode::SUCCESS)
+        );
+    }
+
+    /// -H: the hidden files extension drops the .proot-prefixed names from
+    /// the guest's getdents(2) results, so a shell glob does not match them.
+    #[test]
+    fn a_hidden_file_is_not_listed() {
+        let dir = std::env::temp_dir().join(format!("proot-hidden-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".proothidden"), "").unwrap();
+        std::fs::write(dir.join("visible"), "").unwrap();
+        let dir = dir.display();
+        // The shell glob reads the directory: the literal pattern is left
+        // when nothing matched.
+        let matched =
+            format!("set -- {dir}/.proot*; case \"$1\" in *'*') exit 1;; *) exit 0;; esac");
+        assert_eq!(
+            run(&["proot", "-r", "/", "/bin/sh", "-c", &matched]),
+            Some(ExitCode::SUCCESS),
+            "without -H the hidden name matches the glob"
+        );
+        assert_eq!(
+            run(&["proot", "-H", "-r", "/", "/bin/sh", "-c", &matched]),
+            Some(ExitCode::FAILURE),
+            "with -H it is hidden from getdents"
+        );
+        let visible = format!("set -- {dir}/vis*; case \"$1\" in *'*') exit 1;; *) exit 0;; esac");
+        assert_eq!(
+            run(&["proot", "-H", "-r", "/", "/bin/sh", "-c", &visible]),
+            Some(ExitCode::SUCCESS),
+            "-H leaves the other entries listed"
         );
     }
 

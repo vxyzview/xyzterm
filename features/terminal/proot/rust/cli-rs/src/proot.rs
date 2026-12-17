@@ -1892,6 +1892,8 @@ pub enum ExtensionKind {
     Mountinfo,
     /// `fake_id0_callback`.
     FakeId0,
+    /// `hidden_files_callback`.
+    HiddenFiles,
 }
 
 /// The extension to initialize for an option's request, and its CLI
@@ -1904,6 +1906,9 @@ pub fn extension_request_kind(
             ExtensionKind::FakeId0,
             ::core::option::Option::Some(cli.as_str()),
         )),
+        ExtensionRequest::HiddenFiles => {
+            ::core::option::Option::Some((ExtensionKind::HiddenFiles, ::core::option::Option::None))
+        }
         _ => ::core::option::Option::None,
     }
 }
