@@ -57,6 +57,7 @@ mod nr {
     pub const EXECVE: usize = 221;
     pub const EXIT: usize = 93;
     pub const PRCTL: usize = 167;
+    pub const WRITE: usize = 64;
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -68,6 +69,7 @@ mod nr {
     pub const EXECVE: usize = 59;
     pub const EXIT: usize = 60;
     pub const PRCTL: usize = 157;
+    pub const WRITE: usize = 1;
 }
 
 #[cfg(target_arch = "arm")]
@@ -79,6 +81,7 @@ mod nr {
     pub const EXECVE: usize = 11;
     pub const EXIT: usize = 1;
     pub const PRCTL: usize = 172;
+    pub const WRITE: usize = 4;
 }
 
 /// The C's `SYSCALL(number, nb_args, args...)` with six arguments (the most
@@ -159,8 +162,14 @@ core::arch::global_asm!(
     "bx lr",
 );
 
+/// A debug marker on stderr (fd 2), while the loader is being checked.
+fn mark(byte: u8) {
+    syscall(nr::WRITE, [2, &byte as *const u8 as Word, 1, 0, 0, 0]);
+}
+
 /// `FATAL()`: `exit(1)` through a raw syscall (the C's is silent).
-fn fatal() -> ! {
+fn fatal(marker: u8) -> ! {
+    mark(marker);
     syscall(nr::EXIT, [1, 182, 0, 0, 0, 0]);
     // exit never returns; the loop keeps the type `!`.
     loop {
@@ -203,6 +212,7 @@ unsafe extern "C" fn branch(stack_pointer: Word, destination: Word) -> ! {
 /// pointing at a load script on a valid stack; it never returns to Rust.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn _start(cursor: Word) -> ! {
+    mark(b'S');
     let mut cursor = cursor;
     let mut traced = false;
     let mut reset_at_base = true;
@@ -212,13 +222,14 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
     loop {
         // SAFETY: the script is mapped memory the tracee's stack carries.
         let Some((statement, size)) = (unsafe { Statement::read(cursor) }) else {
-            fatal();
+            fatal(b'?');
         };
+        mark(b'a' + statement_size_marker(statement));
         match statement {
             Statement::OpenNext(open) => {
                 let status = syscall(nr::CLOSE, [fd, 0, 0, 0, 0, 0]);
                 if (status as isize) < 0 {
-                    fatal();
+                    fatal(b'c');
                 }
                 fd = open_file(open.string_address);
                 reset_at_base = true;
@@ -240,7 +251,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
                     ],
                 );
                 if status != mmap.addr {
-                    fatal();
+                    fatal(b'm');
                 }
                 if mmap.clear_length != 0 {
                     // SAFETY: the mapping [addr, addr + length) is ours.
@@ -269,7 +280,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
                     ],
                 );
                 if status != mmap.addr {
-                    fatal();
+                    fatal(b'n');
                 }
             }
             Statement::MakeStackExec(make_stack_exec) => {
@@ -283,7 +294,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
 
                 let status = syscall(nr::CLOSE, [fd, 0, 0, 0, 0, 0]);
                 if (status as isize) < 0 {
-                    fatal();
+                    fatal(b'C');
                 }
 
                 // Right after execve the stack holds argc, argv[], envp[],
@@ -341,7 +352,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
                     // restores it and never returns.
                     unsafe { branch(start.stack_pointer, start.entry_point) };
                 }
-                fatal();
+                fatal(b'e');
             }
         }
         cursor += size;
@@ -349,13 +360,26 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
 }
 
 /// `LOAD_ACTION_OPEN*`: open a path read-only, the C's `open`/`openat`.
+/// A digit per statement kind for [`mark`].
+fn statement_size_marker(statement: Statement) -> u8 {
+    match statement {
+        Statement::OpenNext(_) => 0,
+        Statement::Open(_) => 1,
+        Statement::MmapFile(_) => 2,
+        Statement::MmapAnon(_) => 3,
+        Statement::MakeStackExec(_) => 4,
+        Statement::StartTraced(_) => 5,
+        Statement::Start(_) => 6,
+    }
+}
+
 fn open_file(string_address: Word) -> Word {
     #[cfg(target_arch = "aarch64")]
     let opened = syscall(nr::OPENAT, [AT_FDCWD, string_address, O_RDONLY, 0, 0, 0]);
     #[cfg(not(target_arch = "aarch64"))]
     let opened = syscall(nr::OPEN, [string_address, O_RDONLY, 0, 0, 0, 0]);
     if (opened as isize) < 0 {
-        fatal();
+        fatal(b'o');
     }
     opened
 }
@@ -377,5 +401,5 @@ fn path_bytes(string_address: Word) -> &'static [u8] {
 #[cfg(not(test))]
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
-    fatal()
+    fatal(b'p')
 }
