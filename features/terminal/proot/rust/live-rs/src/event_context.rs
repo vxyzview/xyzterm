@@ -226,12 +226,20 @@ impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
         self.runtime.translate_syscall_exit(pid, tracee, regs)
     }
 
-    fn chain_next_syscall(&mut self) {
-        self.runtime.chain_next_syscall()
+    fn chain_next_syscall(
+        &mut self,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: &mut dyn syscall_rs::SyscallRegs,
+    ) {
+        self.runtime.chain_next_syscall(tracee, regs)
     }
 
-    fn restart_current_syscall_as_chained(&mut self) -> i32 {
-        self.runtime.restart_current_syscall_as_chained()
+    fn restart_current_syscall_as_chained(
+        &mut self,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: &mut dyn syscall_rs::SyscallRegs,
+    ) -> i32 {
+        self.runtime.restart_current_syscall_as_chained(tracee, regs)
     }
 
     fn print_current_regs(&mut self, verbose_level: i32, message: &str) {
@@ -444,11 +452,19 @@ mod tests {
         ) {
             self.inner.translate_syscall_exit(pid, tracee, regs)
         }
-        fn chain_next_syscall(&mut self) {
-            self.inner.chain_next_syscall()
+        fn chain_next_syscall(
+            &mut self,
+            tracee: &mut dyn syscall_rs::TraceeState,
+            regs: &mut dyn syscall_rs::SyscallRegs,
+        ) {
+            self.inner.chain_next_syscall(tracee, regs)
         }
-        fn restart_current_syscall_as_chained(&mut self) -> i32 {
-            self.inner.restart_current_syscall_as_chained()
+        fn restart_current_syscall_as_chained(
+            &mut self,
+            tracee: &mut dyn syscall_rs::TraceeState,
+            regs: &mut dyn syscall_rs::SyscallRegs,
+        ) -> i32 {
+            self.inner.restart_current_syscall_as_chained(tracee, regs)
         }
         fn print_current_regs(&mut self, verbose_level: i32, message: &str) {
             self.inner.print_current_regs(verbose_level, message)

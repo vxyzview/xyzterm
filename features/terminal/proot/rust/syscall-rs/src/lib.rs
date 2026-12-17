@@ -160,9 +160,13 @@ pub trait SyscallHost {
         regs: &mut dyn SyscallRegs,
     );
     /// `chain_next_syscall(tracee)`.
-    fn chain_next_syscall(&mut self);
+    fn chain_next_syscall(&mut self, tracee: &mut dyn TraceeState, regs: &mut dyn SyscallRegs);
     /// `restart_current_syscall_as_chained(tracee)`: the C's status.
-    fn restart_current_syscall_as_chained(&mut self) -> i32;
+    fn restart_current_syscall_as_chained(
+        &mut self,
+        tracee: &mut dyn TraceeState,
+        regs: &mut dyn SyscallRegs,
+    ) -> i32;
     /// `print_current_regs(tracee, verbose_level, message)`.
     fn print_current_regs(&mut self, verbose_level: i32, message: &str);
     /// `is_32on64_mode(tracee)`: a 32-bit ABI on a 64-bit kernel, where the
@@ -716,7 +720,7 @@ where
 
         // Insert the next chained syscall, if any.
         if chain_has_syscalls(host.chain()) {
-            host.chain_next_syscall();
+            host.chain_next_syscall(tracee, regs);
         }
     }
 
@@ -736,7 +740,7 @@ where
         if orig_sysnum != current_sysnum {
             // Restart current syscall as chained.
             if current_sysnum != SYSCALL_AVOIDER as u64 {
-                let _ = host.restart_current_syscall_as_chained();
+                let _ = host.restart_current_syscall_as_chained(tracee, regs);
             } else if suppressed_syscall_status != 0 {
                 // If we've decided to fail this syscall by setting it to
                 // no-op and continuing, but turns out that we can't just make
@@ -973,8 +977,12 @@ mod tests {
         ) {
             self.exited = true;
         }
-        fn chain_next_syscall(&mut self) {}
-        fn restart_current_syscall_as_chained(&mut self) -> i32 {
+        fn chain_next_syscall(&mut self, _tracee: &mut dyn TraceeState, _regs: &mut dyn SyscallRegs) {}
+        fn restart_current_syscall_as_chained(
+            &mut self,
+            _tracee: &mut dyn TraceeState,
+            _regs: &mut dyn SyscallRegs,
+        ) -> i32 {
             0
         }
         fn print_current_regs(&mut self, level: i32, message: &str) {

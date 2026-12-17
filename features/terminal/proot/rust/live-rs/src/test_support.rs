@@ -50,8 +50,17 @@ impl SyscallHost for NoopRuntime {
         _regs: &mut dyn syscall_rs::SyscallRegs,
     ) {
     }
-    fn chain_next_syscall(&mut self) {}
-    fn restart_current_syscall_as_chained(&mut self) -> i32 {
+    fn chain_next_syscall(
+        &mut self,
+        _tracee: &mut dyn syscall_rs::TraceeState,
+        _regs: &mut dyn syscall_rs::SyscallRegs,
+    ) {
+    }
+    fn restart_current_syscall_as_chained(
+        &mut self,
+        _tracee: &mut dyn syscall_rs::TraceeState,
+        _regs: &mut dyn syscall_rs::SyscallRegs,
+    ) -> i32 {
         0
     }
     fn print_current_regs(&mut self, _verbose_level: i32, _message: &str) {}

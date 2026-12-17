@@ -560,10 +560,25 @@ impl SyscallHost for Runtime {
         exit_stage::translate(&mut stage);
     }
 
-    fn chain_next_syscall(&mut self) {}
+    fn chain_next_syscall(
+        &mut self,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: &mut dyn syscall_rs::SyscallRegs,
+    ) {
+        crate::chain_bridge::chain_next_syscall(&mut self.chain, self.arch, tracee, regs);
+    }
 
-    fn restart_current_syscall_as_chained(&mut self) -> i32 {
-        0
+    fn restart_current_syscall_as_chained(
+        &mut self,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: &mut dyn syscall_rs::SyscallRegs,
+    ) -> i32 {
+        crate::chain_bridge::restart_current_syscall_as_chained(
+            &mut self.chain,
+            self.arch,
+            tracee,
+            regs,
+        )
     }
 
     fn print_current_regs(&mut self, _verbose_level: i32, _message: &str) {}

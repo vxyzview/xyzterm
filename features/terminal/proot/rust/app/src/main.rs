@@ -1,3 +1,4 @@
+mod chain_bridge;
 mod cli;
 mod enter_stage;
 mod exec_state;
