@@ -1,0 +1,28 @@
+[package]
+name = "loader-rs"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Freestanding port of proot's loader/loader.c: the program proot injects into a tracee to map the guest executable and its interpreter"
+
+# The program is freestanding: no std, no libc, raw syscalls only.
+# The script reader and the memory helpers are a library so they can be
+# tested on the host; the entry and the syscalls are the binary.
+[lib]
+name = "loader_rs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "loader-rs"
+path = "src/main.rs"
+# The freestanding binary has no tests of its own: the harness cannot link
+# against it (it is built -nostdlib at a fixed address), so it is not tested.
+test = false
+bench = false
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+lto = true
