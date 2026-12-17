@@ -748,9 +748,9 @@ mod tests {
              read x < {target}/file 2>>{diag} || true; \
              echo \"read: $x\" >> {diag}; \
              test \"$x\" = bound || exit 11; \
-             found=; while read line; do case \"$line\" in *\" {target} \"*) found=1;; esac; done < /proc/self/mountinfo; \
+             found=; while read line; do case \"$line\" in *\" {target} \"*) found=1; echo \"MI: $line\" >> {diag};; esac; done < /proc/self/mountinfo; \
              test \"$found\" = 1 || exit 12; \
-             umount {target} 2>>{diag} || exit 13; \
+             umount {target} >>{diag} 2>&1; u=$?; test $u = 0 || {{ echo \"umount status $u\" >> {diag}; exit 13; }}; \
              test ! -e {target}/file || exit 17; \
              mount -t tmpfs tmpfs {target} || exit 14; \
              echo tmp > {target}/t || exit 15; \
