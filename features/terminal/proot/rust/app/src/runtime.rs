@@ -737,7 +737,8 @@ mod tests {
                 "/",
                 "/bin/sh",
                 "-c",
-                "[ \"$(id -u)\" = 1234 ] && [ \"$(id -g)\" = 5678 ]"
+                "echo \"uid=$(id -u) gid=$(id -g)\"; \
+                 [ \"$(id -u)\" = 1234 ] && [ \"$(id -g)\" = 5678 ]"
             ]),
             Some(ExitCode::SUCCESS)
         );
@@ -756,8 +757,8 @@ mod tests {
                 "/",
                 "/bin/sh",
                 "-c",
-                "f=/tmp/proot-statx-$$; touch $f; [ \"$(stat -c %u $f)\" = 1234 ]; \
-                 status=$?; rm -f $f; exit $status"
+                "f=/tmp/proot-statx-$$; touch $f; echo \"stat=$(stat -c %u $f)\"; \
+                 [ \"$(stat -c %u $f)\" = 1234 ]; status=$?; rm -f $f; exit $status"
             ]),
             Some(ExitCode::SUCCESS)
         );
