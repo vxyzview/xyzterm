@@ -3338,6 +3338,7 @@ mod statx_tests {
 
     fn state(mask: u32) -> statx_rs::StatxState {
         statx_rs::StatxState {
+            host_path: Vec::new(),
             statx_buf: statx_rs::Statx {
                 stx_mask: mask,
                 stx_nlink: 1,
