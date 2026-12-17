@@ -726,6 +726,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("proot-mount-{}", std::process::id()));
         let source = dir.join("source");
         let target = dir.join("target");
+        let diag = dir.join("diag");
         std::fs::create_dir_all(&source).unwrap();
         std::fs::create_dir_all(&target).unwrap();
         std::fs::write(source.join("file"), "bound").unwrap();
@@ -733,6 +734,8 @@ mod tests {
         let script = format!(
             "set -e; \
              mount --bind {source} {target} || exit 10; \
+             ls -la {target} > {diag} 2>&1 || true; \
+             cat {target}/file >> {diag} 2>&1 || true; \
              test \"$(cat {target}/file)\" = bound || exit 11; \
              umount {target} || exit 12; \
              test -z \"$(ls -A {target})\" || exit 13; \
@@ -741,11 +744,13 @@ mod tests {
              test \"$(cat {target}/t)\" = tmp || exit 16",
             source = source.display(),
             target = target.display(),
+            diag = diag.display(),
         );
-        assert_eq!(
-            run(&["proot", "-r", "/", "/bin/sh", "-c", &script]),
-            Some(ExitCode::SUCCESS)
-        );
+        let status = run(&["proot", "-r", "/", "/bin/sh", "-c", &script]);
+        if status != Some(ExitCode::SUCCESS) {
+            let diagnostics = std::fs::read_to_string(&diag).unwrap_or_default();
+            panic!("the guest failed with {status:?}; target diagnostics:\n{diagnostics}");
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }
