@@ -305,6 +305,8 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
                 // SAFETY: the second stack word is the executable name pointer.
                 let at_execfn = unsafe { word_at(stack + WORD) };
                 stack += (argc + 1) * WORD;
+                // Skip the argv[] terminator: envp[] follows it.
+                stack += WORD;
                 loop {
                     // SAFETY: walking envp[] of the startup stack.
                     let word = unsafe { word_at(stack) };
