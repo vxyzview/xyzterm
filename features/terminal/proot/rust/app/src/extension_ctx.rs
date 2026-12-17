@@ -265,19 +265,62 @@ pub fn dispatch(event: ExtensionEvent, context: &mut StageContext<'_>) -> i32 {
     let Some(event) = fake_event(event) else {
         return 0;
     };
+    run_fake_id0(context, |config, context| {
+        fake_id0::fake_id0_callback(config, event, context, &mut RealHost, USERLAND)
+    })
+}
+
+/// The STATX_SYSCALL event: fake_id0 rewrites the statx buffer from the meta
+/// files and the emulated ids.
+///
+/// The two ports split the C's `struct statx_syscall_state`: statx-rs keeps
+/// the whole buffer, fake_id0 only the fields it rewrites. They are copied
+/// in, and the rewritten ones back out.
+pub fn dispatch_statx(state: &mut statx_rs::StatxState, context: &mut StageContext<'_>) -> i32 {
+    let mut fake_state = fake_id0_rs::stat::StatxState {
+        host_path: state.host_path.clone(),
+        statx_buf: fake_id0_rs::stat::Statx {
+            stx_mask: state.statx_buf.stx_mask,
+            stx_uid: state.statx_buf.stx_uid,
+            stx_gid: state.statx_buf.stx_gid,
+            stx_mode: state.statx_buf.stx_mode,
+        },
+        updated_stats: state.updated_stats,
+    };
+    let status = run_fake_id0(context, |config, context| {
+        fake_id0::fake_id0_callback(
+            config,
+            FakeEvent::StatxSyscall {
+                state: &mut fake_state,
+            },
+            context,
+            &mut RealHost,
+            USERLAND,
+        )
+    });
+    state.statx_buf.stx_mask = fake_state.statx_buf.stx_mask;
+    state.statx_buf.stx_uid = fake_state.statx_buf.stx_uid;
+    state.statx_buf.stx_gid = fake_state.statx_buf.stx_gid;
+    state.statx_buf.stx_mode = fake_state.statx_buf.stx_mode;
+    state.updated_stats |= fake_state.updated_stats;
+    status
+}
+
+/// Whether the C build defines USERLAND: the Android CMakeLists does not,
+/// so the non-userland branches are the ones compiled.
+const USERLAND: bool = false;
+
+/// Runs one fake_id0 handler with the tracee's configuration taken out of
+/// the map (the handler holds it mutably while the context holds the rest).
+fn run_fake_id0(
+    context: &mut StageContext<'_>,
+    handler: impl FnOnce(&mut Option<Config>, &mut StageContext<'_>) -> i32,
+) -> i32 {
     let Some(config) = context.configs.remove(&context.pid) else {
         return 0;
     };
     let mut config = Some(config);
-    let status = fake_id0::fake_id0_callback(
-        &mut config,
-        event,
-        context,
-        &mut RealHost,
-        // The C build does not define USERLAND (no -DUSERLAND in the
-        // CMakeLists), so the non-userland branches are the ones compiled.
-        false,
-    );
+    let status = handler(&mut config, context);
     if let Some(config) = config {
         context.configs.insert(context.pid, config);
     }

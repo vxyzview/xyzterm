@@ -743,6 +743,26 @@ mod tests {
         );
     }
 
+    /// statx(2) answers the fake ids too: the extension rewrites the buffer
+    /// in the exit stage (stat(1) uses statx on a recent kernel).
+    #[test]
+    fn the_fake_ids_reach_statx() {
+        assert_eq!(
+            run(&[
+                "proot",
+                "-i",
+                "1234:5678",
+                "-r",
+                "/",
+                "/bin/sh",
+                "-c",
+                "f=/tmp/proot-statx-$$; touch $f; [ \"$(stat -c %u $f)\" = 1234 ]; \
+                 status=$?; rm -f $f; exit $status"
+            ]),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+
     /// A guest killed by a signal exits like the C's last tracee status:
     /// 128 + signal.
     #[test]

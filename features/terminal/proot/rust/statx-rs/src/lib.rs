@@ -100,6 +100,9 @@ pub struct Stat {
 /// whether it was updated.
 #[derive(Clone, Debug, Default)]
 pub struct StatxState {
+    /// The host path statx() was asked for, once the call translated it:
+    /// the extensions read their meta files from it.
+    pub host_path: Vec<u8>,
     pub statx_buf: Statx,
     pub updated_stats: bool,
 }
@@ -410,6 +413,8 @@ pub fn handle_statx_syscall(
         }
         state.statx_buf = decode_statx(&data);
     }
+
+    state.host_path = host_path;
 
     // Notify extensions.
     if let Err(error) = context.notify_extensions(&mut state) {

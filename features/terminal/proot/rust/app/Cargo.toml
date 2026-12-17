@@ -32,6 +32,7 @@ path-string-rs = { path = "../path-string-rs" }
 path-temp-rs = { path = "../path-temp-rs" }
 shebang-rs = { path = "../shebang-rs" }
 socket-rs = { path = "../socket-rs" }
+statx-rs = { path = "../statx-rs" }
 sysnum-rs = { path = "../sysnum-rs" }
 syscall-enter-rs = { path = "../syscall-enter-rs" }
 syscall-exit-rs = { path = "../syscall-exit-rs" }

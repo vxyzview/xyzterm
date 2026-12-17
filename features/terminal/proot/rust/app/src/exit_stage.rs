@@ -5,6 +5,8 @@
 //! [`ExitStage`] is the C's `Tracee` for one exit translation, split by what
 //! Rust can borrow together, as [`crate::enter_stage::EnterStage`] is.
 
+use std::os::unix::ffi::OsStrExt;
+
 use crate::exec_state::ExecState;
 use crate::guest_fs::GuestFs;
 use crate::heap_bridge;
@@ -100,6 +102,126 @@ impl ExitStage<'_> {
             Some(extensions) => extensions.notify(event, 0, 0),
             None => 0,
         }
+    }
+}
+
+/// The host `stat` family, for statx-rs.
+struct RealMetadata;
+
+/// The host path of a buffer the C keeps NUL-terminated.
+fn host_path(path: &[u8]) -> &std::path::Path {
+    let bytes = path.strip_suffix(&[0]).unwrap_or(path);
+    std::path::Path::new(std::ffi::OsStr::from_bytes(bytes))
+}
+
+/// `struct stat` to the fields statx.c reads.
+fn statx_stat(metadata: std::fs::Metadata) -> statx_rs::Stat {
+    use std::os::unix::fs::MetadataExt;
+    statx_rs::Stat {
+        st_dev: metadata.dev(),
+        st_ino: metadata.ino(),
+        st_mode: metadata.mode(),
+        st_nlink: metadata.nlink(),
+        st_uid: metadata.uid(),
+        st_gid: metadata.gid(),
+        st_rdev: metadata.rdev(),
+        st_size: metadata.size() as i64,
+        st_blksize: metadata.blksize() as i64,
+        st_blocks: metadata.blocks() as i64,
+        st_atime_sec: metadata.atime(),
+        st_atime_nsec: metadata.atime_nsec(),
+        st_mtime_sec: metadata.mtime(),
+        st_mtime_nsec: metadata.mtime_nsec(),
+        st_ctime_sec: metadata.ctime(),
+        st_ctime_nsec: metadata.ctime_nsec(),
+    }
+}
+
+impl statx_rs::Metadata for RealMetadata {
+    fn stat(&mut self, path: &[u8]) -> Result<statx_rs::Stat, i32> {
+        std::fs::metadata(host_path(path))
+            .map(statx_stat)
+            .map_err(|error| -error.raw_os_error().unwrap_or(5))
+    }
+
+    fn lstat(&mut self, path: &[u8]) -> Result<statx_rs::Stat, i32> {
+        std::fs::symlink_metadata(host_path(path))
+            .map(statx_stat)
+            .map_err(|error| -error.raw_os_error().unwrap_or(5))
+    }
+}
+
+impl statx_rs::StatxContext for ExitStage<'_> {
+    fn peek_reg(&self, original: bool, arg: statx_rs::RegArg) -> u64 {
+        let reg = match arg {
+            statx_rs::RegArg::Sysarg1 => Reg::Arg1,
+            statx_rs::RegArg::Sysarg2 => Reg::Arg2,
+            statx_rs::RegArg::Sysarg3 => Reg::Arg3,
+            statx_rs::RegArg::Sysarg4 => Reg::Arg4,
+            statx_rs::RegArg::Sysarg5 => Reg::Arg5,
+            statx_rs::RegArg::Result => Reg::Result,
+        };
+        self.regs.peek(original, reg)
+    }
+
+    fn read_string(&mut self, src: u64, max: usize) -> Result<Vec<u8>, i32> {
+        let memory = self.memory();
+        let mut buffer = vec![0u8; max];
+        let length = mem_rs::read_string(&memory, src, &mut buffer)?;
+        buffer.truncate(length);
+        Ok(buffer)
+    }
+
+    fn read_path(&mut self, src: u64) -> Result<Vec<u8>, i32> {
+        let memory = self.memory();
+        let mut buffer = vec![0u8; PATH_MAX];
+        let length = mem_rs::read_path(&memory, src, &mut buffer)?;
+        buffer.truncate(length);
+        Ok(buffer)
+    }
+
+    fn translate_path(
+        &mut self,
+        dirfd: i32,
+        guest_path: &[u8],
+        deref_final: bool,
+    ) -> Result<Vec<u8>, i32> {
+        self.fs
+            .translate_path(self.pid, dirfd, guest_path, deref_final)
+    }
+
+    fn readlink_proc_pid_fd(&mut self, fd: i32) -> Result<Vec<u8>, i32> {
+        std::fs::read_link(format!("/proc/{}/fd/{fd}", self.pid))
+            .map(|path| path.as_os_str().as_bytes().to_vec())
+            .map_err(|error| -error.raw_os_error().unwrap_or(2))
+    }
+
+    fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
+        let memory = self.memory();
+        let mut data = vec![0u8; size];
+        mem_rs::read_data(&memory, src, &mut data)?;
+        Ok(data)
+    }
+
+    fn write_data(&mut self, dst: u64, data: &[u8]) -> Result<(), i32> {
+        let memory = self.memory();
+        mem_rs::write_data(&memory, dst, data)
+    }
+
+    fn notify_extensions(&mut self, state: &mut statx_rs::StatxState) -> Result<(), i32> {
+        let status = {
+            let mut context = crate::extension_ctx::StageContext {
+                regs: &mut *self.regs,
+                tracee: &mut *self.tracee,
+                fs: &mut *self.fs,
+                configs: &mut *self.fake_id0,
+                pid: self.pid,
+                arch: None,
+                verbose: self.verbose,
+            };
+            crate::extension_ctx::dispatch_statx(state, &mut context)
+        };
+        if status < 0 { Err(status) } else { Ok(()) }
     }
 }
 
@@ -247,9 +369,7 @@ impl ExitHost for ExitStage<'_> {
     }
 
     fn statx_exit(&mut self) -> i32 {
-        // Nothing emulates statx here: the kernel's answer stands (the C
-        // keeps it too, unless statx is missing and it emulates it).
-        self.syscall_result() as i32
+        statx_rs::handle_statx_syscall(self, &mut RealMetadata, false)
     }
 
     fn ptrace_exit(&mut self) -> i32 {

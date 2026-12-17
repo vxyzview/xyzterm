@@ -289,6 +289,7 @@ dependencies = [
  "rlimit-rs",
  "shebang-rs",
  "socket-rs",
+ "statx-rs",
  "syscall-enter-rs",
  "syscall-exit-rs",
  "syscall-rs",
@@ -340,6 +341,10 @@ dependencies = [
  "path-rs",
  "path-temp-rs",
 ]
+
+[[package]]
+name = "statx-rs"
+version = "0.1.0"
 
 [[package]]
 name = "strsim"
