@@ -977,7 +977,12 @@ mod tests {
         ) {
             self.exited = true;
         }
-        fn chain_next_syscall(&mut self, _tracee: &mut dyn TraceeState, _regs: &mut dyn SyscallRegs) {}
+        fn chain_next_syscall(
+            &mut self,
+            _tracee: &mut dyn TraceeState,
+            _regs: &mut dyn SyscallRegs,
+        ) {
+        }
         fn restart_current_syscall_as_chained(
             &mut self,
             _tracee: &mut dyn TraceeState,

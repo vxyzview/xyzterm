@@ -239,7 +239,8 @@ impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
         tracee: &mut dyn syscall_rs::TraceeState,
         regs: &mut dyn syscall_rs::SyscallRegs,
     ) -> i32 {
-        self.runtime.restart_current_syscall_as_chained(tracee, regs)
+        self.runtime
+            .restart_current_syscall_as_chained(tracee, regs)
     }
 
     fn print_current_regs(&mut self, verbose_level: i32, message: &str) {
