@@ -2,6 +2,7 @@ mod cli;
 mod enter_stage;
 mod exec_state;
 mod exit_stage;
+mod extension_ctx;
 mod guest_fs;
 mod heap_bridge;
 mod original;

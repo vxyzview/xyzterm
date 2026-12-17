@@ -18,6 +18,7 @@ chain-rs = { path = "../chain-rs" }
 cli-rs = { path = "../cli-rs" }
 event-rs = { path = "../event-rs" }
 execve-enter-rs = { path = "../execve-enter-rs" }
+fake-id0-rs = { path = "../fake-id0-rs" }
 execve-exit-rs = { path = "../execve-exit-rs" }
 extension-rs = { path = "../extension-rs" }
 heap-rs = { path = "../heap-rs" }

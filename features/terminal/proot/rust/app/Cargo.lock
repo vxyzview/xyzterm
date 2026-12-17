@@ -162,6 +162,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fake-id0-rs"
+version = "0.1.0"
+
+[[package]]
 name = "heap-rs"
 version = "0.1.0"
 
@@ -271,6 +275,7 @@ dependencies = [
  "execve-enter-rs",
  "execve-exit-rs",
  "extension-rs",
+ "fake-id0-rs",
  "heap-rs",
  "libc",
  "live-rs",

@@ -1890,6 +1890,22 @@ pub trait StartupHooks {
 pub enum ExtensionKind {
     /// `mountinfo_callback`.
     Mountinfo,
+    /// `fake_id0_callback`.
+    FakeId0,
+}
+
+/// The extension to initialize for an option's request, and its CLI
+/// argument, when the runtime implements it.
+pub fn extension_request_kind(
+    request: &ExtensionRequest,
+) -> ::core::option::Option<(ExtensionKind, ::core::option::Option<&str>)> {
+    match request {
+        ExtensionRequest::FakeId0(cli) => ::core::option::Option::Some((
+            ExtensionKind::FakeId0,
+            ::core::option::Option::Some(cli.as_str()),
+        )),
+        _ => ::core::option::Option::None,
+    }
 }
 
 /// `EXIT_FAILURE`.
@@ -1952,6 +1968,15 @@ pub fn startup(
         return StartupOutcome::Error {
             exit_failure: !state.config.exit_success,
         };
+    }
+
+    // The extensions the options asked for, in the order they were given
+    // (the C initializes each one inside its option handler). The runtime
+    // implements only some of them; the others keep their placeholder.
+    for request in &state.config.extensions {
+        if let Some((kind, cli)) = extension_request_kind(request) {
+            hooks.initialize_extension(tracee, kind, cli);
+        }
     }
 
     if environment.get(NO_MOUNTINFO_ENV).is_none() {

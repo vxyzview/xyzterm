@@ -41,6 +41,8 @@ pub struct ExitStage<'a> {
     pub sockets: &'a mut socket_rs::SocketTranslator,
     /// `tracee->extensions`.
     pub extensions: &'a mut ExtensionRegistry,
+    /// The fake_id0 configuration of each tracee, by pid.
+    pub fake_id0: &'a mut crate::extension_ctx::FakeId0Configs,
     /// The event state of the tracee.
     pub tracee: &'a mut dyn TraceeState,
     /// The registers.
@@ -77,6 +79,23 @@ impl ExitStage<'_> {
     }
 
     fn notify(&mut self, event: ExtensionEvent) -> i32 {
+        // As in the enter stage: fake_id0 with the stage state, the others
+        // through the registry.
+        let fake_status = {
+            let mut context = crate::extension_ctx::StageContext {
+                regs: &mut *self.regs,
+                tracee: &mut *self.tracee,
+                fs: &mut *self.fs,
+                configs: &mut *self.fake_id0,
+                pid: self.pid,
+                arch: None,
+                verbose: self.verbose,
+            };
+            crate::extension_ctx::dispatch(event, &mut context)
+        };
+        if fake_status != 0 {
+            return fake_status;
+        }
         match self.extensions.get(self.pid, false) {
             Some(extensions) => extensions.notify(event, 0, 0),
             None => 0,

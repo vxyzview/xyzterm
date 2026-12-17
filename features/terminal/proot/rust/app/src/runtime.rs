@@ -62,6 +62,9 @@ pub struct Runtime {
     pub tracees: Tracees,
     /// `tracee->extensions`, by pid.
     pub extensions: ExtensionRegistry,
+    /// The fake_id0 configuration of each tracee, by pid (the extension's
+    /// `config` in the C's list).
+    pub fake_id0: crate::extension_ctx::FakeId0Configs,
     /// The command `launch_process()` execs (the C's `tracee->exe`), for the
     /// execve help.
     exe: Option<String>,
@@ -81,6 +84,7 @@ impl Default for Runtime {
             verbose: 0,
             tracees: Tracees::default(),
             extensions: ExtensionRegistry::new(),
+            fake_id0: crate::extension_ctx::FakeId0Configs::new(),
             exe: None,
             chain: Chain::default(),
         }
@@ -194,15 +198,22 @@ impl StartupHooks for Runtime {
 
     fn initialize_extension(
         &mut self,
-        _tracee: i32,
+        tracee: i32,
         callback: ExtensionKind,
-        _cli: Option<&str>,
+        cli: Option<&str>,
     ) -> i32 {
         match callback {
             // The mountinfo callback is a MountinfoHost over the app's path
             // translation, not wired yet: it only fixes up /proc/self/mountinfo
             // displays (PROOT_NO_MOUNTINFO skips it in the C too).
             ExtensionKind::Mountinfo => 0,
+            // initialize_extension(tracee, fake_id0_callback, cli): the
+            // extension answers the fake ids of the tracee from its meta
+            // files.
+            ExtensionKind::FakeId0 => {
+                crate::extension_ctx::initialize(&mut self.fake_id0, tracee, cli.unwrap_or(""));
+                0
+            }
         }
     }
 
@@ -310,6 +321,10 @@ impl StartupHooks for Runtime {
                     exec.qemu = self.qemu.clone();
                     self.exec.insert(child, exec);
                 }
+                // The extension list follows the tracee to its new pid.
+                if let Some(fake_id0) = self.fake_id0.remove(&tracee) {
+                    self.fake_id0.insert(child, fake_id0);
+                }
                 (0, false)
             }
             Err(errno) => {
@@ -379,6 +394,13 @@ impl EventRuntime for Runtime {
         {
             self.heaps.insert(child, parent_heap);
         }
+        // inherit_extensions(): fake_id0 asks for a copy of its config
+        // (INHERIT_CHILD), so uid/gid changes in one process stay local.
+        if !self.fake_id0.contains_key(&child)
+            && let Some(parent_config) = self.fake_id0.get(&parent).cloned()
+        {
+            self.fake_id0.insert(child, parent_config);
+        }
     }
 
     fn tracee_freed(&mut self, pid: i32) {
@@ -388,6 +410,7 @@ impl EventRuntime for Runtime {
         self.fs.remove(&pid);
         self.exec.remove(&pid);
         self.heaps.remove(&pid);
+        self.fake_id0.remove(&pid);
     }
 
     fn tracee_renamed(&mut self, from: i32, to: i32) {
@@ -401,6 +424,9 @@ impl EventRuntime for Runtime {
         }
         if let Some(heap) = self.heaps.remove(&from) {
             self.heaps.insert(to, heap);
+        }
+        if let Some(fake_id0) = self.fake_id0.remove(&from) {
+            self.fake_id0.insert(to, fake_id0);
         }
     }
 
@@ -491,6 +517,7 @@ impl SyscallHost for Runtime {
             heap,
             sockets: &mut self.sockets,
             extensions: &mut self.extensions,
+            fake_id0: &mut self.fake_id0,
             tracee,
             regs,
             pid,
@@ -520,6 +547,7 @@ impl SyscallHost for Runtime {
             heap,
             sockets: &mut self.sockets,
             extensions: &mut self.extensions,
+            fake_id0: &mut self.fake_id0,
             tracee,
             regs,
             pid,
@@ -693,6 +721,25 @@ mod tests {
         assert_eq!(
             run(&["proot", "-r", "/", "/bin/sh", "-c", "exit 42"]),
             Some(ExitCode::from(42))
+        );
+    }
+
+    /// -i: fake_id0 answers the ids of the tracee and of the children it
+    /// forks (the extension config is copied on fork).
+    #[test]
+    fn the_fake_ids_are_answered_through_the_runtime() {
+        assert_eq!(
+            run(&[
+                "proot",
+                "-i",
+                "1234:5678",
+                "-r",
+                "/",
+                "/bin/sh",
+                "-c",
+                "[ \"$(id -u)\" = 1234 ] && [ \"$(id -g)\" = 5678 ]"
+            ]),
+            Some(ExitCode::SUCCESS)
         );
     }
 
