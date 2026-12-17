@@ -737,8 +737,9 @@ mod tests {
                 "/",
                 "/bin/sh",
                 "-c",
-                "echo \"uid=$(id -u) gid=$(id -g)\"; \
-                 [ \"$(id -u)\" = 1234 ] && [ \"$(id -g)\" = 5678 ]"
+                // The runner's PATH may hold a hardened multicall coreutils
+                // that refuses to run under any proot: pin the real ones.
+                "[ \"$(/usr/bin/id -u)\" = 1234 ] && [ \"$(/usr/bin/id -g)\" = 5678 ]"
             ]),
             Some(ExitCode::SUCCESS)
         );
@@ -757,8 +758,10 @@ mod tests {
                 "/",
                 "/bin/sh",
                 "-c",
-                "f=/tmp/proot-statx-$$; touch $f; echo \"stat=$(stat -c %u $f)\"; \
-                 [ \"$(stat -c %u $f)\" = 1234 ]; status=$?; rm -f $f; exit $status"
+                // stat(1) reads through statx on a recent kernel; the
+                // file is created by a redirection, a shell builtin.
+                "f=/tmp/proot-statx-$$; : > $f; [ \"$(/usr/bin/stat -c %u $f)\" = 1234 ]; \
+                 status=$?; /usr/bin/rm -f $f; exit $status"
             ]),
             Some(ExitCode::SUCCESS)
         );
