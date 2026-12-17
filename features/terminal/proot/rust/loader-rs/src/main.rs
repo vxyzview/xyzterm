@@ -56,14 +56,11 @@ mod nr {
     pub const EXECVE: usize = 221;
     pub const EXIT: usize = 93;
     pub const PRCTL: usize = 167;
-
-    /// `open` is not used: this architecture has `openat`.
-    pub const OPEN: Option<usize> = None;
 }
 
 #[cfg(target_arch = "x86_64")]
 mod nr {
-    pub const OPEN: Option<usize> = Some(2);
+    pub const OPEN: usize = 2;
     pub const CLOSE: usize = 3;
     pub const MMAP: usize = 9;
     pub const MPROTECT: usize = 10;
@@ -74,7 +71,7 @@ mod nr {
 
 #[cfg(target_arch = "arm")]
 mod nr {
-    pub const OPEN: Option<usize> = Some(5);
+    pub const OPEN: usize = 5;
     pub const CLOSE: usize = 6;
     pub const MMAP: usize = 192;
     pub const MPROTECT: usize = 125;
@@ -357,10 +354,10 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
 
 /// `LOAD_ACTION_OPEN*`: open a path read-only, the C's `open`/`openat`.
 fn open_file(string_address: Word) -> Word {
-    let opened = match nr::OPEN {
-        Some(open) => syscall(open, [string_address, O_RDONLY, 0, 0, 0, 0]),
-        None => syscall(nr::OPENAT, [AT_FDCWD, string_address, O_RDONLY, 0, 0, 0]),
-    };
+    #[cfg(target_arch = "aarch64")]
+    let opened = syscall(nr::OPENAT, [AT_FDCWD, string_address, O_RDONLY, 0, 0, 0]);
+    #[cfg(not(target_arch = "aarch64"))]
+    let opened = syscall(nr::OPEN, [string_address, O_RDONLY, 0, 0, 0, 0]);
     if (opened as isize) < 0 {
         fatal();
     }
