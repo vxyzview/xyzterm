@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.util.Log
 import com.xyzterm.feature.FeatureRegistry
 import com.xyzterm.file.child
+import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.localBinDir
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.file.sandboxHomeDir
@@ -186,7 +187,7 @@ suspend fun sandboxProcess(
             try {
                 process.waitFor()
             } catch (e: Exception) {}
-            tmpDir.deleteRecursively()
+            tmpDir.deleteSafely()
         }
 
         return@withContext process

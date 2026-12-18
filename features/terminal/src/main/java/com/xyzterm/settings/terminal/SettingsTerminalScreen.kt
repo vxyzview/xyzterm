@@ -25,6 +25,7 @@ import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.switch.PreferenceSwitch
 import com.xyzterm.file.child
+import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
 import com.xyzterm.file.localLibDir
@@ -32,6 +33,7 @@ import com.xyzterm.file.sandboxDir
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
+import com.xyzterm.terminal.SessionService
 import com.xyzterm.terminal.resetTerminalFiles
 import com.xyzterm.terminal.terminalView
 import com.xyzterm.utils.LoadingPopup
@@ -257,7 +259,7 @@ fun TerminalDataSettings(navController: NavController) {
                         okRes = strings.delete,
                         onOk = {
                             // Deleting the rootfs under live shells strands them on deleted files.
-                            if (Terminal.instance?.sessionBinder?.get()?.getService()?.hasActiveWork() == true) {
+                            if (SessionService.instance?.hasActiveWork() == true) {
                                 toast(strings.uninstall_sessions_active)
                                 return@dialogRes
                             }
@@ -265,13 +267,16 @@ fun TerminalDataSettings(navController: NavController) {
                                 val loading = LoadingPopup(activity, null)
                                 withContext(Dispatchers.Main) { runCatching { loading.show() } }
                                 try {
-                                    localBinDir().deleteRecursively()
-                                    localLibDir().deleteRecursively()
-                                    sandboxDir().deleteRecursively()
+                                    // deleteSafely: the trees contain symlinks (guest paths,
+                                    // user links to shared storage); deleting through them
+                                    // would wipe their targets.
+                                    localBinDir().deleteSafely()
+                                    localLibDir().deleteSafely()
+                                    sandboxDir().deleteSafely()
                                     localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").delete()
                                 } catch (e: Exception) {}
                                 resetTerminalFiles()
-                                Terminal.instance?.sessionBinder?.get()?.getService()?.clearSavedSessions()
+                                SessionService.instance?.clearSavedSessions()
                                 withContext(Dispatchers.Main + NonCancellable) {
                                     try {
                                         loading.hide()

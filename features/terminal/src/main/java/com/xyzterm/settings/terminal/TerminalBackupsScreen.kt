@@ -31,7 +31,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.xyzterm.DefaultScope
 import com.xyzterm.activities.settings.SettingsActivity
-import com.xyzterm.activities.terminal.Terminal
 import com.xyzterm.components.EmptyState
 import com.xyzterm.components.InfoBlock
 import com.xyzterm.components.PreferenceList
@@ -50,6 +49,7 @@ import com.xyzterm.terminal.AutoBackupJobService
 import com.xyzterm.terminal.AutoBackupPassphrase
 import com.xyzterm.terminal.BackupCrypto
 import com.xyzterm.terminal.PassphraseState
+import com.xyzterm.terminal.SessionService
 import com.xyzterm.terminal.TerminalBackup
 import com.xyzterm.utils.LoadingPopup
 import com.xyzterm.utils.dialogRes
@@ -99,7 +99,7 @@ fun TerminalBackupsScreen() {
     // Reading the sandbox while a shell writes to it produces a torn archive,
     // so both backup paths refuse while sessions are live (restore does the same).
     fun sessionsActive(): Boolean {
-        val active = Terminal.instance?.sessionBinder?.get()?.getService()?.hasActiveWork() == true
+        val active = SessionService.instance?.hasActiveWork() == true
         if (active) toast(strings.backup_sessions_active)
         return active
     }
@@ -180,7 +180,7 @@ fun TerminalBackupsScreen() {
             if (uri == null) {
                 return@rememberLauncherForActivityResult
             }
-            val activeSessions = Terminal.instance?.sessionBinder?.get()?.getService()?.hasActiveWork() == true
+            val activeSessions = SessionService.instance?.hasActiveWork() == true
             if (activeSessions) {
                 toast(strings.restore_sessions_active)
                 return@rememberLauncherForActivityResult
@@ -385,8 +385,7 @@ fun TerminalBackupsScreen() {
                             onOk = {
                                 // Same rule as the other restore screen: swapping the rootfs under
                                 // a live session silently strands that session's writes.
-                                val hasSessions =
-                                    Terminal.instance?.sessionBinder?.get()?.getService()?.hasActiveWork() == true
+                                val hasSessions = SessionService.instance?.hasActiveWork() == true
                                 if (hasSessions) {
                                     toast(strings.restore_sessions_active)
                                 } else if (BackupCrypto.isEncrypted(backup)) {

@@ -1,6 +1,7 @@
 package com.xyzterm.exec
 
-var pendingCommand: TerminalCommand? = null
+// One-shot command for the next session; written on Main, read on IO.
+@Volatile var pendingCommand: TerminalCommand? = null
 
 data class TerminalCommand(
     val sandbox: Boolean = true,
