@@ -632,16 +632,9 @@ impl EnterHost for EnterStage<'_> {
         if let Some(path) = self.sysvipc_guest_path(path)? {
             return Ok(path);
         }
-        let translated = self
+        let mut translated = self
             .fs
-            .translate_path(self.pid, dir_fd, path, deref_final);
-        // DBG: remove after the nested run.
-        eprintln!(
-            "DBGP[{}] translate {} dirfd {dir_fd}: {translated:?}",
-            std::process::id(),
-            String::from_utf8_lossy(path)
-        );
-        let mut translated = translated?;
+            .translate_path(self.pid, dir_fd, path, deref_final)?;
         self.notify_mountinfo(&mut translated);
         Ok(translated)
     }
