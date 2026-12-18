@@ -103,6 +103,25 @@ pub trait SyscallRegs {
     /// cache, which `push_specific()` reads: the C keeps them on the one
     /// tracee.
     fn set_restore_flags(&mut self, original: bool, after_seccomp: bool);
+    /// `is_32on64_mode(tracee)`: a 32-bit ABI on a 64-bit kernel, where the
+    /// avoider and every register value is truncated to 32 bits.
+    fn is_32on64_mode(&self) -> bool;
+    /// `sizeof_word(tracee)`: half the host word for a 32-bit tracee on a
+    /// 64-bit kernel, the host word otherwise (the C inline over
+    /// `is_32on64_mode()`).
+    fn sizeof_word(&self) -> usize {
+        let word = std::mem::size_of::<usize>();
+        if self.is_32on64_mode() {
+            word / 2
+        } else {
+            word
+        }
+    }
+    /// `get_abi(tracee)`: the ABI of the syscall being translated.
+    fn abi(&self) -> abi_rs::Abi;
+    /// `tracee->is_aarch32 = is_aarch32_regs(tracee, CURRENT)`, which the
+    /// execve exit does before reading the ABI of the new program.
+    fn update_is_aarch32(&mut self);
 }
 
 /// The tracee fields the syscall stages share with the event loop: the C
@@ -344,9 +363,6 @@ pub trait SyscallHost {
     ) -> i32;
     /// `print_current_regs(tracee, verbose_level, message)`.
     fn print_current_regs(&mut self, verbose_level: i32, message: &str);
-    /// `is_32on64_mode(tracee)`: a 32-bit ABI on a 64-bit kernel, where the
-    /// avoider is truncated to 32 bits.
-    fn is_32on64_mode(&self) -> bool;
     /// Whether the host kernel cancels a voided syscall, that is whether
     /// `SYSCALL_AVOIDER` is negative for this architecture (see
     /// [`kernel_cancels_voided_syscall`]).
@@ -856,7 +872,7 @@ where
             // the kernel cancels needs none of this, and asking for a stop the
             // kernel doesn't report there would desynchronize the event loop.
             let avoider = SYSCALL_AVOIDER;
-            if is_voided_syscall(regs, false, avoider, host.is_32on64_mode())
+            if is_voided_syscall(regs, false, avoider, regs.is_32on64_mode())
                 && !host.kernel_cancels_voided_syscall()
             {
                 tracee.set_sysexit_pending(true);
@@ -972,7 +988,7 @@ where
         // original syscall run with invalid arguments instead.
         let cancelled = sysnum_pushed
             && host.kernel_cancels_voided_syscall()
-            && is_voided_syscall(regs, false, SYSCALL_AVOIDER, host.is_32on64_mode());
+            && is_voided_syscall(regs, false, SYSCALL_AVOIDER, regs.is_32on64_mode());
         tracee.set_voided_syscall_cancelled(cancelled);
 
         host.print_current_regs(5, "sysenter end");
@@ -1073,6 +1089,14 @@ mod tests {
         fn set_restore_flags(&mut self, original: bool, after_seccomp: bool) {
             self.restore_flags = (original, after_seccomp);
         }
+        fn is_32on64_mode(&self) -> bool {
+            // The fake has no register bank: the native ABI.
+            false
+        }
+        fn abi(&self) -> abi_rs::Abi {
+            abi_rs::Abi::Default
+        }
+        fn update_is_aarch32(&mut self) {}
     }
 
     #[derive(Default)]
@@ -1188,9 +1212,6 @@ mod tests {
         }
         fn print_current_regs(&mut self, level: i32, message: &str) {
             self.prints.push((level, message.to_string()));
-        }
-        fn is_32on64_mode(&self) -> bool {
-            false
         }
         fn kernel_cancels_voided_syscall(&self) -> bool {
             kernel_cancels_voided_syscall(SYSCALL_AVOIDER)

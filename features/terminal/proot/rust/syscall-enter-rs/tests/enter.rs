@@ -27,6 +27,14 @@ impl SyscallRegs for Regs {
 
     fn set_restore_flags(&mut self, _original: bool, _after_seccomp: bool) {}
 
+    fn is_32on64_mode(&self) -> bool {
+        false
+    }
+    fn abi(&self) -> abi_rs::Abi {
+        abi_rs::Abi::Default
+    }
+    fn update_is_aarch32(&mut self) {}
+
     fn save_current(&mut self, _original: bool) {}
 
     fn mark_changed(&mut self) {
@@ -100,6 +108,13 @@ impl SyscallRegs for Host {
     fn set_restore_flags(&mut self, original: bool, after_seccomp: bool) {
         self.regs.set_restore_flags(original, after_seccomp)
     }
+    fn is_32on64_mode(&self) -> bool {
+        false
+    }
+    fn abi(&self) -> abi_rs::Abi {
+        abi_rs::Abi::Default
+    }
+    fn update_is_aarch32(&mut self) {}
     fn save_current(&mut self, original: bool) {
         self.regs.save_current(original)
     }
@@ -346,6 +361,13 @@ fn an_error_start_notification_skips_the_translation() {
         fn push_specific(&mut self, override_sysnum: bool) -> Result<(), i32> {
             self.0.push_specific(override_sysnum)
         }
+        fn is_32on64_mode(&self) -> bool {
+            false
+        }
+        fn abi(&self) -> abi_rs::Abi {
+            abi_rs::Abi::Default
+        }
+        fn update_is_aarch32(&mut self) {}
     }
 
     impl EnterHost for FailingHost {
@@ -455,6 +477,13 @@ fn a_positive_start_notification_returns_zero() {
         fn push_specific(&mut self, override_sysnum: bool) -> Result<(), i32> {
             self.0.push_specific(override_sysnum)
         }
+        fn is_32on64_mode(&self) -> bool {
+            false
+        }
+        fn abi(&self) -> abi_rs::Abi {
+            abi_rs::Abi::Default
+        }
+        fn update_is_aarch32(&mut self) {}
     }
 
     impl EnterHost for PositiveHost {

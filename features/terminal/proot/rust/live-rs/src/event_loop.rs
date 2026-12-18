@@ -234,7 +234,25 @@ impl<R: EventRuntime> LiveEventLoop<R> {
     /// The register cache of a tracee, created on first use.
     pub fn regs_of(&mut self, pid: i32) -> &mut RegTracee {
         let arch = self.arch.unwrap_or(Arch::X86_64);
-        self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch))
+        let inherited = self.inherited_aarch32(pid);
+        self.regs.entry(pid).or_insert_with(|| {
+            let mut regs = RegTracee::new(arch);
+            regs.is_aarch32 = inherited;
+            regs
+        })
+    }
+
+    /// The `is_aarch32` a new register cache starts with: its parent's (the
+    /// C's attach_child() copies the field, and a fork's child runs the same
+    /// ABI until it execs).
+    fn inherited_aarch32(&self, pid: i32) -> bool {
+        self.tracees
+            .get(pid)
+            .and_then(|tracee| tracee.parent)
+            .or_else(|| read_ppid(pid))
+            .and_then(|parent| self.regs.get(&parent))
+            .map(|regs| regs.is_aarch32)
+            .unwrap_or(false)
     }
 
     /// Runs one child lifecycle operation the event handler asked for.
@@ -252,7 +270,12 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                 let mut attached = Vec::new();
                 let mut attached_to_ptracer = Vec::new();
                 {
-                    let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
+                    let inherited = self.inherited_aarch32(pid);
+                    let regs = self.regs.entry(pid).or_insert_with(|| {
+                        let mut regs = RegTracee::new(arch);
+                        regs.is_aarch32 = inherited;
+                        regs
+                    });
                     let mut hooks = LiveChildHooks {
                         states: &mut self.states,
                         notes: &mut notes,
@@ -330,10 +353,15 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                     .get(&pid)
                     .map(|(flags, _)| *flags)
                     .unwrap_or(0);
-                let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
+                let inherited = self.inherited_aarch32(pid);
+                let regs = self.regs.entry(pid).or_insert_with(|| {
+                    let mut regs = RegTracee::new(arch);
+                    regs.is_aarch32 = inherited;
+                    regs
+                });
                 // get_sysnum(parent, ORIGINAL) and SYSARG_RESULT.
                 let original_sysnum = syscall_rs::regs::translate_bank_sysnum(
-                    0,
+                    regs.abi() as i32,
                     regs.peek_reg(RegVersion::Original, Reg::Num),
                 )
                 .max(0) as u64;
@@ -418,7 +446,12 @@ impl<R: EventRuntime> LiveEventLoop<R> {
 
         let mut children = Vec::new();
         for pid in held {
-            let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
+            let inherited = self.inherited_aarch32(pid);
+            let regs = self.regs.entry(pid).or_insert_with(|| {
+                let mut regs = RegTracee::new(arch);
+                regs.is_aarch32 = inherited;
+                regs
+            });
             let mut io = LiveRegisterIo::new(LiveTracee { pid }, arch);
             // is_pending_child_of() gives up when the registers can't be
             // read: the child is left out then.
@@ -678,19 +711,20 @@ impl<R: EventRuntime> PtraceeEventHooks for LivePtraceeEventHooks<'_, R> {
         let arch = self.live.arch.unwrap_or(Arch::X86_64);
         let ptracer = self.ptracer;
         let live = &mut *self.live;
+        let inherited = live.inherited_aarch32(ptracer);
         let state = live
             .states
             .entry(ptracer)
             .or_insert_with(|| TraceeState::new(0));
         let mut io = LiveRegisterIo::new(LiveTracee { pid: ptracer }, arch);
-        let regs = live
-            .regs
-            .entry(ptracer)
-            .or_insert_with(|| RegTracee::new(arch));
+        let regs = live.regs.entry(ptracer).or_insert_with(|| {
+            let mut regs = RegTracee::new(arch);
+            regs.is_aarch32 = inherited;
+            regs
+        });
         let mut regs = syscall_rs::regs::TraceeRegs {
             tracee: regs,
             io: &mut io,
-            abi: 0,
         };
         let mut state = crate::event_context::EventState::new(
             ptracer,
@@ -879,12 +913,19 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
             .get_tracee(None, pid, false)
             .map(|tracee| tracee.parent.is_some())
             .unwrap_or(false);
+        // A fork copies tracee->is_aarch32 (the C's attach_child()), which the
+        // ABI of the child reads until its next execve.
+        let inherited = self.inherited_aarch32(pid);
         let state = self.states.entry(pid).or_insert_with(|| {
             let mut state = TraceeState::new(vpid);
             state.event.exe_is_null = exe_is_null;
             state
         });
-        let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
+        let regs = self.regs.entry(pid).or_insert_with(|| {
+            let mut regs = RegTracee::new(arch);
+            regs.is_aarch32 = inherited;
+            regs
+        });
         let mut child_requests = Vec::new();
         let signal = {
             let mut context = LiveEventContext {
@@ -1046,7 +1087,7 @@ impl ChildRegs for LiveChildRegs<'_> {
         // get_sysnum(parent, CURRENT): the ABI translates the kernel's
         // number to PRoot's PR_* one.
         let raw = self.regs.peek_reg(RegVersion::Current, Reg::Num);
-        syscall_rs::regs::translate_bank_sysnum(0, raw).max(0) as u64
+        syscall_rs::regs::translate_bank_sysnum(self.regs.abi() as i32, raw).max(0) as u64
     }
 
     fn peek_reg(&self, reg: usize) -> u64 {
@@ -1065,7 +1106,14 @@ impl ChildRegs for LiveChildRegs<'_> {
     }
 
     fn peek_word(&mut self, address: u64) -> Result<u64, i32> {
-        crate::peek_word(self.pid, address)
+        let word = crate::peek_word(self.pid, address)?;
+        // peek_word(tracee): only the 32 least significant bits of a 32-bit
+        // tracee's word are meaningful.
+        Ok(if self.regs.is_32on64_mode() {
+            word & 0xFFFF_FFFF
+        } else {
+            word
+        })
     }
 }
 

@@ -250,7 +250,7 @@ impl SyscallTracee for Link2SymlinkStage<'_> {
     }
 
     fn read_string(&mut self, address: u64, max: usize) -> Result<Vec<u8>, i32> {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         let mut buffer = vec![0u8; max];
         let length = mem_rs::read_string(&memory, address, &mut buffer)?;
         buffer.truncate(length);
@@ -258,7 +258,7 @@ impl SyscallTracee for Link2SymlinkStage<'_> {
     }
 
     fn read_path(&mut self, address: u64) -> Result<Vec<u8>, i32> {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         let mut buffer = vec![0u8; 4096];
         let length = mem_rs::read_path(&memory, address, &mut buffer)?;
         // read_path counts the terminator; a path argument does not hold it.
@@ -267,14 +267,14 @@ impl SyscallTracee for Link2SymlinkStage<'_> {
     }
 
     fn read_data(&mut self, address: u64, size: usize) -> Result<Vec<u8>, i32> {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         let mut data = vec![0u8; size];
         mem_rs::read_data(&memory, address, &mut data)?;
         Ok(data)
     }
 
     fn write_data(&mut self, address: u64, data: &[u8]) -> Result<(), i32> {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         mem_rs::write_data(&memory, address, data)
     }
 
@@ -283,8 +283,7 @@ impl SyscallTracee for Link2SymlinkStage<'_> {
     }
 
     fn is_32on64_mode(&self) -> bool {
-        // A 32-bit ABI on a 64-bit kernel is not modelled yet.
-        false
+        self.regs.is_32on64_mode()
     }
 
     fn verbose(&mut self, level: i32, message: &str) {

@@ -741,9 +741,9 @@ fn relay_route_dump_request(
 }
 
 impl EnterStage<'_> {
-    /// `sizeof_word(tracee)`: this app models 64-bit tracees only.
+    /// `sizeof_word(tracee)`.
     fn word_size(&self) -> usize {
-        8
+        self.regs.sizeof_word()
     }
 
     /// The host side of the netlink logic for this tracee.
@@ -760,7 +760,7 @@ impl EnterStage<'_> {
     /// `write_data(tracee, address, data)`.
     fn nl_write(&mut self, address: u64, data: &[u8]) -> Result<(), i32> {
         mem_rs::write_data(
-            &crate::tracee_mem::LiveMemory { pid: self.pid },
+            &crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode()),
             address,
             data,
         )
@@ -1087,8 +1087,12 @@ impl EnterStage<'_> {
                 None,
                 None,
                 |address, data| {
-                    mem_rs::write_data(&crate::tracee_mem::LiveMemory { pid }, address, data)
-                        .is_ok()
+                    mem_rs::write_data(
+                        &crate::tracee_mem::LiveMemory::new(pid, self.regs.is_32on64_mode()),
+                        address,
+                        data,
+                    )
+                    .is_ok()
                 },
                 |_, _| false,
             )
@@ -1139,12 +1143,20 @@ impl EnterStage<'_> {
                 (!iovs.is_empty()).then_some(iovs.as_slice()),
                 (msghdr_addr != 0).then_some((msg_name, namelen)),
                 |address, data| {
-                    mem_rs::write_data(&crate::tracee_mem::LiveMemory { pid }, address, data)
-                        .is_ok()
+                    mem_rs::write_data(
+                        &crate::tracee_mem::LiveMemory::new(pid, self.regs.is_32on64_mode()),
+                        address,
+                        data,
+                    )
+                    .is_ok()
                 },
                 |address, data| {
-                    mem_rs::write_data(&crate::tracee_mem::LiveMemory { pid }, address, data)
-                        .is_ok()
+                    mem_rs::write_data(
+                        &crate::tracee_mem::LiveMemory::new(pid, self.regs.is_32on64_mode()),
+                        address,
+                        data,
+                    )
+                    .is_ok()
                 },
             )
         })?;
@@ -1728,9 +1740,9 @@ impl EnterStage<'_> {
 }
 
 impl ExitStage<'_> {
-    /// `sizeof_word(tracee)`: this app models 64-bit tracees only.
+    /// `sizeof_word(tracee)`.
     fn word_size(&self) -> usize {
-        8
+        self.regs.sizeof_word()
     }
 
     /// The host side of the netlink logic for this tracee.
@@ -2299,6 +2311,13 @@ mod tests {
             Ok(())
         }
         fn set_restore_flags(&mut self, _original: bool, _after_seccomp: bool) {}
+        fn is_32on64_mode(&self) -> bool {
+            false
+        }
+        fn abi(&self) -> abi_rs::Abi {
+            abi_rs::Abi::Default
+        }
+        fn update_is_aarch32(&mut self) {}
     }
 
     /// The tracee state of the stage tests.

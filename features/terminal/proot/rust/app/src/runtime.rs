@@ -27,7 +27,7 @@ use extension_rs::ExtensionRegistry;
 use live_rs::event_context::EventRuntime;
 use live_rs::event_loop::LiveEventLoop;
 use reg_rs::Arch;
-use syscall_rs::{ExtensionEvent, SyscallHost};
+use syscall_rs::{ExtensionEvent, SyscallHost, SyscallRegs};
 use tracee_registry_rs::Tracees;
 
 /// The extensions a tracee's list holds: what the C keeps as Extension
@@ -718,7 +718,10 @@ impl EventRuntime for Runtime {
             qemu: self.qemu.clone(),
             ..ExecState::default()
         });
-        let heap = self.heaps.entry(pid).or_insert_with(new_heap);
+        let heap = self
+            .heaps
+            .entry(pid)
+            .or_insert_with(|| new_heap(regs.abi() as i32));
         let kompat = self.kompat_configs.entry(pid).or_insert(None);
         let extension_flags = self.extension_flags.get(&pid).copied().unwrap_or_default();
         let (signal, state) = {
@@ -841,7 +844,10 @@ impl SyscallHost for Runtime {
             qemu,
             ..ExecState::default()
         });
-        let heap = self.heaps.entry(pid).or_insert_with(new_heap);
+        let heap = self
+            .heaps
+            .entry(pid)
+            .or_insert_with(|| new_heap(regs.abi() as i32));
         let extension_flags = self.extension_flags.get(&pid).copied().unwrap_or_default();
         let kompat = self.kompat_configs.entry(pid).or_insert(None);
         let mut stage = enter_stage::EnterStage {
@@ -887,7 +893,10 @@ impl SyscallHost for Runtime {
             qemu,
             ..ExecState::default()
         });
-        let heap = self.heaps.entry(pid).or_insert_with(new_heap);
+        let heap = self
+            .heaps
+            .entry(pid)
+            .or_insert_with(|| new_heap(regs.abi() as i32));
         let extension_flags = self.extension_flags.get(&pid).copied().unwrap_or_default();
         let kompat = self.kompat_configs.entry(pid).or_insert(None);
         let mut stage = exit_stage::ExitStage {
@@ -937,10 +946,6 @@ impl SyscallHost for Runtime {
     }
 
     fn print_current_regs(&mut self, _verbose_level: i32, _message: &str) {}
-
-    fn is_32on64_mode(&self) -> bool {
-        false
-    }
 
     fn kernel_cancels_voided_syscall(&self) -> bool {
         syscall_rs::kernel_cancels_voided_syscall(syscall_rs::SYSCALL_AVOIDER)
@@ -993,16 +998,15 @@ fn host_utsname() -> kompat_rs::Utsname {
 
 /// The heap of a new tracee: the host's page size for its lazy
 /// `heap_offset` initialisation.
-fn new_heap() -> heap_rs::HeapState {
+fn new_heap(abi: i32) -> heap_rs::HeapState {
     let mut heap = heap_rs::HeapState::new(heap_rs::Tracee::new(0));
     // SAFETY: sysconf(_SC_PAGE_SIZE) reads a constant.
     let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
     if page_size > 0 {
         heap.page_size = Some(page_size as u64);
     }
-    // The C prefers mmap2(2) only when the ABI has it (the ABI_2 of a 32-bit
-    // tracee is not modelled, so the default ABI).
-    let mmap2 = sysnum_rs::port::detranslate_sysnum(0, sysnum_rs::sysnum::Sysnum::mmap2 as i32);
+    // The C prefers mmap2(2) only when the ABI has it.
+    let mmap2 = sysnum_rs::port::detranslate_sysnum(abi, sysnum_rs::sysnum::Sysnum::mmap2 as i32);
     heap.mmap2_available = mmap2 as i64 != syscall_rs::SYSCALL_AVOIDER;
     heap
 }

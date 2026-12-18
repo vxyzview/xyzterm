@@ -79,10 +79,10 @@ pub struct Interp {
 pub struct TransferParams {
     /// `peek_reg(tracee, CURRENT, STACK_POINTER)`.
     pub stack_pointer: u64,
-    /// `sizeof_word(tracee)`: 4 or 8.
+    /// `sizeof_word(tracee)`: 4 or 8.  This is where the C's is_32on64
+    /// conversion of the script words lands: each statement field is
+    /// encoded at this size.
     pub word_size: u64,
-    /// `is_32on64_mode(tracee)`: the script words are halved.
-    pub is_32on64: bool,
     /// `tracee->as_ptracee.ptracer != NULL`: the start action is TRACED.
     pub is_ptraced: bool,
     /// `sysconf(_SC_PAGE_SIZE)`.
@@ -176,9 +176,13 @@ pub fn build_load_script(
 
     // A padding is appended at the end of the load script (the "strings
     // area") to align it: 16 bytes on AArch64 (SP must be 16-byte aligned),
-    // a word elsewhere.
-    let padding_size =
-        (stack_pointer - string1_size - string2_size - string3_size) % params.word_size;
+    // a word elsewhere (the C's `#ifdef ARCH_ARM64`).
+    let alignment = if cfg!(target_arch = "aarch64") {
+        16
+    } else {
+        params.word_size
+    };
+    let padding_size = (stack_pointer - string1_size - string2_size - string3_size) % alignment;
 
     let strings_size = string1_size + string2_size + string3_size + padding_size;
     let string1_address = stack_pointer - strings_size;
@@ -368,7 +372,6 @@ mod tests {
         TransferParams {
             stack_pointer: 0x7fff_0000,
             word_size: 8,
-            is_32on64: false,
             is_ptraced: false,
             page_size: 0x1000,
         }

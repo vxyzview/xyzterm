@@ -35,8 +35,6 @@ pub struct TraceeRegs<'a> {
     pub tracee: &'a mut Tracee,
     /// The `ptrace(2)` side, used by `push_specific_regs()`.
     pub io: &'a mut dyn RegisterIo,
-    /// `get_abi(tracee)`: the ABI index of the syscall numbering.
-    pub abi: i32,
 }
 
 impl SyscallRegs for TraceeRegs<'_> {
@@ -72,20 +70,20 @@ impl SyscallRegs for TraceeRegs<'_> {
     }
 
     fn set_sysnum(&mut self, sysnum: i32) {
-        let value = sysnum_rs::port::detranslate_sysnum(self.abi, sysnum) as i64 as Word;
+        let value = sysnum_rs::port::detranslate_sysnum(self.abi() as i32, sysnum) as i64 as Word;
         self.tracee.poke_reg(BankReg::Num, value);
     }
 
     fn original_sysnum(&self) -> i32 {
         translate_bank_sysnum(
-            self.abi,
+            self.abi() as i32,
             self.tracee.peek_reg(RegVersion::Original, BankReg::Num),
         )
     }
 
     fn current_sysnum(&self) -> i32 {
         translate_bank_sysnum(
-            self.abi,
+            self.abi() as i32,
             self.tracee.peek_reg(RegVersion::Current, BankReg::Num),
         )
     }
@@ -97,6 +95,18 @@ impl SyscallRegs for TraceeRegs<'_> {
     fn set_restore_flags(&mut self, original: bool, after_seccomp: bool) {
         self.tracee.restore_original_regs = original;
         self.tracee.restore_original_regs_after_seccomp_event = after_seccomp;
+    }
+
+    fn is_32on64_mode(&self) -> bool {
+        self.tracee.is_32on64_mode()
+    }
+
+    fn abi(&self) -> abi_rs::Abi {
+        self.tracee.abi()
+    }
+
+    fn update_is_aarch32(&mut self) {
+        self.tracee.update_is_aarch32();
     }
 }
 
@@ -135,7 +145,6 @@ pub fn translate_syscall_regs<H: SyscallHost>(
     tracee: &mut Tracee,
     io: &mut dyn RegisterIo,
     regs_fetched_at_stop: &mut bool,
-    abi: i32,
     state: &mut dyn TraceeState,
     host: &mut H,
 ) {
@@ -145,7 +154,7 @@ pub fn translate_syscall_regs<H: SyscallHost>(
     if fetch_regs_if_needed(tracee, io, regs_fetched_at_stop).is_err() {
         return;
     }
-    let mut regs = TraceeRegs { tracee, io, abi };
+    let mut regs = TraceeRegs { tracee, io };
     translate_syscall(&mut regs, state, host);
 }
 
@@ -184,7 +193,6 @@ mod tests {
         let mut regs = TraceeRegs {
             tracee: &mut tracee,
             io: &mut io,
-            abi: 0,
         };
         assert_eq!(regs.peek(false, Reg::Arg1), 0x1234);
         // ORIGINAL is a different bank.
@@ -219,7 +227,6 @@ mod tests {
         let regs = TraceeRegs {
             tracee: &mut tracee,
             io: &mut io,
-            abi: 0,
         };
         // The bank holds the kernel's number, the accessor PRoot's.
         assert_eq!(regs.original_sysnum(), pr);
@@ -233,7 +240,6 @@ mod tests {
         let mut regs = TraceeRegs {
             tracee: &mut tracee,
             io: &mut io,
-            abi: 0,
         };
         let pr = sysnum_rs::sysnum::Sysnum::getpid as i32;
         regs.set_sysnum(pr);
@@ -258,5 +264,55 @@ mod tests {
         fetch_regs_if_needed(&mut tracee, &mut io, &mut fetched_at_stop).unwrap();
         assert_eq!(io.fetched, 1);
         assert!(!fetched_at_stop);
+    }
+
+    #[test]
+    fn an_aarch32_tracee_translates_sysnums_with_abi2() {
+        let mut tracee = Tracee::new(Arch::Arm64);
+        // The kernel reported the short AArch32 register layout.
+        tracee.bank_mut(RegVersion::Current).is_32on64_mode = true;
+        tracee.bank_mut(RegVersion::Original).is_32on64_mode = true;
+        tracee.is_aarch32 = true;
+        let mut io = FakeIo::default();
+        let mut regs = TraceeRegs {
+            tracee: &mut tracee,
+            io: &mut io,
+        };
+
+        assert_eq!(regs.abi(), abi_rs::Abi::Abi2);
+        assert!(regs.is_32on64_mode());
+        assert_eq!(regs.sizeof_word(), std::mem::size_of::<usize>() / 2);
+
+        // set_sysnum() writes the ARM EABI number of the neutral syscall...
+        let read = sysnum_rs::sysnum::Sysnum::read as i32;
+        regs.set_sysnum(read);
+        let raw = regs.peek(false, Reg::Num);
+        assert_eq!(
+            raw,
+            u64::from(sysnum_rs::port::detranslate_sysnum(1, read) as u32)
+        );
+        assert_ne!(
+            raw,
+            u64::from(sysnum_rs::port::detranslate_sysnum(0, read) as u32)
+        );
+        // ...and reads it back as the same neutral number.
+        assert_eq!(regs.current_sysnum(), read);
+    }
+
+    #[test]
+    fn the_x32_abi_is_read_from_the_original_bank() {
+        let mut tracee = Tracee::new(Arch::X86_64);
+        // cs == 0x33 and ds == 0x2B in the ORIGINAL bank: the x32 ABI, even
+        // though the CURRENT bank is native.
+        tracee.bank_mut(RegVersion::Original).regs[17] = 0x33;
+        tracee.bank_mut(RegVersion::Original).regs[23] = 0x2B;
+        let mut io = FakeIo::default();
+        let regs = TraceeRegs {
+            tracee: &mut tracee,
+            io: &mut io,
+        };
+        assert_eq!(regs.abi(), abi_rs::Abi::Abi3);
+        // The CURRENT bank alone is not 32-on-64.
+        assert!(!regs.is_32on64_mode());
     }
 }

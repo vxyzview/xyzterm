@@ -829,6 +829,13 @@ fn handle_getdents_exit<T: SyscallTracee>(tracee: &mut T, state: &mut State) -> 
         Err(_) => return 0,
     };
 
+    // sizeof_word(tracee): half the host word for a 32-bit tracee.
+    let word = std::mem::size_of::<usize>();
+    let word_size = if tracee.is_32on64_mode() {
+        word / 2
+    } else {
+        word
+    };
     let rewrite = {
         struct Host<'a, 'b, T: SyscallTracee> {
             tracee: &'a mut T,
@@ -856,7 +863,7 @@ fn handle_getdents_exit<T: SyscallTracee>(tracee: &mut T, state: &mut State) -> 
             }
         }
         let mut host = Host { tracee, state };
-        rewrite_getdents(&mut host, &buffer, fd, dirent64, 8)
+        rewrite_getdents(&mut host, &buffer, fd, dirent64, word_size)
     };
 
     if rewrite.first_modified == length {

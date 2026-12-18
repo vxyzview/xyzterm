@@ -27,11 +27,13 @@ const REGS: [(ChainReg, Reg); 9] = [
     (ChainReg::InstrPointer, Reg::InstructionPointer),
 ];
 
-/// `get_systrap_size(tracee)` for the host architecture, without the 32-on-64
-/// and ARM thumb modes the runtime does not model yet (`is_32on64_mode()` is
-/// false, see [`Runtime::is_32on64_mode`](crate::runtime::Runtime)).
-fn systrap_size(arch: Arch) -> u64 {
+/// `get_systrap_size(tracee)` for the host architecture.  The Thumb bit of an
+/// ARM bank (its cpsr, in `regs[16]`) is not reachable through the stage's
+/// register interface, so an AArch32 tracee is assumed to run in ARM state,
+/// where the trap is the full AArch32 word.
+fn systrap_size(arch: Arch, regs: &dyn SyscallRegs) -> u64 {
     match arch {
+        Arch::Arm64 if regs.is_32on64_mode() => reg_rs::SYSTRAP_SIZE_ARM,
         Arch::Arm64 => reg_rs::SYSTRAP_SIZE_ARM64,
         _ => reg_rs::SYSTRAP_SIZE_X86_64,
     }
@@ -44,12 +46,11 @@ fn bridged(
     tracee: &mut dyn TraceeState,
     regs: &mut dyn SyscallRegs,
 ) -> ChainTracee {
-    // ABI 0 (the default): the syscall numbers are the host architecture's.
-    let mut bridged = ChainTracee::new(0);
+    let mut bridged = ChainTracee::new(regs.abi() as i32);
     bridged.chain = std::mem::take(chain);
     bridged.restore_original_regs = tracee.restore_original_regs();
     bridged.restart_how = tracee.restart_how();
-    bridged.systrap_size = systrap_size(arch);
+    bridged.systrap_size = systrap_size(arch, regs);
     for (chain_reg, reg) in REGS {
         bridged.regs[RegVersion::Current as usize].set(chain_reg, regs.peek(false, reg));
     }
@@ -169,6 +170,13 @@ mod tests {
             Ok(())
         }
         fn set_restore_flags(&mut self, _original: bool, _after_seccomp: bool) {}
+        fn is_32on64_mode(&self) -> bool {
+            false
+        }
+        fn abi(&self) -> abi_rs::Abi {
+            abi_rs::Abi::Default
+        }
+        fn update_is_aarch32(&mut self) {}
     }
 
     /// The tracee state of a mock stage.

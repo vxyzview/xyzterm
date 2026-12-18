@@ -162,6 +162,8 @@ pub trait SeccompRewriteContext {
     fn peek_reg(&self, reg: Reg) -> u64;
     /// `poke_reg(tracee, reg, value)`.
     fn poke_reg(&mut self, reg: Reg, value: u64);
+    /// `sizeof_word(tracee)`: 4 for a 32-bit tracee on a 64-bit kernel.
+    fn sizeof_word(&self) -> usize;
     /// `poke_word(tracee, address, value)`: returns -errno on error.
     fn poke_word(&mut self, address: u64, value: u64) -> i32;
     /// `get_systrap_size(tracee)`.
@@ -956,7 +958,7 @@ fn emulate(
         "sendmmsg" => {
             // Convert the direct sendmmsg syscall to socketcall: only
             // 32-bit x86, where bionic uses socketcall() for sendmmsg.
-            let arg_size = std::mem::size_of::<u64>();
+            let arg_size = context.sizeof_word();
             let mut args = [0u8; 32];
             for i in 0..4 {
                 let reg = match i {
@@ -970,7 +972,7 @@ fn emulate(
                     .copy_from_slice(&value.to_ne_bytes()[..arg_size]);
             }
             let tracee_args = context.alloc_mem(4 * arg_size);
-            let ret = context.write_data(tracee_args, &args);
+            let ret = context.write_data(tracee_args, &args[..4 * arg_size]);
             if ret < 0 {
                 set_result_after_seccomp(context, ret as i64 as u64);
                 return;
@@ -1192,6 +1194,9 @@ mod tests {
         }
         fn poke_reg(&mut self, reg: Reg, value: u64) {
             self.pokes.push((reg as u8, value));
+        }
+        fn sizeof_word(&self) -> usize {
+            8
         }
         fn poke_word(&mut self, address: u64, value: u64) -> i32 {
             self.calls.push(format!("poke_word({address}, {value})"));
@@ -1861,6 +1866,9 @@ mod tests {
             }
             fn poke_reg(&mut self, reg: Reg, value: u64) {
                 self.inner.poke_reg(reg, value)
+            }
+            fn sizeof_word(&self) -> usize {
+                self.inner.sizeof_word()
             }
             fn poke_word(&mut self, address: u64, value: u64) -> i32 {
                 self.inner.poke_word(address, value)

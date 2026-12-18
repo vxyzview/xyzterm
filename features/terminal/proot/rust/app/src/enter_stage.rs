@@ -76,7 +76,7 @@ pub struct EnterStage<'a> {
 
 impl EnterStage<'_> {
     fn memory(&self) -> LiveMemory {
-        LiveMemory { pid: self.pid }
+        LiveMemory::new(self.pid, self.regs.is_32on64_mode())
     }
 
     /// `notify_extensions(tracee, TRANSLATED_PATH, path, 0)` for the
@@ -296,7 +296,7 @@ impl kompat_rs::KompatTracee for EnterStage<'_> {
             // the enter stage left.
             let raw = self.regs.peek_modified(Reg::Num);
             sysnum_rs::port::translate_sysnum(
-                kompat_rs::abi_index(abi_rs::Abi::Default) as i32,
+                kompat_rs::abi_index(self.regs.abi()) as i32,
                 raw as std::ffi::c_ulong,
             ) as i32
         } else {
@@ -309,8 +309,7 @@ impl kompat_rs::KompatTracee for EnterStage<'_> {
     }
 
     fn get_abi(&self) -> abi_rs::Abi {
-        // A 32-bit ABI on a 64-bit kernel is not modelled yet.
-        abi_rs::Abi::Default
+        self.regs.abi()
     }
 
     fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
@@ -429,6 +428,15 @@ impl SyscallRegs for EnterStage<'_> {
     }
     fn set_restore_flags(&mut self, original: bool, after_seccomp: bool) {
         self.regs.set_restore_flags(original, after_seccomp)
+    }
+    fn is_32on64_mode(&self) -> bool {
+        self.regs.is_32on64_mode()
+    }
+    fn abi(&self) -> abi_rs::Abi {
+        self.regs.abi()
+    }
+    fn update_is_aarch32(&mut self) {
+        self.regs.update_is_aarch32()
     }
 }
 
@@ -943,15 +951,17 @@ impl EnterHost for EnterStage<'_> {
         // A loader that is named but missing is a deployment problem: say so
         // once instead of silently running without it.
         static LOADER_WARNED: std::sync::Once = std::sync::Once::new();
-        if !loader_available()
-            && let Some(path) = std::env::var_os("PROOT_LOADER")
-        {
-            LOADER_WARNED.call_once(|| {
-                eprintln!(
-                    "proot warning: cannot use the loader {}: no such file, running without it",
-                    path.to_string_lossy()
-                )
-            });
+        for name in ["PROOT_LOADER", "PROOT_LOADER_32"] {
+            if let Some(path) = std::env::var_os(name)
+                && !std::path::Path::new(&path).is_file()
+            {
+                LOADER_WARNED.call_once(|| {
+                    eprintln!(
+                        "proot warning: cannot use the loader {}: no such file, running without it",
+                        path.to_string_lossy()
+                    )
+                });
+            }
         }
         let status = match execve_enter_rs::translate_execve_enter(self) {
             Ok(()) => 0,
@@ -1021,7 +1031,7 @@ impl EnterHost for EnterStage<'_> {
     }
 
     fn brk_enter(&mut self) {
-        self.heap.tracee.abi = 0;
+        self.heap.tracee.abi = self.regs.abi() as i32;
         self.heap.tracee.verbose = 0;
         // The BSS is the last mapping of the program being executed.
         self.heap.tracee.mappings = match &self.exec.load_info {
@@ -1242,10 +1252,19 @@ fn access(path: &str, mode: i32) -> bool {
     unsafe { libc::access(path.as_ptr(), mode) == 0 }
 }
 
-/// The loader the C extracts from its own binary: here `PROOT_LOADER`, when
-/// it names a file.  Without one, exec runs the translated program directly.
+/// `HAS_LOADER_32BIT`: the C defines a 32-bit loader build for x86_64 and
+/// arm64 hosts (arch.h), not for ARM EABI.
+fn has_loader_32bit() -> bool {
+    cfg!(any(target_arch = "aarch64", target_arch = "x86_64"))
+}
+
+/// The loader the C extracts from its own binary: here `PROOT_LOADER` (or
+/// `PROOT_LOADER_32` for a 32-bit guest), when it names a file.  Without
+/// one, exec runs the translated program directly.
 fn loader_available() -> bool {
-    std::env::var_os("PROOT_LOADER").is_some_and(|path| std::path::Path::new(&path).is_file())
+    ["PROOT_LOADER", "PROOT_LOADER_32"].iter().any(|name| {
+        std::env::var_os(name).is_some_and(|path| std::path::Path::new(&path).is_file())
+    })
 }
 
 /// The host files `extract_shebang()` opens, by handle (an index).
@@ -1419,11 +1438,12 @@ impl execve_enter_rs::ExecuteeEnterTracee for EnterStage<'_> {
             }
             self.regs.poke(Reg::Arg2, address);
             let pid = self.pid;
+            let is_32on64 = memory.is_32on64;
             aoxp_rs::push_array_of_xpointers(
                 &mut argv,
                 &memory,
                 &mut |_memory, address, data| {
-                    mem_rs::write_data(&LiveMemory { pid }, address, data)
+                    mem_rs::write_data(&LiveMemory::new(pid, is_32on64), address, data)
                 },
                 address,
             )?;
@@ -1538,15 +1558,21 @@ impl execve_enter_rs::ExecuteeEnterTracee for EnterStage<'_> {
         execve_enter_rs::compute_load_addresses(
             load_info,
             execve_enter_rs::PicAddresses::for_arch(arch),
-            false, // no 32-bit loader in this app
+            has_loader_32bit(),
         );
     }
 
-    fn loader_path(&mut self) -> Option<Vec<u8>> {
+    fn loader_path(&mut self, is_class32: bool) -> Option<Vec<u8>> {
         // get_loader_path(): PROOT_LOADER, else the loader the C extracts
         // from its own binary. The Rust app ships no embedded loader: the
-        // Android build sets PROOT_LOADER to the libloader.so it installs.
-        std::env::var_os("PROOT_LOADER").map(|path| path.as_encoded_bytes().to_vec())
+        // Android build sets PROOT_LOADER to the libloader.so it installs,
+        // and PROOT_LOADER_32 to the libloader32.so for 32-bit guests.
+        let name = if is_class32 && has_loader_32bit() {
+            "PROOT_LOADER_32"
+        } else {
+            "PROOT_LOADER"
+        };
+        std::env::var_os(name).map(|path| path.as_encoded_bytes().to_vec())
     }
 }
 

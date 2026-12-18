@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "abi-rs"
+version = "0.1.0"
+
+[[package]]
 name = "reg-rs"
 version = "0.1.0"
+dependencies = [
+ "abi-rs",
+]

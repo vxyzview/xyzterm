@@ -373,12 +373,12 @@ impl VipcHost for SysvipcStage<'_> {
     }
 
     fn read_data(&mut self, dest: &mut [u8], src: u64) -> Result<(), i32> {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         mem_rs::read_data(&memory, src, dest)
     }
 
     fn write_data(&mut self, dest: u64, src: &[u8]) -> Result<(), i32> {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         mem_rs::write_data(&memory, dest, src)
     }
 
@@ -533,13 +533,15 @@ impl ShmHost for SysvipcStage<'_> {
     fn mmap2_is_avoided(&mut self) -> bool {
         // detranslate_sysnum(get_abi(tracee), PR_mmap2) == SYSCALL_AVOIDER:
         // the C picks mmap2 only when the ABI has it.
-        let mmap2 = sysnum_rs::port::detranslate_sysnum(0, sysnum_rs::sysnum::Sysnum::mmap2 as i32);
+        let mmap2 = sysnum_rs::port::detranslate_sysnum(
+            self.regs.abi() as i32,
+            sysnum_rs::sysnum::Sysnum::mmap2 as i32,
+        );
         mmap2 as i64 == syscall_rs::SYSCALL_AVOIDER
     }
 
     fn is_32on64_mode(&mut self) -> bool {
-        // A 32-bit ABI on a 64-bit kernel is not modelled yet.
-        false
+        self.regs.is_32on64_mode()
     }
 
     fn stack_pointer(&mut self) -> u64 {

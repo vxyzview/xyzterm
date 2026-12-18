@@ -90,12 +90,12 @@ impl AshmemTracee for AshmemStage<'_> {
     }
 
     fn peek_word(&mut self, addr: u64) -> u64 {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         mem_rs::peek_word(&memory, addr).unwrap_or(0)
     }
 
     fn poke_uint32(&mut self, addr: u64, value: u32) {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         let _ = mem_rs::write_data(&memory, addr, &value.to_ne_bytes());
     }
 
@@ -111,7 +111,7 @@ impl AshmemTracee for AshmemStage<'_> {
         if address == 0 {
             return;
         }
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         if mem_rs::write_data(&memory, address, data).is_ok()
             && let Some(reg) = sysarg_reg(arg)
         {

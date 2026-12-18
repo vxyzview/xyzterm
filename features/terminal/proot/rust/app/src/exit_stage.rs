@@ -73,7 +73,7 @@ pub struct ExitStage<'a> {
 
 impl ExitStage<'_> {
     fn memory(&self) -> LiveMemory {
-        LiveMemory { pid: self.pid }
+        LiveMemory::new(self.pid, self.regs.is_32on64_mode())
     }
 
     /// `read_data(tracee, dst, src, size)`.
@@ -93,7 +93,8 @@ impl ExitStage<'_> {
     /// Scan an auxv buffer of the tracee for `AT_EXECFN` and patch its value
     /// to argv[0] (the loader temp file path is what the kernel wrote).
     fn patch_execfn(&mut self, buffer: u64, length: u64) {
-        let entry_size = 2 * 8;
+        let word_size = self.regs.sizeof_word() as u64;
+        let entry_size = 2 * word_size;
         let mut offset = 0u64;
         while offset + entry_size <= length {
             let Ok(r#type) = self.peek_word(buffer + offset) else {
@@ -103,7 +104,7 @@ impl ExitStage<'_> {
                 break;
             }
             if r#type == auxv_rs::port::AT_EXECFN {
-                let _ = self.poke_word(buffer + offset + 8, self.exec.execfn_addr);
+                let _ = self.poke_word(buffer + offset + word_size, self.exec.execfn_addr);
                 break;
             }
             offset += entry_size;
@@ -434,7 +435,7 @@ impl hidden_files_rs::GetdentsTracee for GetdentsAdapter<'_, '_> {
     }
 
     fn sizeof_word(&mut self) -> usize {
-        8
+        self.stage.regs.sizeof_word()
     }
 
     fn chain_state(&mut self) -> &mut chain_rs::Tracee {
@@ -467,7 +468,7 @@ impl kompat_rs::KompatTracee for ExitStage<'_> {
         if modified {
             let raw = self.regs.peek_modified(Reg::Num);
             sysnum_rs::port::translate_sysnum(
-                kompat_rs::abi_index(abi_rs::Abi::Default) as i32,
+                kompat_rs::abi_index(self.regs.abi()) as i32,
                 raw as std::ffi::c_ulong,
             ) as i32
         } else {
@@ -480,8 +481,7 @@ impl kompat_rs::KompatTracee for ExitStage<'_> {
     }
 
     fn get_abi(&self) -> abi_rs::Abi {
-        // A 32-bit ABI on a 64-bit kernel is not modelled yet.
-        abi_rs::Abi::Default
+        self.regs.abi()
     }
 
     fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
@@ -550,7 +550,7 @@ fn adjust_aux_vectors(stage: &mut ExitStage<'_>) {
     let Some(config) = stage.kompat.clone() else {
         return;
     };
-    let word_size = 8;
+    let word_size = stage.regs.sizeof_word() as u64;
     let memory = stage.memory();
     let stack_pointer = stage.regs.peek(false, Reg::StackPointer);
     let Ok(vectors_address) = auxv_rs::port::get_elf_aux_vectors_address(&memory, stack_pointer)
@@ -628,7 +628,7 @@ fn push_aux_vectors(
     vectors: &[auxv_rs::port::ElfAuxVector],
     address: u64,
 ) {
-    let Ok(data) = auxv_rs::port::push_elf_aux_vectors(vectors, 8) else {
+    let Ok(data) = auxv_rs::port::push_elf_aux_vectors(vectors, stage.regs.sizeof_word()) else {
         return;
     };
     let memory = stage.memory();
@@ -826,10 +826,12 @@ impl ExitHost for ExitStage<'_> {
 
     fn is_voided_syscall_modified(&self) -> bool {
         // is_voided_syscall(tracee, MODIFIED): the avoider in the MODIFIED
-        // bank, but not in ORIGINAL.
-        // A 32-bit ABI on a 64-bit kernel is not detected live yet: the
-        // avoider is compared whole.
-        let avoider = syscall_rs::SYSCALL_AVOIDER as u64;
+        // bank, but not in ORIGINAL.  A 32-bit tracee reaches the avoider
+        // truncated to 32 bits.
+        let mut avoider = syscall_rs::SYSCALL_AVOIDER as u64;
+        if self.regs.is_32on64_mode() {
+            avoider &= 0xFFFF_FFFF;
+        }
         self.regs.peek_modified(Reg::Num) == avoider && self.regs.peek(true, Reg::Num) != avoider
     }
 
@@ -838,7 +840,7 @@ impl ExitHost for ExitStage<'_> {
     }
 
     fn word_size(&self) -> usize {
-        8
+        self.regs.sizeof_word()
     }
 
     fn peek_word(&mut self, address: u64) -> Result<u64, i32> {
@@ -864,6 +866,9 @@ impl ExitHost for ExitStage<'_> {
     }
 
     fn execve_exit(&mut self) {
+        // translate_execve_exit() first commits the ABI of the new program
+        // (tracee->is_aarch32 = is_aarch32_regs(tracee, CURRENT), arm64).
+        self.regs.update_is_aarch32();
         execve_exit_rs::translate_execve_exit(self);
     }
 
@@ -1089,7 +1094,7 @@ impl ExitHost for ExitStage<'_> {
     }
 
     fn is_abi2(&self) -> bool {
-        false
+        self.regs.abi() == abi_rs::Abi::Abi2
     }
 
     fn status(&self) -> i32 {
@@ -1113,7 +1118,7 @@ impl rlimit_rs::StackLimit for StackLimitOn<'_, '_> {
     }
 
     fn is_32on64_mode(&self) -> bool {
-        false
+        self.0.regs.is_32on64_mode()
     }
 
     fn prlimit64(
@@ -1290,11 +1295,12 @@ impl ExecveExitTracee for ExitStage<'_> {
         let stack_pointer = self.regs.peek(false, Reg::StackPointer);
         // The C: execfn_addr = peek_word(stack_pointer + sizeof_word), the
         // argv[0] pointer the kernel's AT_EXECFN does not have.
-        self.exec.execfn_addr = self.peek_word(stack_pointer + 8).unwrap_or(0);
+        self.exec.execfn_addr = self
+            .peek_word(stack_pointer + self.regs.sizeof_word() as u64)
+            .unwrap_or(0);
         let params = load_script_transfer_rs::TransferParams {
             stack_pointer,
-            word_size: 8,
-            is_32on64: false,
+            word_size: self.regs.sizeof_word() as u64,
             // tracee->as_ptracee.ptracer != NULL: another proot traces this
             // tracee, so it starts the guest with execve (START_TRACED)
             // instead of branching, and that outer proot handles the exec.

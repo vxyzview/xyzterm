@@ -170,6 +170,10 @@ impl SeccompRewriteContext for SeccompStage<'_, '_> {
         self.regs.poke(sysarg_reg(reg), value);
     }
 
+    fn sizeof_word(&self) -> usize {
+        self.regs.sizeof_word()
+    }
+
     fn poke_word(&mut self, address: u64, value: u64) -> i32 {
         match EnterHost::poke_word(&mut self.enter(), address, value) {
             Ok(()) => 0,
@@ -178,10 +182,11 @@ impl SeccompRewriteContext for SeccompStage<'_, '_> {
     }
 
     fn systrap_size(&self) -> u64 {
-        match crate::runtime::HOST_ARCH {
-            reg_rs::Arch::Arm64 => reg_rs::SYSTRAP_SIZE_ARM64,
-            _ => reg_rs::SYSTRAP_SIZE_X86_64,
-        }
+        // get_systrap_size(tracee): 2 on an ARM thumb/AArch32 bank.
+        self.regs
+            .tracee
+            .bank(RegVersion::Current)
+            .get_systrap_size()
     }
 
     fn instruction_pointer(&self) -> u64 {
@@ -223,7 +228,7 @@ impl SeccompRewriteContext for SeccompStage<'_, '_> {
     }
 
     fn read_data(&mut self, src: u64, data: &mut [u8]) -> i32 {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         match mem_rs::read_data(&memory, src, data) {
             Ok(()) => 0,
             Err(status) => status,
@@ -231,7 +236,7 @@ impl SeccompRewriteContext for SeccompStage<'_, '_> {
     }
 
     fn write_data(&mut self, dst: u64, data: &[u8]) -> i32 {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         match mem_rs::write_data(&memory, dst, data) {
             Ok(()) => 0,
             Err(status) => status,
@@ -349,7 +354,7 @@ impl SeccompRewriteContext for SeccompStage<'_, '_> {
         // apply_emulated_chroot(tracee, address, permitted = false): the
         // kernel already refused the chroot, so the path is only checked and
         // the call fails with -EPERM as the kernel would.
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         let mut buffer = vec![0u8; 4096];
         let Ok(length) = mem_rs::read_path(&memory, path, &mut buffer) else {
             return (-2i64) as u64; // -ENOENT
@@ -362,7 +367,10 @@ impl SeccompRewriteContext for SeccompStage<'_, '_> {
     }
 
     fn detranslate_ftruncate64(&self) -> u64 {
-        sysnum_rs::port::detranslate_sysnum(0, sysnum_rs::sysnum::Sysnum::ftruncate64 as i32) as u64
+        sysnum_rs::port::detranslate_sysnum(
+            self.regs.abi() as i32,
+            sysnum_rs::sysnum::Sysnum::ftruncate64 as i32,
+        ) as u64
     }
 
     fn handle_statx_syscall(&mut self) -> i32 {
@@ -394,9 +402,8 @@ impl statx_rs::StatxContext for StatxAdapter<'_, '_, '_> {
     }
 
     fn read_string(&mut self, src: u64, max: usize) -> Result<Vec<u8>, i32> {
-        let memory = crate::tracee_mem::LiveMemory {
-            pid: self.stage.pid,
-        };
+        let memory =
+            crate::tracee_mem::LiveMemory::new(self.stage.pid, self.stage.regs.is_32on64_mode());
         let mut buffer = vec![0u8; max];
         let length = mem_rs::read_string(&memory, src, &mut buffer)?;
         buffer.truncate(length);
@@ -404,9 +411,8 @@ impl statx_rs::StatxContext for StatxAdapter<'_, '_, '_> {
     }
 
     fn read_path(&mut self, src: u64) -> Result<Vec<u8>, i32> {
-        let memory = crate::tracee_mem::LiveMemory {
-            pid: self.stage.pid,
-        };
+        let memory =
+            crate::tracee_mem::LiveMemory::new(self.stage.pid, self.stage.regs.is_32on64_mode());
         let mut buffer = vec![0u8; 4096];
         let length = mem_rs::read_path(&memory, src, &mut buffer)?;
         buffer.truncate(length.saturating_sub(1));
@@ -432,18 +438,16 @@ impl statx_rs::StatxContext for StatxAdapter<'_, '_, '_> {
     }
 
     fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
-        let memory = crate::tracee_mem::LiveMemory {
-            pid: self.stage.pid,
-        };
+        let memory =
+            crate::tracee_mem::LiveMemory::new(self.stage.pid, self.stage.regs.is_32on64_mode());
         let mut data = vec![0u8; size];
         mem_rs::read_data(&memory, src, &mut data)?;
         Ok(data)
     }
 
     fn write_data(&mut self, dst: u64, data: &[u8]) -> Result<(), i32> {
-        let memory = crate::tracee_mem::LiveMemory {
-            pid: self.stage.pid,
-        };
+        let memory =
+            crate::tracee_mem::LiveMemory::new(self.stage.pid, self.stage.regs.is_32on64_mode());
         mem_rs::write_data(&memory, dst, data)
     }
 

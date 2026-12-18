@@ -70,9 +70,6 @@ impl SyscallHost for NoopRuntime {
         0
     }
     fn print_current_regs(&mut self, _verbose_level: i32, _message: &str) {}
-    fn is_32on64_mode(&self) -> bool {
-        false
-    }
     fn kernel_cancels_voided_syscall(&self) -> bool {
         false
     }

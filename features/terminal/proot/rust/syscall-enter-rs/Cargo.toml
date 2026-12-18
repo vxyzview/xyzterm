@@ -7,3 +7,6 @@ description = "The path-related enter stages of PRoot's translate_syscall_enter(
 [dependencies]
 syscall-rs = { path = "../syscall-rs" }
 sysnum-rs = { path = "../sysnum-rs" }
+
+[dev-dependencies]
+abi-rs = { path = "../abi-rs" }

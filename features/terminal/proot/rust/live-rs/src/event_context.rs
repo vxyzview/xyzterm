@@ -482,10 +482,6 @@ impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
         self.runtime.print_current_regs(verbose_level, message)
     }
 
-    fn is_32on64_mode(&self) -> bool {
-        self.runtime.is_32on64_mode()
-    }
-
     fn kernel_cancels_voided_syscall(&self) -> bool {
         self.runtime.kernel_cancels_voided_syscall()
     }
@@ -494,10 +490,9 @@ impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
 impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
     fn current_sysnum(&self) -> i32 {
         // get_sysnum(tracee, CURRENT): the kernel's number translated to
-        // PRoot's. The ABI is ABI_DEFAULT for the 64-bit tracees wired so far;
-        // a 32-bit tracee on a 64-bit kernel is not detected live yet.
+        // PRoot's, with the tracee's ABI.
         syscall_rs::regs::translate_bank_sysnum(
-            0,
+            self.regs.abi() as i32,
             self.regs.peek_reg(RegVersion::Current, Reg::Num),
         )
     }
@@ -552,7 +547,7 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
             tracees: self.tracees,
             requests: self.ptrace_requests,
         };
-        translate_syscall_regs(self.regs, &mut io, &mut fetched, 0, &mut state, &mut host);
+        translate_syscall_regs(self.regs, &mut io, &mut fetched, &mut state, &mut host);
     }
 
     fn resolve_pending_child(&mut self) {
@@ -648,7 +643,6 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
         let regs = syscall_rs::regs::TraceeRegs {
             tracee: self.regs,
             io: &mut io,
-            abi: 0,
         };
         let mut state = EventState {
             pid: self.pid,
@@ -733,9 +727,6 @@ mod tests {
         }
         fn print_current_regs(&mut self, verbose_level: i32, message: &str) {
             self.inner.print_current_regs(verbose_level, message)
-        }
-        fn is_32on64_mode(&self) -> bool {
-            self.inner.is_32on64_mode()
         }
         fn kernel_cancels_voided_syscall(&self) -> bool {
             self.inner.kernel_cancels_voided_syscall()

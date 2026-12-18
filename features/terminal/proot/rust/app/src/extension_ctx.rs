@@ -98,13 +98,25 @@ impl Tracee for StageContext<'_> {
     }
 
     fn get_abi(&self) -> Abi {
-        // The runtime traces 64-bit guests only: the 32-on-64 mode is not
-        // modelled yet (see Runtime::is_32on64_mode).
-        Abi::Default
+        // fake-id0-rs keeps its own copy of the C `Abi` enum.
+        match self.regs.abi() {
+            abi_rs::Abi::Default => Abi::Default,
+            abi_rs::Abi::Abi2 => Abi::Abi2,
+            abi_rs::Abi::Abi3 => Abi::Abi3,
+        }
+    }
+
+    fn is_32on64_mode(&self) -> bool {
+        // The C reads the CURRENT registers, not the ABI.
+        self.regs.is_32on64_mode()
+    }
+
+    fn sizeof_word(&self) -> usize {
+        self.regs.sizeof_word()
     }
 
     fn read_string(&mut self, src: u64, max_size: usize) -> Result<Vec<u8>, i32> {
-        let memory = LiveMemory { pid: self.pid };
+        let memory = LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         let mut string = vec![0u8; max_size];
         let length = mem_rs::read_string(&memory, src, &mut string)?;
         string.truncate(length);
@@ -112,14 +124,14 @@ impl Tracee for StageContext<'_> {
     }
 
     fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
-        let memory = LiveMemory { pid: self.pid };
+        let memory = LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         let mut data = vec![0u8; size];
         mem_rs::read_data(&memory, src, &mut data)?;
         Ok(data)
     }
 
     fn write_data(&mut self, dst: u64, data: &[u8]) -> Result<(), i32> {
-        let memory = LiveMemory { pid: self.pid };
+        let memory = LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         mem_rs::write_data(&memory, dst, data)
     }
 
@@ -176,7 +188,7 @@ impl Tracee for StageContext<'_> {
     }
 
     fn apply_emulated_chroot(&mut self, address: u64, permitted: bool) -> i32 {
-        let memory = LiveMemory { pid: self.pid };
+        let memory = LiveMemory::new(self.pid, self.regs.is_32on64_mode());
         let mut path = vec![0u8; fake_id0_rs::PATH_MAX];
         let length = match mem_rs::read_path(&memory, address, &mut path) {
             Ok(length) => length,

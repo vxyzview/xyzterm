@@ -64,7 +64,10 @@ impl<'a> StagePtraceHooks<'a> {
         } else {
             abi_rs::Arch::Arm64
         };
-        LivePtraceHooks::new(LiveTracee { pid }, arch)
+        let mut hooks = LivePtraceHooks::new(LiveTracee { pid }, arch);
+        // The C passes the ptracer's own registers to the hooks.
+        hooks.is_32on64 = self.regs.is_32on64_mode();
+        hooks
     }
 
     /// `note(tracee, WARNING, INTERNAL, message)`.
@@ -96,8 +99,8 @@ impl<'a> StagePtraceHooks<'a> {
 
 /// The memory of the ptracer, where the memory hooks of the ptrace emulation
 /// read and write (the C passes the ptracer to `read_data()`/`poke_word()`).
-fn ptracer_memory(pid: i32) -> crate::tracee_mem::LiveMemory {
-    crate::tracee_mem::LiveMemory { pid }
+fn ptracer_memory(pid: i32, is_32on64: bool) -> crate::tracee_mem::LiveMemory {
+    crate::tracee_mem::LiveMemory::new(pid, is_32on64)
 }
 
 impl PtraceHooks for StagePtraceHooks<'_> {
@@ -144,23 +147,42 @@ impl PtraceHooks for StagePtraceHooks<'_> {
     }
 
     fn poke_word(&mut self, address: u64, value: u64) -> Result<(), i32> {
-        mem_rs::poke_word(&ptracer_memory(self.pid), address, value)
+        mem_rs::poke_word(
+            &ptracer_memory(self.pid, self.regs.is_32on64_mode()),
+            address,
+            value,
+        )
     }
 
     fn peek_word(&mut self, address: u64) -> Result<u64, i32> {
-        mem_rs::peek_word(&ptracer_memory(self.pid), address)
+        mem_rs::peek_word(
+            &ptracer_memory(self.pid, self.regs.is_32on64_mode()),
+            address,
+        )
     }
 
     fn write_data(&mut self, address: u64, data: &[u8]) -> Result<(), i32> {
-        mem_rs::write_data(&ptracer_memory(self.pid), address, data)
+        mem_rs::write_data(
+            &ptracer_memory(self.pid, self.regs.is_32on64_mode()),
+            address,
+            data,
+        )
     }
 
     fn read_data(&mut self, address: u64, data: &mut [u8]) -> Result<(), i32> {
-        mem_rs::read_data(&ptracer_memory(self.pid), address, data)
+        mem_rs::read_data(
+            &ptracer_memory(self.pid, self.regs.is_32on64_mode()),
+            address,
+            data,
+        )
     }
 
     fn writev_data(&mut self, address: u64, data: &[u8]) -> Result<(), i32> {
-        mem_rs::writev_data(&ptracer_memory(self.pid), address, &[data])
+        mem_rs::writev_data(
+            &ptracer_memory(self.pid, self.regs.is_32on64_mode()),
+            address,
+            &[data],
+        )
     }
 
     fn raw_ptrace_peek(&mut self, request: u64, pid: i64, address: u64) -> Result<u64, i32> {
@@ -243,8 +265,7 @@ impl PtraceHooks for StagePtraceHooks<'_> {
     }
 
     fn is_32on64_mode(&self) -> bool {
-        // A 32-bit tracee on a 64-bit kernel is not detected live yet.
-        false
+        self.regs.is_32on64_mode()
     }
 
     fn word_size(&self) -> usize {
@@ -298,9 +319,11 @@ impl PtracerHooks for StagePtraceHooks<'_> {
                 let address = self.regs.peek(true, Reg::Arg2);
                 if address != 0 {
                     let bytes = (value as u32).to_ne_bytes();
-                    if let Err(errno) =
-                        mem_rs::write_data(&ptracer_memory(self.pid), address, &bytes)
-                    {
+                    if let Err(errno) = mem_rs::write_data(
+                        &ptracer_memory(self.pid, self.regs.is_32on64_mode()),
+                        address,
+                        &bytes,
+                    ) {
                         return errno;
                     }
                 }
@@ -360,8 +383,7 @@ pub fn translate_ptrace_exit(
         regs.peek(true, Reg::Arg2),
         regs.peek(true, Reg::Arg3),
         regs.peek(true, Reg::Arg4),
-        // is_32on64_mode(tracee) is not modelled.
-        false,
+        regs.is_32on64_mode(),
     );
 
     let parent = tracee.parent_of(pid).or_else(|| read_ppid(pid));

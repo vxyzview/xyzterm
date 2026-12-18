@@ -78,6 +78,9 @@ version = "0.1.0"
 [[package]]
 name = "reg-rs"
 version = "0.1.0"
+dependencies = [
+ "abi-rs",
+]
 
 [[package]]
 name = "seccomp-rs"
@@ -90,6 +93,7 @@ dependencies = [
 name = "syscall-rs"
 version = "0.1.0"
 dependencies = [
+ "abi-rs",
  "chain-rs",
  "ptrace-rs",
  "reg-rs",

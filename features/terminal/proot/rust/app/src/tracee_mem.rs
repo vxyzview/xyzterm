@@ -8,6 +8,15 @@ use mem_rs::{RemoteMemory, ShortRead};
 /// `process_vm_writev(2)`, words through `ptrace(2)`.
 pub struct LiveMemory {
     pub pid: i32,
+    /// `is_32on64_mode(tracee)`: a 32-bit tracee's words are 4 bytes wide.
+    pub is_32on64: bool,
+}
+
+impl LiveMemory {
+    /// The memory of @pid, whose ABI the caller knows.
+    pub fn new(pid: i32, is_32on64: bool) -> Self {
+        LiveMemory { pid, is_32on64 }
+    }
 }
 
 impl RemoteMemory for LiveMemory {
@@ -39,13 +48,13 @@ impl RemoteMemory for LiveMemory {
     }
 
     fn sizeof_word(&self) -> usize {
-        // The 64-bit ABIs of the product; a 32-bit tracee on a 64-bit kernel
-        // (is_32on64) is not modelled yet.
-        8
+        // sizeof(word_t), halved for a 32-bit tracee (abi.h).
+        let word = std::mem::size_of::<usize>();
+        if self.is_32on64 { word / 2 } else { word }
     }
 
     fn is_32on64(&self) -> bool {
-        false
+        self.is_32on64
     }
 
     fn page_size(&self) -> usize {
@@ -66,8 +75,7 @@ impl auxv_rs::port::RemoteMemory for LiveMemory {
     }
 
     fn sizeof_word(&self) -> usize {
-        // The 64-bit ABIs of the product; a 32-bit tracee is not modelled.
-        8
+        <LiveMemory as RemoteMemory>::sizeof_word(self)
     }
 }
 
@@ -85,11 +93,11 @@ impl aoxp_rs::RemoteMemory for LiveMemory {
     }
 
     fn sizeof_word(&self) -> usize {
-        8
+        <LiveMemory as RemoteMemory>::sizeof_word(self)
     }
 
     fn is_32on64_mode(&self) -> bool {
-        false
+        self.is_32on64
     }
 }
 
@@ -102,13 +110,20 @@ pub struct SocketMemory<'a> {
     pub arch: reg_rs::Arch,
 }
 
+impl SocketMemory<'_> {
+    /// The tracee's memory, in the mode its registers tell.
+    fn memory(&self) -> LiveMemory {
+        LiveMemory::new(self.pid, self.regs.is_32on64_mode())
+    }
+}
+
 impl socket_rs::Memory for SocketMemory<'_> {
     fn read(&mut self, address: u64, buffer: &mut [u8]) -> Result<(), i32> {
-        mem_rs::read_data(&LiveMemory { pid: self.pid }, address, buffer)
+        mem_rs::read_data(&self.memory(), address, buffer)
     }
 
     fn write(&mut self, address: u64, buffer: &[u8]) -> Result<(), i32> {
-        mem_rs::write_data(&LiveMemory { pid: self.pid }, address, buffer)
+        mem_rs::write_data(&self.memory(), address, buffer)
     }
 
     fn alloc(&mut self, size: usize) -> u64 {

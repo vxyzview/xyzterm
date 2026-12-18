@@ -80,16 +80,18 @@ pub fn write_data(memory: &dyn RemoteMemory, address: u64, source: &[u8]) -> Res
         return Ok(());
     }
 
-    let word_size = memory.sizeof_word();
+    // The C's fallback walks host words, whatever the tracee's ABI: only
+    // sizeof(word_t) is used here, and peek_word()/poke_word() take care of
+    // the tracee's own word size.
+    let word_size = std::mem::size_of::<usize>();
     let nb_trailing_bytes = size % word_size;
     let nb_full_words = (size - nb_trailing_bytes) / word_size;
 
     // Copy one word by one word, except for the last one.
     for i in 0..nb_full_words {
         let word = load_word(source, i);
-        memory
-            .poke_word(address + (i * word_size) as u64, word)
-            .map_err(|_| -14)?; // -EFAULT
+        poke_word(memory, address + (i * word_size) as u64, word).map_err(|_| -14)?;
+        // -EFAULT
     }
 
     if nb_trailing_bytes == 0 {
@@ -99,13 +101,11 @@ pub fn write_data(memory: &dyn RemoteMemory, address: u64, source: &[u8]) -> Res
     // Copy the bytes in the last word carefully since only the relevant ones
     // are overwritten.
     let last_address = address + (nb_full_words * word_size) as u64;
-    let word = memory.peek_word(last_address).map_err(|_| -14)?; // -EFAULT
+    let word = peek_word(memory, last_address).map_err(|_| -14)?; // -EFAULT
     let last_source_word = &source[nb_full_words * word_size..];
     let mut bytes = word.to_ne_bytes();
     bytes[..nb_trailing_bytes].copy_from_slice(&last_source_word[..nb_trailing_bytes]);
-    memory
-        .poke_word(last_address, u64::from_ne_bytes(bytes))
-        .map_err(|_| -14) // -EFAULT
+    poke_word(memory, last_address, u64::from_ne_bytes(bytes)).map_err(|_| -14) // -EFAULT
 }
 
 /// `writev_data(tracee, dest_tracee, src_tracer, src_tracer_count)`: writes
@@ -138,7 +138,9 @@ pub fn read_data(memory: &dyn RemoteMemory, address: u64, dest: &mut [u8]) -> Re
         return Ok(());
     }
 
-    let word_size = memory.sizeof_word();
+    // The C's fallback walks host words, whatever the tracee's ABI (see
+    // write_data()).
+    let word_size = std::mem::size_of::<usize>();
     let nb_trailing_bytes = size % word_size;
     let nb_full_words = (size - nb_trailing_bytes) / word_size;
 
@@ -241,7 +243,8 @@ fn read_string_by_words(
     dest: &mut [u8],
 ) -> Result<usize, i32> {
     let max_size = dest.len();
-    let word_size = memory.sizeof_word();
+    // The C's fallback walks host words, whatever the tracee's ABI.
+    let word_size = std::mem::size_of::<usize>();
     let nb_trailing_bytes = max_size % word_size;
     let nb_full_words = (max_size - nb_trailing_bytes) / word_size;
 
