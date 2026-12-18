@@ -887,11 +887,21 @@ impl EnterHost for EnterStage<'_> {
     }
 
     fn apply_emulated_unshare(&mut self) -> i32 {
+        // As for the kernel, a new mount or user name-space implies a
+        // file-system name-space of its own.
+        let mut flags = self.regs.peek(false, Reg::Arg1);
+        if flags & (syscall_enter_rs::CLONE_NEWNS | syscall_enter_rs::CLONE_NEWUSER) != 0 {
+            flags |= syscall_enter_rs::CLONE_FS;
+        }
+        if flags & syscall_enter_rs::CLONE_FS != 0
+            && let Err(status) = self
+                .fs
+                .unshare_fs(flags & syscall_enter_rs::CLONE_NEWNS != 0)
+        {
+            return status;
+        }
         // unshare(CLONE_NEWNET): the tracee now believes it owns a network
-        // namespace, so its real netlink requests are noted as such.  The
-        // file-system part of the C's apply_emulated_unshare() (unshare_fs)
-        // is not wired here.
-        let flags = self.regs.peek(false, Reg::Arg1);
+        // name-space, so its real netlink requests are noted as such.
         if flags & syscall_enter_rs::CLONE_NEWNET != 0 {
             self.netlink.fake_netns.insert(self.pid);
         }

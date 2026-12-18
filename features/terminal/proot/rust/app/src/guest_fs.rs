@@ -342,6 +342,25 @@ impl GuestFs {
         self.bindings.borrow_mut().free_host_only_bindings();
     }
 
+    /// `unshare_fs(tracee, new_mount_ns)` (`tracee/tracee.c:1020`): stop
+    /// sharing the name-space with the tracees a `clone(CLONE_FS)` shared it
+    /// with. The port keeps one name-space per tracee (a fork copies it), so
+    /// the working directory is private already; only the bindings are shared
+    /// (`Rc`), and a new mount name-space gets its own copy so the emulated
+    /// mount(2) calls made from now on do not reach the others.
+    pub fn unshare_fs(&mut self, new_mount_ns: bool) -> Result<(), i32> {
+        if !new_mount_ns {
+            return Ok(());
+        }
+        if std::rc::Rc::strong_count(&self.bindings) == 1 {
+            // Its bindings are its own already.
+            return Ok(());
+        }
+        let copy = binding_rs::Bindings::copy_bindings(&self.bindings.borrow());
+        self.bindings = std::rc::Rc::new(std::cell::RefCell::new(copy));
+        Ok(())
+    }
+
     /// `translate_path(tracee, result, dir_fd, user_path, deref_final)`:
     /// the host path of a guest path.
     pub fn translate_path(
@@ -823,6 +842,38 @@ mod tests {
     fn bytes(path: &Path) -> Vec<u8> {
         use std::os::unix::ffi::OsStrExt;
         path.as_os_str().as_bytes().to_vec()
+    }
+
+    #[test]
+    fn a_new_mount_name_space_copies_shared_bindings() {
+        let tree = TempTree::new();
+        let rootfs = bytes(&tree.dir("rootfs"));
+        let mut fs = GuestFs::initialize(
+            1,
+            &[(String::from_utf8(rootfs).unwrap(), Some("/".to_string()))],
+            b"/",
+        );
+        // A fork shares the binding table.
+        let sibling = fs.bindings.clone();
+        assert!(std::rc::Rc::strong_count(&fs.bindings) > 1);
+
+        // unshare(CLONE_FS) alone keeps it: the working directory is
+        // already per tracee in this port.
+        fs.unshare_fs(false).unwrap();
+        assert!(std::rc::Rc::ptr_eq(&fs.bindings, &sibling));
+
+        // unshare(CLONE_NEWNS) splits it: the copy holds the same bindings.
+        fs.unshare_fs(true).unwrap();
+        assert!(!std::rc::Rc::ptr_eq(&fs.bindings, &sibling));
+        assert_eq!(
+            fs.bindings.borrow().entries(binding_rs::Side::Host),
+            sibling.borrow().entries(binding_rs::Side::Host)
+        );
+        // Its bindings are its own now: another unshare copies nothing.
+        assert_eq!(std::rc::Rc::strong_count(&fs.bindings), 1);
+        let own = std::rc::Rc::as_ptr(&fs.bindings);
+        fs.unshare_fs(true).unwrap();
+        assert_eq!(std::rc::Rc::as_ptr(&fs.bindings), own);
     }
 
     #[test]

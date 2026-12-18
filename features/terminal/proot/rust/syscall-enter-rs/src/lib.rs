@@ -38,6 +38,7 @@ pub const SECCOMP_MODE_FILTER: u64 = 2;
 /// `RLIMIT_STACK`.
 pub const RLIMIT_STACK: u64 = 3;
 /// `CLONE_NEWNS`.
+pub const CLONE_FS: u64 = 0x0000_0200;
 pub const CLONE_NEWNS: u64 = 0x0002_0000;
 /// `CLONE_NEWNET`.
 pub const CLONE_NEWNET: u64 = 0x4000_0000;
