@@ -30,6 +30,12 @@ pub fn run_from_env() -> ExitCode {
 /// Answers a whole `proot` command line: the runtime first, then the ported
 /// CLI for the lines that launch nothing.
 pub fn answer(argv: &[String]) -> ExitCode {
+    // The C's main() runs the shm helper before anything else (cli/cli.c):
+    // the sysvipc extension launches it as `proot --shm-helper`.
+    if argv.len() == 2 && argv[1] == "--shm-helper" {
+        return crate::shm_helper::main();
+    }
+
     // Tells `rust-anything app replay` this build counts its fallbacks, even
     // when it makes none: the file exists and stays empty.
     if let Some(path) = std::env::var_os("RUST_ANYTHING_FALLBACK_LOG") {

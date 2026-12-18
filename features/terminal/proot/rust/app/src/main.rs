@@ -11,6 +11,7 @@ mod launch;
 mod memfd_probe;
 mod runtime;
 mod seccomp_ctx;
+mod shm_helper;
 mod tracee_mem;
 mod units;
 

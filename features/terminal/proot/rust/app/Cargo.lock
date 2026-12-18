@@ -357,6 +357,7 @@ dependencies = [
  "syscall-exit-rs",
  "syscall-rs",
  "sysnum-rs",
+ "sysvipc-rs",
  "tracee-registry-rs",
 ]
 
@@ -452,6 +453,14 @@ dependencies = [
 [[package]]
 name = "sysnum-rs"
 version = "0.1.0"
+
+[[package]]
+name = "sysvipc-rs"
+version = "0.1.0"
+dependencies = [
+ "chain-rs",
+ "sysnum-rs",
+]
 
 [[package]]
 name = "tracee-child-rs"
