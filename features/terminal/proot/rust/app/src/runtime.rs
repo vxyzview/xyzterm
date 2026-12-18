@@ -1242,22 +1242,25 @@ assert len(data) > 16, len(data)
         assert!(runtime.ashmem.contains_key(&pid));
     }
 
-    /// The guest's /proc/<pid>/auxv is bound to the auxiliary vectors of the
-    /// program it runs: it exists and is a non-empty vector list.
+    /// The guest's /proc/<pid>/auxv holds the auxiliary vectors of the
+    /// program it runs: reading it gives a non-empty vector list. (auxv is a
+    /// procfs file - its stat size is 0 - so the content is copied out and
+    /// checked here; with a loader the path is the binding's temporary file.)
     #[test]
     fn the_guest_auxv_is_bound() {
+        let dir = std::env::temp_dir().join(format!("proot-auxv-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("auxv");
+        let script = format!("cat /proc/self/auxv > {}", path.display());
         assert_eq!(
-            run(&[
-                "proot",
-                "-r",
-                "/",
-                "/bin/sh",
-                "-c",
-                // auxv is a procfs file: its stat size is 0, so read it.
-                "test \"$(wc -c < /proc/self/auxv)\" -gt 0"
-            ]),
+            run(&["proot", "-r", "/", "/bin/sh", "-c", &script]),
             Some(ExitCode::SUCCESS)
         );
+        let data = std::fs::read(&path).unwrap();
+        assert!(!data.is_empty(), "the guest auxv is empty");
+        // A word-sized (type, value) list ending with AT_NULL.
+        assert_eq!(data.len() % 8, 0, "{} bytes", data.len());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Two children at once, with pipes between them.
