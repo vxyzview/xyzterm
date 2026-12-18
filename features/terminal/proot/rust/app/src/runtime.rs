@@ -934,7 +934,7 @@ impl SyscallHost for Runtime {
         eprintln!(
             "DBGX[{}] exit sysnum {dbg_num} result {dbg_before:x} -> {:x}",
             std::process::id(),
-            regs.peek(false, syscall_rs::Reg::Result)
+            stage.regs.peek(false, syscall_rs::Reg::Result)
         );
         // chroot(2) is applied at the exit stage: it replaces the name-space
         // (and its bindings).
