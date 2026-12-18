@@ -98,6 +98,14 @@ jobs:
           test -f target/release/loader-rs
           cp target/release/loader-rs "$RUNNER_TEMP/libloader.so"
 
+      # The app ships armeabi-v7a too: the 32-bit ARM loader compiles (it
+      # cannot run on this x86_64 runner, so only codegen is checked).
+      - name: Check the 32-bit ARM loader compiles
+        run: |
+          rustup target add armv7-linux-androideabi
+          cd features/terminal/proot/rust/loader-rs
+          cargo rustc --release --bin loader-rs --target armv7-linux-androideabi -- --emit=obj
+
       # The runtime tests then go through the loader: execve builds the load
       # script, the loader maps the program and its interpreter, and the
       # exit stage patches the auxv and starts it.
