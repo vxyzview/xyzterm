@@ -93,8 +93,8 @@ private fun guestCwd(hostPath: String): String {
 }
 
 /**
- * Pastes [text] into [emulator], asking first when it holds more than one line: a multi-line paste can run commands
- * the user never read. Shared by every paste path (clipboard callback, Ctrl+Shift+V, the command palette).
+ * Pastes [text] into [emulator], asking first when it holds more than one line: a multi-line paste can run commands the
+ * user never read. Shared by every paste path (clipboard callback, Ctrl+Shift+V, the command palette).
  */
 internal fun pasteConfirmed(emulator: TerminalEmulator, text: String) {
     if (text.isEmpty()) return
@@ -222,8 +222,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                     val stream = context.contentResolver.openInputStream(uri)
                     stream?.bufferedReader()?.use { it.readText() }
                 }
-                    .getOrNull()
-                    ?: return@launch
+                    .getOrNull() ?: return@launch
             withContext(Dispatchers.Main) {
                 val emulator = terminalView.get()?.mEmulator ?: return@withContext
                 pasteConfirmed(emulator, pasted)

@@ -56,10 +56,7 @@ fun SetupProgressLine(
                     )
                 Box(
                     modifier =
-                        Modifier.weight(1f)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(scheme.surfaceContainerHighest),
+                        Modifier.weight(1f).height(4.dp).clip(CircleShape).background(scheme.surfaceContainerHighest),
                 ) {
                     Box(
                         modifier =

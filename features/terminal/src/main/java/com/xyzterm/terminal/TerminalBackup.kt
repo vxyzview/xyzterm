@@ -85,8 +85,7 @@ internal fun classifyRestore(
     when {
         // Light archives carry no sandbox at all. They must never be mistaken
         // for V1 (which would replace the rootfs with the staging directory).
-        !isRootfsAtRoot && homeEntryIsDirectory && !sandboxEntryExists && hasPackageManifest ->
-            RestoreKind.LIGHT
+        !isRootfsAtRoot && homeEntryIsDirectory && !sandboxEntryExists && hasPackageManifest -> RestoreKind.LIGHT
         !isRootfsAtRoot &&
             detectBackupLayout(topLevelEntries) == BackupLayout.V2_SANDBOX_HOME &&
             sandboxEntryIsDirectory &&
@@ -148,13 +147,12 @@ object TerminalBackup {
     fun backupDir(): File = localDir().child("backups")
 
     /** Tars the sandbox and user home into [targetFile]. Returns true on success. */
-    suspend fun create(targetFile: File): Boolean =
-        sandboxMutex.withLock {
-            // The authoritative check: the settings screen's guard races with a
-            // session starting, and the service outlives the activity it checks.
-            if (SessionService.instance?.hasActiveWork() == true) return@withLock false
-            createUnlocked(targetFile)
-        }
+    suspend fun create(targetFile: File): Boolean = sandboxMutex.withLock {
+        // The authoritative check: the settings screen's guard races with a
+        // session starting, and the service outlives the activity it checks.
+        if (SessionService.instance?.hasActiveWork() == true) return@withLock false
+        createUnlocked(targetFile)
+    }
 
     private suspend fun createUnlocked(targetFile: File): Boolean =
         withContext(Dispatchers.IO) {
@@ -304,14 +302,13 @@ object TerminalBackup {
      *
      * Returns null on success, otherwise a human-readable error string.
      */
-    suspend fun restore(archive: File): String? =
-        sandboxMutex.withLock {
-            // The authoritative check: see create().
-            if (SessionService.instance?.hasActiveWork() == true) {
-                return@withLock "sessions are running"
-            }
-            restoreUnlocked(archive)
+    suspend fun restore(archive: File): String? = sandboxMutex.withLock {
+        // The authoritative check: see create().
+        if (SessionService.instance?.hasActiveWork() == true) {
+            return@withLock "sessions are running"
         }
+        restoreUnlocked(archive)
+    }
 
     private suspend fun restoreUnlocked(archive: File): String? =
         withContext(Dispatchers.IO) {
@@ -322,7 +319,9 @@ object TerminalBackup {
                 staging.mkdirs()
 
                 // The archive is user-supplied: check it before extracting.
-                validateArchive(archive)?.let { return@withContext it }
+                validateArchive(archive)?.let {
+                    return@withContext it
+                }
 
                 // -z is explicit: some toybox builds don't sniff gzip.
                 val process = ProcessBuilder("tar", "-xzf", archive.absolutePath, "-C", staging.absolutePath).start()
@@ -373,8 +372,7 @@ object TerminalBackup {
                                 if (key != null) {
                                     seen.merge(key, 1, Int::plus)
                                     val nlink =
-                                        runCatching { Files.getAttribute(path, "unix:nlink") as? Int }
-                                            .getOrNull() ?: 1
+                                        runCatching { Files.getAttribute(path, "unix:nlink") as? Int }.getOrNull() ?: 1
                                     expectedLinks[key] = maxOf(expectedLinks[key] ?: 0, nlink)
                                 }
                             }
@@ -426,10 +424,8 @@ object TerminalBackup {
                         isRootfsAtRoot = isRootfsAtRoot,
                         sandboxEntryIsDirectory = stagedSandbox.isDirectory,
                         homeEntryIsDirectory = stagedHome.isDirectory,
-                        sandboxEntryExists =
-                            Files.exists(stagedSandbox.toPath(), LinkOption.NOFOLLOW_LINKS),
-                        hasPackageManifest =
-                            metaDirs.any { File(it, "installed-packages.txt").isFile },
+                        sandboxEntryExists = Files.exists(stagedSandbox.toPath(), LinkOption.NOFOLLOW_LINKS),
+                        hasPackageManifest = metaDirs.any { File(it, "installed-packages.txt").isFile },
                     )
                 ) {
                     RestoreKind.NOT_A_BACKUP -> return@withContext "not a terminal backup archive"
@@ -540,16 +536,15 @@ object TerminalBackup {
     }
 
     /**
-     * Why [archive] must not be extracted, or null when it is safe. The archive is user-supplied, so member names
-     * must stay inside the extraction root, and no member may be written through a link extracted before it (tar
-     * follows links in archive order).
+     * Why [archive] must not be extracted, or null when it is safe. The archive is user-supplied, so member names must
+     * stay inside the extraction root, and no member may be written through a link extracted before it (tar follows
+     * links in archive order).
      *
-     * shortcut: a member name containing a newline can split a listing line and hide a link; upgrade when tar grows
-     * a NUL-separated listing.
+     * shortcut: a member name containing a newline can split a listing line and hide a link; upgrade when tar grows a
+     * NUL-separated listing.
      */
     private fun validateArchive(archive: File): String? {
-        val names =
-            tarMemberNames(tarListing(archive, "-tzf") ?: return "could not read the backup")
+        val names = tarMemberNames(tarListing(archive, "-tzf") ?: return "could not read the backup")
         val verbose = tarListing(archive, "-tvzf") ?: return "could not read the backup"
 
         return unsafeArchiveReason(names, tarLinks(verbose, names))
@@ -574,7 +569,7 @@ object TerminalBackup {
         // An undrained stderr pipe can fill and block tar forever.
         val errors = Thread {
             runCatching {
-                process.errorStream.bufferedReader().useLines { lines -> lines.forEach { } }
+                process.errorStream.bufferedReader().useLines { lines -> lines.forEach {} }
             }
         }
         drain.start()
@@ -595,16 +590,11 @@ internal data class TarLink(val name: String, val target: String, val hard: Bool
  * and what follows it are not part of the name.
  */
 internal fun tarMemberNames(listing: String): List<String> =
-    listing
-        .lineSequence()
-        .filter { it.isNotEmpty() }
-        .map { it.substringBefore(" -> ") }
-        .toList()
+    listing.lineSequence().filter { it.isNotEmpty() }.map { it.substringBefore(" -> ") }.toList()
 
 /**
- * Why this archive listing must not be extracted, or null when it is safe. Member names must stay inside the
- * extraction root, and no member may be written through a link extracted before it (tar follows links in archive
- * order).
+ * Why this archive listing must not be extracted, or null when it is safe. Member names must stay inside the extraction
+ * root, and no member may be written through a link extracted before it (tar follows links in archive order).
  */
 internal fun unsafeArchiveReason(names: List<String>, links: List<TarLink>): String? {
     names.forEach { name ->
@@ -648,8 +638,7 @@ internal fun tarLinks(verboseListing: String, names: List<String>): List<TarLink
             if (mode.isEmpty() || (mode[0] != 'l' && mode[0] != 'h')) return@mapNotNull null
             val hard = mode[0] == 'h'
             val separator = if (hard) " link to " else " -> "
-            val name =
-                byLongest.firstOrNull { line.contains("$it$separator") } ?: return@mapNotNull null
+            val name = byLongest.firstOrNull { line.contains("$it$separator") } ?: return@mapNotNull null
             val target = line.substringAfter("$name$separator")
             if (target.isEmpty()) return@mapNotNull null
             TarLink(name, target, hard)

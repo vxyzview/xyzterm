@@ -258,8 +258,7 @@ fun SetupShell(
                     // Short steps sit centered; long ones (the terms) scroll as before.
                     Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                         Column(
-                            modifier =
-                                Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(scrollState),
+                            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(scrollState),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
                         ) {
                             content()
