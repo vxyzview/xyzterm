@@ -8,6 +8,7 @@
         <provider
             android:name="com.xyzterm.DocumentProvider"
             android:authorities="${applicationId}.documents"
+            android:enabled="false"
             android:exported="true"
             android:grantUriPermissions="true"
             android:icon="@mipmap/ic_launcher"

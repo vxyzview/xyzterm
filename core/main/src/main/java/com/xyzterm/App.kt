@@ -1,6 +1,7 @@
 package com.xyzterm
 
 import android.app.Application
+import android.content.Context
 import android.os.Build
 import android.os.StrictMode
 import androidx.appcompat.app.AppCompatDelegate
@@ -12,6 +13,7 @@ import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.crashhandler.CrashHandler
 import com.xyzterm.extension.ActivityProvider
 import com.xyzterm.file.child
+import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.resources.Res
 import com.xyzterm.settings.Settings
@@ -44,10 +46,16 @@ open class App : Application() {
     /** App-lifetime scope for startup IO; replaces GlobalScope so work is structured and testable. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    override fun onCreate() {
-        super.onCreate()
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // Content providers run before onCreate (and can be queried then):
+        // anything they reach through Res or application must be ready here.
         application = this
         Res.application = this
+    }
+
+    override fun onCreate() {
+        super.onCreate()
         // Warm the preferences file off the main thread: the first Settings read below (and every later
         // one) would otherwise synchronously load it from disk on the main thread during startup.
         appScope.launch(Dispatchers.IO) {
@@ -91,7 +99,9 @@ open class App : Application() {
 
             launch(Dispatchers.IO) { DocumentProvider.setDocumentProviderEnabled(this@App, Settings.expose_home_dir) }
 
-            launch(Dispatchers.IO) { getTempDir().listFiles()?.forEach { file -> file.deleteRecursively() } }
+            launch(Dispatchers.IO) {
+                getTempDir().listFiles()?.forEach { file -> file.deleteSafely() }
+            }
 
             // Version migrations do recursive deletes and file copies; keep
             // them off the main thread. Nothing during startup reads their

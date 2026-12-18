@@ -15,6 +15,7 @@ import android.util.Log
 import android.webkit.MimeTypeMap
 import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.sandboxHomeDir
+import com.xyzterm.settings.Settings
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import java.io.File
@@ -26,9 +27,13 @@ import java.util.Locale
 
 class DocumentProvider : DocumentsProvider() {
     override fun queryRoots(projection: Array<String>?): Cursor {
+        val result = MatrixCursor(projection ?: DEFAULT_ROOT_PROJECTION)
+        // The component starts disabled, but a documents connection can be
+        // bound before the setting is applied (or survive its disable): the
+        // setting is the authority, not the component state.
+        if (!Settings.expose_home_dir) return result
         val BASE_DIR = sandboxHomeDir(context!!)
 
-        val result = MatrixCursor(projection ?: DEFAULT_ROOT_PROJECTION)
         val applicationName = strings.app_name.getString()
 
         val row = result.newRow()
@@ -189,6 +194,7 @@ class DocumentProvider : DocumentsProvider() {
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
+        if (!Settings.expose_home_dir) return false
         return runCatching {
                 val home = sandboxHomeDir().canonicalPath
                 fun inHome(path: String) = path == home || path.startsWith("$home${File.separator}")
@@ -283,8 +289,8 @@ class DocumentProvider : DocumentsProvider() {
         fun isDocumentProviderEnabled(context: Context): Boolean {
             val componentName = ComponentName(context, DocumentProvider::class.java)
             val state = context.packageManager.getComponentEnabledSetting(componentName)
-            return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-                state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            // The manifest declares the provider disabled, so DEFAULT means off.
+            return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         }
 
         fun setDocumentProviderEnabled(context: Context, enabled: Boolean) {
@@ -346,6 +352,11 @@ class DocumentProvider : DocumentsProvider() {
         /** Get the file given a document id (the reverse of [.getDocIdForFile]). */
         @Throws(FileNotFoundException::class)
         private fun getFileForDocId(docId: String): File {
+            // Every document operation resolves its id here: one guard covers
+            // them all when the user stops exposing the home.
+            if (!Settings.expose_home_dir) {
+                throw FileNotFoundException("home directory is not exposed")
+            }
             val f = File(docId)
             if (!f.exists()) throw FileNotFoundException(f.absolutePath + " not found")
             // ponytail: the doc id is just an absolute path; contain it to the home
