@@ -51,6 +51,9 @@ pub struct GuestFs {
     /// `create_temp_file(tracee->ctx, "mountinfo")` names): the guest opens
     /// them after the enter stage returns, so they live with the name-space.
     pub mountinfo_files: Rc<RefCell<Vec<path_temp_rs::TempEntry>>>,
+    /// The temporary files the /proc/<pid>/auxv binding leads to (the C
+    /// reparents them to the binding): kept with the name-space that owns it.
+    pub auxv_files: Rc<RefCell<Vec<path_temp_rs::TempEntry>>>,
     /// The link2symlink extension's state for this tracee (-l), which the
     /// path events of the canonicalization go through. None when the
     /// extension is not attached.
@@ -116,6 +119,7 @@ impl GuestFs {
             bind_mount_emulated: false,
             covered_cwd: None,
             mountinfo_files: Rc::new(RefCell::new(Vec::new())),
+            auxv_files: Rc::new(RefCell::new(Vec::new())),
             link2symlink: None,
         }
     }
@@ -139,6 +143,7 @@ impl GuestFs {
             bind_mount_emulated: self.bind_mount_emulated,
             covered_cwd: self.covered_cwd.clone(),
             mountinfo_files: Rc::clone(&self.mountinfo_files),
+            auxv_files: Rc::clone(&self.auxv_files),
             // link2symlink's INHERIT_CHILD returns 0: the child's
             // configuration is fresh, set by the runtime when inherited.
             link2symlink: None,

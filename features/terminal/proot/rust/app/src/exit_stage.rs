@@ -1256,9 +1256,46 @@ impl ExecveExitTracee for ExitStage<'_> {
     }
 
     fn bind_proc_pid_auxv(&mut self) -> Option<()> {
-        // The guest binding of /proc/<pid>/auxv (auxv-rs write and the
-        // binding table) is not wired yet.
-        None
+        // bind_proc_pid_auxv(ptracee): the guest's /proc/<pid>/auxv reads the
+        // auxiliary vectors of the new program from a temporary file.
+        let memory = self.memory();
+        let stack_pointer = self.regs.peek(false, Reg::StackPointer);
+        let vectors_address =
+            auxv_rs::port::get_elf_aux_vectors_address(&memory, stack_pointer).ok()?;
+        if vectors_address == 0 {
+            return None;
+        }
+        let vectors = auxv_rs::port::fetch_elf_aux_vectors(&memory, vectors_address).ok()?;
+
+        let guest_path = format!("/proc/{}/auxv", self.pid).into_bytes();
+        // Remove the binding to this path, if any: it holds the auxiliary
+        // vectors of the previous execve(2).
+        let previous = {
+            let bindings = self.fs.bindings.borrow();
+            bindings
+                .get_binding(binding_rs::Side::Guest, &guest_path)
+                .filter(|found| bindings.binding_at(found.binding).guest.path == guest_path)
+        };
+        if let Some(found) = previous {
+            self.fs.bindings.borrow_mut().free_binding(found.binding);
+        }
+
+        let entry = path_temp_rs::create_temp_file("auxv").ok()?;
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let path = entry.path().as_os_str().as_bytes();
+            let word_size = self.regs.sizeof_word();
+            if auxv_rs::port::fill_file_with_auxv(path, &vectors, word_size) < 0 {
+                return None;
+            }
+            self.fs
+                .bindings
+                .borrow_mut()
+                .insort_binding3(path, &guest_path);
+        }
+        // The file lives with the binding.
+        self.fs.auxv_files.borrow_mut().push(entry);
+        Some(())
     }
 
     fn forget_fd_paths(&mut self) {

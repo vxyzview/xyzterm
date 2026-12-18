@@ -1242,6 +1242,23 @@ assert len(data) > 16, len(data)
         assert!(runtime.ashmem.contains_key(&pid));
     }
 
+    /// The guest's /proc/<pid>/auxv is bound to the auxiliary vectors of the
+    /// program it runs: it exists and is a non-empty vector list.
+    #[test]
+    fn the_guest_auxv_is_bound() {
+        assert_eq!(
+            run(&[
+                "proot",
+                "-r",
+                "/",
+                "/bin/sh",
+                "-c",
+                "test -s /proc/self/auxv"
+            ]),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+
     /// Two children at once, with pipes between them.
     #[test]
     fn a_pipeline_runs_through_the_runtime() {

@@ -992,8 +992,11 @@ impl EnterHost for EnterStage<'_> {
         .is_ok()
     }
 
-    fn forget_auxv_fd(&mut self, _fd: i32) {
-        // The auxv descriptor is not tracked yet.
+    fn forget_auxv_fd(&mut self, fd: i32) {
+        // The closed descriptor is no longer the auxv one, if it was.
+        if self.exec.auxv_fd == Some(fd) {
+            self.exec.auxv_fd = None;
+        }
     }
 
     fn execve_enter(&mut self) -> i32 {
