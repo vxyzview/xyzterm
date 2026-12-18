@@ -18,6 +18,8 @@ ndk=$(cd "${1:?the NDK directory}" && pwd)
 out=${2:?the output directory}
 api=${3:-26}
 here=$(cd "$(dirname "$0")" && pwd)
+# The repository root, remapped out of the binaries (features/terminal/proot/rust).
+repo=$(cd "$here/../../../.." && pwd)
 toolchain="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
 
 # cargo's per-target environment variable, from a Rust target triple.
@@ -33,7 +35,10 @@ build() {
 	env_name=$(env_target "$target")
 	(
 		cd "$dir"
+		# Reproducible binaries: the build directory is not part of them.
 		env \
+			"RUSTFLAGS=${RUSTFLAGS:-} --remap-path-prefix=$repo=." \
+			"CARGO_INCREMENTAL=0" \
 			"CARGO_TARGET_${env_name}_LINKER=$toolchain/${clang_prefix}${api}-clang" \
 			"CC_${target//-/_}=$toolchain/${clang_prefix}${api}-clang" \
 			"AR_${target//-/_}=$toolchain/llvm-ar" \

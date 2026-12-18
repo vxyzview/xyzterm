@@ -14,3 +14,4 @@ benchmark2/build/
 features/terminal/proot/build/
 local.properties
 *.apk
+features/terminal/proot/rust/*/target/

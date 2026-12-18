@@ -13,7 +13,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     wget \
     unzip \
     build-essential \
+    curl \
+    ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+# Rust: the proot engine is Rust, cross-built for the Android ABIs.
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:${PATH}
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path && \
+    rustup target add aarch64-linux-android armv7-linux-androideabi
 
 # Download and install Android SDK command-line tools
 RUN mkdir -p ${ANDROID_HOME}/cmdline-tools && \
