@@ -8,7 +8,7 @@
 
 use reg_rs::RegVersion;
 use seccomp_rewrite_rs as seccomp;
-use seccomp_rewrite_rs::{ExtensionStatus, PathComparison, SeccompRewriteContext, Statfs64};
+use seccomp_rewrite_rs::{ExtensionStatus, PathComparison, SeccompRewriteContext, Statfs64, SysnumNames};
 use syscall_enter_rs::EnterHost;
 use syscall_rs::regs::TraceeRegs;
 use syscall_rs::{Reg, SyscallRegs, TraceeState};
@@ -522,12 +522,145 @@ pub fn handle_seccomp_event(stage: &mut SeccompStage<'_, '_>) -> i32 {
 
     let extension_status = stage.notify_extension_sigsys();
     let mut state = core::mem::take(&mut stage.state);
-    let signal = seccomp::handle_seccomp_event_common(
+    let signal = seccomp::handle_seccomp_event_common_with_names(
         stage,
         &mut state,
         extension_status,
         cfg!(target_arch = "x86_64"),
+        &ProotSysnumNames,
+        &rewrite_of,
     );
     stage.state = state;
     signal
+}
+
+/// The C switch's PR_* names, in the port's own sysnum numbering.
+struct ProotSysnumNames;
+
+impl seccomp::SysnumNames for ProotSysnumNames {
+    fn name_of(&self, sysnum: i32) -> Option<&'static str> {
+        let name = sysnum_rs::sysnum::Sysnum::from_number(sysnum)?.name();
+        // The C's default case answers -ENOSYS: only the switch's syscalls
+        // have a name here.
+        seccomp::REWRITTEN_SYSCALLS.contains(&name).then_some(name)
+    }
+
+    fn value_of(&self, name: &str) -> i32 {
+        sysnum_rs::sysnum::ALL
+            .iter()
+            .find(|sysnum| sysnum.name() == name)
+            .copied()
+            .unwrap_or(sysnum_rs::sysnum::Sysnum::void) as i32
+    }
+}
+
+/// The C switch's `set_sysnum` targets; every other case is emulated.
+fn rewrite_of(name: &str) -> seccomp::Rewrite {
+    let target = match name {
+        "open" => Some("openat"),
+        "accept" => Some("accept4"),
+        "symlink" => Some("symlinkat"),
+        "link" => Some("linkat"),
+        "chmod" => Some("fchmodat"),
+        "chown" | "lchown" | "chown32" | "lchown32" => Some("fchownat"),
+        "unlink" | "rmdir" => Some("unlinkat"),
+        "send" => Some("sendto"),
+        "recv" => Some("recvfrom"),
+        "waitpid" => Some("wait4"),
+        "stat" | "lstat" => Some("newfstatat"),
+        "pipe" => Some("pipe2"),
+        "dup2" => Some("dup3"),
+        "access" => Some("faccessat"),
+        "mkdir" => Some("mkdirat"),
+        "rename" => Some("renameat"),
+        "epoll_wait" => Some("epoll_pwait"),
+        "fork" => Some("clone"),
+        _ => None,
+    };
+    match target {
+        Some(target) => seccomp::Rewrite::Restart {
+            target: ProotSysnumNames.value_of(target),
+        },
+        None => seccomp::Rewrite::Emulated,
+    }
+}
+
+#[cfg(test)]
+mod seccomp_rewrite_tests {
+    use super::*;
+
+    /// The C switch cases that restart as another syscall.
+    const RESTARTS: &[(&str, &str)] = &[
+        ("open", "openat"),
+        ("accept", "accept4"),
+        ("symlink", "symlinkat"),
+        ("link", "linkat"),
+        ("chmod", "fchmodat"),
+        ("chown", "fchownat"),
+        ("lchown", "fchownat"),
+        ("chown32", "fchownat"),
+        ("lchown32", "fchownat"),
+        ("unlink", "unlinkat"),
+        ("rmdir", "unlinkat"),
+        ("send", "sendto"),
+        ("recv", "recvfrom"),
+        ("waitpid", "wait4"),
+        ("stat", "newfstatat"),
+        ("lstat", "newfstatat"),
+        ("pipe", "pipe2"),
+        ("dup2", "dup3"),
+        ("access", "faccessat"),
+        ("mkdir", "mkdirat"),
+        ("rename", "renameat"),
+        ("epoll_wait", "epoll_pwait"),
+        ("fork", "clone"),
+    ];
+
+    #[test]
+    fn every_rewritten_syscall_round_trips_through_its_name() {
+        for name in seccomp::REWRITTEN_SYSCALLS {
+            let number = ProotSysnumNames.value_of(name);
+            assert_ne!(number, 0, "{name} has no PR_* number");
+            assert_eq!(ProotSysnumNames.name_of(number), Some(*name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_syscall_the_switch_has_no_case_for_is_unknown() {
+        // The C's default answers -ENOSYS: only the switch's names map.
+        assert_eq!(ProotSysnumNames.name_of(sysnum_rs::sysnum::Sysnum::read as i32), None);
+    }
+
+    #[test]
+    fn restart_cases_restart_as_the_c_target() {
+        for (name, target) in RESTARTS {
+            assert_eq!(
+                rewrite_of(name),
+                seccomp::Rewrite::Restart {
+                    target: ProotSysnumNames.value_of(target)
+                },
+                "{name} -> {target}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_other_switch_cases_are_emulated() {
+        for name in [
+            "openat2",
+            "mount",
+            "chroot",
+            "statfs",
+            "utimes",
+            "sendmmsg",
+            "select",
+            "poll",
+            "ftruncate",
+            "statx",
+            "setgroups",
+            "time",
+        ] {
+            assert_eq!(rewrite_of(name), seccomp::Rewrite::Emulated, "{name}");
+        }
+    }
 }
