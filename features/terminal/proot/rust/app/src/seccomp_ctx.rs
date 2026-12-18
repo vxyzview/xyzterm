@@ -358,44 +358,36 @@ impl SeccompRewriteContext for SeccompStage<'_, '_> {
 
     fn handle_statx_syscall(&mut self) -> i32 {
         // The enter side has no StatxContext of its own (the exit stage owns
-        // it in this port), so the syscall is answered through the same
-        // adapter the exit stage uses.
-        let mut adapter = StatxAdapter {
-            regs: self.regs.tracee,
-            fs: self.fs,
-            pid: self.pid,
-        };
+        // it in this port), so the syscall is answered through an adapter
+        // over this whole stage.
+        let mut adapter = StatxAdapter { stage: self };
         statx_rs::handle_statx_syscall(&mut adapter, &mut crate::exit_stage::RealMetadata, true)
     }
 }
 
-/// `statx_rs::StatxContext` over the seccomp stage's registers and memory.
-struct StatxAdapter<'a> {
-    regs: &'a mut reg_rs::Tracee,
-    fs: &'a mut GuestFs,
-    pid: i32,
+/// `statx_rs::StatxContext` over the seccomp stage: its registers, memory
+/// and the extensions the statx event reaches.
+struct StatxAdapter<'a, 'b, 'c> {
+    stage: &'a mut SeccompStage<'b, 'c>,
 }
 
-impl statx_rs::StatxContext for StatxAdapter<'_> {
+impl statx_rs::StatxContext for StatxAdapter<'_, '_, '_> {
     fn peek_reg(&self, original: bool, arg: statx_rs::RegArg) -> u64 {
         let reg = match arg {
-            statx_rs::RegArg::Sysarg1 => reg_rs::Reg::Arg1,
-            statx_rs::RegArg::Sysarg2 => reg_rs::Reg::Arg2,
-            statx_rs::RegArg::Sysarg3 => reg_rs::Reg::Arg3,
-            statx_rs::RegArg::Sysarg4 => reg_rs::Reg::Arg4,
-            statx_rs::RegArg::Sysarg5 => reg_rs::Reg::Arg5,
-            statx_rs::RegArg::Result => reg_rs::Reg::Result,
+            statx_rs::RegArg::Sysarg1 => Reg::Arg1,
+            statx_rs::RegArg::Sysarg2 => Reg::Arg2,
+            statx_rs::RegArg::Sysarg3 => Reg::Arg3,
+            statx_rs::RegArg::Sysarg4 => Reg::Arg4,
+            statx_rs::RegArg::Sysarg5 => Reg::Arg5,
+            statx_rs::RegArg::Result => Reg::Result,
         };
-        let version = if original {
-            RegVersion::Original
-        } else {
-            RegVersion::Current
-        };
-        self.regs.peek_reg(version, reg)
+        self.stage.regs.peek(original, reg)
     }
 
     fn read_string(&mut self, src: u64, max: usize) -> Result<Vec<u8>, i32> {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory {
+            pid: self.stage.pid,
+        };
         let mut buffer = vec![0u8; max];
         let length = mem_rs::read_string(&memory, src, &mut buffer)?;
         buffer.truncate(length);
@@ -403,7 +395,9 @@ impl statx_rs::StatxContext for StatxAdapter<'_> {
     }
 
     fn read_path(&mut self, src: u64) -> Result<Vec<u8>, i32> {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory {
+            pid: self.stage.pid,
+        };
         let mut buffer = vec![0u8; 4096];
         let length = mem_rs::read_path(&memory, src, &mut buffer)?;
         buffer.truncate(length.saturating_sub(1));
@@ -416,31 +410,58 @@ impl statx_rs::StatxContext for StatxAdapter<'_> {
         guest_path: &[u8],
         deref_final: bool,
     ) -> Result<Vec<u8>, i32> {
-        self.fs
-            .translate_path(self.pid, dirfd, guest_path, deref_final)
+        self.stage
+            .fs
+            .translate_path(self.stage.pid, dirfd, guest_path, deref_final)
     }
 
     fn readlink_proc_pid_fd(&mut self, fd: i32) -> Result<Vec<u8>, i32> {
         use std::os::unix::ffi::OsStrExt;
-        std::fs::read_link(format!("/proc/{}/fd/{fd}", self.pid))
+        std::fs::read_link(format!("/proc/{}/fd/{fd}", self.stage.pid))
             .map(|path| path.as_os_str().as_bytes().to_vec())
             .map_err(|error| -error.raw_os_error().unwrap_or(1))
     }
 
     fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory {
+            pid: self.stage.pid,
+        };
         let mut data = vec![0u8; size];
         mem_rs::read_data(&memory, src, &mut data)?;
         Ok(data)
     }
 
     fn write_data(&mut self, dst: u64, data: &[u8]) -> Result<(), i32> {
-        let memory = crate::tracee_mem::LiveMemory { pid: self.pid };
+        let memory = crate::tracee_mem::LiveMemory {
+            pid: self.stage.pid,
+        };
         mem_rs::write_data(&memory, dst, data)
     }
 
-    fn notify_extensions(&mut self, _state: &mut statx_rs::StatxState) -> Result<(), i32> {
-        // The link2symlink and fake_id0 statx handlers are not wired here.
+    fn notify_extensions(&mut self, state: &mut statx_rs::StatxState) -> Result<(), i32> {
+        // As the exit stage's statx path: fake_id0 answers the ids from its
+        // meta files, then link2symlink reports the count a name carries.
+        let stage = &mut *self.stage;
+        let status = {
+            let mut context = crate::extension_ctx::StageContext {
+                regs: &mut stage.regs,
+                tracee: stage.tracee,
+                fs: stage.fs,
+                exec: Some(stage.exec),
+                configs: stage.fake_id0,
+                current_config: None,
+                pid: stage.pid,
+                arch: None,
+                verbose: stage.verbose,
+            };
+            crate::extension_ctx::dispatch_statx(state, &mut context)
+        };
+        if status < 0 {
+            return Err(status);
+        }
+        if let Some(handle) = stage.link2symlink.configs.get(&stage.pid).cloned() {
+            link2symlink_rs::callback::statx(&mut handle.state.borrow_mut(), state);
+        }
         Ok(())
     }
 }
