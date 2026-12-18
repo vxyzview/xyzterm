@@ -143,14 +143,18 @@ Everything that can be checked is checked in CI:
 <div align="center">
 <table>
   <tr>
-    <td align="center"><img src="https://i.postimg.cc/WNV7qYrM/Screenshot-20260822-035331568.jpg" width="200" alt="Terminal running pfetch with extra-keys row" /><br /><sub><b>Real Debian Linux shell</b><br />extra-keys row</sub></td>
-    <td align="center"><img src="https://i.postimg.cc/mL4S1pMS/Screenshot-20260822-035342335.jpg" width="200" alt="Terminal with hardware-style soft keyboard open" /><br /><sub><b>Type anywhere</b><br />works with any keyboard</sub></td>
-    <td align="center"><img src="https://i.postimg.cc/jxThn3Nv/Screenshot-20260822-035403758.jpg" width="200" alt="Session drawer showing multiple named sessions" /><br /><sub><b>Named sessions</b><br />switch, rename, delete</sub></td>
+    <td align="center"><img src="https://i.postimg.cc/rwCBBcbG/Screenshot-20261208-003132615.jpg" width="200" alt="xyzterm screenshot" /></td>
+    <td align="center"><img src="https://i.postimg.cc/FH9WJSWf/Screenshot-20261208-003142252.jpg" width="200" alt="xyzterm screenshot" /></td>
+    <td align="center"><img src="https://i.postimg.cc/VkYGbtGJ/Screenshot-20261208-003145742.jpg" width="200" alt="xyzterm screenshot" /></td>
+    <td align="center"><img src="https://i.postimg.cc/XYVHy5Hq/Screenshot-20261208-003151520.jpg" width="200" alt="xyzterm screenshot" /></td>
+    <td align="center"><img src="https://i.postimg.cc/pLq0Qd48/Screenshot-20261208-003512277.jpg" width="200" alt="xyzterm screenshot" /></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://i.postimg.cc/9m2BwgTb/Screenshot-20260822-035411658.jpg" width="200" alt="Settings home screen" /><br /><sub><b>Clean settings</b><br />only what matters</sub></td>
-    <td align="center"><img src="https://i.postimg.cc/dsF9ZNdB/Screenshot-20260822-035423663.jpg" width="200" alt="Themes screen with AMOLED black theme and dynamic colors" /><br /><sub><b>Themes</b><br />AMOLED + Material You</sub></td>
-    <td align="center"><img src="https://i.postimg.cc/k4jSkcTS/Screenshot-20260822-035427059.jpg" width="200" alt="Keybindings screen with searchable command list" /><br /><sub><b>Keybindings</b><br />searchable, remappable</sub></td>
+    <td align="center"><img src="https://i.postimg.cc/Mpds0GNQ/Screenshot-20261208-003516440.jpg" width="200" alt="xyzterm screenshot" /></td>
+    <td align="center"><img src="https://i.postimg.cc/rwQhGp3x/Screenshot-20261208-003531493.jpg" width="200" alt="xyzterm screenshot" /></td>
+    <td align="center"><img src="https://i.postimg.cc/vZ3P7mk5/Screenshot-20261208-003546023.jpg" width="200" alt="xyzterm screenshot" /></td>
+    <td align="center"><img src="https://i.postimg.cc/cLXD7J2F/Screenshot-20261208-003557453.jpg" width="200" alt="xyzterm screenshot" /></td>
+    <td align="center"><img src="https://i.postimg.cc/W12WJZWk/Screenshot-20261208-031224507.jpg" width="200" alt="xyzterm screenshot" /></td>
   </tr>
 </table>
 </div>
