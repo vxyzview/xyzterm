@@ -352,6 +352,10 @@ impl statx_rs::StatxContext for ExitStage<'_> {
             .map_err(|error| -error.raw_os_error().unwrap_or(2))
     }
 
+    fn tracee_pid(&self) -> i32 {
+        self.pid
+    }
+
     fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
         self.read_tracee_data(src, size)
     }

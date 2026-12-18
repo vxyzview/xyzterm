@@ -437,6 +437,10 @@ impl statx_rs::StatxContext for StatxAdapter<'_, '_, '_> {
             .map_err(|error| -error.raw_os_error().unwrap_or(1))
     }
 
+    fn tracee_pid(&self) -> i32 {
+        self.stage.pid
+    }
+
     fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
         let memory =
             crate::tracee_mem::LiveMemory::new(self.stage.pid, self.stage.regs.is_32on64_mode());
