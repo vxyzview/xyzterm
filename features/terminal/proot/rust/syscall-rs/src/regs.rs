@@ -102,9 +102,12 @@ impl SyscallRegs for TraceeRegs<'_> {
 
 /// `get_sysnum(tracee, version)` for one bank: the kernel's number translated
 /// to PRoot's (`sysnum-rs`' `translate_sysnum`).
-#[expect(
-    trivial_numeric_casts,
-    reason = "c_ulong is u32 on 32-bit targets, u64 here"
+#[cfg_attr(
+    target_pointer_width = "64",
+    expect(
+        trivial_numeric_casts,
+        reason = "c_ulong is u32 on 32-bit targets, u64 here"
+    )
 )]
 pub fn translate_bank_sysnum(abi: i32, raw: Word) -> i32 {
     sysnum_rs::port::translate_sysnum(abi, raw as std::ffi::c_ulong) as i32
