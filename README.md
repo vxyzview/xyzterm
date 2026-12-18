@@ -4,12 +4,14 @@
 
 <br />
 
-[![Latest release](https://img.shields.io/badge/release-v1.2.5-D4AB88?style=for-the-badge&labelColor=1A1816)](https://github.com/vxyzview/xyzterm/releases/latest)
+[![Latest release](https://img.shields.io/badge/release-v1.0.0-D4AB88?style=for-the-badge&labelColor=1A1816)](https://github.com/vxyzview/xyzterm/releases/latest)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-9CCFD8?style=for-the-badge&labelColor=1A1816)](https://www.android.com/)
+[![proot in Rust](https://img.shields.io/badge/proot-Rust-D4AB88?style=for-the-badge&labelColor=1A1816)](features/terminal/proot/rust)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-D3C4B4?style=for-the-badge&labelColor=1A1816)](https://www.gnu.org/licenses/gpl-3.0.en.html)
 
 [![F-Droid pending](https://img.shields.io/badge/F--Droid-pending-FFB4AB?style=flat-square&labelColor=1A1816)](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/46623)
 [![CI](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml/badge.svg?style=flat-square)](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml)
+[![proot Rust port](https://github.com/vxyzview/xyzterm/actions/workflows/proot-rust.yml/badge.svg?style=flat-square)](https://github.com/vxyzview/xyzterm/actions/workflows/proot-rust.yml)
 [![Reproducible](https://img.shields.io/badge/builds-reproducible-D4AB88?style=flat-square&labelColor=1A1816)](.github/workflows/reproducible.yml)
 [![No telemetry](https://img.shields.io/badge/telemetry-none-9CCFD8?style=flat-square&labelColor=1A1816)](#privacy)
 
@@ -26,27 +28,34 @@
 <p>
   <a href="#what-is-xyzterm">What it is</a> ·
   <a href="#highlights">Highlights</a> ·
-  <a href="#proot-in-rust">proot in Rust</a> ·
+  <a href="#the-engine-proot-in-rust">The engine</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#build">Build</a> ·
+  <a href="#repository-layout">Layout</a> ·
   <a href="#privacy">Privacy</a>
 </p>
 </div>
 
 ## What is xyzterm?
 
-**xyzterm** is a minimal, terminal-only Android app that runs a real **Debian Linux** environment through **[proot](https://github.com/termux/proot)** - no root, no unlock, no custom ROM - with a full terminal emulator on top.
+**xyzterm** is a minimal, terminal-only Android app that runs a real **Debian Linux**
+environment through **[proot](https://github.com/termux/proot)** - no root, no unlock,
+no custom ROM - with a full terminal emulator on top.
 
-Tap the icon and you are in a shell. No code editor, no file manager, no extension marketplace - nothing between you and the command line. A pocket Linux box that respects your attention as much as your privacy.
+Tap the icon and you are in a shell. No code editor, no file manager, no extension
+marketplace - nothing between you and the command line. A pocket Linux box that
+respects your attention as much as your privacy.
 
 > **The shell is the product.** Everything else stays out of the way.
 
 | Layer | Built with |
 | --- | --- |
-| The sandbox engine | **proot**, rewritten in **Rust** here (ported from C, see [below](#proot-in-rust)) |
+| The sandbox engine | **proot**, written in **Rust** - the whole native stack, see [the engine](#the-engine-proot-in-rust) |
 | The app | Kotlin, Jetpack Compose, Material 3 Expressive |
 | The guest system | **Debian**, bundled per ABI and installed on first launch |
+
+---
 
 ## Highlights
 
@@ -93,32 +102,39 @@ Tap the icon and you are in a shell. No code editor, no file manager, no extensi
 ---
 
 <div align="center">
-<h3 id="proot-in-rust">Under the hood: proot, rewritten in Rust</h3>
-<p>Debian runs without root because proot makes it so - and proot itself is now Rust, syscall by syscall, with the C kept as the reference.</p>
+<h3 id="the-engine-proot-in-rust">The engine: proot, in Rust</h3>
+<p>Debian runs without root because proot makes it so - and proot itself is Rust now.</p>
 </div>
 
-[proot](https://github.com/termux/proot) is a userspace <code>chroot</code>: it
-traces the guest's syscalls with <code>ptrace</code>, rewrites the paths through
-bindings, and fakes what Android would not allow. It was C, with a bit of
-assembly. This project carries its Rust port, unit by unit, next to the
-original under [`features/terminal/proot/rust`](features/terminal/proot/rust).
+[proot](https://github.com/termux/proot) is a userspace <code>chroot</code>: it traces the
+guest's syscalls with <code>ptrace</code>, rewrites their paths through bindings, and fakes
+what Android would not allow. This project carries a complete Rust port of it, under
+[`features/terminal/proot/rust`](features/terminal/proot/rust): the front door, the
+freestanding loader, and every extension (fake ids, hidden files, symlink size, port
+switch, kernel compatibility, hard links, SysV IPC, ashmem, netlink), plus the
+seccomp/SIGSYS handler, the ptrace/wait emulation and the 32-on-64 ABI plumbing.
 
-| | **The original proot (C)** | **This Rust port** |
-| --- | --- | --- |
-| Language | C, with ARM/x86 assembly for the loader | Rust, `no_std` for the loader |
-| Shape | one tree, ~50k lines of C and headers (vendored `talloc` included) | 63 crates - small ports of the C files and subsystems, plus the front door |
-| Memory | manual: `talloc` contexts and raw pointers | owned values; `unsafe` only at the OS boundary, each block with its `SAFETY:` reason |
-| Errors | `errno` and negative return codes | `Result<T, i32>` carrying the same errno - and the same message text |
-| Tests | the original ships no test suite | every crate has its own; 823 cases recorded from the real C are replayed byte for byte against the Rust |
-| Correctness proof | it *is* the reference | per unit, <code>rust-anything gate</code>: every export covered, every recorded case matching, fmt, clippy, and no <code>unwrap</code>/<code>panic!</code> where the C returns an error |
-| The whole CLI | - | <code>app replay</code>: 24 recorded invocations, byte-exact output, the front door answering every one itself |
+| | |
+| --- | --- |
+| **Memory** | Owned values; `unsafe` only at the OS boundary, each block with its `SAFETY:` reason |
+| **Errors** | `Result<T, i32>` carrying the C's own errno - and the same message text |
+| **Tests** | Every crate has its own suite; 823 cases recorded from the original C are replayed byte for byte |
+| **Proof** | Per unit, <code>rust-anything gate</code>: every export covered, every recorded case matching, fmt, clippy, and no <code>unwrap</code>/<code>panic!</code> where the C returns an error |
+| **The whole CLI** | <code>app replay</code>: 24 recorded invocations, byte-exact output, answered entirely by the Rust |
 
-Ported and wired so far: the **loader** (freestanding Rust, linked at the C's
-fixed address), the **path engine and bindings**, the **syscall enter/exit and
-chain stages**, the **seccomp/SIGSYS handler**, the **ptrace/wait emulation**,
-the **32-on-64 ABI**, and the extensions - fake ids, hidden files, symlink
-size, port switch, kernel compatibility, hard links, SysV IPC, ashmem,
-netlink. The C sources are gone: the Rust is what the Android build ships.
+---
+
+## Quality
+
+Everything that can be checked is checked in CI:
+
+| Check | Workflow |
+| --- | --- |
+| The app builds, the APK is packaged and signed | [`android.yml`](.github/workflows/android.yml) |
+| Every Rust crate: tests, `fmt`, `clippy -D warnings`; the loader path; Android ABI checks; app replay | [`proot-rust.yml`](.github/workflows/proot-rust.yml) |
+| Kotlin formatting | [`ktfmt-check.yml`](.github/workflows/ktfmt-check.yml) |
+| The APK rebuilds bit-identically | [`reproducible.yml`](.github/workflows/reproducible.yml) |
+| Pull requests build and test | [`pr-check.yml`](.github/workflows/pr-check.yml) |
 
 ---
 
@@ -143,7 +159,7 @@ netlink. The C sources are gone: the Rust is what the Android build ships.
 
 ## Get started
 
-1. **Install** [v1.2.5 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.2.5) - pick the APK matching your device's ABI - or [build it yourself](#build).
+1. **Install** [v1.0.0 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.0.0) - pick the APK matching your device's ABI - or [build it yourself](#build).
 2. **Open xyzterm** - the bundled Debian rootfs installs automatically on first launch (a one-time local setup, no download).
 3. **You're in a real Debian Linux shell.**
 
@@ -169,9 +185,10 @@ apt-get update && apt-get upgrade   # if that's your thing
 <details open>
 <summary><b>Option 1 - Build locally</b></summary>
 
-Requires JDK 21 and the Android SDK.
+Requires JDK 21, the Android SDK (with NDK 30.0.16248370), Rust, and the Rust Android targets:
 
 ```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi
 ./gradlew assembleDebug
 ```
 
@@ -196,16 +213,32 @@ The debug APK ends up at `out/debug/app-debug.apk`.
 
 ---
 
+## Repository layout
+
+| Path | What lives there |
+| --- | --- |
+| `app/` | The Android application: terminal UI, sessions, settings, packaging |
+| `features/terminal/` | The terminal feature - including the Rust proot engine under `features/terminal/proot/rust` |
+| `core/` | Shared Compose UI, settings and utilities |
+| `docs/` | [Contributing](docs/CONTRIBUTING.md), [keybinds](docs/KEYBINDS.md), assets |
+| `fastlane/`, `fdroid/` | Store metadata |
+| `buildSrc/`, `gradle/` | Build logic and the version catalog |
+
+---
+
 ## Docs
 
 - [Keybinds](docs/KEYBINDS.md) - every default shortcut and how to remap them
 - [Contributing](docs/CONTRIBUTING.md) - dev setup, commit hooks, reproducible-build verification
+- [Changelog](CHANGELOG.md) - what changed, release by release
+- [Security](SECURITY.md) - how to report a vulnerability
 
 ---
 
 ## Privacy
 
-xyzterm is built for the privacy-first crowd. It is licensed **GPL-3.0-or-later** and contains **no telemetry** and **no third-party analytics**. Your shell is your business.
+xyzterm is built for the privacy-first crowd. It is licensed **GPL-3.0-or-later**
+and contains **no telemetry** and **no third-party analytics**. Your shell is your business.
 
 ---
 

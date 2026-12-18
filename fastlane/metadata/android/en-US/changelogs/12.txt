@@ -1,4 +1,0 @@
-xyzterm 1.0.7
-
-- First-run Terms, Permissions and Loading screens follow the new reference design
-- M3Y OmColor is now the default theme

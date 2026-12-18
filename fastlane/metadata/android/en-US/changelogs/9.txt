@@ -1,4 +1,0 @@
-xyzterm 1.0.6
-
-- Setup Complete screen after installation, with open or home actions
-- Shorter, clearer Terms and a more compact first-run layout

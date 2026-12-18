@@ -11,6 +11,31 @@ Features that add editors, file managers, or extension marketplaces are out of s
 Please build the project and test your changes before contributing. You can find further information
 in the [build instructions](/README.md).
 
+## The proot engine (Rust)
+
+The sandbox engine under `features/terminal/proot/rust` is plain Rust, split into
+small crates (one per subsystem), each with its own test suite:
+
+```bash
+cd features/terminal/proot/rust/<crate>
+cargo test
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+```
+
+The front door is `rust/app`; its tests launch real guests:
+
+```bash
+cd features/terminal/proot/rust/app
+cargo test
+```
+
+The CLI is also replayed against recorded invocations, from `features/terminal/proot`:
+
+```bash
+rust-anything app replay . --build rust/app/target/debug/proot
+```
+
 ## Source code formatting
 
 - Indents: 4 spaces
