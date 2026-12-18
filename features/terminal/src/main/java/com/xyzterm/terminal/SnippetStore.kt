@@ -22,10 +22,11 @@ object SnippetStore {
 
     /**
      * True when the expanded values contain nothing that could add or change shell syntax, so the snippet can run in
-     * one tap. Conservative on purpose: a space or a quote only means the user presses Enter.
+     * one tap. Conservative on purpose: anything else - a space, a quote, a shell character - only means the user
+     * presses Enter.
      */
     fun isSafeToAutoRun(vararg values: String?): Boolean =
-        values.all { value -> value.orEmpty().all { it.isLetterOrDigit() || it in " /._:@%+=,-" } }
+        values.all { value -> value.orEmpty().all { it.isLetterOrDigit() || it in "/._:@%+=,-" } }
 
     fun decode(json: String): List<Snippet> = runCatching {
         val array = JSONArray(json)

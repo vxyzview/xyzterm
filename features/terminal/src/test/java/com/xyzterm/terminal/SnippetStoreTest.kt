@@ -35,7 +35,7 @@ class SnippetStoreTest {
 
     @Test
     fun `only plain expanded values are auto-run`() {
-        assertTrue(SnippetStore.isSafeToAutoRun("/home/user", "git status"))
+        assertTrue(SnippetStore.isSafeToAutoRun("/home/user/project", "ls"))
         // Anything the shell parses stops the auto-enter: the user reviews first.
         assertFalse(SnippetStore.isSafeToAutoRun("/home", "x; rm -rf ~"))
         assertFalse(SnippetStore.isSafeToAutoRun("/home", "a\nb"))
