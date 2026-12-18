@@ -80,6 +80,13 @@ object RootfsInstaller {
         return "rootfs-${asset.abi}.zip" in files && "rootfs-${asset.abi}.tsv" in files
     }
 
+    /** Applies app-managed runtime files to existing installs after app updates. */
+    fun refreshRuntimeConfig(root: File) {
+        root.child("etc").mkdirs()
+        ensureTemporaryDirectory(root)
+        writeResolverConfig(root, useFallbackWhenOffline = false)
+    }
+
     suspend fun install(
         context: Context,
         asset: RootfsAsset,
@@ -230,13 +237,9 @@ object RootfsInstaller {
 
     private fun writeContainerConfig(root: File) {
         root.child("etc").mkdirs()
-        root.child("tmp").mkdirs()
-        try {
-            Os.chmod(root.child("tmp").absolutePath, 0b1000000000 or 0b111111111)
-        } catch (e: Exception) {}
+        ensureTemporaryDirectory(root)
         root.child("etc/hostname").writeGuestConfig("xyz\n")
-        val dns = systemDns().ifEmpty { listOf("8.8.8.8", "8.8.4.4") }
-        root.child("etc/resolv.conf").writeGuestConfig(dns.joinToString("\n") { "nameserver $it" } + "\n")
+        writeResolverConfig(root, useFallbackWhenOffline = true)
         root
             .child("etc/hosts")
             .writeGuestConfig(
@@ -245,5 +248,22 @@ object RootfsInstaller {
                     "fe00::0     ip6-localnet\nff00::0     ip6-mcastprefix\n" +
                     "ff02::1     ip6-allnodes\nff02::2     ip6-allrouters\nff02::3     ip6-allhosts\n",
             )
+    }
+
+    private fun ensureTemporaryDirectory(root: File) {
+        val temporaryDirectory = root.child("tmp")
+        temporaryDirectory.mkdirs()
+        try {
+            Os.chmod(temporaryDirectory.absolutePath, 0b1000000000 or 0b111111111)
+        } catch (e: Exception) {}
+    }
+
+    private fun writeResolverConfig(root: File, useFallbackWhenOffline: Boolean) {
+        val resolvConf = root.child("etc/resolv.conf")
+        val dns = systemDns()
+        if (dns.isNotEmpty() || (useFallbackWhenOffline && !resolvConf.exists())) {
+            val configuredDns = dns.ifEmpty { listOf("8.8.8.8", "8.8.4.4") }
+            resolvConf.writeGuestConfig(configuredDns.joinToString("\n") { "nameserver $it" } + "\n")
+        }
     }
 }

@@ -2,7 +2,6 @@
 
 package com.xyzterm.settings.terminal
 
-import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -38,8 +36,11 @@ import com.xyzterm.resources.strings
 import com.xyzterm.theme.greenStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class CheckStatus {
     PENDING,
@@ -58,48 +59,48 @@ data class Check(
 
 @Composable
 fun TerminalCheckScreen() {
-    val context = LocalContext.current
     val checks = terminalChecks()
 
     LaunchedEffect(Unit) {
         // Checks have independent timeouts and spawn their own processes: run
         // them together instead of making the user wait ~90 s serially.
         coroutineScope {
-            checks.forEachIndexed { index, check ->
-                launch(Dispatchers.IO) {
-                    checks[index] = check.copy(status = CheckStatus.LOADING, logs = emptyList())
-                    val pendingLogs = mutableListOf<String>()
-                    var lastEmit = 0L
+            val logEvents = Channel<Pair<Int, String>>(Channel.UNLIMITED)
+            val logCollector = launch {
+                for ((index, log) in logEvents) {
+                    val current = checks[index]
+                    checks[index] = current.copy(logs = current.logs + log)
+                }
+            }
 
-                    fun publish() {
-                        checks[index] = checks[index].copy(logs = pendingLogs.toList())
-                    }
+            val jobs = checks.mapIndexed { index, check ->
+                launch {
+                    checks[index] = check.copy(status = CheckStatus.LOADING, logs = emptyList())
 
                     val success =
                         try {
-                            check.run { log ->
-                                pendingLogs += log
-                                val now = SystemClock.elapsedRealtime()
-                                if (now - lastEmit >= 200L) {
-                                    lastEmit = now
-                                    publish()
-                                }
+                            withContext(Dispatchers.IO) {
+                                check.run { log -> logEvents.trySend(index to log) }
                             }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            pendingLogs += "Crash: ${e.localizedMessage}"
+                            logEvents.send(index to "Crash: ${e.localizedMessage}")
                             false
                         }
 
+                    val current = checks[index]
                     checks[index] =
-                        checks[index].copy(
+                        current.copy(
                             status = if (success) CheckStatus.SUCCESS else CheckStatus.FAILED,
-                            logs = pendingLogs.toList(),
                             isExpanded = !success,
                         )
                 }
             }
+
+            jobs.joinAll()
+            logEvents.close()
+            logCollector.join()
         }
     }
 
