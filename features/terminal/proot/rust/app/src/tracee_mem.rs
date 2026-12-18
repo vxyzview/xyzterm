@@ -172,6 +172,12 @@ pub fn alloc_on_stack(
     } else {
         0
     };
+    // DBG: remove after the nested run.
+    eprintln!(
+        "DBGA[{}] alloc size={size} sp={stack_pointer:x} orig={original_stack_pointer:x} enter={} arch={arch:?}",
+        std::process::id(),
+        tracee.is_enter_stage()
+    );
     match mem_rs::alloc_mem(
         stack_pointer,
         original_stack_pointer,
