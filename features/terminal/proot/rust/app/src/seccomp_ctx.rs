@@ -482,16 +482,6 @@ impl statx_rs::StatxContext for StatxAdapter<'_, '_, '_> {
 /// `handle_seccomp_event(tracee)`: the driver of `tracee/seccomp.c`.
 /// Returns the signal to deliver (0 to swallow it, SIGSYS to deliver).
 pub fn handle_seccomp_event(stage: &mut SeccompStage<'_, '_>) -> i32 {
-    // DBG: remove after the nested run.
-    eprintln!(
-        "DBGS[{}] sysnum {} original {} a1 {:x} a2 {:x} a3 {:x}",
-        std::process::id(),
-        stage.regs.current_sysnum(),
-        stage.regs.original_sysnum(),
-        stage.regs.peek(false, Reg::Arg1),
-        stage.regs.peek(false, Reg::Arg2),
-        stage.regs.peek(false, Reg::Arg3),
-    );
     // Reset status so the next SIGTRAP | 0x80 is a syscall entry.
     stage.tracee.set_status(0);
     // Registers are never restored at this stage: they were not saved.
