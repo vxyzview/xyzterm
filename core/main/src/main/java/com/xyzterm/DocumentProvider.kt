@@ -15,9 +15,9 @@ import android.util.Log
 import android.webkit.MimeTypeMap
 import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.sandboxHomeDir
-import com.xyzterm.settings.Settings
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
+import com.xyzterm.settings.Settings
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException

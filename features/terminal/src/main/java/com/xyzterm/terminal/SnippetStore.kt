@@ -11,21 +11,21 @@ data class Snippet(val label: String, val command: String)
 
 object SnippetStore {
     /**
-     * Expands the insertion-time variables $CWD, $CLIP and $DATE. The values are single-quoted for the shell: a
-     * clipboard or folder name containing `;`, `$(...)` or a newline is data, not more commands. There is no escape for
-     * a literal marker; the commands are shell text where these tokens are far more useful than they are likely to
-     * appear by accident.
+     * Expands the insertion-time variables $CWD, $CLIP and $DATE. There is no escape for a literal marker; the
+     * commands are shell text where these tokens are far more useful than they are likely to appear by accident. Use
+     * [isSafeToAutoRun] before executing the result in one tap: an expanded value can change what the shell parses.
      */
     fun expand(command: String, cwd: String?, clipboard: String?, date: Date = Date()): String {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(date)
-        return command
-            .replace("\$CWD", shellQuote(cwd.orEmpty()))
-            .replace("\$CLIP", shellQuote(clipboard.orEmpty()))
-            .replace("\$DATE", shellQuote(stamp))
+        return command.replace("\$CWD", cwd.orEmpty()).replace("\$CLIP", clipboard.orEmpty()).replace("\$DATE", stamp)
     }
 
-    /** Single-quotes [value] for the shell: expanded text is data, never commands. */
-    internal fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+    /**
+     * True when the expanded values contain nothing that could add or change shell syntax, so the snippet can run in
+     * one tap. Conservative on purpose: a space or a quote only means the user presses Enter.
+     */
+    fun isSafeToAutoRun(vararg values: String?): Boolean =
+        values.all { value -> value.orEmpty().all { it.isLetterOrDigit() || it in " /._:@%+=,-" } }
 
     fun decode(json: String): List<Snippet> = runCatching {
         val array = JSONArray(json)

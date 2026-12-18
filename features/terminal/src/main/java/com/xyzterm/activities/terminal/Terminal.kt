@@ -176,7 +176,6 @@ class Terminal : AppCompatActivity() {
         val command = pendingCommand
         if (command != null && terminalView.get()?.mTermSession != null) {
             runPendingCommand(command)
-            return
         }
         handleIntent(intent)
     }

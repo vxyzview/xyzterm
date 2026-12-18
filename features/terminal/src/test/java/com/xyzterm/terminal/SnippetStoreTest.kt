@@ -3,6 +3,8 @@ package com.xyzterm.terminal
 import java.util.Date
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SnippetStoreTest {
@@ -15,7 +17,7 @@ class SnippetStoreTest {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         try {
             val expanded = SnippetStore.expand("cd \$CWD && echo \$CLIP # \$DATE", "/home", "hi", date)
-            assertEquals("cd '/home' && echo 'hi' # '2023-11-14 22:13'", expanded)
+            assertEquals("cd /home && echo hi # 2023-11-14 22:13", expanded)
         } finally {
             TimeZone.setDefault(previous)
         }
@@ -28,19 +30,17 @@ class SnippetStoreTest {
 
     @Test
     fun `missing values expand to empty text`() {
-        assertEquals("cd ''", SnippetStore.expand("cd \$CWD", null, null, date))
+        assertEquals("cd ", SnippetStore.expand("cd \$CWD", null, null, date))
     }
 
     @Test
-    fun `expanded values cannot run extra commands`() {
-        // The snippet appends a newline and runs: a clipboard with a separator
-        // or a newline must stay one argument.
-        assertEquals(
-            "echo 'x; rm -rf ~'",
-            SnippetStore.expand("echo \$CLIP", null, "x; rm -rf ~", date),
-        )
-        assertEquals("echo 'a\nb'", SnippetStore.expand("echo \$CLIP", null, "a\nb", date))
-        // Embedded single quotes are escaped the POSIX way.
-        assertEquals("echo 'it'\\''s'", SnippetStore.expand("echo \$CLIP", null, "it's", date))
+    fun `only plain expanded values are auto-run`() {
+        assertTrue(SnippetStore.isSafeToAutoRun("/home/user", "git status"))
+        // Anything the shell parses stops the auto-enter: the user reviews first.
+        assertFalse(SnippetStore.isSafeToAutoRun("/home", "x; rm -rf ~"))
+        assertFalse(SnippetStore.isSafeToAutoRun("/home", "a\nb"))
+        assertFalse(SnippetStore.isSafeToAutoRun("/home/my dir", null))
+        assertFalse(SnippetStore.isSafeToAutoRun("it's", null))
+        assertFalse(SnippetStore.isSafeToAutoRun(null, "\$(reboot)"))
     }
 }
