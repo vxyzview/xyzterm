@@ -1,2 +1,0 @@
-lang = "c"
-entry = ["src/main/cpp/cli/cli.c", "src/main/cpp/cli/proot.c"]

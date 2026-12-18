@@ -52,7 +52,6 @@ dependencies {
     implementation(project(":core:components"))
     implementation(project(":core:resources"))
     implementation(project(":features:terminal:proot"))
-    implementation(project(":features:terminal:link2symlink"))
 
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.documentfile)

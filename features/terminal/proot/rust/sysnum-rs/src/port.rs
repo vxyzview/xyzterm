@@ -100,11 +100,10 @@ mod tests {
 
     /// The PR_<name> index of a sysnums.list entry (see `tables`).
     fn pr(name: &str) -> std::ffi::c_int {
-        let list = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/main/cpp/syscall/sysnums.list"
-        ))
-        .unwrap();
+        // The neutral syscall list the port is generated from; it lived in
+        // the C tree until that was removed.
+        let list =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/sysnums.list")).unwrap();
         let names: Vec<&str> = list
             .lines()
             .filter_map(|line| line.strip_prefix("SYSNUM("))
@@ -141,11 +140,10 @@ mod tests {
 
     #[test]
     fn the_sysnum_enum_matches_the_list() {
-        let list = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/main/cpp/syscall/sysnums.list"
-        ))
-        .unwrap();
+        // The neutral syscall list the port is generated from; it lived in
+        // the C tree until that was removed.
+        let list =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/sysnums.list")).unwrap();
         let names: Vec<&str> = list
             .lines()
             .filter_map(|line| line.strip_prefix("SYSNUM("))

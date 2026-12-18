@@ -118,9 +118,7 @@ fixed address), the **path engine and bindings**, the **syscall enter/exit and
 chain stages**, the **seccomp/SIGSYS handler**, the **ptrace/wait emulation**,
 the **32-on-64 ABI**, and the extensions - fake ids, hidden files, symlink
 size, port switch, kernel compatibility, hard links, SysV IPC, ashmem,
-netlink. Nested proot (proot inside proot) is wired but still being
-stabilized. The C stays in the tree as the reference until the last unit
-passes.
+netlink. The C sources are gone: the Rust is what the Android build ships.
 
 ---
 

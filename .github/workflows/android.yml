@@ -15,14 +15,6 @@ on:
         required: true
         type: boolean
         default: true
-      rust_native:
-        description: 'Build proot from Rust instead of C++'
-        required: true
-        type: choice
-        options:
-          - c
-          - rust
-        default: c
 
 jobs:
   build-release:
@@ -85,7 +77,6 @@ jobs:
           fi
 
       - name: Set up Rust
-        if: ${{ github.event.inputs.rust_native == 'rust' }}
         run: rustup target add aarch64-linux-android armv7-linux-androideabi
 
       - name: Grant execute permission for gradlew
@@ -99,10 +90,10 @@ jobs:
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Run unit tests
-        run: ./gradlew test --no-daemon --warning-mode all -PprootNative=${{ github.event.inputs.rust_native || 'c' }}
+        run: ./gradlew test --no-daemon --warning-mode all
 
       - name: Build with Gradle
-        run: ./gradlew assembleRelease --no-daemon --warning-mode all -PprootNative=${{ github.event.inputs.rust_native || 'c' }}
+        run: ./gradlew assembleRelease --no-daemon --warning-mode all
         env:
           KEYSTORE_FILE: /tmp/xyzterm.keystore
           SIGNING_PROPERTIES_FILE: /tmp/signing.properties
