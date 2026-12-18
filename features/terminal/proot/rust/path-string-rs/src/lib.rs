@@ -30,7 +30,17 @@ pub fn chop_finality(path: &str) -> String {
 /// `Err(-ENAMETOOLONG)` when it does not fit a `PATH_MAX` buffer. `None`
 /// parts are skipped, as the C does.
 pub fn join_paths(paths: &[Option<&str>]) -> Result<String, i32> {
-    let mut result = String::new();
+    let byte_paths: Vec<Option<&[u8]>> = paths.iter().map(|path| path.map(str::as_bytes)).collect();
+    let joined = join_paths_bytes(&byte_paths)?;
+    // The inputs are UTF-8 and joining only copies them, so this cannot fail.
+    String::from_utf8(joined).map_err(|_| -36 /* -ENAMETOOLONG */)
+}
+
+/// Port of `join_paths()` (the variadic C) over byte paths: the same
+/// concatenation and the same `-ENAMETOOLONG` checks as [`join_paths`], for
+/// paths that are not UTF-8. `None` parts are skipped.
+pub fn join_paths_bytes(paths: &[Option<&[u8]>]) -> Result<Vec<u8>, i32> {
+    let mut result: Vec<u8> = Vec::new();
     let mut status = 0;
 
     for path in paths.iter().flatten() {
@@ -38,21 +48,21 @@ pub fn join_paths(paths: &[Option<&str>]) -> Result<String, i32> {
         let length = result.len();
 
         // A new path separator is needed.
-        if length > 0 && !result.ends_with('/') && !path.starts_with('/') {
+        if length > 0 && !result.ends_with(b"/") && !path.starts_with(b"/") {
             if length + path_length + 1 + 1 >= PATH_MAX {
                 status = -36; // -ENAMETOOLONG
                 break;
             }
-            result.push('/');
-            result.push_str(path);
+            result.push(b'/');
+            result.extend_from_slice(path);
         }
         // There are already two path separators.
-        else if length > 0 && result.ends_with('/') && path.starts_with('/') {
+        else if length > 0 && result.ends_with(b"/") && path.starts_with(b"/") {
             if length + path_length - 1 + 1 >= PATH_MAX {
                 status = -36; // -ENAMETOOLONG
                 break;
             }
-            result.push_str(&path[1..]);
+            result.extend_from_slice(&path[1..]);
         }
         // There's already one path separator, or result is empty.
         else {
@@ -60,7 +70,7 @@ pub fn join_paths(paths: &[Option<&str>]) -> Result<String, i32> {
                 status = -36; // -ENAMETOOLONG
                 break;
             }
-            result.push_str(path);
+            result.extend_from_slice(path);
         }
 
         status = 0;
@@ -70,17 +80,6 @@ pub fn join_paths(paths: &[Option<&str>]) -> Result<String, i32> {
         return Err(status);
     }
     Ok(result)
-}
-
-/// Port of `join_paths()` (the variadic C) over byte paths: the same
-/// concatenation and the same `-ENAMETOOLONG` checks as [`join_paths`], for
-/// paths that are not UTF-8. `None` parts are skipped.
-pub fn join_paths_bytes(paths: &[Option<&[u8]>]) -> Result<Vec<u8>, i32> {
-    let paths: Vec<Option<&str>> = paths
-        .iter()
-        .map(|path| path.and_then(|path| std::str::from_utf8(path).ok()))
-        .collect();
-    join_paths(&paths).map(String::into_bytes)
 }
 
 /// Port of `substitute_path_prefix()`: replace the first `old_prefix_length`
