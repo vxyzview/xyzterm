@@ -95,6 +95,17 @@ internal fun virtualKeyBytes(
 class VirtualKeysListener(val session: TerminalSession) : VirtualKeysView.IVirtualKeysView {
 
     override fun onVirtualKeyButtonClick(view: View?, buttonInfo: VirtualKeyButton?, button: Button?) {
+        // Auto-repeat calls this from a ScheduledExecutor (VirtualKeysView):
+        // reading the sticky modifiers mutates the buttons and writes to the
+        // session, so the work belongs on the view's main thread.
+        if (view == null) {
+            handleClick(null, buttonInfo)
+        } else {
+            view.post { handleClick(view, buttonInfo) }
+        }
+    }
+
+    private fun handleClick(view: View?, buttonInfo: VirtualKeyButton?) {
         val key = buttonInfo?.key ?: return
         // The key row is a child of the VirtualKeysView that owns the sticky modifier state. Reading through
         // readSpecialButton(autoSetInActive) consumes the modifiers exactly like the terminal view does for a

@@ -104,6 +104,11 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                     coerced[key] = fixedValue
                                 }
 
+                                // A JSON object without any known setting is
+                                // not a settings backup: refuse it instead of
+                                // wiping everything and reporting success.
+                                require(coerced.isNotEmpty()) { "no known settings in the file" }
+
                                 Preference.clearData()
                                 wiped = true
                                 coerced.forEach { (key, value) -> Preference.put(key, value) }

@@ -15,7 +15,7 @@ class SnippetStoreTest {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         try {
             val expanded = SnippetStore.expand("cd \$CWD && echo \$CLIP # \$DATE", "/home", "hi", date)
-            assertEquals("cd /home && echo hi # 2023-11-14 22:13", expanded)
+            assertEquals("cd '/home' && echo 'hi' # '2023-11-14 22:13'", expanded)
         } finally {
             TimeZone.setDefault(previous)
         }
@@ -28,6 +28,19 @@ class SnippetStoreTest {
 
     @Test
     fun `missing values expand to empty text`() {
-        assertEquals("cd ", SnippetStore.expand("cd \$CWD", null, null, date))
+        assertEquals("cd ''", SnippetStore.expand("cd \$CWD", null, null, date))
+    }
+
+    @Test
+    fun `expanded values cannot run extra commands`() {
+        // The snippet appends a newline and runs: a clipboard with a separator
+        // or a newline must stay one argument.
+        assertEquals(
+            "echo 'x; rm -rf ~'",
+            SnippetStore.expand("echo \$CLIP", null, "x; rm -rf ~", date),
+        )
+        assertEquals("echo 'a\nb'", SnippetStore.expand("echo \$CLIP", null, "a\nb", date))
+        // Embedded single quotes are escaped the POSIX way.
+        assertEquals("echo 'it'\\''s'", SnippetStore.expand("echo \$CLIP", null, "it's", date))
     }
 }
