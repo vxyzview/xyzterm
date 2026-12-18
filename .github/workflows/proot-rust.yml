@@ -173,46 +173,6 @@ jobs:
           features/terminal/proot/rust/android-build.sh "$NDK" "$RUNNER_TEMP/jniLibs" 26
           find "$RUNNER_TEMP/jniLibs" -type f | sort | while read -r f; do echo "$f: $(file -b "$f")"; done
 
-  nested_matrix:
-    name: Nested proot matrix (temporary)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Install Rust
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-      - name: Install the C toolchain
-        run: sudo apt-get update && sudo apt-get install -y cmake gcc libc6-dev
-
-      - name: Build the C proot
-        run: |
-          cmake -S features/terminal/proot/src/main/cpp -B /tmp/cproot -DCMAKE_BUILD_TYPE=Release >/dev/null
-          cmake --build /tmp/cproot -j"$(nproc)" >/dev/null
-          ls -la /tmp/cproot/libproot.so
-
-      - name: Build the Rust proot
-        working-directory: features/terminal/proot/rust/app
-        run: cargo build --locked
-
-      # Does proot-in-proot work at all here, and which side breaks it?
-      # 20 runs per combination, each with a timeout.
-      - name: Run the matrix
-        run: |
-          C=/tmp/cproot/libproot.so
-          R="$GITHUB_WORKSPACE/features/terminal/proot/rust/app/target/debug/proot"
-          for outer in C R; do
-            for inner in C R; do
-              o=${!outer}
-              i=${!inner}
-              fails=0
-              for n in $(seq 1 20); do
-                timeout 20 "$o" -r / "$i" -r / /bin/true >/dev/null 2>&1 || fails=$((fails+1))
-              done
-              echo "$outer -> $inner: $fails/20 failures"
-            done
-          done
-
   rust_anything:
     name: rust-anything units and app replay
     runs-on: ubuntu-latest
