@@ -641,7 +641,7 @@ pub fn handle_tracee_event(
 
                 // If the kernel triggered the seccomp event after we handled
                 // the syscall enter, skip it.
-                if seccomp_event_happens_after_enter_sigtrap() && !tracee.is_in_sysenter() {
+                if !seccomp_event_happens_after_enter_sigtrap() && !tracee.is_in_sysenter() {
                     tracee.restart_how = tracee.last_restart_how;
                     context.note("skipping PTRACE_EVENT_SECCOMP for already handled sysenter");
                     return signal;
@@ -663,7 +663,7 @@ pub fn handle_tracee_event(
                 let flags = context.filtered_sysnum_flags(context.current_sysnum());
 
                 if (flags & context.filter_sysexit()) != 0 || sysexit_necessary {
-                    if seccomp_event_happens_after_enter_sigtrap() {
+                    if !seccomp_event_happens_after_enter_sigtrap() {
                         tracee.restart_how = ptrace::PTRACE_SYSCALL;
                         context.translate_syscall(tracee);
                     }
