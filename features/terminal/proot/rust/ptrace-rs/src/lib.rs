@@ -208,6 +208,7 @@ pub struct RequestOutcome {
 pub const EPERM: i32 = 1;
 pub const ESRCH: i32 = 3;
 pub const EIO: i32 = 5;
+pub const EINVAL: i32 = 22;
 pub const ENOTSUP: i32 = 95;
 
 /// What the request switch needs from the rest of PRoot.
@@ -619,6 +620,13 @@ pub fn translate_ptrace_exit_request(
                         convert_user_regs_struct(true, &mut regs, &mut regs32);
                         regs
                     } else {
+                        // The buffer is hooks.regs_size(): a shorter one cannot
+                        // hold the x86_64 user_regs_struct, and indexing past its
+                        // end would abort proot.
+                        if buffer.len() < USER64_NB_REGS * 8 {
+                            outcome.error = Some(EINVAL);
+                            return outcome;
+                        }
                         let mut regs: UserRegs = [0; USER64_NB_REGS];
                         for (index, reg) in regs.iter_mut().enumerate() {
                             let start = index * 8;
@@ -882,6 +890,7 @@ mod tests {
         killed: Vec<i64>,
         last_poke_data: Option<u64>,
         restart_succeeds: bool,
+        regs_size: usize,
     }
 
     impl PtraceHooks for FakeHooks {
@@ -960,7 +969,7 @@ mod tests {
             self.restart_succeeds
         }
         fn regs_size(&self) -> usize {
-            USER64_NB_REGS * 8
+            self.regs_size
         }
         fn fpregs_size(&self) -> usize {
             27 * 8
@@ -1112,6 +1121,24 @@ mod tests {
             translate_ptrace_exit_setup(&mut hooks, 5, 0, &request, &mut ptracer, &mut ptracee),
             Some(Err(EPERM))
         );
+    }
+
+    #[test]
+    fn setregs_with_a_short_buffer_is_rejected() {
+        // The hooks can report a buffer shorter than the 27 u64 of the x86_64
+        // user_regs_struct (arm64 reports 68 bytes today): parsing must not
+        // index past its end.
+        let mut hooks = FakeHooks {
+            regs_size: 17 * 4,
+            read: vec![0u8; 17 * 4],
+            ..FakeHooks::default()
+        };
+        let request = Request::from_args(request::SETREGS, 42, 0x100, 0x200, false);
+        let mut ptracer = Ptracer::default();
+        let mut ptracee = Ptracee::default();
+        let outcome =
+            translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
+        assert_eq!(outcome.error, Some(EINVAL));
     }
 
     #[test]
