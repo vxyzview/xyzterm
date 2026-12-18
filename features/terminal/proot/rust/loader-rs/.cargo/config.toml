@@ -1,0 +1,4 @@
+# The loader is a fixed-address program: it is mapped at LOADER_ADDRESS and
+# the tracee's entry is inside it, so it must be ET_EXEC, never a PIE.
+[build]
+rustflags = ["-C", "relocation-model=static"]
