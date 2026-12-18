@@ -496,7 +496,7 @@ pub fn handle_seccomp_event_common_with_names(
             apply_rewrite(context, state, name, target, on_arch_x86);
         }
         (_, Rewrite::Emulated) => {
-            emulate(context, state, name, on_arch_x86);
+            emulate(context, state, name, on_arch_x86, names);
         }
     }
 
@@ -706,6 +706,7 @@ fn emulate(
     state: &mut SeccompRewriteState,
     name: &str,
     on_arch_x86: bool,
+    names: &dyn SysnumNames,
 ) {
     match name {
         "openat2" => {
@@ -743,7 +744,7 @@ fn emulate(
             }
 
             // set_sysnum(tracee, PR_openat);
-            context.set_sysnum(context.peek_reg(Reg::Arg4) as i32 - 1);
+            context.set_sysnum(names.value_of("openat"));
             context.poke_reg(Reg::Arg3, how.flags);
             context.poke_reg(Reg::Arg4, how.mode);
             state.opening_with_openat2 = true;
@@ -867,7 +868,7 @@ fn emulate(
         "utimes" => {
             // utimes(filename, times) -> utimensat(AT_FDCWD, filename,
             // timespecs, 0)
-            context.set_sysnum(context.peek_reg(Reg::Arg4) as i32 - 1);
+            context.set_sysnum(names.value_of("utimensat"));
             if context.peek_reg(Reg::Arg2) != 0 {
                 let mut data = [0u8; 32];
                 let ret = context.read_data(context.peek_reg(Reg::Arg2), &mut data);
@@ -914,7 +915,7 @@ fn emulate(
         "utime" => {
             // utime(filename, times) -> utimensat(AT_FDCWD, filename,
             // timespecs, 0)
-            context.set_sysnum(context.peek_reg(Reg::Arg4) as i32 - 1);
+            context.set_sysnum(names.value_of("utimensat"));
             if context.peek_reg(Reg::Arg2) != 0 {
                 let mut data = [0u8; 16];
                 let ret = context.read_data(context.peek_reg(Reg::Arg2), &mut data);
@@ -977,7 +978,7 @@ fn emulate(
                 set_result_after_seccomp(context, ret as i64 as u64);
                 return;
             }
-            context.set_sysnum(context.peek_reg(Reg::Arg4) as i32 - 1);
+            context.set_sysnum(names.value_of("socketcall"));
             context.poke_reg(Reg::Arg1, SYS_SENDMMSG);
             context.poke_reg(Reg::Arg2, tracee_args);
             restart_syscall_after_seccomp(context, state, on_arch_x86);
@@ -1015,7 +1016,7 @@ fn emulate(
                     return;
                 }
             }
-            context.set_sysnum(context.peek_reg(Reg::Arg4) as i32 - 1);
+            context.set_sysnum(names.value_of("pselect6"));
             context.poke_reg(Reg::Arg5, timespec_arg);
             context.poke_reg(Reg::Arg6, 0);
             restart_syscall_after_seccomp(context, state, on_arch_x86);
@@ -1037,7 +1038,7 @@ fn emulate(
                     return;
                 }
             }
-            context.set_sysnum(context.peek_reg(Reg::Arg4) as i32 - 1);
+            context.set_sysnum(names.value_of("ppoll"));
             context.poke_reg(Reg::Arg3, timespec_arg);
             context.poke_reg(Reg::Arg4, 0);
             context.poke_reg(Reg::Arg5, 0);
@@ -1072,7 +1073,7 @@ fn emulate(
                 set_result_after_seccomp(context, (-errno::ENOSYS as i64) as u64);
                 return;
             }
-            context.set_sysnum(context.peek_reg(Reg::Arg4) as i32 - 1);
+            context.set_sysnum(names.value_of("ftruncate64"));
             let arg2 = context.peek_reg(Reg::Arg2);
             context.poke_reg(Reg::Arg3, arg2);
             context.poke_reg(Reg::Arg2, 0);
@@ -1420,6 +1421,26 @@ mod tests {
             ip: 0x1010,
             ..FakeContext::default()
         }
+    }
+
+    #[test]
+    fn openat2_restarts_as_openat() {
+        // The how_size argument is not a syscall number: the rewrite must
+        // restart as PR_openat, as the C's set_sysnum(tracee, PR_openat) does.
+        let names = Names;
+        let mut context = simple_context("openat2");
+        let mut state = SeccompRewriteState::default();
+        emulate(&mut context, &mut state, "openat2", false, &names);
+        assert_eq!(context.sysnum, names.value_of("openat"));
+    }
+
+    #[test]
+    fn ftruncate_restarts_as_ftruncate64() {
+        let names = Names;
+        let mut context = simple_context("ftruncate").with_arg(Reg::Arg2, 0x1234);
+        let mut state = SeccompRewriteState::default();
+        emulate(&mut context, &mut state, "ftruncate", false, &names);
+        assert_eq!(context.sysnum, names.value_of("ftruncate64"));
     }
 
     #[test]
