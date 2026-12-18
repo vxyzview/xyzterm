@@ -38,6 +38,7 @@ link2symlink-rs = { path = "../link2symlink-rs" }
 path-proc-rs = { path = "../path-proc-rs" }
 path-string-rs = { path = "../path-string-rs" }
 path-temp-rs = { path = "../path-temp-rs" }
+f2fs-bug-rs = { path = "../f2fs-bug-rs" }
 shebang-rs = { path = "../shebang-rs" }
 socket-rs = { path = "../socket-rs" }
 statx-rs = { path = "../statx-rs" }

@@ -24,6 +24,10 @@ pub struct Link2SymlinkFs {
     pub config: Rc<RefCell<Config>>,
     /// The C's statics of `link2symlink.c`.
     pub state: Rc<RefCell<State>>,
+    /// The f2fs case-insensitivity workaround, probed at the first translated
+    /// path (the C's statics in `should_skip_file_access_due_to_f2fs_bug()`),
+    /// shared by every tracee.
+    pub f2fs: Rc<RefCell<Option<f2fs_bug_rs::F2fsWorkaround>>>,
 }
 
 impl Link2SymlinkFs {
@@ -60,20 +64,50 @@ impl Link2SymlinkFs {
         0
     }
 
+    /// `should_skip_file_access_due_to_f2fs_bug(tracee, path)`: the f2fs
+    /// case-insensitivity workaround, probed once (the C's statics).
+    fn skip_due_to_f2fs_bug(&self, path: &[u8], sysnum: Sysnum) -> bool {
+        // The C checks the sysnum before calling the workaround: these
+        // syscalls manipulate the chain names themselves.
+        if matches!(
+            sysnum,
+            Sysnum::unlink
+                | Sysnum::unlinkat
+                | Sysnum::link
+                | Sysnum::linkat
+                | Sysnum::rename
+                | Sysnum::renameat
+                | Sysnum::renameat2
+        ) {
+            return false;
+        }
+        let mut f2fs = self.f2fs.borrow_mut();
+        let workaround = f2fs.get_or_insert_with(|| {
+            let base = path_temp_rs::get_temp_directory();
+            f2fs_bug_rs::F2fsWorkaround::detect(&base).0
+        });
+        if !workaround.is_enabled() {
+            return false;
+        }
+        use std::os::unix::ffi::OsStrExt;
+        f2fs_bug_rs::should_skip_file_access_due_to_f2fs_bug(
+            workaround,
+            std::path::Path::new(std::ffi::OsStr::from_bytes(path)),
+        )
+    }
+
     /// The TRANSLATED_PATH event: the path is rewritten in place when it is
     /// a faked hard link.
     pub fn translated_path(&self, path: &mut String) -> i32 {
         let mut config = self.config.borrow_mut();
         let sysnum = Sysnum::from_number(config.current_sysnum).unwrap_or(Sysnum::void);
+        let skip_due_to_f2fs_bug = self.skip_due_to_f2fs_bug(path.as_bytes(), sysnum);
         let translated = callback::translated_path(
             &mut config,
             &mut self.state.borrow_mut(),
             path.as_bytes(),
             sysnum,
-            // shortcut: the f2fs case-insensitivity workaround is not wired
-            // in this runtime (no probe runs at startup), so no path is
-            // skipped; wire it with the app's F2fsWorkaround.
-            false,
+            skip_due_to_f2fs_bug,
         );
         *path = String::from_utf8_lossy(&translated.path).into_owned();
         if let Some(pending) = translated.pending_link {
@@ -91,6 +125,8 @@ pub struct Link2SymlinkState {
     pub configs: HashMap<i32, Link2SymlinkFs>,
     /// The C's statics, shared by every tracee.
     pub state: Rc<RefCell<State>>,
+    /// The f2fs workaround, shared like the other statics.
+    f2fs: Rc<RefCell<Option<f2fs_bug_rs::F2fsWorkaround>>>,
 }
 
 impl Link2SymlinkState {
@@ -100,6 +136,7 @@ impl Link2SymlinkState {
         let handle = Link2SymlinkFs {
             config: Rc::new(RefCell::new(Config::default())),
             state: Rc::clone(&self.state),
+            f2fs: Rc::clone(&self.f2fs),
         };
         fs.link2symlink = Some(handle.clone());
         self.configs.insert(pid, handle);
@@ -114,6 +151,7 @@ impl Link2SymlinkState {
         let handle = Link2SymlinkFs {
             config: Rc::new(RefCell::new(Config::default())),
             state: Rc::clone(&self.state),
+            f2fs: Rc::clone(&self.f2fs),
         };
         fs.link2symlink = Some(handle.clone());
         self.configs.insert(child, handle);

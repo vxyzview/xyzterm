@@ -186,6 +186,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "f2fs-bug-rs"
+version = "0.1.0"
+
+[[package]]
 name = "fake-id0-rs"
 version = "0.1.0"
 
@@ -364,6 +368,7 @@ dependencies = [
  "execve-enter-rs",
  "execve-exit-rs",
  "extension-rs",
+ "f2fs-bug-rs",
  "fake-id0-rs",
  "fix-symlink-size-rs",
  "heap-rs",
