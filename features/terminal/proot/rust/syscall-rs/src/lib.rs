@@ -117,6 +117,12 @@ pub trait SyscallRegs {
             word
         }
     }
+    /// `get_systrap_size(tracee)`: the size of the trapped instruction, 2 on
+    /// ARM Thumb, the architecture's `SYSTRAP_SIZE` otherwise. `None` when the
+    /// register source has no such notion.
+    fn systrap_size(&self) -> Option<u64> {
+        None
+    }
     /// `get_abi(tracee)`: the ABI of the syscall being translated.
     fn abi(&self) -> abi_rs::Abi;
     /// `tracee->is_aarch32 = is_aarch32_regs(tracee, CURRENT)`, which the

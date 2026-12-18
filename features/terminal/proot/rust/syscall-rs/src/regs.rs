@@ -105,6 +105,10 @@ impl SyscallRegs for TraceeRegs<'_> {
         self.tracee.abi()
     }
 
+    fn systrap_size(&self) -> Option<u64> {
+        Some(self.tracee.bank(RegVersion::Current).get_systrap_size())
+    }
+
     fn update_is_aarch32(&mut self) {
         self.tracee.update_is_aarch32();
     }
