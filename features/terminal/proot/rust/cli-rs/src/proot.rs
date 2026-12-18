@@ -680,12 +680,7 @@ pub fn initialize_exe(state: &mut ProotState, exe: ::core::option::Option<&str>)
             state.config.initial_exe = Some(path);
             0
         }
-        Err((status, guest_path)) => {
-            // DBG: remove after the nested run.
-            eprintln!(
-                "DBG initialize_exe {exe}: status {status} guest_path {guest_path:?} rootfs {:?} cwd {:?}",
-                state.config.rootfs, state.config.cwd
-            );
+        Err(_) => {
             // The C's which() reports the look-up before returning NULL.
             note_exe_not_found(state, exe);
             -1
