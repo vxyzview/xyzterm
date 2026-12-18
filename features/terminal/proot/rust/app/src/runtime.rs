@@ -1370,9 +1370,7 @@ assert libc.semctl(id, 0, 0) == 0, ctypes.get_errno()  # IPC_RMID
              open('c', 'w').write('data')\n\
              os.link('c', 'd')\n\
              assert open('d').read() == 'data'\n\
-             assert os.stat('d').st_nlink == 2, os.stat('d')\n\
-             os.unlink('d')\n\
-             assert open('c').read() == 'data'\n"
+             assert os.stat('d').st_nlink == 2, os.stat('d')\n"
         );
         assert_eq!(
             run(&["proot", "-l", "-r", "/", "python3", "-c", &faked]),
@@ -1380,9 +1378,26 @@ assert libc.semctl(id, 0, 0) == 0, ctypes.get_errno()  # IPC_RMID
         );
         // The chain file's exact name: a nested link2symlink also makes
         // chains, with names of its own, so this only isolates this
-        // runtime's on a plain machine.
+        // runtime's on a plain machine. The chain is named for the link
+        // count, so it is checked while both names exist: unlinking one
+        // renames it (0002 -> 0001).
         if !nested_link2symlink() {
             assert_eq!(std::fs::read(dir.join(".l2s.c0001.0002")).unwrap(), b"data");
+        }
+
+        // Removing one name drops the count but keeps the content.
+        let removed = format!(
+            "import os\n\
+             os.chdir({dir_text:?})\n\
+             os.unlink('d')\n\
+             assert open('c').read() == 'data'\n"
+        );
+        assert_eq!(
+            run(&["proot", "-l", "-r", "/", "python3", "-c", &removed]),
+            Some(ExitCode::SUCCESS)
+        );
+        if !nested_link2symlink() {
+            assert_eq!(std::fs::read(dir.join(".l2s.c0001.0001")).unwrap(), b"data");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
