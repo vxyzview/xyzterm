@@ -189,7 +189,7 @@ jobs:
         run: |
           cmake -S features/terminal/proot/src/main/cpp -B /tmp/cproot -DCMAKE_BUILD_TYPE=Release >/dev/null
           cmake --build /tmp/cproot -j"$(nproc)" >/dev/null
-          ls -la /tmp/cproot/proot
+          ls -la /tmp/cproot/libproot.so
 
       - name: Build the Rust proot
         working-directory: features/terminal/proot/rust/app
@@ -199,7 +199,7 @@ jobs:
       # 20 runs per combination, each with a timeout.
       - name: Run the matrix
         run: |
-          C=/tmp/cproot/proot
+          C=/tmp/cproot/libproot.so
           R="$GITHUB_WORKSPACE/features/terminal/proot/rust/app/target/debug/proot"
           for outer in C R; do
             for inner in C R; do
