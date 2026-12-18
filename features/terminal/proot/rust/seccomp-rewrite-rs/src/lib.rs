@@ -957,6 +957,11 @@ fn emulate(
             restart_syscall_after_seccomp(context, state, on_arch_x86);
         }
         "sendmmsg" => {
+            // The C compiles this case only for x86; elsewhere it is -ENOSYS.
+            if !on_arch_x86 {
+                set_result_after_seccomp(context, (-errno::ENOSYS as i64) as u64);
+                return;
+            }
             // Convert the direct sendmmsg syscall to socketcall: only
             // 32-bit x86, where bionic uses socketcall() for sendmmsg.
             let arg_size = context.sizeof_word();

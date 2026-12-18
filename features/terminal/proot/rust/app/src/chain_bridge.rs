@@ -27,10 +27,9 @@ const REGS: [(ChainReg, Reg); 9] = [
     (ChainReg::InstrPointer, Reg::InstructionPointer),
 ];
 
-/// `get_systrap_size(tracee)` for the host architecture.  The Thumb bit of an
-/// ARM bank (its cpsr, in `regs[16]`) is not reachable through the stage's
-/// register interface, so an AArch32 tracee is assumed to run in ARM state,
-/// where the trap is the full AArch32 word.
+/// `get_systrap_size(tracee)` for the host architecture. The register bank
+/// knows the Thumb bit (see `RegBank::get_systrap_size`), so its answer wins;
+/// the architecture default covers register sources without one.
 fn systrap_size(arch: Arch, regs: &dyn SyscallRegs) -> u64 {
     // The bank knows the Thumb bit (get_systrap_size); the arch default only
     // covers register sources without one.

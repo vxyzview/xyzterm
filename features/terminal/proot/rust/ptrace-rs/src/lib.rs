@@ -624,7 +624,7 @@ pub fn translate_ptrace_exit_request(
                         // hold the x86_64 user_regs_struct, and indexing past its
                         // end would abort proot.
                         if buffer.len() < USER64_NB_REGS * 8 {
-                            outcome.error = Some(EINVAL);
+                            outcome.error = Some(-EINVAL);
                             return outcome;
                         }
                         let mut regs: UserRegs = [0; USER64_NB_REGS];
@@ -798,7 +798,7 @@ pub fn translate_ptrace_exit_request(
                 ));
                 outcome.error = Some(-ENOTSUP);
             }
-            _ => outcome.error = Some(ENOTSUP),
+            _ => outcome.error = Some(-ENOTSUP),
         },
         SET_SYSCALL => {
             match hooks.raw_ptrace(request.request, pid, request.address, request.data) {
@@ -1138,7 +1138,7 @@ mod tests {
         let mut ptracee = Ptracee::default();
         let outcome =
             translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
-        assert_eq!(outcome.error, Some(EINVAL));
+        assert_eq!(outcome.error, Some(-EINVAL));
     }
 
     #[test]
