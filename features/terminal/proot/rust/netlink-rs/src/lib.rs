@@ -20,6 +20,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::rc::Rc;
 
 /// `MAX_FAKE_NETLINK_REPLY`: the size of the buffer PRoot synthesises a fake
@@ -47,18 +48,21 @@ pub trait NetlinkOs {
     /// id, `Err(-1)` when the status can't be read (the C returns -1).
     fn thread_group_id(&mut self, pid: i32) -> Result<i32, i32>;
     /// `socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0)`: the
-    /// descriptor, `Err(-errno)` on failure.
-    fn unix_dgram_socket(&mut self) -> Result<i32, i32>;
+    /// descriptor, `Err(-errno)` on failure. It is owned: dropped (closed)
+    /// when the socket record that holds it goes.
+    fn unix_dgram_socket(&mut self) -> Result<OwnedFd, i32>;
     /// `setsockopt(fd, SOL_SOCKET, SO_PASSCRED, &on, sizeof(on))`.
-    fn set_passcred(&mut self, fd: i32) -> Result<(), i32>;
+    fn set_passcred(&mut self, fd: BorrowedFd<'_>) -> Result<(), i32>;
     /// `bind(fd, address, length)`, the address being an abstract Unix name.
-    fn bind_abstract(&mut self, fd: i32, address: &[u8]) -> Result<(), i32>;
-    /// `close(fd)`.
-    fn close(&mut self, fd: i32);
-    /// `recvmsg(peer, buffer, size, control, MSG_DONTWAIT)`: the datagram
-    /// and the credentials the kernel reports, `Err(-1)` when there is
-    /// none.
-    fn recv_credential(&mut self, peer: i32, buffer: &mut [u8]) -> Result<Option<u32>, i32>;
+    fn bind_abstract(&mut self, fd: BorrowedFd<'_>, address: &[u8]) -> Result<(), i32>;
+    /// `recvmsg(peer, buffer, size, control, MSG_DONTWAIT)`: the uid of the
+    /// sender and the size of the datagram copied in `buffer`, `Err(-1)`
+    /// when there is none.
+    fn recv_credential(
+        &mut self,
+        peer: BorrowedFd<'_>,
+        buffer: &mut [u8],
+    ) -> Result<Option<(u32, usize)>, i32>;
 }
 
 /// A NETLINK_ROUTE socket held by tracees, as far as PRoot emulates
@@ -80,8 +84,8 @@ pub struct NetlinkSocket {
     pub reply_len: usize,
     pub reply_off: usize,
     /// `peer`: socket of PRoot the substitute of a fake socket is connected
-    /// to, -1 if none.
-    pub peer: i32,
+    /// to, none if it isn't. It is owned, as the C's destructor closes it.
+    pub peer: Option<OwnedFd>,
     /// `ack_pending`, `ack_seq`: a request that reconfigures a network
     /// namespace the sender only believes it owns went out on a real
     /// socket, and the sequence number its error has to be turned into an
@@ -93,19 +97,14 @@ pub struct NetlinkSocket {
 impl NetlinkSocket {
     /// An empty socket record, its peer closed, as `talloc_zero()` gives.
     pub fn new() -> NetlinkSocket {
-        NetlinkSocket {
-            peer: -1,
-            ..NetlinkSocket::default()
-        }
+        NetlinkSocket::default()
     }
 
     /// `close_peer()`: close the peer, if any. It is the destructor of the
-    /// record in the C too: the peer lives as long as the socket.
-    fn close_peer<O: NetlinkOs>(&mut self, os: &mut O) {
-        if self.peer >= 0 {
-            os.close(self.peer);
-        }
-        self.peer = -1;
+    /// record in the C too: the peer lives as long as the socket, and the
+    /// owned descriptor is closed when the last reference to the record goes.
+    fn close_peer(&mut self) {
+        self.peer = None;
     }
 }
 
@@ -414,25 +413,20 @@ pub fn open_netlink_peer<O: NetlinkOs>(
     address[..2].copy_from_slice(&AF_UNIX.to_ne_bytes());
     address[OFFSETOF_PATH + 1..].copy_from_slice(name.as_bytes());
 
+    // Dropping `fd` on the error paths closes it, as the C closes it there.
     let fd = os.unix_dgram_socket()?;
-    if let Err(code) = os.set_passcred(fd) {
-        os.close(fd);
-        return Err(code);
-    }
-    if let Err(code) = os.bind_abstract(fd, &address) {
-        os.close(fd);
-        return Err(code);
-    }
+    os.set_passcred(fd.as_fd())?;
+    os.bind_abstract(fd.as_fd(), &address)?;
 
-    netlink.close_peer(os);
-    netlink.peer = fd;
+    netlink.close_peer();
+    netlink.peer = Some(fd);
 
     Ok(address)
 }
 
 /// `close_netlink_peer()`: close the peer of `socket`.
-pub fn close_netlink_peer<O: NetlinkOs>(os: &mut O, socket: &mut NetlinkSocket) {
-    socket.close_peer(os);
+pub fn close_netlink_peer(socket: &mut NetlinkSocket) {
+    socket.close_peer();
 }
 
 /// `read_netlink_peer()`: read in `buffer` the next datagram the tracees
@@ -443,22 +437,15 @@ pub fn read_netlink_peer<O: NetlinkOs>(
     socket: &NetlinkSocket,
     buffer: &mut [u8],
 ) -> Option<usize> {
-    if socket.peer < 0 {
-        return None;
-    }
+    let peer = socket.peer.as_ref()?;
 
     // Any process of the network name-space may send to an abstract
     // address, only the user PRoot runs as speaks for the tracees.
     loop {
-        match os.recv_credential(socket.peer, buffer) {
+        match os.recv_credential(peer.as_fd(), buffer) {
             Err(_) => return None,
             Ok(None) => continue,
-            Ok(Some(uid)) if uid == os.uid() => {
-                // The datagram was copied in buffer: its size is what the
-                // kernel returned, which the trait reports as the buffer
-                // filled.
-                return Some(buffer.len());
-            }
+            Ok(Some((uid, size))) if uid == os.uid() => return Some(size),
             Ok(Some(_)) => continue,
         }
     }
@@ -521,7 +508,8 @@ mod tests {
     struct FakeOs {
         /// Descriptor links by fd: "socket:[inode]", "pipe:[inode]", ...
         links: std::collections::BTreeMap<i32, String>,
-        next_fd: i32,
+        /// The other end of the last socket `unix_dgram_socket()` made.
+        peer: Option<std::os::unix::net::UnixDatagram>,
         bound: Vec<Vec<u8>>,
         sent: std::collections::VecDeque<(u32, Vec<u8>)>,
     }
@@ -539,25 +527,30 @@ mod tests {
         fn thread_group_id(&mut self, pid: i32) -> Result<i32, i32> {
             Ok(pid)
         }
-        fn unix_dgram_socket(&mut self) -> Result<i32, i32> {
-            self.next_fd += 1;
-            Ok(self.next_fd)
+        fn unix_dgram_socket(&mut self) -> Result<OwnedFd, i32> {
+            let (ours, theirs) = std::os::unix::net::UnixDatagram::pair()
+                .map_err(|e| -e.raw_os_error().unwrap_or(1))?;
+            self.peer = Some(theirs);
+            Ok(OwnedFd::from(ours))
         }
-        fn set_passcred(&mut self, _fd: i32) -> Result<(), i32> {
+        fn set_passcred(&mut self, _fd: BorrowedFd<'_>) -> Result<(), i32> {
             Ok(())
         }
-        fn bind_abstract(&mut self, _fd: i32, address: &[u8]) -> Result<(), i32> {
+        fn bind_abstract(&mut self, _fd: BorrowedFd<'_>, address: &[u8]) -> Result<(), i32> {
             self.bound.push(address.to_vec());
             Ok(())
         }
-        fn close(&mut self, _fd: i32) {}
-        fn recv_credential(&mut self, _peer: i32, buffer: &mut [u8]) -> Result<Option<u32>, i32> {
+        fn recv_credential(
+            &mut self,
+            _peer: BorrowedFd<'_>,
+            buffer: &mut [u8],
+        ) -> Result<Option<(u32, usize)>, i32> {
             match self.sent.pop_front() {
                 None => Err(-11), // -EAGAIN
                 Some((uid, data)) => {
                     let length = data.len().min(buffer.len());
                     buffer[..length].copy_from_slice(&data[..length]);
-                    Ok(Some(uid))
+                    Ok(Some((uid, length)))
                 }
             }
         }
@@ -650,7 +643,7 @@ mod tests {
         assert_eq!(&address[..2], &AF_UNIX.to_ne_bytes());
         assert_eq!(address[OFFSETOF_PATH], 0);
         assert_eq!(&address[OFFSETOF_PATH + 1..], b"proot-4242-netlink-0");
-        assert!(socket.peer > 0);
+        assert!(socket.peer.is_some());
         assert_eq!(os.bound, vec![address]);
     }
 
@@ -665,7 +658,7 @@ mod tests {
         os.sent.push_back((1000, b"ours".to_vec()));
         let mut buffer = [0u8; 16];
         let length = read_netlink_peer(&mut os, &socket, &mut buffer).expect("a datagram");
-        assert_eq!(length, 16);
+        assert_eq!(length, 4);
         assert_eq!(&buffer[..4], b"ours");
     }
 

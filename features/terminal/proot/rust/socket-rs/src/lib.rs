@@ -143,6 +143,12 @@ impl SocketTranslator {
         self.pending_bind.as_ref()
     }
 
+    /// `TALLOC_FREE(tracee->recv_name_sizes)`: forget the name sizes noted
+    /// for the exit stage, when the call answered the receive itself.
+    pub fn discard_recv_name_sizes(&mut self) {
+        self.recv_name_sizes = None;
+    }
+
     /// Drop the pending bind, as `TALLOC_FREE(tracee->pending_bind)` does.
     pub fn discard_pending_bind(&mut self) {
         self.pending_bind = None;

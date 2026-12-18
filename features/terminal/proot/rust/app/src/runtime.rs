@@ -94,6 +94,10 @@ pub struct Runtime {
     /// The link2symlink extension (-l): the per-tracee configurations and the
     /// process-wide statics of `extension/link2symlink/link2symlink.c`.
     pub link2symlink: crate::link2symlink_ctx::Link2SymlinkState,
+    /// The AF_NETLINK / NETLINK_ROUTE emulation: the per-tracee descriptor
+    /// tables, the would-be network namespaces and the pending sockets
+    /// (`syscall/netlink_fds.c`, the netlink helpers of `enter.c`).
+    pub netlink: crate::netlink_ctx::NetlinkState,
     /// The command `launch_process()` execs (the C's `tracee->exe`), for the
     /// execve help.
     exe: Option<String>,
@@ -120,6 +124,7 @@ impl Default for Runtime {
             sysvipc: crate::sysvipc_ctx::SysvipcState::default(),
             seccomp_rewrite: std::collections::HashMap::new(),
             link2symlink: crate::link2symlink_ctx::Link2SymlinkState::default(),
+            netlink: crate::netlink_ctx::NetlinkState::default(),
             exe: None,
             chain: Chain::default(),
         }
@@ -127,7 +132,7 @@ impl Default for Runtime {
 }
 
 /// `strerror(errno)` without the standard library's " (os error N)" suffix.
-fn strerror(errno: i32) -> String {
+pub(crate) fn strerror(errno: i32) -> String {
     let text = std::io::Error::from_raw_os_error(errno).to_string();
     text.split(" (os error").next().unwrap_or("").to_string()
 }
@@ -216,6 +221,8 @@ impl StartupHooks for Runtime {
         // Creating it under our own pid is that same tracee.
         let pid = std::process::id() as i32;
         self.tracees.new_tracee(pid);
+        // get_tracee() gives the first tracee its netlink table.
+        self.netlink.create(pid);
         pid
     }
 
@@ -452,6 +459,8 @@ impl StartupHooks for Runtime {
                     config.process.borrow_mut().pgid = child;
                     self.sysvipc.configs.insert(child, config);
                 }
+                // The netlink table of the first tracee follows it too.
+                self.netlink.rename(tracee, child);
                 (0, false)
             }
             Err(errno) => {
@@ -574,6 +583,18 @@ impl EventRuntime for Runtime {
             }
         });
         self.sysvipc.inherit(child, parent, clone_flags);
+
+        // inherit_netlink_fds(): the threads of a process share its
+        // descriptor table (CLONE_FILES), a fork gets a copy of it; either
+        // way both refer to the same sockets, and the child enters the
+        // network namespace its parent asked this clone for.  The child's
+        // first stop may come before the fork event (clone_flags None): it
+        // gets a copy then, replaced by the shared table once the flags are
+        // known.
+        let shared = clone_flags & libc::CLONE_FILES as u64 != 0;
+        if shared || !self.netlink.tables.contains_key(&child) {
+            self.netlink.inherit(child, parent, shared);
+        }
     }
 
     fn tracee_freed(&mut self, pid: i32) {
@@ -590,6 +611,7 @@ impl EventRuntime for Runtime {
         self.sysvipc.configs.remove(&pid);
         self.seccomp_rewrite.remove(&pid);
         self.link2symlink.forget(pid);
+        self.netlink.free(pid);
     }
 
     fn tracee_renamed(&mut self, from: i32, to: i32) {
@@ -623,6 +645,9 @@ impl EventRuntime for Runtime {
             self.seccomp_rewrite.insert(to, state);
         }
         self.link2symlink.rename(from, to);
+        // The thread that execve'd becomes the process the leader was; the
+        // leader's own table is freed with it.
+        self.netlink.rename(from, to);
     }
 
     fn execve_done(&mut self, pid: i32) {
@@ -693,6 +718,7 @@ impl EventRuntime for Runtime {
                 ashmem: &mut self.ashmem,
                 sysvipc: &mut self.sysvipc,
                 link2symlink: &mut self.link2symlink,
+                netlink: &mut self.netlink,
                 kompat,
                 extension_flags,
                 pid,
@@ -799,6 +825,7 @@ impl SyscallHost for Runtime {
             ashmem: &mut self.ashmem,
             sysvipc: &mut self.sysvipc,
             link2symlink: &mut self.link2symlink,
+            netlink: &mut self.netlink,
             tracee,
             regs,
             chain: &mut self.chain,
@@ -838,6 +865,7 @@ impl SyscallHost for Runtime {
             ashmem: &mut self.ashmem,
             sysvipc: &mut self.sysvipc,
             link2symlink: &mut self.link2symlink,
+            netlink: &mut self.netlink,
             tracee,
             regs,
             chain: &mut self.chain,
@@ -1027,6 +1055,62 @@ mod tests {
     fn a_forking_guest_runs_through_the_runtime() {
         assert_eq!(
             run(&["proot", "-r", "/", "/bin/sh", "-c", "true & wait"]),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+
+    /// The netlink descriptor table is created for the first tracee, copied
+    /// at a fork, shared with a thread (CLONE_FILES), and freed with the
+    /// tracee.
+    #[test]
+    fn the_netlink_table_is_created_and_inherited() {
+        use cli_rs::proot::StartupHooks;
+        use live_rs::event_context::EventRuntime;
+
+        let mut runtime = Runtime::default();
+        let pid = runtime.create_first_tracee();
+        assert!(runtime.netlink.tables.contains_key(&pid));
+
+        // fork(2): a table of its own, referring to the same sockets.
+        let child = pid + 1000;
+        EventRuntime::child_attached(&mut runtime, child, pid, Some(0));
+        assert!(runtime.netlink.tables.contains_key(&child));
+        assert!(!std::rc::Rc::ptr_eq(
+            &runtime.netlink.tables[&pid],
+            &runtime.netlink.tables[&child]
+        ));
+
+        // clone(CLONE_FILES): the threads share the kernel's table.
+        let thread = pid + 2000;
+        EventRuntime::child_attached(&mut runtime, thread, pid, Some(libc::CLONE_FILES as u64));
+        assert!(std::rc::Rc::ptr_eq(
+            &runtime.netlink.tables[&pid],
+            &runtime.netlink.tables[&thread]
+        ));
+
+        // The table follows a renamed tracee and goes with a freed one.
+        EventRuntime::tracee_renamed(&mut runtime, thread, pid + 3000);
+        assert!(runtime.netlink.tables.contains_key(&(pid + 3000)));
+        EventRuntime::tracee_freed(&mut runtime, child);
+        assert!(!runtime.netlink.tables.contains_key(&child));
+    }
+
+    /// A guest NETLINK_ROUTE socket is recorded at its exit and used for a
+    /// dump: the socket-family netlink bookkeeping of the runtime.
+    #[test]
+    fn a_guest_netlink_socket_is_tracked() {
+        let script = r#"
+import socket, struct
+s = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, 0)
+s.bind((0, 0))
+# RTM_GETLINK dump: nlmsghdr + ifinfomsg.
+req = struct.pack('=IHHII', 32, 18, 0x301, 1, 0) + b'\0' * 16
+s.send(req)
+data = s.recv(8192)
+assert len(data) > 16, len(data)
+"#;
+        assert_eq!(
+            run(&["proot", "-r", "/", "python3", "-c", script]),
             Some(ExitCode::SUCCESS)
         );
     }

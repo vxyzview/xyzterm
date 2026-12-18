@@ -52,6 +52,8 @@ pub struct ExitStage<'a> {
     pub sysvipc: &'a mut crate::sysvipc_ctx::SysvipcState,
     /// The link2symlink state of the runtime (-l).
     pub link2symlink: &'a mut crate::link2symlink_ctx::Link2SymlinkState,
+    /// The netlink emulation state of the runtime.
+    pub netlink: &'a mut crate::netlink_ctx::NetlinkState,
     /// `tracee->chain`, the chained syscalls (hidden files reissue getdents).
     pub chain: &'a mut Chain,
     /// The extensions of this tracee's list (see [`ExtensionFlags`]).
@@ -1026,6 +1028,9 @@ impl ExitHost for ExitStage<'_> {
     fn socket_exit(&mut self, sysnum: i32) -> i32 {
         use sysnum_rs::sysnum::Sysnum;
         let result = self.syscall_result() as i32;
+        // The C's netlink bookkeeping of the socket family case: record a
+        // new socket, finish a pending connect, ack a namespace reply.
+        let netlink_result = self.netlink_socket_exit(sysnum, result);
         // The socket was bound to a temporary path, see prepare_long_bind().
         if (sysnum == Sysnum::bind as i32 || sysnum == Sysnum::connect as i32)
             && self.sockets.pending_bind().is_some()
@@ -1039,8 +1044,7 @@ impl ExitHost for ExitStage<'_> {
             };
             return self.sockets.finish_socket_bind(&mut memory, result);
         }
-        // The netlink socket bookkeeping is not wired: the kernel's result.
-        result
+        netlink_result
     }
 
     fn translate_socketcall_exit(&mut self, sock_addr: u64, size_addr: u64, max_size: u64) -> i32 {
@@ -1251,7 +1255,9 @@ impl ExecveExitTracee for ExitStage<'_> {
     }
 
     fn unshare_netlink_fds_after_execve(&mut self) {
-        // The netlink descriptors of a tracee are not tracked yet.
+        // The kernel unshared the descriptor table at execve(2) and closed
+        // the close-on-exec descriptors without a close(2) PRoot could see.
+        self.netlink_unshare_after_execve();
     }
 
     fn commit_new_exe(&mut self) {

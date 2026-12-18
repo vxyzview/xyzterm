@@ -300,6 +300,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "netlink-msg-rs"
+version = "0.1.0"
+
+[[package]]
+name = "netlink-rs"
+version = "0.1.0"
+
+[[package]]
 name = "note-rs"
 version = "0.1.0"
 
@@ -380,6 +388,8 @@ dependencies = [
  "load-script-transfer-rs",
  "mem-rs",
  "mountinfo-rs",
+ "netlink-msg-rs",
+ "netlink-rs",
  "note-rs",
  "path-canon-rs",
  "path-proc-rs",

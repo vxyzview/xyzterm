@@ -33,6 +33,8 @@ live-rs = { path = "../live-rs" }
 load-script-transfer-rs = { path = "../load-script-transfer-rs" }
 mem-rs = { path = "../mem-rs" }
 mountinfo-rs = { path = "../mountinfo-rs" }
+netlink-rs = { path = "../netlink-rs" }
+netlink-msg-rs = { path = "../netlink-msg-rs" }
 path-canon-rs = { path = "../path-canon-rs" }
 link2symlink-rs = { path = "../link2symlink-rs" }
 path-proc-rs = { path = "../path-proc-rs" }

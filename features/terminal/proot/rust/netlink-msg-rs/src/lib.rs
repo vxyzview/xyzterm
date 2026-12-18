@@ -996,6 +996,22 @@ impl FakeNetlinkReply {
             self.reply_off = 0;
         }
     }
+
+    /// Adopt a reply pending elsewhere -- the `reply`, `reply_len` and
+    /// `reply_off` fields of the socket in `netlink-rs` -- with `off` bytes
+    /// already consumed.
+    pub fn from_pending(reply: &[u8], off: usize) -> FakeNetlinkReply {
+        FakeNetlinkReply {
+            reply: reply.to_vec(),
+            reply_off: off.min(reply.len()),
+        }
+    }
+
+    /// The pending bytes and the offset consumed so far, for a caller that
+    /// keeps them elsewhere.
+    pub fn into_pending(self) -> (Vec<u8>, usize) {
+        (self.reply, self.reply_off)
+    }
 }
 
 /// Port of `scatter_fake_netlink_reply()`: copy `reply` into the tracee's
@@ -2233,6 +2249,27 @@ mod tests {
         .unwrap();
         assert_eq!(answer.result, off as u64);
         assert_eq!(reply.pending().len(), off);
+    }
+
+    #[test]
+    fn a_pending_reply_moves_between_its_holders() {
+        let mut buf = [0u8; 128];
+        let off = nl_build_error(&mut buf, 0, 128, 1, 1, 0);
+
+        // A caller that keeps the reply in its own fields hands them over
+        // and gets them back, the consumed offset included.
+        let mut reply = FakeNetlinkReply::from_pending(&buf[..off], 0);
+        let datagram = reply.pending().len();
+        reply.consume(datagram);
+        let (bytes, consumed) = reply.into_pending();
+        assert!(bytes.is_empty(), "consuming the whole reply resets it");
+        assert_eq!(consumed, 0);
+
+        // A partially consumed reply keeps its offset.
+        let reply = FakeNetlinkReply::from_pending(&buf[..off], 8);
+        let (bytes, consumed) = reply.into_pending();
+        assert_eq!(bytes, buf[..off].to_vec());
+        assert_eq!(consumed, 8);
     }
 
     #[test]

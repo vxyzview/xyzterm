@@ -44,6 +44,8 @@ pub struct EnterStage<'a> {
     pub sysvipc: &'a mut crate::sysvipc_ctx::SysvipcState,
     /// The link2symlink state of the runtime (-l).
     pub link2symlink: &'a mut crate::link2symlink_ctx::Link2SymlinkState,
+    /// The netlink emulation state of the runtime.
+    pub netlink: &'a mut crate::netlink_ctx::NetlinkState,
     /// The event state of the tracee.
     pub tracee: &'a mut dyn TraceeState,
     /// The registers.
@@ -437,8 +439,11 @@ impl EnterHost for EnterStage<'_> {
 
     fn forget_closed_fd_paths_for_fd(&mut self, fd: i32) {
         self.fs.fd_paths.borrow_mut().forget(self.pid, fd);
-        // No netlink socket is ever substituted in this runtime, so there
-        // is no fake netlink descriptor to forget.
+        // close(2) isn't watched: this is only the shortcut for the stop
+        // PRoot happens to see, so the number isn't reused for an
+        // unrelated file while its netlink socket is still tracked.
+        let tracee = self.netlink.tracee(self.pid);
+        netlink_rs::forget_netlink_fd(&tracee, fd);
     }
 
     fn notify_extensions(&mut self, event: EnterEvent, status: i32) -> i32 {
@@ -697,9 +702,23 @@ impl EnterHost for EnterStage<'_> {
         ) {
             return Some(-38); // -ENOSYS
         }
-        // The remaining specific cases (ptrace, wait, the rest of the
-        // socket family, ...) are not wired yet.
-        None
+        // The socket family's AF_NETLINK emulation (the netlink part of
+        // `syscall/enter.c`'s cases), see `netlink_ctx`.
+        match name {
+            Some("socket") => Some(self.netlink_socket_case()),
+            Some("sendto") => Some(self.netlink_sendto_case()),
+            Some("sendmsg") => Some(self.netlink_sendmsg_case()),
+            Some("sendmmsg") => Some(self.netlink_sendmmsg_case()),
+            Some("recvfrom") => Some(self.netlink_recvfrom_case()),
+            Some("recvmsg") => Some(self.netlink_recvmsg_case()),
+            Some("recvmmsg" | "recvmmsg_time64") => Some(self.netlink_recvmmsg_case()),
+            Some("socketcall") => Some(self.netlink_socketcall_case()),
+            _ => {
+                // The remaining specific cases (ptrace, wait, ...) are not
+                // wired yet.
+                None
+            }
+        }
     }
 
     fn request_sysexit(&mut self) {
@@ -835,9 +854,71 @@ impl EnterHost for EnterStage<'_> {
         let _ = EnterHost::set_sysarg_path(self, b"/dev/null", reg);
     }
 
-    fn note_clone_namespaces(&mut self, _newns: bool, _newnet: bool) {
-        // The registry's clone_stripped_newns/newnet fields are not reachable
-        // from the enter stage yet.
+    fn note_clone_namespaces(&mut self, _newns: bool, newnet: bool) {
+        // A clone(2) that asked for CLONE_NEWNET gets rtnetlink answers for
+        // the namespace it believes it made: the child inherits it at its
+        // attachment (see NetlinkState::inherit).  The CLONE_NEWNS flag's
+        // isolated bindings are not reachable from the enter stage yet.
+        if newnet {
+            self.netlink.clone_stripped_newnet.insert(self.pid);
+        }
+    }
+
+    fn apply_emulated_unshare(&mut self) -> i32 {
+        // unshare(CLONE_NEWNET): the tracee now believes it owns a network
+        // namespace, so its real netlink requests are noted as such.  The
+        // file-system part of the C's apply_emulated_unshare() (unshare_fs)
+        // is not wired here.
+        let flags = self.regs.peek(false, Reg::Arg1);
+        if flags & syscall_enter_rs::CLONE_NEWNET != 0 {
+            self.netlink.fake_netns.insert(self.pid);
+        }
+        0
+    }
+
+    fn fake_netlink_socket(&mut self, fd: i32) -> Option<u32> {
+        self.netlink_fake_socket(fd)
+            .map(|socket| socket.borrow().port_id)
+    }
+
+    fn write_fake_netlink_sockname(
+        &mut self,
+        address: u64,
+        size_address: u64,
+        port_id: u32,
+    ) -> i32 {
+        self.netlink_write_sockname(address, size_address, port_id)
+    }
+
+    fn connect_fake_netlink_socket(&mut self, fd: i32, socketcall: bool) {
+        self.netlink_connect_fake(fd, socketcall);
+    }
+
+    fn maybe_fake_siocgifindex(&mut self, cmd: u64, arg: u64) -> bool {
+        // SIOCGIFINDEX is denied for real interfaces when the caller lacks
+        // CAP_NET_ADMIN (Android), so the index is resolved in the tracer.
+        if arg == 0 {
+            return false;
+        }
+        let name = match EnterHost::read_data(self, arg, netlink_msg_rs::IFNAMSIZ) {
+            Ok(name) => name,
+            Err(_) => return false,
+        };
+        let Some(ifindex) = netlink_msg_rs::maybe_fake_siocgifindex(cmd, &name, |name| {
+            crate::netlink_ctx::interface_index(name)
+        }) else {
+            return false;
+        };
+        // struct ifreq: ifr_name then the union, whose first member is the
+        // index.  Only these two fields are touched: sizeof(struct ifreq)
+        // differs between ABIs.
+        let memory = self.memory();
+        mem_rs::write_data(
+            &memory,
+            arg + netlink_msg_rs::IFNAMSIZ as u64,
+            &ifindex.to_ne_bytes(),
+        )
+        .is_ok()
     }
 
     fn forget_auxv_fd(&mut self, _fd: i32) {
