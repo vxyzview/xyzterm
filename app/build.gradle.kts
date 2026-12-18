@@ -7,8 +7,10 @@ plugins {
 }
 
 // One number to bump per release; each ABI flavor gets a stable offset from it.
-// 1.1.5 shipped 23/24 on another line; never reuse a versionCode.
-private val BASE_VERSION_CODE = 27
+// The versioning restarted at 1.0.0 (the earlier tags and releases were
+// deleted): these versionCodes repeat the old lineage, so installing over an
+// old build needs an uninstall first.
+private val BASE_VERSION_CODE = 1
 
 android {
     namespace = "com.xyzterm.app"
@@ -25,7 +27,7 @@ android {
 
         // versioning
         versionCode = BASE_VERSION_CODE
-        versionName = "1.2.5"
+        versionName = "1.0.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
