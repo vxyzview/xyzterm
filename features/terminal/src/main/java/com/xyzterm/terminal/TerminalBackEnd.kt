@@ -467,12 +467,16 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
     private fun openUrlPrompt(url: String) {
         val activity = Terminal.instance ?: return
         val target = if (url.startsWith("www.")) "https://$url" else url
+        // The URL is the dialog body, not the title: a long one in the title
+        // could not be scrolled and squeezed the buttons off the card. The
+        // body already scrolls, so the whole URL stays reachable.
         dialog(
             activity = activity,
-            title = url,
-            msg = strings.open_url_msg.getString(),
+            title = strings.open_url_msg.getString(),
+            msg = url,
             okText = strings.open.getString(),
             onOk = { activity.openUrl(target) },
+            onCancel = {},
         )
     }
 
