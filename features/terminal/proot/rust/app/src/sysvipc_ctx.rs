@@ -455,7 +455,9 @@ impl VipcHost for SysvipcStage<'_> {
     fn stop_tracee(&mut self) {
         // The tracee the C's wake just visited: the live loop performs the
         // SIGSTOP and sets its sigstop flag.
-        let pid = self.visited_pid.unwrap_or(self.pid);
+        // INFALLIBLE: the crate calls stop_tracee only from wake_tracee, which
+        // for_each_tracee runs for the tracee it just visited.
+        let pid = self.visited_pid.expect("stop_tracee after for_each_tracee");
         self.state.requests.push(ChildRequest::StopTracee { pid });
     }
 }
