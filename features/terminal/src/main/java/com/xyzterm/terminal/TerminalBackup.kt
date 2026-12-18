@@ -18,6 +18,7 @@ import com.xyzterm.utils.getTempDir
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -352,11 +353,31 @@ object TerminalBackup {
                 // escape the extracted root. The real rootfs legitimately contains
                 // many `..` links and guest-absolute links, so validate the target
                 // text the same way the installer does instead of resolving it on
-                // the host filesystem.
+                // the host filesystem. Hard links are made through the host path and
+                // are not readable from the listing: a file whose link count exceeds
+                // the number of its names inside staging is also linked outside.
                 val stagingPath = staging.toPath()
-                val unsafeSymlink = runCatching {
+                val seen = HashMap<Any, Int>()
+                val expectedLinks = HashMap<Any, Int>()
+                val unsafeLink = runCatching {
                     Files.walk(stagingPath).use { paths ->
                         paths.iterator().asSequence().any { path ->
+                            val attributes =
+                                Files.readAttributes(
+                                    path,
+                                    BasicFileAttributes::class.java,
+                                    LinkOption.NOFOLLOW_LINKS,
+                                )
+                            if (!attributes.isDirectory && !attributes.isSymbolicLink) {
+                                val key = attributes.fileKey()
+                                if (key != null) {
+                                    seen.merge(key, 1, Int::plus)
+                                    val nlink =
+                                        runCatching { Files.getAttribute(path, "unix:nlink") as? Int }
+                                            .getOrNull() ?: 1
+                                    expectedLinks[key] = maxOf(expectedLinks[key] ?: 0, nlink)
+                                }
+                            }
                             val guestPath = stagingPath.relativize(path).toString()
                             if (Files.isSymbolicLink(path)) {
                                 // A host-side read of a meta directory would follow an
@@ -370,7 +391,7 @@ object TerminalBackup {
                     }
                 }
                     .getOrDefault(true)
-                if (unsafeSymlink) {
+                if (unsafeLink || expectedLinks.any { (key, nlink) -> nlink > (seen[key] ?: 0) }) {
                     return@withContext "backup contains unsafe symlinks"
                 }
 
@@ -528,11 +549,7 @@ object TerminalBackup {
      */
     private fun validateArchive(archive: File): String? {
         val names =
-            tarListing(archive, "-tzf")
-                ?.lineSequence()
-                ?.filter { it.isNotEmpty() }
-                ?.toList()
-                ?: return "could not read the backup"
+            tarMemberNames(tarListing(archive, "-tzf") ?: return "could not read the backup")
         val verbose = tarListing(archive, "-tvzf") ?: return "could not read the backup"
 
         return unsafeArchiveReason(names, tarLinks(verbose, names))
@@ -572,6 +589,17 @@ object TerminalBackup {
 
 /** One link member of a tar listing. */
 internal data class TarLink(val name: String, val target: String, val hard: Boolean)
+
+/**
+ * Member names from `tar -t`: one per line. Toybox appends `" -> target"` to link lines (GNU does not), so the arrow
+ * and what follows it are not part of the name.
+ */
+internal fun tarMemberNames(listing: String): List<String> =
+    listing
+        .lineSequence()
+        .filter { it.isNotEmpty() }
+        .map { it.substringBefore(" -> ") }
+        .toList()
 
 /**
  * Why this archive listing must not be extracted, or null when it is safe. Member names must stay inside the

@@ -32,6 +32,18 @@ class TarListingTest {
     }
 
     @Test
+    fun `toybox link lines keep only the member name`() {
+        // toybox tar -t prints "name -> target" for links; GNU prints the name only.
+        val listing =
+            """
+            sandbox/var/spool/mail -> ../mail
+            sandbox/etc/passwd
+            """
+                .trimIndent()
+        assertEquals(listOf("sandbox/var/spool/mail", "sandbox/etc/passwd"), tarMemberNames(listing))
+    }
+
+    @Test
     fun `member names must stay inside the extraction root`() {
         assertEquals(
             "backup contains unsafe member names",
