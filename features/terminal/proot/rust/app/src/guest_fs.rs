@@ -625,17 +625,11 @@ impl Host for FsHost<'_> {
     }
 
     fn lstat(&mut self, host_path: &str) -> Result<u32, i32> {
-        let result = lstat_mode(host_path.as_bytes());
-        // DBG: remove after the nested run.
-        eprintln!("DBGW lstat {host_path}: {result:?}");
-        result
+        lstat_mode(host_path.as_bytes())
     }
 
     fn readlink(&mut self, host_path: &str) -> Option<String> {
-        let result = readlink_bytes(host_path.as_bytes());
-        // DBG: remove after the nested run.
-        eprintln!("DBGW readlink {host_path}: {result:?}");
-        result
+        readlink_bytes(host_path.as_bytes())
             .ok()
             .map(|target| String::from_utf8_lossy(&target).into_owned())
     }
