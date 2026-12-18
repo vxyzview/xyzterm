@@ -65,8 +65,12 @@ impl Reg {
 }
 
 /// `SYSTRAP_NUM` (`arch.h`): the register holding the syscall number. On
-/// ARM64 -- the reference target -- it is `SYSARG_NUM`; on x86, x86_64 in
-/// 32-bit mode and ARM EABI it is `SYSARG_RESULT`.
+/// ARM64 and ARM EABI it is `SYSARG_NUM`; on x86 and x86_64 the C redefines it
+/// to `SYSARG_RESULT` (`arch.h`, the `ARCH_X86_64` and `ARCH_X86` sections).
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+pub const SYSTRAP_NUM: Reg = Reg::SysArgResult;
+/// See the x86 variant: ARM keeps the default `SYSARG_NUM`.
+#[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
 pub const SYSTRAP_NUM: Reg = Reg::SysArgNum;
 
 /// The C `RegVersion` (`tracee/tracee.h`): one register bank of the tracee.
