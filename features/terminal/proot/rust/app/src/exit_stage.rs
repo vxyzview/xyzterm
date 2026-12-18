@@ -1295,7 +1295,10 @@ impl ExecveExitTracee for ExitStage<'_> {
             stack_pointer,
             word_size: 8,
             is_32on64: false,
-            is_ptraced: false,
+            // tracee->as_ptracee.ptracer != NULL: another proot traces this
+            // tracee, so it starts the guest with execve (START_TRACED)
+            // instead of branching, and that outer proot handles the exec.
+            is_ptraced: self.tracee.ptracer_of(self.pid).is_some(),
             page_size: {
                 // SAFETY: sysconf(_SC_PAGE_SIZE) reads a constant.
                 let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
