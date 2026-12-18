@@ -667,18 +667,8 @@ impl EventRuntime for Runtime {
 
     fn check_architecture(&mut self, _tracees: &mut Tracees, _pid: i32) {}
 
-    fn handle_ptracee_event(
-        &mut self,
-        _tracees: &mut Tracees,
-        _pid: i32,
-        _tracee_status: i32,
-    ) -> bool {
-        false
-    }
-
     fn handle_seccomp_event(
         &mut self,
-        _tracees: &mut Tracees,
         _extensions: &mut ExtensionRegistry,
         pid: i32,
         tracee: &mut dyn syscall_rs::TraceeState,

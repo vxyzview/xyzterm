@@ -99,7 +99,7 @@ impl Registers {
 }
 
 /// `PTRACE_SYSCALL` from `<sys/ptrace.h>`: stop at the next syscall boundary.
-pub const PTRACE_SYSCALL: i32 = 1;
+pub const PTRACE_SYSCALL: i32 = 24;
 /// `PTRACE_CONT` from `<sys/ptrace.h>`: run until the next signal.
 pub const PTRACE_CONT: i32 = 7;
 

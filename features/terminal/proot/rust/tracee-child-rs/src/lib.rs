@@ -147,8 +147,9 @@ pub trait ChildHooks {
     /// `read_proc_status_ids(pid, ...)`: the (Tgid, PPid, TracerPid) of
     /// /proc/@pid/status, or -1.
     fn read_proc_status_ids(&mut self, pid: i32) -> Result<(i32, i32, i32), i32>;
-    /// `attach_to_ptracer(child, ptracer)`.
-    fn attach_to_ptracer(&mut self, child: i32, ptracer: i32);
+    /// `attach_to_ptracer(child, ptracer)`, then the `PTRACE_O_*` options
+    /// the child inherits from its parent.
+    fn attach_to_ptracer(&mut self, child: i32, ptracer: i32, inherited_options: u64);
     /// `restart_tracee(tracee, signal)`: returns whether to keep it
     /// stopped.
     fn restart_tracee(&mut self, pid: i32, signal: i32) -> bool;
@@ -624,7 +625,21 @@ impl ChildLifecycle {
         } else {
             PTRACE_O_TRACECLONE
         };
-        let _ = ptrace_options;
+        if let Some(ptracer) = parent.ptracer
+            && ((ptrace_options & parent.options) != 0 || (clone_flags & CLONE_PTRACE) != 0)
+        {
+            // All these flags are inheritable, no matter why this child is
+            // being traced.
+            let inherited = parent.options
+                & (PTRACE_O_TRACECLONE
+                    | PTRACE_O_TRACEEXEC
+                    | PTRACE_O_TRACEEXIT
+                    | PTRACE_O_TRACEFORK
+                    | PTRACE_O_TRACESYSGOOD
+                    | PTRACE_O_TRACEVFORK
+                    | PTRACE_O_TRACEVFORKDONE);
+            hooks.attach_to_ptracer(pid, ptracer, inherited);
+        }
 
         // The registry entry is the Tracee the rest of the runtime reads:
         // mirror the lifecycle's fields there (the C keeps one struct).
@@ -765,7 +780,7 @@ mod tests {
         still_traced: bool,
         statuses: BTreeMap<i32, (i32, i32, i32)>,
         tracer: i32,
-        attached: Vec<(i32, i32)>,
+        attached: Vec<(i32, i32, u64)>,
         restarted: Vec<(i32, i32)>,
         released: Vec<i32>,
         inherited: Vec<(i32, i32)>,
@@ -799,8 +814,8 @@ mod tests {
             let (tgid, ppid, _) = self.statuses.get(&pid).copied().ok_or(-1)?;
             Ok((tgid, ppid, self.tracer))
         }
-        fn attach_to_ptracer(&mut self, child: i32, ptracer: i32) {
-            self.attached.push((child, ptracer));
+        fn attach_to_ptracer(&mut self, child: i32, ptracer: i32, inherited_options: u64) {
+            self.attached.push((child, ptracer, inherited_options));
         }
         fn restart_tracee(&mut self, pid: i32, signal: i32) -> bool {
             self.restarted.push((pid, signal));
@@ -894,6 +909,36 @@ mod tests {
         // The child inherits the parent's event state, then is released.
         assert_eq!(hooks.inherited, vec![(200, 100)]);
         assert_eq!(hooks.released, vec![200]);
+    }
+
+    #[test]
+    fn a_child_of_a_ptracee_is_attached_to_its_ptracer() {
+        let mut lifecycle = ChildLifecycle::new();
+        let mut registry = registry_with(&[100]);
+        let parent = registry.get_tracee(None, 100, false).unwrap();
+        // The fork-like event is traced, and the parent is itself traced.
+        parent.ptracer = Some(50);
+        parent.options = PTRACE_O_TRACEFORK | PTRACE_O_TRACEEXEC;
+        let mut hooks = FakeHooks {
+            event_msg: Ok(200),
+            still_traced: true,
+            ..FakeHooks::default()
+        };
+        let mut pending = BTreeMap::new();
+        let mut regs = FakeRegs {
+            sysnum: sysnum::FORK,
+            ..FakeRegs::default()
+        };
+        lifecycle
+            .new_child(&mut hooks, &mut registry, &mut pending, 100, 17, &mut regs)
+            .unwrap();
+
+        // The child becomes a ptracee of the parent's ptracer, with the
+        // inheritable options of the parent.
+        assert_eq!(
+            hooks.attached,
+            vec![(200, 50, PTRACE_O_TRACEFORK | PTRACE_O_TRACEEXEC)]
+        );
     }
 
     #[test]

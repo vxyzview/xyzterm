@@ -24,6 +24,13 @@ pub const WALL: u64 = 0x4000_0000;
 /// `__WCLONE`: wait for the cloned children only.
 pub const WCLONE: u64 = 0x8000_0000;
 
+/// `DOESNT_WAIT`: the ptracer has no wait in progress.
+pub const DOESNT_WAIT: i32 = 0;
+/// `WAITS_IN_KERNEL`: the ptracer's wait went to the kernel.
+pub const WAITS_IN_KERNEL: i32 = 1;
+/// `WAITS_IN_PROOT`: PRoot emulates the ptracer's wait.
+pub const WAITS_IN_PROOT: i32 = 2;
+
 /// `EXPECTED_WAIT_CLONE(wait_options, tracee)`: whether the wait options
 /// accept the event of this tracee.
 pub fn expected_wait_clone(wait_options: u64, is_clone: bool) -> bool {
@@ -64,12 +71,25 @@ pub struct Tracee {
     pub proot_event_value: i32,
     /// `as_ptracee.is_zombie`.
     pub is_zombie: bool,
+    /// `as_ptracee.options`.
+    pub options: u64,
+    /// `as_ptracee.tracing_started`.
+    pub tracing_started: bool,
+    /// `as_ptracee.ignore_syscalls`.
+    pub ignore_syscalls: bool,
+    /// `as_ptracee.ignore_loader_syscalls`.
+    pub ignore_loader_syscalls: bool,
     /// `running`.
     pub running: bool,
     /// `as_ptracer.nb_ptracees`.
     pub nb_ptracees: usize,
     /// `as_ptracer.wait_pid`.
     pub wait_pid: i32,
+    /// `as_ptracer.wait_options`.
+    pub wait_options: u64,
+    /// `as_ptracer.waits_in` ([`DOESNT_WAIT`], [`WAITS_IN_KERNEL`] or
+    /// [`WAITS_IN_PROOT`]).
+    pub waits_in: i32,
     /// The position of the C's `as_ptracer.zombies` list, for the tracees
     /// that are on it: the zombies come first, and in list order.
     pub zombie: Option<usize>,
@@ -179,6 +199,64 @@ impl Tracees {
     /// All the tracees, in list order.
     pub fn iter(&self) -> impl Iterator<Item = &Tracee> {
         self.entries.iter()
+    }
+
+    /// The tracee of @pid, if any, without the `ctx` flush of
+    /// [`Tracees::get_tracee`] (the callers that have no collector of their
+    /// own: the ptrace emulation reads fields of other tracees).
+    pub fn get(&self, pid: i32) -> Option<&Tracee> {
+        self.entries.iter().find(|tracee| tracee.pid == pid)
+    }
+
+    /// [`Tracees::get`], mutable.
+    pub fn get_mut(&mut self, pid: i32) -> Option<&mut Tracee> {
+        self.entries.iter_mut().find(|tracee| tracee.pid == pid)
+    }
+
+    /// `attach_to_ptracer(ptracee, ptracer)`: the ptracee's tracer state is
+    /// reset (the C's `bzero(&PTRACEE, sizeof(PTRACEE))`) and the tracer now
+    /// counts one more ptracee.
+    pub fn attach_to_ptracer(&mut self, ptracee: i32, ptracer: i32) {
+        if let Some(entry) = self.get_mut(ptracee) {
+            entry.ptracer = Some(ptracer);
+            entry.ptracer_event_pending = false;
+            entry.ptracer_event_value = 0;
+            entry.proot_event_pending = false;
+            entry.proot_event_value = 0;
+            entry.is_zombie = false;
+            entry.options = 0;
+            entry.tracing_started = false;
+            entry.ignore_syscalls = false;
+            entry.ignore_loader_syscalls = false;
+        }
+        if let Some(entry) = self.get_mut(ptracer) {
+            entry.nb_ptracees += 1;
+        }
+    }
+
+    /// `detach_from_ptracer(ptracee)`: unset its tracer and count it out.
+    pub fn detach_from_ptracer(&mut self, ptracee: i32) {
+        let Some(ptracer) = self.get(ptracee).and_then(|tracee| tracee.ptracer) else {
+            return;
+        };
+        if let Some(entry) = self.get_mut(ptracee) {
+            entry.ptracer = None;
+        }
+        if let Some(entry) = self.get_mut(ptracer) {
+            debug_assert!(entry.nb_ptracees > 0);
+            entry.nb_ptracees = entry.nb_ptracees.saturating_sub(1);
+        }
+    }
+
+    /// `TALLOC_FREE(zombie)`: a zombie whose death was notified is gone, with
+    /// no wake-up of its ptracer (it is the one being answered).
+    pub fn free_zombie(&mut self, pid: i32) {
+        let ptracer = self.get(pid).and_then(|tracee| tracee.ptracer);
+        self.detach_from_ptracer(pid);
+        if let Some(index) = self.entries.iter().position(|tracee| tracee.pid == pid) {
+            self.entries.remove(index);
+        }
+        self.renumber_zombies(ptracer);
     }
 
     /// How many tracees are registered.
@@ -310,9 +388,18 @@ impl Tracees {
 
             // Its tracees are now free.
             if tracee.ptracer == Some(pid) {
+                // The C restarts the ptracee with its pending event before
+                // the bzero; the registry only has the state, the runtime
+                // does the restart (it keeps the tracee's event state).
                 tracee.ptracer = None;
                 tracee.proot_event_pending = false;
+                tracee.proot_event_value = 0;
                 tracee.ptracer_event_pending = false;
+                tracee.ptracer_event_value = 0;
+                tracee.options = 0;
+                tracee.tracing_started = false;
+                tracee.ignore_syscalls = false;
+                tracee.ignore_loader_syscalls = false;
             }
         }
         // The zombie list is a per-ptracer list of the registry: renumber
@@ -347,11 +434,8 @@ impl Tracees {
             let position = self.next_zombie;
             self.next_zombie += 1;
             zombie.zombie = Some(position);
-            if let Some(ptracer_entry) =
-                self.entries.iter_mut().find(|tracee| tracee.pid == ptracer)
-            {
-                ptracer_entry.nb_ptracees += 1;
-            }
+            // The C detaches the ptracee then attaches the zombie to the same
+            // ptracer: the count is unchanged.
             self.entries.push(zombie.clone());
             return Some(RemovedTracee {
                 removed,
@@ -482,6 +566,74 @@ impl Tracees {
         self.get_ptracee(ptracer, pid, false, false, wait_options)
             .is_some()
     }
+
+    /// The list part of `update_wait_status(ptracer, ptracee)` (`ptrace/wait.c`):
+    /// update the pid & wait status of @ptracer's wait(2) for @ptracee.
+    ///
+    /// The register and memory side (restarting the original syscall, poking
+    /// the event at `SYSARG_2`) is the caller's, which owns the ptracer's
+    /// registers.
+    pub fn update_wait_status(&mut self, ptracer: i32, ptracee: i32) -> WaitStatusUpdate {
+        let (event, parent) = match self.get(ptracee) {
+            Some(tracee) => (tracee.ptracer_event_value, tracee.parent),
+            None => (0, None),
+        };
+
+        // Special case: the Linux kernel reports the terminating event
+        // issued by a process to both its parent and its tracer, except
+        // when they are the same.  In this case the kernel reports the
+        // terminating event only once to the tracing parent...
+        if parent == Some(ptracer) && (wifexited(event) || wifsignaled(event)) {
+            // ... So hide this terminating event from the tracer and make
+            // the second one appear to the parent.  This ensures the exit
+            // status is collected from the kernel's point of view.
+            self.detach_from_ptracer(ptracee);
+            if self
+                .get(ptracee)
+                .map(|tracee| tracee.is_zombie)
+                .unwrap_or(false)
+            {
+                self.free_zombie(ptracee);
+            }
+            return WaitStatusUpdate::RestartOriginal;
+        }
+
+        WaitStatusUpdate::Poke {
+            value: event,
+            pid: ptracee,
+        }
+    }
+
+    /// The rest of `update_wait_status()`, once the event was poked: it is
+    /// not pending anymore and a notified zombie can rest in peace.
+    pub fn finish_wait_status(&mut self, ptracee: i32) {
+        if let Some(tracee) = self.get_mut(ptracee) {
+            tracee.ptracer_event_pending = false;
+        }
+        if self
+            .get(ptracee)
+            .map(|tracee| tracee.is_zombie)
+            .unwrap_or(false)
+        {
+            self.free_zombie(ptracee);
+        }
+    }
+}
+
+/// What [`Tracees::update_wait_status`] leaves to its caller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WaitStatusUpdate {
+    /// The ptracer's original syscall must be restarted (as a chained
+    /// syscall); the C returns 0.
+    RestartOriginal,
+    /// The value to poke at the ptracer's `SYSARG_2` address, when it is not
+    /// 0, then [`Tracees::finish_wait_status`]: the C returns @pid.
+    Poke {
+        /// `PTRACEE.event4.ptracer.value`.
+        value: i32,
+        /// The ptracee's pid.
+        pid: i32,
+    },
 }
 
 /// What [`Tracees::remove`] left to do after unlinking a tracee.
@@ -644,11 +796,12 @@ mod tests {
         let ptracee = tracees.new_tracee(2);
         ptracee.ptracer = Some(1);
         ptracee.ptracer_event_pending = true;
-        // WIFEXITED(9.
+        // WIFEXITED(9).
         ptracee.ptracer_event_value = 9 << 8;
-        tracees.get_tracee(None, 1, false).unwrap().nb_ptracees = 0;
+        tracees.get_tracee(None, 1, false).unwrap().nb_ptracees = 1;
 
-        // The zombie is found by its former pid, first, and is still counted.
+        // The zombie replaces the ptracee: found by its former pid, first,
+        // and still counted (the C detaches then re-attaches it).
         let removed = tracees.remove(2).unwrap();
         let zombie = removed.zombie.unwrap();
         assert!(zombie.is_zombie);
@@ -764,5 +917,51 @@ mod tests {
         let status = "Name:\tcat\nTgid:\t42\nPid:\t43\nPPid:\t1\nTracerPid:\t7\n";
         assert_eq!(read_proc_status_ids(status), Ok((42, 1, 7)));
         assert_eq!(read_proc_status_ids("Name:\tcat\n"), Err(-1));
+    }
+
+    #[test]
+    fn attach_resets_the_ptracee_and_counts_it() {
+        let mut tracees = Tracees::new();
+        tracees.new_tracee(1);
+        let ptracee = tracees.new_tracee(2);
+        ptracee.options = 0xff;
+        ptracee.tracing_started = true;
+        ptracee.ignore_syscalls = true;
+        ptracee.proot_event_value = 42;
+
+        tracees.attach_to_ptracer(2, 1);
+        let ptracee = tracees.get(2).unwrap();
+        assert_eq!(ptracee.ptracer, Some(1));
+        // bzero(&PTRACEE): every field is reset.
+        assert_eq!(ptracee.options, 0);
+        assert!(!ptracee.tracing_started);
+        assert!(!ptracee.ignore_syscalls);
+        assert_eq!(ptracee.proot_event_value, 0);
+        assert_eq!(tracees.get(1).unwrap().nb_ptracees, 1);
+
+        tracees.detach_from_ptracer(2);
+        assert_eq!(tracees.get(2).unwrap().ptracer, None);
+        assert_eq!(tracees.get(1).unwrap().nb_ptracees, 0);
+        // Nothing to detach anymore.
+        tracees.detach_from_ptracer(2);
+        assert_eq!(tracees.get(1).unwrap().nb_ptracees, 0);
+    }
+
+    #[test]
+    fn a_notified_zombie_is_freed_without_waking_its_ptracer() {
+        let mut tracees = Tracees::new();
+        tracees.new_tracee(1);
+        tracees.get_mut(1).unwrap().nb_ptracees = 1;
+        tracees.get_mut(1).unwrap().wait_pid = 2;
+        let zombie = tracees.new_tracee(2);
+        zombie.ptracer = Some(1);
+        zombie.is_zombie = true;
+        zombie.zombie = Some(0);
+
+        tracees.free_zombie(2);
+        assert!(tracees.get(2).is_none());
+        assert_eq!(tracees.get(1).unwrap().nb_ptracees, 0);
+        // update_wait_status() does not wake the ptracer it answers.
+        assert_eq!(tracees.get(1).unwrap().wait_pid, 2);
     }
 }

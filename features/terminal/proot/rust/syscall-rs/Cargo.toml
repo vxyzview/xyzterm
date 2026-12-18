@@ -17,6 +17,7 @@ sysnum-rs = { path = "../sysnum-rs" }
 chain-rs = { path = "../chain-rs" }
 reg-rs = { path = "../reg-rs" }
 ptrace-rs = { path = "../ptrace-rs" }
+tracee-registry-rs = { path = "../tracee-registry-rs" }
 
 [profile.release]
 lto = true

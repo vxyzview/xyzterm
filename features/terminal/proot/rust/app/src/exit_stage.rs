@@ -872,19 +872,30 @@ impl ExitHost for ExitStage<'_> {
     }
 
     fn ptrace_exit(&mut self) -> i32 {
-        // Ptrace emulation is not wired: keep the kernel's result.
-        self.syscall_result() as i32
+        // translate_ptrace_exit(): the ptracer's registers and memory are
+        // this stage's, its ptracee is reached with real ptrace(2) calls.
+        crate::ptrace_ctx::translate_ptrace_exit(
+            &mut *self.regs,
+            &mut *self.tracee,
+            self.pid,
+            crate::runtime::HOST_ARCH,
+            &mut *self.chain,
+        )
     }
 
     fn wait_exit(&mut self) -> i32 {
-        // Only reached when wait4(2) is being emulated, which is not wired.
-        self.syscall_result() as i32
+        // translate_wait_exit(): only reached when the wait is emulated.
+        crate::ptrace_ctx::translate_wait_exit(
+            &mut *self.regs,
+            &mut *self.tracee,
+            self.pid,
+            crate::runtime::HOST_ARCH,
+            &mut *self.chain,
+        )
     }
 
     fn waits_in_proot(&self) -> bool {
-        // The tracee's ptracer state is not consulted: the kernel's wait
-        // result is left alone.
-        false
+        self.tracee.waits_in(self.pid) == tracee_registry_rs::WAITS_IN_PROOT
     }
 
     fn setrlimit_exit(&mut self, is_prlimit64: bool) -> i32 {
@@ -1221,10 +1232,7 @@ impl ExecveExitTracee for ExitStage<'_> {
     }
 
     fn is_notification_ptraced_load_done(&self) -> bool {
-        // IS_NOTIFICATION_PTRACED_LOAD_DONE(): only an externally ptraced
-        // tracee has a proot event pending, and the registry's ptracee state
-        // is not reachable from a translation yet.
-        false
+        crate::ptrace_ctx::is_notification_ptraced_load_done(&*self.tracee, &*self.regs, self.pid)
     }
 
     fn pid(&self) -> i32 {
@@ -1232,9 +1240,7 @@ impl ExecveExitTracee for ExitStage<'_> {
     }
 
     fn ptracer_has_trace_exec(&self) -> bool {
-        // as_ptracee.options & PTRACE_O_TRACEEXEC: no externally ptraced
-        // tracee is modelled yet.
-        false
+        crate::ptrace_ctx::ptracer_has_trace_exec(&*self.tracee, self.pid)
     }
 
     fn kill_trap(&mut self) {

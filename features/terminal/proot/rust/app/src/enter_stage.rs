@@ -983,6 +983,29 @@ impl EnterHost for EnterStage<'_> {
         }
     }
 
+    fn ptrace_enter(&mut self) -> i32 {
+        // translate_ptrace_enter(): the ptrace syscall is emulated since it
+        // cannot be nested.
+        crate::ptrace_ctx::translate_ptrace_enter(
+            &mut *self.regs,
+            &mut *self.tracee,
+            self.pid,
+            self.arch,
+            &mut *self.chain,
+        )
+    }
+
+    fn wait_enter(&mut self) -> i32 {
+        // translate_wait_enter(): cancel the wait when it is for a ptracee.
+        crate::ptrace_ctx::translate_wait_enter(
+            &mut *self.regs,
+            &mut *self.tracee,
+            self.pid,
+            self.arch,
+            &mut *self.chain,
+        )
+    }
+
     fn brk_enter(&mut self) {
         self.heap.tracee.abi = 0;
         self.heap.tracee.verbose = 0;
@@ -1256,15 +1279,11 @@ impl execve_enter_rs::InterpHooks for LoadInfoHooks<'_> {
 
 impl execve_enter_rs::ExecuteeEnterTracee for EnterStage<'_> {
     fn is_notification_ptraced_load_done(&self) -> bool {
-        // IS_NOTIFICATION_PTRACED_LOAD_DONE(): the proot event is pending
-        // and is PTRACE_EVENT_EXEC.  Only a tracee ptraced by someone else
-        // has one, and the registry's ptracee state is not reachable from a
-        // translation yet.
-        false
+        crate::ptrace_ctx::is_notification_ptraced_load_done(&*self.tracee, &*self.regs, self.pid)
     }
 
     fn set_ignore_loader_syscalls(&mut self, value: bool) {
-        self.exec.ignore_loader_syscalls = value;
+        self.tracee.set_ignore_loader_syscalls_of(self.pid, value);
     }
 
     fn set_sysnum_void(&mut self) {

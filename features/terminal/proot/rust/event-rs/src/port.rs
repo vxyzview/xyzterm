@@ -1392,15 +1392,17 @@ pub fn restart_tracee(
     true
 }
 
-/// Expected wait options of a ptracee, for [`expected_wait_clone`]: the
-/// `__WALL | __WNOTHREAD` a `waitpid` of a clone needs.
+/// `__WALL`: wait for all the children, whatever their clone flags.
 pub const WALL: u64 = 0x4000_0000;
-pub const WNOTHREAD: u64 = 0x2000_0000;
+/// `__WCLONE`: wait for the cloned children only.
+pub const WCLONE: u64 = 0x8000_0000;
 
-/// `EXPECTED_WAIT_CLONE(options, ptracee)`: the ptracer's wait options
-/// match this ptracee (a clone is not waited for without `__WALL`).
-pub fn expected_wait_clone(options: u64, is_clone: bool) -> bool {
-    !is_clone || (options & (WALL | WNOTHREAD)) == (WALL | WNOTHREAD)
+/// `EXPECTED_WAIT_CLONE(wait_options, tracee)` (`ptrace/wait.h`): the
+/// ptracer's wait options accept this ptracee's event.
+pub fn expected_wait_clone(wait_options: u64, is_clone: bool) -> bool {
+    (wait_options & WALL) != 0
+        || ((wait_options & WCLONE) != 0 && is_clone)
+        || ((wait_options & WCLONE) == 0 && !is_clone)
 }
 
 /// `PTRACEE.event4.*`: an event the ptracee has pending for someone.
@@ -1881,10 +1883,14 @@ mod ptracee_event_tests {
     }
 
     #[test]
-    fn expected_wait_clone_needs_wall_for_clones() {
+    fn expected_wait_clone_follows_the_c_macro() {
+        // A plain child is waited for without options, a clone only with
+        // __WALL or __WCLONE.
         assert!(expected_wait_clone(0, false));
         assert!(!expected_wait_clone(0, true));
-        assert!(expected_wait_clone(WALL | WNOTHREAD, true));
+        assert!(expected_wait_clone(WALL, true));
+        assert!(expected_wait_clone(WCLONE, true));
+        assert!(!expected_wait_clone(WCLONE, false));
     }
 }
 

@@ -7,7 +7,9 @@
 
 use crate::event_context::{ChildRequest, EventRuntime, LiveEventContext};
 use crate::{restart_tracee, wait_any_tracee, LiveRegisterIo, LiveTracee};
-use event_rs::port::{sigstop, EventLoopHooks};
+use event_rs::port::{
+    sigstop, EventLoopHooks, PtraceeEventAction, PtraceeEventContext, PtraceeEventHooks,
+};
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use pipe_shadow_rs::{Clock, PipeOs, PipeShadows, Timespec};
 use reg_rs::{Arch, Reg, RegVersion, RegisterIo, Tracee as RegTracee};
@@ -178,6 +180,10 @@ pub struct LiveEventLoop<R: EventRuntime> {
     pub pending_children: BTreeMap<i32, (u64, u64)>,
     /// `filtered_flags`: the seccomp filter's remembered syscall flags.
     pub filtered_flags: FilteredFlags,
+    /// The operations on other tracees the ptrace emulation queued during a
+    /// translation, run right after it (the C does them inline, on the one
+    /// `Tracee` struct it has).
+    pub ptrace_requests: Vec<syscall_rs::PtraceRequest>,
     /// The app runtime: the operations only the app can decide.
     pub runtime: R,
 }
@@ -195,6 +201,7 @@ impl<R: EventRuntime + Default> Default for LiveEventLoop<R> {
             lifecycle: ChildLifecycle::new(),
             pending_children: BTreeMap::new(),
             filtered_flags: FilteredFlags::default(),
+            ptrace_requests: Vec::new(),
             runtime: R::default(),
         }
     }
@@ -243,12 +250,14 @@ impl<R: EventRuntime> LiveEventLoop<R> {
             ChildRequest::NewChild { pid, clone_flags } => {
                 let mut notes = Vec::new();
                 let mut attached = Vec::new();
+                let mut attached_to_ptracer = Vec::new();
                 {
                     let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
                     let mut hooks = LiveChildHooks {
                         states: &mut self.states,
                         notes: &mut notes,
                         attached: &mut attached,
+                        attached_to_ptracer: &mut attached_to_ptracer,
                     };
                     let mut child_regs = LiveChildRegs {
                         pid,
@@ -269,6 +278,7 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                     let flags = self.attached_clone_flags(child, clone_flags);
                     self.runtime.child_attached(child, parent, Some(flags));
                 }
+                self.apply_attached_to_ptracer(attached_to_ptracer);
                 self.note_all(notes);
             }
             ChildRequest::AdoptHeld => {
@@ -290,11 +300,13 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                 let held = self.held_children();
                 let mut notes = Vec::new();
                 let mut attached = Vec::new();
+                let mut attached_to_ptracer = Vec::new();
                 {
                     let mut hooks = LiveChildHooks {
                         states: &mut self.states,
                         notes: &mut notes,
                         attached: &mut attached,
+                        attached_to_ptracer: &mut attached_to_ptracer,
                     };
                     self.lifecycle.adopt_held_children(
                         &mut hooks,
@@ -308,6 +320,7 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                     let flags = self.attached_clone_flags(child, flags);
                     self.runtime.child_attached(child, parent, Some(flags));
                 }
+                self.apply_attached_to_ptracer(attached_to_ptracer);
                 self.note_all(notes);
             }
             ChildRequest::ResolvePending { pid } => {
@@ -327,11 +340,13 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                 let result = regs.peek_reg(RegVersion::Current, Reg::Result) as i64;
                 let mut notes = Vec::new();
                 let mut attached = Vec::new();
+                let mut attached_to_ptracer = Vec::new();
                 {
                     let mut hooks = LiveChildHooks {
                         states: &mut self.states,
                         notes: &mut notes,
                         attached: &mut attached,
+                        attached_to_ptracer: &mut attached_to_ptracer,
                     };
                     self.lifecycle.resolve_pending_child(
                         &mut hooks,
@@ -346,6 +361,7 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                     let flags = self.attached_clone_flags(child, pending_flags);
                     self.runtime.child_attached(child, parent, Some(flags));
                 }
+                self.apply_attached_to_ptracer(attached_to_ptracer);
                 self.note_all(notes);
             }
             ChildRequest::StopTracee { pid } => {
@@ -413,11 +429,300 @@ impl<R: EventRuntime> LiveEventLoop<R> {
         children
     }
 
+    /// The `attach_to_ptracer()` side effects of a lifecycle operation: the
+    /// child becomes a ptracee of a ptracer, with the `PTRACE_O_*` options it
+    /// inherits from its parent.
+    fn apply_attached_to_ptracer(&mut self, attached: Vec<(i32, i32, u64)>) {
+        for (child, ptracer, inherited_options) in attached {
+            self.tracees.attach_to_ptracer(child, ptracer);
+            if let Some(entry) = self.tracees.get_mut(child) {
+                entry.options |= inherited_options;
+            }
+        }
+    }
+
     /// The notes the lifecycle collected, printed as the C's `note()` would.
     fn note_all(&mut self, notes: Vec<(i32, String)>) {
         for (pid, message) in notes {
             self.runtime.note(pid, &message);
         }
+    }
+
+    /// `restart_tracee(tracee, signal)` (`tracee/event.c`): whether the
+    /// tracee was really restarted (false while it waits for a ptracee, or
+    /// when `signal` is -1).
+    fn restart_tracee_live(&mut self, pid: i32, signal: i32) -> bool {
+        let state = self
+            .states
+            .entry(pid)
+            .or_insert_with(|| TraceeState::new(0));
+        // The registry is authoritative for the process state the C keeps on
+        // the same Tracee: hand its wait_pid to the event state first.
+        if let Some(tracee) = self.tracees.get(pid) {
+            state.event.wait_pid = tracee.wait_pid;
+        }
+        // The ported restart_tracee() decides when and how; this only
+        // issues the ptrace(2) call it asks for.
+        let mut issue = |how: i32, signal: i32| restart_tracee(pid, how, signal);
+        let restarted = event_rs::port::restart_tracee(&mut state.event, signal, &mut issue);
+        let running = state.event.running;
+        if let Some(tracee) = self.tracees.get_mut(pid) {
+            tracee.running = running;
+        }
+        restarted
+    }
+
+    /// The operations on other tracees the ptrace emulation queued, in
+    /// order (the C does them inline).
+    fn drain_ptrace_requests(&mut self) {
+        loop {
+            let requests = std::mem::take(&mut self.ptrace_requests);
+            if requests.is_empty() {
+                return;
+            }
+            for request in requests {
+                self.run_ptrace_request(request);
+            }
+        }
+    }
+
+    /// One queued instruction of the ptrace emulation.
+    fn run_ptrace_request(&mut self, request: syscall_rs::PtraceRequest) {
+        match request {
+            syscall_rs::PtraceRequest::TraceeEvent {
+                ptracee,
+                event,
+                signal,
+                forced_signal,
+                restart_how,
+            } => {
+                // PTRACE_SINGLESTEP/SINGLEBLOCK set it before the event is
+                // handled: handle_tracee_event() must not overwrite it.
+                if let Some(how) = restart_how {
+                    if let Some(state) = self.states.get_mut(&ptracee) {
+                        state.event.restart_how = how;
+                    }
+                }
+                let signal = match event {
+                    Some(event) => self.handle_tracee_event(ptracee, event),
+                    None => signal,
+                };
+                // The restarting signal from the ptracer overrides the
+                // restarting signal from PRoot.
+                let signal = forced_signal.unwrap_or(signal);
+                self.restart_tracee_live(ptracee, signal);
+            }
+            syscall_rs::PtraceRequest::SetSigstop { tracee, sigstop } => {
+                if let Some(state) = self.states.get_mut(&tracee) {
+                    state.event.sigstop = sigstop;
+                }
+            }
+        }
+    }
+
+    /// Port of `bool handle_ptracee_event(Tracee *ptracee, int event)`: the
+    /// ptracee @pid stopped with @tracee_status, and a guest ptracer traces
+    /// it.
+    fn handle_ptracee_event_live(&mut self, pid: i32, tracee_status: i32) -> bool {
+        let Some(ptracer) = self.tracees.get(pid).and_then(|tracee| tracee.ptracer) else {
+            return false;
+        };
+
+        // The PTRACEE fields are copied out of the registry: the hooks below
+        // re-enter the event loop, which owns the tracee list.
+        let (
+            mut event4_proot,
+            mut event4_ptracer,
+            options,
+            ignore_syscalls,
+            ignore_loader_syscalls,
+            mut tracing_started,
+            is_clone,
+        ) = match self.tracees.get(pid) {
+            Some(tracee) => (
+                event_rs::port::Event {
+                    value: tracee.proot_event_value,
+                    pending: tracee.proot_event_pending,
+                },
+                event_rs::port::Event {
+                    value: tracee.ptracer_event_value,
+                    pending: tracee.ptracer_event_pending,
+                },
+                tracee.options,
+                tracee.ignore_syscalls,
+                tracee.ignore_loader_syscalls,
+                tracee.tracing_started,
+                tracee.clone,
+            ),
+            None => (
+                event_rs::port::Event::default(),
+                event_rs::port::Event::default(),
+                0,
+                false,
+                false,
+                false,
+                false,
+            ),
+        };
+        let (wait_pid, wait_options) = match self.tracees.get(ptracer) {
+            Some(tracee) => (tracee.wait_pid, tracee.wait_options),
+            None => (0, 0),
+        };
+        let in_sysexit = !self.state_of(pid).event.is_in_sysenter();
+
+        let mut context = PtraceeEventContext {
+            event4_proot: &mut event4_proot,
+            event4_ptracer: &mut event4_ptracer,
+            options,
+            ignore_syscalls,
+            ignore_loader_syscalls,
+            tracing_started: &mut tracing_started,
+            in_sysexit,
+            ptracee_pid: pid,
+            is_clone,
+            wait_pid,
+            wait_options,
+            ptracer_pid: ptracer,
+        };
+        let (action, proot_handled, ptracer_event_taken) = {
+            let mut hooks = LivePtraceeEventHooks {
+                live: self,
+                ptracer,
+                ptracee: pid,
+                proot_handled: false,
+                ptracer_event_taken: false,
+            };
+            let action =
+                event_rs::port::handle_ptracee_event(&mut context, &mut hooks, tracee_status);
+            (action, hooks.proot_handled, hooks.ptracer_event_taken)
+        };
+
+        // Write the PTRACEE state back: an event PRoot handled is not
+        // pending anymore, one the ptracer was notified about is not either.
+        if let Some(tracee) = self.tracees.get_mut(pid) {
+            tracee.proot_event_value = event4_proot.value;
+            tracee.proot_event_pending = event4_proot.pending && !proot_handled;
+            if !ptracer_event_taken {
+                tracee.ptracer_event_value = event4_ptracer.value;
+                tracee.ptracer_event_pending = event4_ptracer.pending;
+            }
+            tracee.tracing_started = tracing_started;
+        }
+
+        action != PtraceeEventAction::LetThrough
+    }
+}
+
+/// [`PtraceeEventHooks`] over the live event loop: the ported
+/// `handle_ptracee_event()` re-enters it for the ptracee's own event handling
+/// and for the ptracer's wait bookkeeping.
+struct LivePtraceeEventHooks<'a, R: EventRuntime> {
+    /// The whole live state: the hooks re-enter its methods.
+    live: &'a mut LiveEventLoop<R>,
+    /// The pid of the ptracer.
+    ptracer: i32,
+    /// The pid of the ptracee.
+    ptracee: i32,
+    /// Whether PRoot handled the ptracee's event (its event4.proot is then
+    /// cleared, as `handle_tracee_event()` does in the C).
+    proot_handled: bool,
+    /// Whether `update_wait_status()` consumed the ptracee's event4.ptracer.
+    ptracer_event_taken: bool,
+}
+
+impl<R: EventRuntime> PtraceeEventHooks for LivePtraceeEventHooks<'_, R> {
+    fn handle_tracee_event(&mut self, event: i32) -> i32 {
+        self.proot_handled = true;
+        self.live.handle_tracee_event(self.ptracee, event)
+    }
+
+    fn seccomp_event_happens_after_enter_sigtrap(&self) -> bool {
+        event_rs::port::seccomp_event_happens_after_enter_sigtrap()
+    }
+
+    fn restart_tracee(&mut self, signal: i32) -> bool {
+        self.live.restart_tracee_live(self.ptracee, signal)
+    }
+
+    fn kill_ptracer_sigchld(&mut self) {
+        let _ = crate::kill(self.ptracer, libc::SIGCHLD);
+    }
+
+    fn update_wait_status(&mut self) -> Result<i32, i32> {
+        self.ptracer_event_taken = true;
+        let live = &mut *self.live;
+        let ptracer = self.ptracer;
+        let ptracee = self.ptracee;
+        match live.tracees.update_wait_status(ptracer, ptracee) {
+            tracee_registry_rs::WaitStatusUpdate::RestartOriginal => Ok(0),
+            tracee_registry_rs::WaitStatusUpdate::Poke { value, pid } => {
+                let address = live
+                    .regs
+                    .get(&ptracer)
+                    .map(|regs| regs.peek_reg(RegVersion::Original, Reg::Arg2))
+                    .unwrap_or(0);
+                if address != 0 {
+                    let bytes = (value as u32).to_ne_bytes();
+                    crate::write_vm(LiveTracee { pid: ptracer }, address, &bytes)
+                        .map_err(|errno| -errno)?;
+                }
+                // PTRACEE.event4.ptracer.pending = false, and the zombie is
+                // freed, once the ptracer is notified.
+                live.tracees.finish_wait_status(ptracee);
+                Ok(pid)
+            }
+        }
+    }
+
+    fn chain_next_syscall(&mut self) {
+        let arch = self.live.arch.unwrap_or(Arch::X86_64);
+        let ptracer = self.ptracer;
+        let live = &mut *self.live;
+        let state = live
+            .states
+            .entry(ptracer)
+            .or_insert_with(|| TraceeState::new(0));
+        let mut io = LiveRegisterIo::new(LiveTracee { pid: ptracer }, arch);
+        let regs = live
+            .regs
+            .entry(ptracer)
+            .or_insert_with(|| RegTracee::new(arch));
+        let mut regs = syscall_rs::regs::TraceeRegs {
+            tracee: regs,
+            io: &mut io,
+            abi: 0,
+        };
+        let mut state = crate::event_context::EventState::new(
+            ptracer,
+            &mut state.event,
+            &mut live.tracees,
+            &mut live.ptrace_requests,
+        );
+        live.runtime.chain_next_syscall(&mut state, &mut regs);
+    }
+
+    fn poke_sysarg_result(&mut self, status: i32) {
+        if let Some(regs) = self.live.regs.get_mut(&self.ptracer) {
+            regs.poke_reg(Reg::Result, status as i64 as u64);
+        }
+    }
+
+    fn push_regs(&mut self) {
+        let arch = self.live.arch.unwrap_or(Arch::X86_64);
+        if let Some(regs) = self.live.regs.get_mut(&self.ptracer) {
+            let mut io = LiveRegisterIo::new(LiveTracee { pid: self.ptracer }, arch);
+            let _ = io.push_specific_regs(regs, true);
+        }
+    }
+
+    fn clear_wait_pid(&mut self) {
+        if let Some(tracee) = self.live.tracees.get_mut(self.ptracer) {
+            tracee.wait_pid = 0;
+        }
+    }
+
+    fn restart_ptracer(&mut self) -> bool {
+        self.live.restart_tracee_live(self.ptracer, 0)
     }
 }
 
@@ -430,7 +735,22 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
             .filter(|tracee| tracee.terminated)
             .map(|tracee| tracee.pid)
             .collect();
-        self.tracees.free_terminated_tracees();
+        let arch = self.arch.unwrap_or(Arch::X86_64);
+        for pid in &terminated {
+            // TALLOC_FREE(tracee): its destructor may leave a zombie for its
+            // ptracer, or wake it with -ECHILD.
+            let Some(removed) = self.tracees.remove(*pid) else {
+                continue;
+            };
+            if let Some(ptracer) = removed.wake_ptracer() {
+                if let Some(regs) = self.regs.get_mut(&ptracer) {
+                    regs.poke_reg(Reg::Result, event_rs::port::ECHILD as i64 as u64);
+                    let mut io = LiveRegisterIo::new(LiveTracee { pid: ptracer }, arch);
+                    let _ = io.push_specific_regs(regs, true);
+                }
+                self.restart_tracee_live(ptracer, 0);
+            }
+        }
         let alive: Vec<i32> = self.tracees.iter().map(|tracee| tracee.pid).collect();
         self.regs.retain(|pid, _| alive.contains(pid));
         for pid in terminated {
@@ -523,9 +843,8 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
 
     fn handle_ptracee_event(&mut self, pid: i32, tracee_status: i32) -> bool {
         // The ported handle_ptracee_event() decides with the ptracee's event
-        // context; the app runtime owns that state.
-        self.runtime
-            .handle_ptracee_event(&mut self.tracees, pid, tracee_status)
+        // context; the hooks below give it the live tracee tree.
+        self.handle_ptracee_event_live(pid, tracee_status)
     }
 
     fn handle_tracee_event(&mut self, pid: i32, tracee_status: i32) -> i32 {
@@ -578,6 +897,7 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
                 extensions: &mut self.extensions,
                 tracees: &mut self.tracees,
                 child_requests: &mut child_requests,
+                ptrace_requests: &mut self.ptrace_requests,
                 runtime: &mut self.runtime,
             };
             let signal =
@@ -594,27 +914,20 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
             self.run_child_request(request);
         }
 
+        // The ptrace emulation's operations on other tracees, in order.
+        self.drain_ptrace_requests();
+
+        // The C's handle_tracee_event() ends by clearing the ptracee event it
+        // handled (`tracee->as_ptracee.event4.proot.pending = false`).
+        if let Some(tracee) = self.tracees.get_mut(pid) {
+            tracee.proot_event_pending = false;
+        }
+
         signal
     }
 
     fn restart_tracee(&mut self, pid: i32, signal: i32) {
-        let state = self
-            .states
-            .entry(pid)
-            .or_insert_with(|| TraceeState::new(0));
-        // The registry is authoritative for the process state the C keeps on
-        // the same Tracee: hand its wait_pid to the event state first.
-        if let Some(tracee) = self.tracees.get_tracee(None, pid, false) {
-            state.event.wait_pid = tracee.wait_pid;
-        }
-        // The ported restart_tracee() decides when and how; this only
-        // issues the ptrace(2) call it asks for.
-        let mut issue = |how: i32, signal: i32| restart_tracee(pid, how, signal);
-        event_rs::port::restart_tracee(&mut state.event, signal, &mut issue);
-        let running = state.event.running;
-        if let Some(tracee) = self.tracees.get_tracee(None, pid, false) {
-            tracee.running = running;
-        }
+        let _ = self.restart_tracee_live(pid, signal);
     }
 
     fn execve_done(&mut self, pid: i32) {
@@ -630,6 +943,7 @@ struct LiveChildHooks<'a> {
     states: &'a mut std::collections::HashMap<i32, TraceeState>,
     notes: &'a mut Vec<(i32, String)>,
     attached: &'a mut Vec<(i32, i32)>,
+    attached_to_ptracer: &'a mut Vec<(i32, i32, u64)>,
 }
 
 impl ChildHooks for LiveChildHooks<'_> {
@@ -647,8 +961,9 @@ impl ChildHooks for LiveChildHooks<'_> {
         tracee_registry_rs::read_proc_status_ids(&status)
     }
 
-    fn attach_to_ptracer(&mut self, _child: i32, _ptracer: i32) {
-        // The ptracer emulation is not wired in the app runtime yet.
+    fn attach_to_ptracer(&mut self, child: i32, ptracer: i32, inherited_options: u64) {
+        self.attached_to_ptracer
+            .push((child, ptracer, inherited_options));
     }
 
     fn restart_tracee(&mut self, pid: i32, signal: i32) -> bool {
@@ -888,5 +1203,108 @@ mod tests {
         // The handler queued the restart: the syscall stop comes next.
         let state = live.states.get(&4243).expect("the tracee state");
         assert_eq!(state.event.restart_how, ptrace_rs::request::SYSCALL as i32);
+    }
+
+    /// A stop of a ptracee with a ptracer is stored for that ptracer (the
+    /// first signal starts the tracing) and the ptracee is kept stopped.
+    #[test]
+    fn a_ptracee_event_is_reported_to_its_ptracer() {
+        let mut live = LiveEventLoop::<NoopRuntime>::new(Arch::Arm64);
+        live.tracees.new_tracee(10);
+        let ptracee = live.tracees.new_tracee(20);
+        ptracee.ptracer = Some(10);
+
+        let stopped = (libc::SIGSTOP << 8) | 0x7f;
+        assert!(live.handle_ptracee_event(20, stopped));
+
+        let ptracee = live.tracees.get(20).expect("the ptracee");
+        assert!(ptracee.tracing_started);
+        assert!(ptracee.proot_event_pending);
+        assert_eq!(ptracee.proot_event_value, stopped);
+        assert!(ptracee.ptracer_event_pending);
+        assert_eq!(ptracee.ptracer_event_value, stopped);
+    }
+
+    /// When the ptracer is waiting for its ptracee, the event is consumed by
+    /// its wait (the status is poked at SYSARG_2, when set) and the ptracer
+    /// is asked to run again.
+    #[test]
+    fn a_waiting_ptracer_is_answered_its_ptracee_event() {
+        let mut live = LiveEventLoop::<NoopRuntime>::new(Arch::Arm64);
+        live.tracees.new_tracee(10);
+        live.tracees.get_mut(10).expect("the ptracer").wait_pid = 20;
+        live.tracees.get_mut(10).expect("the ptracer").wait_options = 0;
+        live.states.insert(10, TraceeState::new(0));
+        live.states
+            .get_mut(&10)
+            .expect("the ptracer state")
+            .event
+            .restart_how = ptrace_rs::request::SYSCALL as i32;
+        let ptracee = live.tracees.new_tracee(20);
+        ptracee.ptracer = Some(10);
+        ptracee.tracing_started = true;
+
+        let stopped = (libc::SIGSTOP << 8) | 0x7f;
+        let keep_stopped = live.handle_ptracee_event(20, stopped);
+
+        // The ptracer's wait is no longer blocked, and the event was handed
+        // to it (no SYSARG_2 address is cached for it, so nothing is poked).
+        assert_eq!(live.tracees.get(10).expect("the ptracer").wait_pid, 0);
+        assert!(
+            !live
+                .tracees
+                .get(20)
+                .expect("the ptracee")
+                .ptracer_event_pending
+        );
+        // Restarting the ptracer fails on a fake pid, so the C lets the
+        // ptracee go on instead of keeping it stopped.
+        assert!(!keep_stopped);
+    }
+
+    /// The operations queued by a translation run after it: the SIGSTOP
+    /// disposition of a woken ptracer, and a ptracee's pending PRoot event
+    /// with its restart.
+    #[test]
+    fn queued_ptrace_requests_run_after_the_translation() {
+        let mut live = LiveEventLoop::<NoopRuntime>::new(Arch::Arm64);
+        live.tracees.new_tracee(10);
+        live.states.insert(10, TraceeState::new(0));
+
+        live.run_ptrace_request(syscall_rs::PtraceRequest::SetSigstop {
+            tracee: 10,
+            sigstop: sigstop::PENDING,
+        });
+        assert_eq!(
+            live.states
+                .get(&10)
+                .expect("the tracee state")
+                .event
+                .sigstop,
+            sigstop::PENDING
+        );
+
+        // The ptracee's event is handled, then it is restarted: on a fake
+        // pid the ptrace(2) restart fails, but the event is cleared.
+        live.tracees.new_tracee(20);
+        live.states.insert(20, TraceeState::new(0));
+        live.tracees
+            .get_mut(20)
+            .expect("the ptracee")
+            .proot_event_pending = true;
+        live.run_ptrace_request(syscall_rs::PtraceRequest::TraceeEvent {
+            ptracee: 20,
+            event: Some((libc::SIGSTOP << 8) | 0x7f),
+            signal: 0,
+            forced_signal: None,
+            restart_how: None,
+        });
+        assert!(
+            !live
+                .tracees
+                .get(20)
+                .expect("the ptracee")
+                .proot_event_pending
+        );
     }
 }

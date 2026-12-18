@@ -98,6 +98,27 @@ pub enum WaitsIn {
     InProot,
 }
 
+impl WaitsIn {
+    /// The C enum value (`DOESNT_WAIT` 0, `WAITS_IN_KERNEL` 1,
+    /// `WAITS_IN_PROOT` 2).
+    pub fn to_c(self) -> i32 {
+        match self {
+            WaitsIn::DoesntWait => 0,
+            WaitsIn::InKernel => 1,
+            WaitsIn::InProot => 2,
+        }
+    }
+
+    /// From the C enum value, as `tracee->as_ptracer.waits_in` holds it.
+    pub fn from_c(value: i32) -> WaitsIn {
+        match value {
+            1 => WaitsIn::InKernel,
+            2 => WaitsIn::InProot,
+            _ => WaitsIn::DoesntWait,
+        }
+    }
+}
+
 /// The C's `EXPECTED_WAIT_CLONE(wait_options, tracee)` macro: whether the
 /// wait options accept the event of this ptracee.
 ///

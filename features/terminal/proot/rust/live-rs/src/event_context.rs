@@ -46,13 +46,9 @@ pub trait EventRuntime: SyscallHost {
     /// `get_execve_tracee()`: the thread @from became the process @to
     /// (its pid), so the state keyed by the thread moves to the leader.
     fn tracee_renamed(&mut self, from: i32, to: i32);
-    /// `handle_ptracee_event(tracee, tracee_status)`: true to keep stopped.
-    fn handle_ptracee_event(&mut self, tracees: &mut Tracees, pid: i32, tracee_status: i32)
-        -> bool;
     /// `handle_seccomp_event(tracee)`: the signal to deliver.
     fn handle_seccomp_event(
         &mut self,
-        tracees: &mut Tracees,
         extensions: &mut ExtensionRegistry,
         pid: i32,
         tracee: &mut dyn syscall_rs::TraceeState,
@@ -153,57 +149,265 @@ pub struct LiveEventContext<'a, R: EventRuntime> {
     pub tracees: &'a mut Tracees,
     /// The child lifecycle operations the handler asked for.
     pub child_requests: &'a mut Vec<ChildRequest>,
+    /// The operations on other tracees the ptrace emulation queued.
+    pub ptrace_requests: &'a mut Vec<syscall_rs::PtraceRequest>,
     /// The app runtime: the operations only the app can decide.
     pub runtime: &'a mut R,
 }
 
 /// The [`syscall_rs::TraceeState`] of one translation: the event state of the
 /// tracee (the C keeps these fields on the same `Tracee` the syscall stages
-/// get). A local wrapper, since both traits and type are foreign here.
-struct EventState<'a>(&'a mut EventTracee);
+/// get) and the tracee list, where the ptrace emulation reads and writes the
+/// fields of the other tracees.  A local wrapper, since both traits and types
+/// are foreign here.
+pub(crate) struct EventState<'a> {
+    /// The pid of the tracee this translation runs for.
+    pid: i32,
+    /// Its event state.
+    event: &'a mut EventTracee,
+    /// The tracee list (`tracees` in the C).
+    tracees: &'a mut Tracees,
+    /// The operations on other tracees, queued for the event loop.
+    requests: &'a mut Vec<syscall_rs::PtraceRequest>,
+}
+
+impl<'a> EventState<'a> {
+    /// The state of the translation of @pid.
+    pub(crate) fn new(
+        pid: i32,
+        event: &'a mut EventTracee,
+        tracees: &'a mut Tracees,
+        requests: &'a mut Vec<syscall_rs::PtraceRequest>,
+    ) -> Self {
+        EventState {
+            pid,
+            event,
+            tracees,
+            requests,
+        }
+    }
+}
 
 impl syscall_rs::TraceeState for EventState<'_> {
     fn has_exe(&self) -> bool {
-        !self.0.exe_is_null
+        !self.event.exe_is_null
     }
     fn is_enter_stage(&self) -> bool {
-        self.0.is_in_sysenter()
+        self.event.is_in_sysenter()
     }
     fn restart_how(&self) -> i32 {
-        self.0.restart_how
+        self.event.restart_how
     }
     fn set_restart_how(&mut self, how: i32) {
-        self.0.restart_how = how;
+        self.event.restart_how = how;
     }
     fn status(&self) -> i32 {
-        self.0.status as i32
+        self.event.status as i32
     }
     fn set_status(&mut self, status: i32) {
-        self.0.status = status as u64;
+        self.event.status = status as u64;
     }
     fn set_sysexit_pending(&mut self, pending: bool) {
-        self.0.sysexit_pending = pending;
+        self.event.sysexit_pending = pending;
     }
     fn set_restore_original_regs(&mut self, restore: bool) {
-        self.0.restore_original_regs = restore;
+        self.event.restore_original_regs = restore;
     }
     fn restore_original_regs(&self) -> bool {
-        self.0.restore_original_regs
+        self.event.restore_original_regs
     }
     fn restore_original_regs_after_seccomp_event(&self) -> bool {
-        self.0.restore_original_regs_after_seccomp_event
+        self.event.restore_original_regs_after_seccomp_event
     }
     fn set_restore_original_regs_after_seccomp_event(&mut self, restore: bool) {
-        self.0.restore_original_regs_after_seccomp_event = restore;
+        self.event.restore_original_regs_after_seccomp_event = restore;
     }
     fn set_voided_syscall_cancelled(&mut self, cancelled: bool) {
-        self.0.voided_syscall_cancelled = cancelled;
+        self.event.voided_syscall_cancelled = cancelled;
     }
     fn restore_sysarg1_after_sigsys(&self) -> bool {
-        self.0.restore_sysarg1_after_sigsys
+        self.event.restore_sysarg1_after_sigsys
     }
     fn set_restore_sysarg1_after_sigsys(&mut self, restore: bool) {
-        self.0.restore_sysarg1_after_sigsys = restore;
+        self.event.restore_sysarg1_after_sigsys = restore;
+    }
+
+    // The ptrace emulation: the C fields live on the tracee itself.
+
+    fn waits_in(&self, pid: i32) -> i32 {
+        self.tracees
+            .get(pid)
+            .map(|tracee| tracee.waits_in)
+            .unwrap_or(0)
+    }
+    fn set_waits_in(&mut self, pid: i32, waits_in: i32) {
+        if let Some(tracee) = self.tracees.get_mut(pid) {
+            tracee.waits_in = waits_in;
+        }
+    }
+    fn nb_ptracees(&self, pid: i32) -> usize {
+        self.tracees
+            .get(pid)
+            .map(|tracee| tracee.nb_ptracees)
+            .unwrap_or(0)
+    }
+    fn wait_pid(&self, pid: i32) -> i32 {
+        self.tracees
+            .get(pid)
+            .map(|tracee| tracee.wait_pid)
+            .unwrap_or(0)
+    }
+    fn set_wait_pid(&mut self, pid: i32, wait_pid: i32) {
+        if let Some(tracee) = self.tracees.get_mut(pid) {
+            tracee.wait_pid = wait_pid;
+        }
+    }
+    fn wait_options(&self, pid: i32) -> u64 {
+        self.tracees
+            .get(pid)
+            .map(|tracee| tracee.wait_options)
+            .unwrap_or(0)
+    }
+    fn set_wait_options(&mut self, pid: i32, wait_options: u64) {
+        if let Some(tracee) = self.tracees.get_mut(pid) {
+            tracee.wait_options = wait_options;
+        }
+    }
+    fn ptracer_of(&self, pid: i32) -> Option<i32> {
+        self.tracees.get(pid).and_then(|tracee| tracee.ptracer)
+    }
+    fn options_of(&self, pid: i32) -> u64 {
+        self.tracees
+            .get(pid)
+            .map(|tracee| tracee.options)
+            .unwrap_or(0)
+    }
+    fn set_options_of(&mut self, pid: i32, options: u64) {
+        if let Some(tracee) = self.tracees.get_mut(pid) {
+            tracee.options = options;
+        }
+    }
+    fn ignore_syscalls_of(&self, pid: i32) -> bool {
+        self.tracees
+            .get(pid)
+            .map(|tracee| tracee.ignore_syscalls)
+            .unwrap_or(false)
+    }
+    fn set_ignore_syscalls_of(&mut self, pid: i32, ignore: bool) {
+        if let Some(tracee) = self.tracees.get_mut(pid) {
+            tracee.ignore_syscalls = ignore;
+        }
+    }
+    fn ignore_loader_syscalls_of(&self, pid: i32) -> bool {
+        self.tracees
+            .get(pid)
+            .map(|tracee| tracee.ignore_loader_syscalls)
+            .unwrap_or(false)
+    }
+    fn set_ignore_loader_syscalls_of(&mut self, pid: i32, ignore: bool) {
+        if let Some(tracee) = self.tracees.get_mut(pid) {
+            tracee.ignore_loader_syscalls = ignore;
+        }
+    }
+    fn proot_event_of(&self, pid: i32) -> (i32, bool) {
+        self.tracees
+            .get(pid)
+            .map(|tracee| (tracee.proot_event_value, tracee.proot_event_pending))
+            .unwrap_or((0, false))
+    }
+    fn set_proot_event_of(&mut self, pid: i32, value: i32, pending: bool) {
+        if let Some(tracee) = self.tracees.get_mut(pid) {
+            tracee.proot_event_value = value;
+            tracee.proot_event_pending = pending;
+        }
+    }
+    fn ptracer_event_of(&self, pid: i32) -> (i32, bool) {
+        self.tracees
+            .get(pid)
+            .map(|tracee| (tracee.ptracer_event_value, tracee.ptracer_event_pending))
+            .unwrap_or((0, false))
+    }
+    fn set_ptracer_event_of(&mut self, pid: i32, value: i32, pending: bool) {
+        if let Some(tracee) = self.tracees.get_mut(pid) {
+            tracee.ptracer_event_value = value;
+            tracee.ptracer_event_pending = pending;
+        }
+    }
+    fn is_zombie_of(&self, pid: i32) -> bool {
+        self.tracees
+            .get(pid)
+            .map(|tracee| tracee.is_zombie)
+            .unwrap_or(false)
+    }
+    fn disable_seccomp(&mut self, _pid: i32) {
+        // The seccomp state of a tracee is its event state's, not its
+        // registry entry's: the translation runs for this tracee, whose
+        // event state is right here.
+        if self.event.seccomp == event_rs::port::SeccompState::Enabled {
+            self.event.seccomp = event_rs::port::SeccompState::Disabling;
+        }
+    }
+    fn tracee(&self, pid: i32) -> Option<i32> {
+        self.tracees.get(pid).map(|tracee| tracee.pid)
+    }
+    fn tracee_has_no_exe(&self, _pid: i32) -> bool {
+        // The C's `tracee->exe` is PRoot's own notion of a program loaded
+        // for the tracee; the live layer keeps it as a GuestFs state the
+        // tracee list does not carry.  The check only decides a warning, so
+        // assume it has one.
+        false
+    }
+    fn stopped_ptracee(&self, pid: i32, only_with_pevent: bool, wait_options: u64) -> Option<i32> {
+        self.tracees
+            .get_stopped_ptracee(self.pid, pid, only_with_pevent, wait_options)
+            .map(|tracee| tracee.pid)
+    }
+    fn has_ptracees(&self, pid: i32, wait_options: u64) -> bool {
+        self.tracees.has_ptracees(self.pid, pid, wait_options)
+    }
+    fn attach_to_ptracer(&mut self, ptracee: i32, ptracer: i32) {
+        self.tracees.attach_to_ptracer(ptracee, ptracer);
+    }
+    fn detach_from_ptracer(&mut self, ptracee: i32) {
+        self.tracees.detach_from_ptracer(ptracee);
+    }
+    fn free_zombie(&mut self, pid: i32) {
+        self.tracees.free_zombie(pid);
+    }
+    fn parent_of(&self, pid: i32) -> Option<i32> {
+        self.tracees.get(pid).and_then(|tracee| tracee.parent)
+    }
+    fn is_clone(&self, pid: i32) -> bool {
+        self.tracees
+            .get(pid)
+            .map(|tracee| tracee.clone)
+            .unwrap_or(false)
+    }
+    fn kill_stop(&mut self, pid: i32) -> i32 {
+        crate::kill(pid, libc::SIGSTOP)
+    }
+    fn update_wait_status(
+        &mut self,
+        ptracer: i32,
+        ptracee: i32,
+    ) -> Option<tracee_registry_rs::WaitStatusUpdate> {
+        Some(self.tracees.update_wait_status(ptracer, ptracee))
+    }
+    fn finish_wait_status(&mut self, ptracee: i32) {
+        if let Some(tracee) = self.tracees.get_mut(ptracee) {
+            tracee.ptracer_event_pending = false;
+        }
+        if self
+            .tracees
+            .get(ptracee)
+            .map(|tracee| tracee.is_zombie)
+            .unwrap_or(false)
+        {
+            self.tracees.free_zombie(ptracee);
+        }
+    }
+    fn queue_ptrace_request(&mut self, request: syscall_rs::PtraceRequest) {
+        self.requests.push(request);
     }
 }
 
@@ -342,7 +546,12 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
             runtime: self.runtime,
             pid: self.pid,
         };
-        let mut state = EventState(tracee);
+        let mut state = EventState {
+            pid: self.pid,
+            event: tracee,
+            tracees: self.tracees,
+            requests: self.ptrace_requests,
+        };
         translate_syscall_regs(self.regs, &mut io, &mut fetched, 0, &mut state, &mut host);
     }
 
@@ -374,9 +583,11 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
         self.tracees.were_all_tracees_killed()
     }
 
-    fn handle_ptracee_event(&mut self, tracee_status: i32) -> bool {
-        self.runtime
-            .handle_ptracee_event(self.tracees, self.pid, tracee_status)
+    fn handle_ptracee_event(&mut self, _tracee_status: i32) -> bool {
+        // The live loop handles the events of a ptracee in
+        // `LiveEventLoop::handle_ptracee_event()`: it needs the registers and
+        // restart state of the ptracee, which this context does not carry.
+        false
     }
 
     fn notify_extensions_new_status(&mut self, tracee_status: i32) -> bool {
@@ -439,9 +650,14 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
             io: &mut io,
             abi: 0,
         };
-        let mut state = EventState(tracee);
+        let mut state = EventState {
+            pid: self.pid,
+            event: tracee,
+            tracees: self.tracees,
+            requests: self.ptrace_requests,
+        };
         self.runtime
-            .handle_seccomp_event(self.tracees, self.extensions, self.pid, &mut state, regs)
+            .handle_seccomp_event(self.extensions, self.pid, &mut state, regs)
     }
 
     fn sys_seccomp(&self) -> i32 {
@@ -463,7 +679,6 @@ mod tests {
         inner: NoopRuntime,
         notes: Vec<(i32, String)>,
         checked: Vec<i32>,
-        ptracee_events: Vec<(i32, i32)>,
         seccomp_events: Vec<i32>,
     }
 
@@ -535,18 +750,8 @@ mod tests {
         fn execve_done(&mut self, _pid: i32) {}
         fn tracee_freed(&mut self, _pid: i32) {}
         fn tracee_renamed(&mut self, _from: i32, _to: i32) {}
-        fn handle_ptracee_event(
-            &mut self,
-            _tracees: &mut Tracees,
-            pid: i32,
-            tracee_status: i32,
-        ) -> bool {
-            self.ptracee_events.push((pid, tracee_status));
-            false
-        }
         fn handle_seccomp_event(
             &mut self,
-            _tracees: &mut Tracees,
             _extensions: &mut ExtensionRegistry,
             pid: i32,
             _tracee: &mut dyn syscall_rs::TraceeState,
@@ -567,6 +772,7 @@ mod tests {
         tracees: &'a mut Tracees,
         filtered_flags: &'a FilteredFlags,
         child_requests: &'a mut Vec<ChildRequest>,
+        ptrace_requests: &'a mut Vec<syscall_rs::PtraceRequest>,
     ) -> LiveEventContext<'a, RecordingRuntime> {
         LiveEventContext {
             pid: 21,
@@ -578,6 +784,7 @@ mod tests {
             extensions,
             tracees,
             child_requests,
+            ptrace_requests,
             runtime,
         }
     }
@@ -590,6 +797,7 @@ mod tests {
         let mut tracees = Tracees::default();
         let filtered = FilteredFlags::new();
         let mut child_requests = Vec::new();
+        let mut ptrace_requests = Vec::new();
         let ctx = context(
             &mut runtime,
             &mut regs,
@@ -597,6 +805,7 @@ mod tests {
             &mut tracees,
             &filtered,
             &mut child_requests,
+            &mut ptrace_requests,
         );
 
         // The empty bank holds the kernel number 0, which the ABI maps to
@@ -623,6 +832,7 @@ mod tests {
         let mut tracees = Tracees::default();
         let filtered = FilteredFlags::new();
         let mut child_requests = Vec::new();
+        let mut ptrace_requests = Vec::new();
         {
             let mut ctx = context(
                 &mut runtime,
@@ -631,6 +841,7 @@ mod tests {
                 &mut tracees,
                 &filtered,
                 &mut child_requests,
+                &mut ptrace_requests,
             );
             ctx.resolve_pending_child();
             ctx.new_child(0x4000);
@@ -655,7 +866,6 @@ mod tests {
             ]
         );
         assert_eq!(runtime.checked, vec![21]);
-        assert_eq!(runtime.ptracee_events, vec![(21, 0x7f)]);
         assert_eq!(runtime.seccomp_events, vec![21]);
         assert_eq!(runtime.notes, vec![(21, "hello".to_string())]);
     }
@@ -679,6 +889,7 @@ mod tests {
         tracees.new_tracee(21);
         let filtered = FilteredFlags::new();
         let mut child_requests = Vec::new();
+        let mut ptrace_requests = Vec::new();
         {
             let mut ctx = context(
                 &mut runtime,
@@ -687,6 +898,7 @@ mod tests {
                 &mut tracees,
                 &filtered,
                 &mut child_requests,
+                &mut ptrace_requests,
             );
             // The callback claims 0x7f: notify_extensions returned nonzero.
             assert!(!ctx.notify_extensions_new_status(0x7f));

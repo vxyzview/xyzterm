@@ -11,6 +11,7 @@ mod launch;
 mod link2symlink_ctx;
 mod memfd_probe;
 mod netlink_ctx;
+mod ptrace_ctx;
 mod runtime;
 mod seccomp_ctx;
 mod shm_helper;

@@ -55,6 +55,8 @@ kompat-rs = { path = "../kompat-rs" }
 abi-rs = { path = "../abi-rs" }
 note-rs = { path = "../note-rs" }
 path-rs = { path = "../path-rs" }
+ptrace-rs = { path = "../ptrace-rs" }
+ptrace-wait-rs = { path = "../ptrace-wait-rs" }
 
 [workspace]
 

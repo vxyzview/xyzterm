@@ -84,17 +84,8 @@ impl EventRuntime for NoopRuntime {
     fn execve_done(&mut self, _pid: i32) {}
     fn tracee_freed(&mut self, _pid: i32) {}
     fn tracee_renamed(&mut self, _from: i32, _to: i32) {}
-    fn handle_ptracee_event(
-        &mut self,
-        _tracees: &mut Tracees,
-        _pid: i32,
-        _tracee_status: i32,
-    ) -> bool {
-        false
-    }
     fn handle_seccomp_event(
         &mut self,
-        _tracees: &mut Tracees,
         _extensions: &mut ExtensionRegistry,
         _pid: i32,
         _tracee: &mut dyn syscall_rs::TraceeState,

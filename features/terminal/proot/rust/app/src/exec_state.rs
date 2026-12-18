@@ -19,8 +19,6 @@ pub struct ExecState {
     pub load_info: Option<EnterLoadInfo>,
     /// `tracee->skip_proot_loader`: the loader is not used for this exec.
     pub skip_proot_loader: bool,
-    /// `tracee->as_ptracee.ignore_loader_syscalls`.
-    pub ignore_loader_syscalls: bool,
     /// `tracee->seen_execve`.
     pub seen_execve: bool,
     /// `tracee->execfn_addr`: the argv[0] pointer of the initial stack,

@@ -397,6 +397,8 @@ dependencies = [
  "path-string-rs",
  "path-temp-rs",
  "port-switch-rs",
+ "ptrace-rs",
+ "ptrace-wait-rs",
  "reg-rs",
  "rlimit-rs",
  "seccomp-rewrite-rs",
@@ -424,6 +426,10 @@ dependencies = [
 
 [[package]]
 name = "ptrace-user-rs"
+version = "0.1.0"
+
+[[package]]
+name = "ptrace-wait-rs"
 version = "0.1.0"
 
 [[package]]
@@ -511,6 +517,7 @@ dependencies = [
  "ptrace-rs",
  "reg-rs",
  "sysnum-rs",
+ "tracee-registry-rs",
 ]
 
 [[package]]

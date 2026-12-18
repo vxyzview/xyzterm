@@ -137,6 +137,167 @@ pub trait TraceeState {
     fn restore_sysarg1_after_sigsys(&self) -> bool;
     /// Sets `tracee->restore_sysarg1_after_sigsys`.
     fn set_restore_sysarg1_after_sigsys(&mut self, restore: bool);
+
+    // The ptrace emulation (`ptrace/ptrace.c`, `ptrace/wait.c`): the fields
+    // of the C's `Tracee` under `as_ptracer` and `as_ptracee`, and the
+    // operations the C does on the tracee list.  The pid names the tracee, as
+    // the C reaches any of them through its global list: @pid is the one this
+    // translation runs for, or another one (a ptracee).  The default methods
+    // are the zeroed fields of a fresh `Tracee`: a translation that involves
+    // no ptrace sees exactly that.  The live tracee state overrides them all.
+
+    /// `tracee->as_ptracer.waits_in`: `DOESNT_WAIT` (0), `WAITS_IN_KERNEL`
+    /// (1) or `WAITS_IN_PROOT` (2).
+    fn waits_in(&self, _pid: i32) -> i32 {
+        0
+    }
+    /// Sets `as_ptracer.waits_in`.
+    fn set_waits_in(&mut self, _pid: i32, _waits_in: i32) {}
+    /// `as_ptracer.nb_ptracees`.
+    fn nb_ptracees(&self, _pid: i32) -> usize {
+        0
+    }
+    /// `as_ptracer.wait_pid`.
+    fn wait_pid(&self, _pid: i32) -> i32 {
+        0
+    }
+    /// Sets `as_ptracer.wait_pid`.
+    fn set_wait_pid(&mut self, _pid: i32, _wait_pid: i32) {}
+    /// `as_ptracer.wait_options`.
+    fn wait_options(&self, _pid: i32) -> u64 {
+        0
+    }
+    /// Sets `as_ptracer.wait_options`.
+    fn set_wait_options(&mut self, _pid: i32, _wait_options: u64) {}
+    /// `as_ptracee.ptracer`, by pid.
+    fn ptracer_of(&self, _pid: i32) -> Option<i32> {
+        None
+    }
+    /// `as_ptracee.options`.
+    fn options_of(&self, _pid: i32) -> u64 {
+        0
+    }
+    /// Sets `as_ptracee.options`.
+    fn set_options_of(&mut self, _pid: i32, _options: u64) {}
+    /// `as_ptracee.ignore_syscalls`.
+    fn ignore_syscalls_of(&self, _pid: i32) -> bool {
+        false
+    }
+    /// Sets `as_ptracee.ignore_syscalls`.
+    fn set_ignore_syscalls_of(&mut self, _pid: i32, _ignore: bool) {}
+    /// `as_ptracee.ignore_loader_syscalls`.
+    fn ignore_loader_syscalls_of(&self, _pid: i32) -> bool {
+        false
+    }
+    /// Sets `as_ptracee.ignore_loader_syscalls`.
+    fn set_ignore_loader_syscalls_of(&mut self, _pid: i32, _ignore: bool) {}
+    /// `as_ptracee.event4.proot`: the last event PRoot has to handle.
+    fn proot_event_of(&self, _pid: i32) -> (i32, bool) {
+        (0, false)
+    }
+    /// Sets `as_ptracee.event4.proot`.
+    fn set_proot_event_of(&mut self, _pid: i32, _value: i32, _pending: bool) {}
+    /// `as_ptracee.event4.ptracer`: the last event the ptracer has to see.
+    fn ptracer_event_of(&self, _pid: i32) -> (i32, bool) {
+        (0, false)
+    }
+    /// Sets `as_ptracee.event4.ptracer`.
+    fn set_ptracer_event_of(&mut self, _pid: i32, _value: i32, _pending: bool) {}
+    /// `as_ptracee.is_zombie`.
+    fn is_zombie_of(&self, _pid: i32) -> bool {
+        false
+    }
+    /// `if (tracee->seccomp == ENABLED) tracee->seccomp = DISABLING`: a
+    /// ptracer can no longer be accelerated.
+    fn disable_seccomp(&mut self, _pid: i32) {}
+    /// `get_tracee(current, pid, false)`: the pid of a known tracee.
+    fn tracee(&self, _pid: i32) -> Option<i32> {
+        None
+    }
+    /// `get_tracee(current, pid, false)->exe == NULL`.
+    fn tracee_has_no_exe(&self, _pid: i32) -> bool {
+        false
+    }
+    /// `get_stopped_ptracee(current, pid, only_with_pevent, options)`.
+    fn stopped_ptracee(
+        &self,
+        _pid: i32,
+        _only_with_pevent: bool,
+        _wait_options: u64,
+    ) -> Option<i32> {
+        None
+    }
+    /// `has_ptracees(current, pid, options)`.
+    fn has_ptracees(&self, _pid: i32, _wait_options: u64) -> bool {
+        false
+    }
+    /// `attach_to_ptracer(ptracee, ptracer)`.
+    fn attach_to_ptracer(&mut self, _ptracee: i32, _ptracer: i32) {}
+    /// `detach_from_ptracer(ptracee)`.
+    fn detach_from_ptracer(&mut self, _ptracee: i32) {}
+    /// `TALLOC_FREE(zombie)`: a notified zombie is gone.
+    fn free_zombie(&mut self, _pid: i32) {}
+    /// `tracee->parent`, by pid.
+    fn parent_of(&self, _pid: i32) -> Option<i32> {
+        None
+    }
+    /// `tracee->clone`.
+    fn is_clone(&self, _pid: i32) -> bool {
+        false
+    }
+    /// `kill(pid, SIGSTOP)`: 0 or -errno.
+    fn kill_stop(&mut self, _pid: i32) -> i32 {
+        0
+    }
+    /// The tracee-list part of `update_wait_status(ptracer, ptracee)`: the
+    /// register and memory side (restarting the original syscall, poking the
+    /// event) is the caller's.
+    fn update_wait_status(
+        &mut self,
+        _ptracer: i32,
+        _ptracee: i32,
+    ) -> Option<tracee_registry_rs::WaitStatusUpdate> {
+        None
+    }
+    /// The rest of `update_wait_status()`: the ptracee's event is not
+    /// pending anymore and a notified zombie is freed.
+    fn finish_wait_status(&mut self, _ptracee: i32) {}
+    /// Queue an operation on another tracee that only the event loop can do
+    /// (it owns the other tracees' registers and restart state).
+    fn queue_ptrace_request(&mut self, _request: PtraceRequest) {}
+}
+
+/// An operation the ptrace emulation asks for on another tracee, done by the
+/// event loop after the current translation (the C does it right there, on
+/// the one `Tracee` struct it has).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PtraceRequest {
+    /// `handle_tracee_event(ptracee, event)` when an event is pending, then
+    /// `restart_tracee(ptracee, signal)`.  The restarting signal is the
+    /// computed one, or the ptracer's forced one.
+    TraceeEvent {
+        /// The ptracee to handle and restart.
+        ptracee: i32,
+        /// The ptracee's pending PRoot event (`PTRACEE.event4.proot`).
+        event: Option<i32>,
+        /// The signal to restart with when no event is handled
+        /// (`PTRACEE.event4.proot.value`).
+        signal: i32,
+        /// The signal the ptracer passed to `PTRACE_CONT`/`PTRACE_SYSCALL`/
+        /// ... (`None` for the C's -1, no forced signal).
+        forced_signal: Option<i32>,
+        /// `ptracee->restart_how`, set before the event is handled for
+        /// `PTRACE_SINGLESTEP`/`PTRACE_SINGLEBLOCK`.
+        restart_how: Option<i32>,
+    },
+    /// `tracee->sigstop = sigstop` (the `SIGSTOP_IGNORED` of a woken
+    /// ptracer).
+    SetSigstop {
+        /// The tracee whose stop disposition changes.
+        tracee: i32,
+        /// The `SIGSTOP_*` value.
+        sigstop: i32,
+    },
 }
 
 /// Everything `translate_syscall()` drives besides the registers and the
