@@ -173,6 +173,18 @@ jobs:
           features/terminal/proot/rust/android-build.sh "$NDK" "$RUNNER_TEMP/jniLibs" 26
           find "$RUNNER_TEMP/jniLibs" -type f | sort | while read -r f; do echo "$f: $(file -b "$f")"; done
 
+  nested:
+    name: proot inside proot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Run it
+        working-directory: features/terminal/proot/rust/app
+        run: cargo test --locked --test nested -- --ignored
   rust_anything:
     name: rust-anything units and app replay
     runs-on: ubuntu-latest

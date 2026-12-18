@@ -624,7 +624,10 @@ impl Host for FsHost<'_> {
     }
 
     fn lstat(&mut self, host_path: &str) -> Result<u32, i32> {
-        lstat_mode(host_path.as_bytes())
+        let result = lstat_mode(host_path.as_bytes());
+        // DBG: remove after the nested run.
+        eprintln!("DBGW[{}] lstat {host_path}: {result:?}", std::process::id());
+        result
     }
 
     fn readlink(&mut self, host_path: &str) -> Option<String> {
