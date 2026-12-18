@@ -141,6 +141,38 @@ jobs:
           cargo check --locked --target aarch64-linux-android
           cargo check --locked --target armv7-linux-androideabi
 
+  android_link:
+    name: The Rust port links for Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+
+      # The runner image ships an Android SDK with one or more NDKs. Any NDK
+      # links the freestanding loader and the pure-Rust front door (nothing
+      # compiles C), so the newest installed one is taken; the app's Gradle
+      # build keeps using its pinned version.
+      - name: Find the NDK
+        run: |
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
+          if [ -z "$ndk" ]; then
+            sdkmanager "ndk;27.0.12077973" >/dev/null
+            ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          fi
+          echo "The NDK at $ndk"
+          echo "NDK=$ndk" >> "$GITHUB_ENV"
+
+      - name: Build the front door and the loaders for both ABIs
+        run: |
+          chmod +x features/terminal/proot/rust/android-build.sh
+          features/terminal/proot/rust/android-build.sh "$NDK" "$RUNNER_TEMP/jniLibs" 26
+          find "$RUNNER_TEMP/jniLibs" -type f | sort | while read -r f; do echo "$f: $(file -b "$f")"; done
+
   rust_anything:
     name: rust-anything units and app replay
     runs-on: ubuntu-latest
