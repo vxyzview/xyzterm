@@ -422,9 +422,15 @@ impl GuestFs {
 
         // Is the command available without any $PATH look-up?
         let mut found = false;
-        if let Ok(host_path) = self.translate_path(pid, -100, command.as_bytes(), true)
-            && let Ok(statr) = std::fs::metadata(std::ffi::OsStr::from_bytes(&host_path))
-        {
+        let translated = self.translate_path(pid, -100, command.as_bytes(), true);
+        // DBG: remove after the nested run.
+        eprintln!("DBG which {command}: translate {translated:?}");
+        let mut metadata = Err(std::io::Error::from_raw_os_error(0));
+        if let Ok(host_path) = &translated {
+            metadata = std::fs::metadata(std::ffi::OsStr::from_bytes(host_path));
+            eprintln!("DBG which {command}: metadata {metadata:?}");
+        }
+        if let (Ok(host_path), Ok(statr)) = (translated, metadata) {
             if is_explicit && !statr.is_file() {
                 return Err((-13, guest_path)); // -EACCES
             }
