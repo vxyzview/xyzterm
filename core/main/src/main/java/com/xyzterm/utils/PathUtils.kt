@@ -7,11 +7,10 @@ import android.provider.DocumentsContract
 
 object PathUtils {
     fun Uri.toPath(): String {
-        val path = internalConvertUriToPath(application!!, this)
-        // ponytail: only map the AOSP content-uri /document/ segment to /storage/.
-        // The docId ':' separator is already consumed by internalConvertUriToPath;
-        // a global replace(":", "/") silently corrupts real ':' in filenames.
-        return path.replace("/document", "/storage")
+        // internalConvertUriToPath already returns filesystem paths. Do not
+        // rewrite "/document" anywhere in them: a real path like
+        // Download/document.pdf would become Download/storage.pdf.
+        return internalConvertUriToPath(application!!, this)
     }
 
     private fun internalConvertUriToPath(context: Context, uri: Uri?): String {

@@ -48,7 +48,12 @@ fun SnippetsRow() {
                             ?.getItemAt(0)
                             ?.text
                             ?.toString()
-                    session.write(SnippetStore.expand(snippet.command, cwd, clipboard) + "\n")
+                    val command = SnippetStore.expand(snippet.command, cwd, clipboard)
+                    // One tap runs it: auto-enter only when the expanded values
+                    // cannot change what the shell parses (otherwise the user
+                    // reviews the line and presses Enter).
+                    val enter = if (SnippetStore.isSafeToAutoRun(cwd, clipboard)) "\n" else ""
+                    session.write(command + enter)
                     // Jump back to the live line so the effect is visible.
                     view.setTopRow(0)
                 },

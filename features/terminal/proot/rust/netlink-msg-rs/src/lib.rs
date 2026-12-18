@@ -726,11 +726,11 @@ where
         if buf.is_empty() {
             break;
         }
-        let mut len = buf.len();
+        let end = buf.len();
         let mut pos = 0;
-        while pos + NLMSG_HDRLEN <= len {
+        while pos + NLMSG_HDRLEN <= end {
             let mlen = u32::from_ne_bytes(buf[pos..pos + 4].try_into().unwrap()) as usize;
-            if mlen < NLMSG_HDRLEN || mlen > len - pos {
+            if mlen < NLMSG_HDRLEN || mlen > end - pos {
                 break;
             }
             let aligned = nlmsg_align(mlen);
@@ -756,7 +756,6 @@ where
                 break;
             }
             pos += nlmsg_align(mlen);
-            len -= nlmsg_align(mlen);
         }
     }
 
@@ -2060,6 +2059,44 @@ mod tests {
         let error = i32::from_ne_bytes(out[NLMSG_HDRLEN..NLMSG_HDRLEN + 4].try_into().unwrap());
         assert_eq!(error, -22);
         assert!(len > 0);
+    }
+
+    #[test]
+    fn every_route_message_of_one_datagram_is_relayed() {
+        // One host datagram holding four route messages: advancing the offset
+        // and shrinking the remaining length at once would drop the tail.
+        let route = {
+            let mut msg = vec![0u8; NLMSG_HDRLEN + 12];
+            msg[0..4].copy_from_slice(&((NLMSG_HDRLEN + 12) as u32).to_ne_bytes());
+            msg[4..6].copy_from_slice(&24u16.to_ne_bytes()); // RTM_NEWROUTE
+            msg
+        };
+        let datagram: Vec<u8> = route
+            .iter()
+            .copied()
+            .cycle()
+            .take(route.len() * 4)
+            .collect();
+        let mut replies = vec![datagram];
+        let mut out = [0u8; 4096];
+        let off = relay_route_dump(
+            &[0u8; NLMSG_HDRLEN + 12],
+            &mut out,
+            4096,
+            3,
+            4,
+            Some(7),
+            |_fd, _req| true,
+            |_fd| {
+                if replies.is_empty() {
+                    Vec::new()
+                } else {
+                    replies.remove(0)
+                }
+            },
+        );
+        // The four relayed messages, plus the appended NLMSG_DONE.
+        assert_eq!(off, route.len() * 4 + nlmsg_align(NLMSG_HDRLEN + 4));
     }
 
     #[test]

@@ -144,6 +144,8 @@ pub trait StatxContext {
     ) -> Result<Vec<u8>, i32>;
     /// `readlink_proc_pid_fd(pid, fd, path)`.
     fn readlink_proc_pid_fd(&mut self, fd: i32) -> Result<Vec<u8>, i32>;
+    /// The tracee's pid, for the `/proc/<pid>/...` paths the C builds.
+    fn tracee_pid(&self) -> i32;
     /// `read_data(tracee, &state.statx_buf, src, sizeof(struct statx))`.
     fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32>;
     /// `write_data(tracee, dst, &state.statx_buf, sizeof(state.statx_buf))`.
@@ -330,7 +332,7 @@ pub fn handle_statx_syscall(
     if !kernel_succeeded {
         // Call [l]stat() on the translated path.
         let stat_buf = if do_fstat {
-            let link = format!("/proc/{}/fd/{}", std::process::id(), dirfd);
+            let link = format!("/proc/{}/fd/{}", context.tracee_pid(), dirfd);
             metadata.stat(link.as_bytes())
         } else if do_lstat {
             metadata.lstat(&host_path)
@@ -594,6 +596,7 @@ mod tests {
         host_path: Vec<u8>,
         translated: Option<Vec<u8>>,
         fd_path: Option<Vec<u8>>,
+        pid: i32,
         data: Vec<u8>,
         written: Option<Vec<u8>>,
         notified: bool,
@@ -636,6 +639,10 @@ mod tests {
 
         fn readlink_proc_pid_fd(&mut self, _fd: i32) -> Result<Vec<u8>, i32> {
             self.fd_path.clone().ok_or(-errno::ENOENT)
+        }
+
+        fn tracee_pid(&self) -> i32 {
+            self.pid
         }
 
         fn read_data(&mut self, _src: u64, _size: usize) -> Result<Vec<u8>, i32> {
@@ -689,6 +696,21 @@ mod tests {
     }
 
     const BUF: u64 = 0x1000;
+
+    #[test]
+    fn fstat_emulation_reads_the_tracee_fd_table() {
+        // An empty path on a real dirfd, kernel call failed: the C stats
+        // /proc/<tracee pid>/fd/<dirfd>, never proot's own descriptor table.
+        let mut context = context(b"\0");
+        context.set(true, RegArg::Sysarg1, 7);
+        context.set(true, RegArg::Sysarg3, AT_EMPTY_PATH);
+        context.set(false, RegArg::Result, (-errno::ENOSYS as i64) as u64);
+        context.fd_path = Some(b"/host/file".to_vec());
+        context.pid = 4242;
+        let mut metadata = ok_metadata();
+        assert_eq!(handle_statx_syscall(&mut context, &mut metadata, false), 0);
+        assert_eq!(metadata.queried.as_deref(), Some(&b"/proc/4242/fd/7"[..]));
+    }
 
     #[test]
     fn kernel_error_stands() {

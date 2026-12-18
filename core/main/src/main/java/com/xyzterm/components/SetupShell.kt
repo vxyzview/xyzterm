@@ -1,7 +1,6 @@
 package com.xyzterm.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +32,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -117,7 +115,7 @@ fun SetupCard(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
         color = color,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(content = content)
     }
@@ -221,45 +219,6 @@ fun SetupStateHero(
 }
 
 /**
- * Ambient backdrop: soft layered tonal blobs plus a faint terminal dot grid, clipped by the window. Static (no
- * animation) so it costs one draw per frame at most.
- */
-@Composable
-private fun SetupAmbientBackdrop() {
-    val scheme = MaterialTheme.colorScheme
-    val dotColor = scheme.onSurface.copy(alpha = 0.05f)
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val min = size.minDimension
-        drawCircle(
-            color = scheme.primaryContainer.copy(alpha = 0.55f),
-            radius = min * 0.7f,
-            center = Offset(size.width * 1.12f, -size.height * 0.08f),
-        )
-        drawCircle(
-            color = scheme.tertiaryContainer.copy(alpha = 0.4f),
-            radius = min * 0.55f,
-            center = Offset(-size.width * 0.18f, size.height * 1.02f),
-        )
-        drawCircle(
-            color = scheme.secondaryContainer.copy(alpha = 0.35f),
-            radius = min * 0.32f,
-            center = Offset(size.width * 0.92f, size.height * 0.82f),
-        )
-        val spacing = 28.dp.toPx()
-        val dotRadius = 1.6.dp.toPx()
-        var x = spacing / 2
-        while (x < size.width) {
-            var y = spacing / 2
-            while (y < size.height) {
-                drawCircle(color = dotColor, radius = dotRadius, center = Offset(x, y))
-                y += spacing
-            }
-            x += spacing
-        }
-    }
-}
-
-/**
  * Frame shared by setup steps. Phone: the brand and progress stay fixed while the step content scrolls. Wide window: a
  * progress sidebar beside the step content, so a tablet shows structure instead of a stretched phone layout.
  */
@@ -271,7 +230,6 @@ fun SetupShell(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        SetupAmbientBackdrop()
         val expanded = maxWidth >= Breakpoints.ExpandedWidth
         val compactHeight = maxHeight < 480.dp
         if (expanded) {
@@ -297,12 +255,14 @@ fun SetupShell(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Column(
-                        modifier =
-                            Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight().verticalScroll(scrollState),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                    ) {
-                        content()
+                    // Short steps sit centered; long ones (the terms) scroll as before.
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        Column(
+                            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(scrollState),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            content()
+                        }
                     }
                 }
             }

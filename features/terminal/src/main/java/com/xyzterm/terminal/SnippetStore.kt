@@ -12,11 +12,21 @@ data class Snippet(val label: String, val command: String)
 object SnippetStore {
     /**
      * Expands the insertion-time variables $CWD, $CLIP and $DATE. There is no escape for a literal marker; the commands
-     * are shell text where these tokens are far more useful than they are likely to appear by accident.
+     * are shell text where these tokens are far more useful than they are likely to appear by accident. Use
+     * [isSafeToAutoRun] before executing the result in one tap: an expanded value can change what the shell parses.
      */
     fun expand(command: String, cwd: String?, clipboard: String?, date: Date = Date()): String {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(date)
         return command.replace("\$CWD", cwd.orEmpty()).replace("\$CLIP", clipboard.orEmpty()).replace("\$DATE", stamp)
+    }
+
+    /**
+     * True when the expanded values contain nothing that could add or change shell syntax, so the snippet can run in
+     * one tap. Conservative on purpose: anything else - a space, a quote, a shell character - only means the user
+     * presses Enter.
+     */
+    fun isSafeToAutoRun(vararg values: String?): Boolean = values.all { value ->
+        value.orEmpty().all { it.isLetterOrDigit() || it in "/._:@%+=,-" }
     }
 
     fun decode(json: String): List<Snippet> = runCatching {

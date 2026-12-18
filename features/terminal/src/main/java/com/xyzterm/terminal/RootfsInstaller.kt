@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.os.Trace
 import android.system.Os
 import com.xyzterm.file.child
+import com.xyzterm.file.deleteSafely
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -114,7 +115,9 @@ object RootfsInstaller {
             onProgress(manifest.bytes, manifest.bytes)
             return
         }
-        if (root.exists()) root.deleteRecursively()
+        // deleteSafely: a partially installed rootfs may hold links out; never
+        // delete their targets.
+        if (root.exists()) root.deleteSafely()
         root.mkdirs()
 
         val modes = manifest.entries.filter { isSafeEntryPath(it.path) }.associate { it.path to it.mode }

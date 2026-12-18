@@ -3,6 +3,8 @@ package com.xyzterm.terminal
 import java.util.Date
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SnippetStoreTest {
@@ -29,5 +31,16 @@ class SnippetStoreTest {
     @Test
     fun `missing values expand to empty text`() {
         assertEquals("cd ", SnippetStore.expand("cd \$CWD", null, null, date))
+    }
+
+    @Test
+    fun `only plain expanded values are auto-run`() {
+        assertTrue(SnippetStore.isSafeToAutoRun("/home/user/project", "ls"))
+        // Anything the shell parses stops the auto-enter: the user reviews first.
+        assertFalse(SnippetStore.isSafeToAutoRun("/home", "x; rm -rf ~"))
+        assertFalse(SnippetStore.isSafeToAutoRun("/home", "a\nb"))
+        assertFalse(SnippetStore.isSafeToAutoRun("/home/my dir", null))
+        assertFalse(SnippetStore.isSafeToAutoRun("it's", null))
+        assertFalse(SnippetStore.isSafeToAutoRun(null, "\$(reboot)"))
     }
 }

@@ -56,7 +56,9 @@ import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.components.SetupPrimaryAction
 import com.xyzterm.components.SetupShell
 import com.xyzterm.components.SetupStateHero
+import com.xyzterm.exec.TerminalCommand
 import com.xyzterm.exec.isTerminalInstalled
+import com.xyzterm.exec.pendingCommand
 import com.xyzterm.file.FilePermission
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.resources.getFilledString
@@ -168,7 +170,35 @@ class Terminal : AppCompatActivity() {
         // Each newly delivered deep link needs its own confirmation; re-drives of
         // the same intent (AndroidView factory) must not re-prompt.
         confirmedDeepLink = null
+        // A launcher command set while this activity already exists: the view
+        // factory that consumes pendingCommand only runs for a fresh view, so
+        // run it here instead of losing it (and executing it later by accident).
+        val command = pendingCommand
+        if (command != null && terminalView.get()?.mTermSession != null) {
+            runPendingCommand(command)
+        }
         handleIntent(intent)
+    }
+
+    /** Opens the session for [command] now that a view is attached; the command is one-shot. */
+    private fun runPendingCommand(command: TerminalCommand) {
+        val binder = sessionBinder?.get() ?: return
+        if (!hasSessionRoom()) {
+            pendingCommand = null
+            toast(strings.session_limit_reached)
+            return
+        }
+        lifecycleScope.launch(Dispatchers.Main) {
+            try {
+                if (binder.getSession(command.id) == null) {
+                    binder.createSession(command.id, TerminalBackEnd(), this@Terminal)
+                }
+                changeSession(command.id)
+            } finally {
+                // Never leave it behind for a later view creation to run.
+                if (pendingCommand === command) pendingCommand = null
+            }
+        }
     }
 
     override fun onCreateContextMenu(menu: ContextMenu, v: View, menuInfo: ContextMenu.ContextMenuInfo?) {

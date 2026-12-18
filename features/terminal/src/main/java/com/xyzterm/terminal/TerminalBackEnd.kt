@@ -92,6 +92,27 @@ private fun guestCwd(hostPath: String): String {
     return hostPath
 }
 
+/**
+ * Pastes [text] into [emulator], asking first when it holds more than one line: a multi-line paste can run commands the
+ * user never read. Shared by every paste path (clipboard callback, Ctrl+Shift+V, the command palette).
+ */
+internal fun pasteConfirmed(emulator: TerminalEmulator, text: String) {
+    if (text.isEmpty()) return
+    val activity = Terminal.instance
+    if (activity != null && text.trimEnd().contains('\n')) {
+        dialogRes(
+            activity = activity,
+            title = strings.paste.getString(),
+            msg = strings.paste_multiline_warning.getString(),
+            okRes = strings.paste,
+            onOk = { emulator.paste(text) },
+            onCancel = {},
+        )
+    } else {
+        emulator.paste(text)
+    }
+}
+
 internal fun terminalTextUri(
     context: Context,
     text: String,
@@ -109,8 +130,8 @@ internal fun terminalTextUri(
         .getOrNull()
 }
 
-/** Off-main scope for /proc reads triggered by terminal output; never block the UI thread on file I/O. */
-private val cwdScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+/** Off-main scope for /proc reads and clipboard streams; never block the UI thread on I/O. */
+private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
     private var lastCwdPollAt = 0L
@@ -126,7 +147,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
         if (now - lastCwdPollAt < 500L) return
         if (!cwdPollInFlight.compareAndSet(false, true)) return
         lastCwdPollAt = now
-        cwdScope.launch {
+        ioScope.launch {
             try {
                 val cwd = session.getCwd()?.let { guestCwd(it) } ?: return@launch
                 withContext(Dispatchers.Main) { TerminalLiveState.cwds[session] = cwd }
@@ -185,20 +206,27 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
     override fun onPasteTextFromClipboard(session: TerminalSession?) {
         val view = terminalView.get() ?: return
         val emulator = view.mEmulator ?: return
-        val item = view.context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)
-        val clip =
-            item?.text?.toString()
-                ?: item
-                    ?.uri
-                    ?.let { uri ->
-                        runCatching {
-                            view.context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        }
-                            .getOrNull()
-                    }
-                    .orEmpty()
-        if (clip.isNotBlank()) {
-            emulator.paste(clip)
+        val clipboard = view.context.getSystemService(ClipboardManager::class.java)
+        val item = clipboard?.primaryClip?.getItemAt(0) ?: return
+        val text = item.text?.toString()
+        if (text != null) {
+            pasteConfirmed(emulator, text)
+            return
+        }
+        // Large copies are a content URI: reading it can block, keep it off main.
+        val uri = item.uri ?: return
+        val context = view.context
+        ioScope.launch {
+            val pasted =
+                runCatching {
+                    val stream = context.contentResolver.openInputStream(uri)
+                    stream?.bufferedReader()?.use { it.readText() }
+                }
+                    .getOrNull() ?: return@launch
+            withContext(Dispatchers.Main) {
+                val emulator = terminalView.get()?.mEmulator ?: return@withContext
+                pasteConfirmed(emulator, pasted)
+            }
         }
     }
 
@@ -483,21 +511,9 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
                             ?.text
                             ?.toString()
                             .orEmpty()
-                    if (clip.isNotEmpty()) {
-                        // A multi-line paste can run commands the user never read; confirm it first.
-                        val activity = Terminal.instance
-                        if (activity != null && clip.trimEnd().contains('\n')) {
-                            dialogRes(
-                                activity = activity,
-                                title = strings.paste.getString(),
-                                msg = strings.paste_multiline_warning.getString(),
-                                okRes = strings.paste,
-                                onOk = { view?.mEmulator?.paste(clip) },
-                                onCancel = {},
-                            )
-                        } else {
-                            view?.mEmulator?.paste(clip)
-                        }
+                    val emulator = view?.mEmulator
+                    if (clip.isNotEmpty() && emulator != null) {
+                        pasteConfirmed(emulator, clip)
                     }
                     return true
                 }

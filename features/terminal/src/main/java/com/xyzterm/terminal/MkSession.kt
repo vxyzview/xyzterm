@@ -9,6 +9,7 @@ import com.xyzterm.exec.SandboxEnv
 import com.xyzterm.exec.pendingCommand
 import com.xyzterm.file.child
 import com.xyzterm.file.childSafe
+import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxHomeDir
@@ -85,7 +86,8 @@ object MkSession {
         val tmpDir = localDir().child("tmp").childSafe(nameSafe(sessionId))
 
         if (tmpDir.exists()) {
-            tmpDir.deleteRecursively()
+            // deleteSafely: proot/link2symlink leave links in here.
+            tmpDir.deleteSafely()
         }
 
         // Ignoring a failure here leaves PROOT_TMP_DIR pointing at a missing dir and every
@@ -126,7 +128,7 @@ object MkSession {
                 "/system/bin/sh"
             }
 
-        if (consumePendingCommand) pendingCommand = null
+        if (consumePendingCommand && pendingCommand === command) pendingCommand = null
 
         return Prepared(
             workingDir = workingDir,

@@ -57,6 +57,98 @@ class BackupLayoutTest {
     }
 
     @Test
+    fun `an unrelated archive is not a backup`() {
+        // No rootfs at the root, no home tree: restoring it as V1 would replace
+        // the installed rootfs with nothing.
+        assertEquals(
+            RestoreKind.NOT_A_BACKUP,
+            classifyRestore(
+                topLevelEntries = emptyList(),
+                isRootfsAtRoot = false,
+                sandboxEntryIsDirectory = false,
+                homeEntryIsDirectory = false,
+                sandboxEntryExists = false,
+                hasPackageManifest = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a home-only archive without the manifest is not a backup`() {
+        assertEquals(
+            RestoreKind.NOT_A_BACKUP,
+            classifyRestore(
+                topLevelEntries = listOf("home", "home/user"),
+                isRootfsAtRoot = false,
+                sandboxEntryIsDirectory = false,
+                homeEntryIsDirectory = true,
+                sandboxEntryExists = false,
+                hasPackageManifest = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a current archive whose sandbox is a file is not a backup`() {
+        assertEquals(
+            RestoreKind.NOT_A_BACKUP,
+            classifyRestore(
+                topLevelEntries = listOf("sandbox", "home"),
+                isRootfsAtRoot = false,
+                sandboxEntryIsDirectory = false,
+                homeEntryIsDirectory = true,
+                sandboxEntryExists = true,
+                hasPackageManifest = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `the old layout is accepted only when it really is a rootfs`() {
+        assertEquals(
+            RestoreKind.V1_ROOTFS,
+            classifyRestore(
+                topLevelEntries = listOf("bin", "etc", "home"),
+                isRootfsAtRoot = true,
+                sandboxEntryIsDirectory = false,
+                homeEntryIsDirectory = true,
+                sandboxEntryExists = false,
+                hasPackageManifest = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a light archive restores only the home`() {
+        assertEquals(
+            RestoreKind.LIGHT,
+            classifyRestore(
+                topLevelEntries = listOf("home", "backup-meta-x"),
+                isRootfsAtRoot = false,
+                sandboxEntryIsDirectory = false,
+                homeEntryIsDirectory = true,
+                sandboxEntryExists = false,
+                hasPackageManifest = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `a current archive restores sandbox and home`() {
+        assertEquals(
+            RestoreKind.V2_SANDBOX_HOME,
+            classifyRestore(
+                topLevelEntries = listOf("sandbox", "home"),
+                isRootfsAtRoot = false,
+                sandboxEntryIsDirectory = true,
+                homeEntryIsDirectory = true,
+                sandboxEntryExists = true,
+                hasPackageManifest = false,
+            ),
+        )
+    }
+
+    @Test
     fun `symlink named sandbox is not a real directory`() {
         val root = Files.createTempDirectory("backup-layout").toFile()
         try {

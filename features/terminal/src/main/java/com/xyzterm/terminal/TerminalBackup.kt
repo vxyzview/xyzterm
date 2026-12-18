@@ -8,6 +8,7 @@ import com.xyzterm.exec.ShellUtils
 import com.xyzterm.feature.FeatureRegistry
 import com.xyzterm.file.child
 import com.xyzterm.file.createFileIfNot
+import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.settings.Preference
@@ -17,6 +18,7 @@ import com.xyzterm.utils.getTempDir
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +57,43 @@ internal fun isUnsafeBackupLink(
     target: String,
 ): Boolean = guestPath.startsWith("backup-meta-") || !isSafeLinkTarget(guestPath, target)
 
+/** What a restore archive is, decided (and validated) before anything is swapped. */
+internal enum class RestoreKind {
+    /** Home, settings and the package manifest only: the rootfs stays. */
+    LIGHT,
+    /** Old format: the archive root is the rootfs. */
+    V1_ROOTFS,
+    /** Current format: top-level `sandbox/` and `home/`. */
+    V2_SANDBOX_HOME,
+    /** Not a terminal backup: refuse, never swap something unrelated in. */
+    NOT_A_BACKUP,
+}
+
+/**
+ * Classifies a staged archive. Every layout but [RestoreKind.V1_ROOTFS] must name itself; V1 is the old format and is
+ * only believed when the archive root really is a rootfs, otherwise restoring an unrelated tar (a home-only tree, an
+ * empty one) would replace the installed rootfs with it.
+ */
+internal fun classifyRestore(
+    topLevelEntries: List<String>,
+    isRootfsAtRoot: Boolean,
+    sandboxEntryIsDirectory: Boolean,
+    homeEntryIsDirectory: Boolean,
+    sandboxEntryExists: Boolean,
+    hasPackageManifest: Boolean,
+): RestoreKind =
+    when {
+        // Light archives carry no sandbox at all. They must never be mistaken
+        // for V1 (which would replace the rootfs with the staging directory).
+        !isRootfsAtRoot && homeEntryIsDirectory && !sandboxEntryExists && hasPackageManifest -> RestoreKind.LIGHT
+        !isRootfsAtRoot &&
+            detectBackupLayout(topLevelEntries) == BackupLayout.V2_SANDBOX_HOME &&
+            sandboxEntryIsDirectory &&
+            homeEntryIsDirectory -> RestoreKind.V2_SANDBOX_HOME
+        isRootfsAtRoot -> RestoreKind.V1_ROOTFS
+        else -> RestoreKind.NOT_A_BACKUP
+    }
+
 /** True only for a real directory — a symlink to one must never be swapped in as a rootfs. */
 internal fun isRealDirectory(file: File): Boolean = Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)
 
@@ -63,13 +102,16 @@ internal fun restoreRollback(
     target: File,
     old: File,
 ): Boolean = runCatching {
-    if (target.exists() && !target.deleteRecursively()) return false
+    // deleteSafely: the tree may hold links out of the sandbox; deleting
+    // through them would destroy their targets.
+    if (target.exists() && !target.deleteSafely()) return false
     old.renameTo(target)
 }
     .getOrDefault(false)
 
-// Two restores at once would delete each other's staging tree.
-private val restoreMutex = Mutex()
+// One writer at a time: two restores, or a backup and a restore, would tar or
+// swap each other's tree.
+private val sandboxMutex = Mutex()
 
 private data class SwapResult(
     val error: String?,
@@ -105,7 +147,14 @@ object TerminalBackup {
     fun backupDir(): File = localDir().child("backups")
 
     /** Tars the sandbox and user home into [targetFile]. Returns true on success. */
-    suspend fun create(targetFile: File): Boolean =
+    suspend fun create(targetFile: File): Boolean = sandboxMutex.withLock {
+        // The authoritative check: the settings screen's guard races with a
+        // session starting, and the service outlives the activity it checks.
+        if (SessionService.instance?.hasActiveWork() == true) return@withLock false
+        createUnlocked(targetFile)
+    }
+
+    private suspend fun createUnlocked(targetFile: File): Boolean =
         withContext(Dispatchers.IO) {
             sandboxHomeDir().mkdirs()
             // Stage settings and keybindings inside the tar's working directory so
@@ -253,12 +302,26 @@ object TerminalBackup {
      *
      * Returns null on success, otherwise a human-readable error string.
      */
-    suspend fun restore(archive: File): String? = restoreMutex.withLock {
+    suspend fun restore(archive: File): String? = sandboxMutex.withLock {
+        // The authoritative check: see create().
+        if (SessionService.instance?.hasActiveWork() == true) {
+            return@withLock "sessions are running"
+        }
+        restoreUnlocked(archive)
+    }
+
+    private suspend fun restoreUnlocked(archive: File): String? =
         withContext(Dispatchers.IO) {
             val staging = getTempDir().child("terminal-restore-staging")
             try {
-                staging.deleteRecursively()
+                // deleteSafely: a previous run may have left extracted links here.
+                staging.deleteSafely()
                 staging.mkdirs()
+
+                // The archive is user-supplied: check it before extracting.
+                validateArchive(archive)?.let {
+                    return@withContext it
+                }
 
                 // -z is explicit: some toybox builds don't sniff gzip.
                 val process = ProcessBuilder("tar", "-xzf", archive.absolutePath, "-C", staging.absolutePath).start()
@@ -289,11 +352,30 @@ object TerminalBackup {
                 // escape the extracted root. The real rootfs legitimately contains
                 // many `..` links and guest-absolute links, so validate the target
                 // text the same way the installer does instead of resolving it on
-                // the host filesystem.
+                // the host filesystem. Hard links are made through the host path and
+                // are not readable from the listing: a file whose link count exceeds
+                // the number of its names inside staging is also linked outside.
                 val stagingPath = staging.toPath()
-                val unsafeSymlink = runCatching {
+                val seen = HashMap<Any, Int>()
+                val expectedLinks = HashMap<Any, Int>()
+                val unsafeLink = runCatching {
                     Files.walk(stagingPath).use { paths ->
                         paths.iterator().asSequence().any { path ->
+                            val attributes =
+                                Files.readAttributes(
+                                    path,
+                                    BasicFileAttributes::class.java,
+                                    LinkOption.NOFOLLOW_LINKS,
+                                )
+                            if (!attributes.isDirectory && !attributes.isSymbolicLink) {
+                                val key = attributes.fileKey()
+                                if (key != null) {
+                                    seen.merge(key, 1, Int::plus)
+                                    val nlink =
+                                        runCatching { Files.getAttribute(path, "unix:nlink") as? Int }.getOrNull() ?: 1
+                                    expectedLinks[key] = maxOf(expectedLinks[key] ?: 0, nlink)
+                                }
+                            }
                             val guestPath = stagingPath.relativize(path).toString()
                             if (Files.isSymbolicLink(path)) {
                                 // A host-side read of a meta directory would follow an
@@ -307,7 +389,7 @@ object TerminalBackup {
                     }
                 }
                     .getOrDefault(true)
-                if (unsafeSymlink) {
+                if (unsafeLink || expectedLinks.any { (key, nlink) -> nlink > (seen[key] ?: 0) }) {
                     return@withContext "backup contains unsafe symlinks"
                 }
 
@@ -336,39 +418,31 @@ object TerminalBackup {
                 // A V1 archive is itself a rootfs, so it can legitimately contain both
                 // /sandbox and /home. `bin/bash` at the archive root settles the case.
                 val isRootfsAtRoot = File(staging, "bin/bash").isFile
-                // Light archives carry no sandbox at all. They must never be mistaken
-                // for V1 (which would replace the rootfs with the staging directory).
-                val isLight =
-                    !isRootfsAtRoot &&
-                        stagedHome.isDirectory &&
-                        !Files.exists(stagedSandbox.toPath(), LinkOption.NOFOLLOW_LINKS) &&
-                        metaDirs.any { File(it, "installed-packages.txt").isFile }
-                val layout =
-                    if (
-                        !isRootfsAtRoot &&
-                            detectBackupLayout(staging.list()?.toList().orEmpty()) == BackupLayout.V2_SANDBOX_HOME &&
-                            stagedSandbox.isDirectory &&
-                            stagedHome.isDirectory
-                    ) {
-                        BackupLayout.V2_SANDBOX_HOME
-                    } else {
-                        BackupLayout.V1_ROOT
-                    }
-                when {
-                    isLight -> {
+                when (
+                    classifyRestore(
+                        topLevelEntries = staging.list()?.toList().orEmpty(),
+                        isRootfsAtRoot = isRootfsAtRoot,
+                        sandboxEntryIsDirectory = stagedSandbox.isDirectory,
+                        homeEntryIsDirectory = stagedHome.isDirectory,
+                        sandboxEntryExists = Files.exists(stagedSandbox.toPath(), LinkOption.NOFOLLOW_LINKS),
+                        hasPackageManifest = metaDirs.any { File(it, "installed-packages.txt").isFile },
+                    )
+                ) {
+                    RestoreKind.NOT_A_BACKUP -> return@withContext "not a terminal backup archive"
+                    RestoreKind.LIGHT -> {
                         // Home, settings and the package manifest are the whole
                         // payload; the installed rootfs stays untouched.
                         swapDirectory(stagedHome, sandboxHomeDir()).error?.let {
                             return@withContext it
                         }
                     }
-                    layout == BackupLayout.V1_ROOT -> {
+                    RestoreKind.V1_ROOTFS -> {
                         // Old archives never contained home; leave the user's home alone.
                         swapDirectory(staging, sandboxTarget).error?.let {
                             return@withContext it
                         }
                     }
-                    else -> {
+                    RestoreKind.V2_SANDBOX_HOME -> {
                         val sandboxSwap = swapDirectory(stagedSandbox, sandboxTarget)
                         sandboxSwap.error?.let {
                             return@withContext it
@@ -387,8 +461,9 @@ object TerminalBackup {
 
                 // Every swap succeeded, so the restored tree is authoritative. Old
                 // copies stay in place on any error to keep a rollback possible.
-                oldBackups(sandboxTarget).forEach { it.deleteRecursively() }
-                oldBackups(sandboxHomeDir()).forEach { it.deleteRecursively() }
+                // deleteSafely: the old trees may link outside the sandbox.
+                oldBackups(sandboxTarget).forEach { it.deleteSafely() }
+                oldBackups(sandboxHomeDir()).forEach { it.deleteSafely() }
 
                 // Newer archives carry a settings/keybindings snapshot. Older ones simply
                 // skip this step, so restoring them stays backwards compatible.
@@ -421,10 +496,9 @@ object TerminalBackup {
             } catch (e: Exception) {
                 e.message ?: "restore failed"
             } finally {
-                if (staging.exists()) staging.deleteRecursively()
+                if (staging.exists()) staging.deleteSafely()
             }
         }
-    }
 
     private fun oldBackups(target: File): List<File> =
         target.parentFile
@@ -460,4 +534,114 @@ object TerminalBackup {
         // Intentionally left for restore() to delete once all swaps succeeded.
         return SwapResult(null, previous.takeIf { hadTarget })
     }
+
+    /**
+     * Why [archive] must not be extracted, or null when it is safe. The archive is user-supplied, so member names must
+     * stay inside the extraction root, and no member may be written through a link extracted before it (tar follows
+     * links in archive order).
+     *
+     * shortcut: a member name containing a newline can split a listing line and hide a link; upgrade when tar grows a
+     * NUL-separated listing.
+     */
+    private fun validateArchive(archive: File): String? {
+        val names = tarMemberNames(tarListing(archive, "-tzf") ?: return "could not read the backup")
+        val verbose = tarListing(archive, "-tvzf") ?: return "could not read the backup"
+
+        return unsafeArchiveReason(names, tarLinks(verbose, names))
+    }
+
+    /** Runs `tar <listing> archive` and returns its stdout, or null on failure. */
+    private fun tarListing(archive: File, listing: String): String? {
+        val process =
+            try {
+                ProcessBuilder("tar", listing, archive.absolutePath).start()
+            } catch (e: Exception) {
+                return null
+            }
+        val output = StringBuilder()
+        val drain = Thread {
+            runCatching {
+                process.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { output.append(it).append('\n') }
+                }
+            }
+        }
+        // An undrained stderr pipe can fill and block tar forever.
+        val errors = Thread {
+            runCatching {
+                process.errorStream.bufferedReader().useLines { lines -> lines.forEach {} }
+            }
+        }
+        drain.start()
+        errors.start()
+        val finished = process.waitFor(TAR_TIMEOUT_MINUTES, TimeUnit.MINUTES)
+        if (!finished) process.destroyForcibly()
+        drain.join(5_000)
+        errors.join(5_000)
+        return if (finished && process.exitValue() == 0) output.toString() else null
+    }
+}
+
+/** One link member of a tar listing. */
+internal data class TarLink(val name: String, val target: String, val hard: Boolean)
+
+/**
+ * Member names from `tar -t`: one per line. Toybox appends `" -> target"` to link lines (GNU does not), so the arrow
+ * and what follows it are not part of the name.
+ */
+internal fun tarMemberNames(listing: String): List<String> =
+    listing.lineSequence().filter { it.isNotEmpty() }.map { it.substringBefore(" -> ") }.toList()
+
+/**
+ * Why this archive listing must not be extracted, or null when it is safe. Member names must stay inside the extraction
+ * root, and no member may be written through a link extracted before it (tar follows links in archive order).
+ */
+internal fun unsafeArchiveReason(names: List<String>, links: List<TarLink>): String? {
+    names.forEach { name ->
+        if (name.startsWith("/") || name.split('/').any { it == ".." }) {
+            return "backup contains unsafe member names"
+        }
+    }
+
+    val linkNames = links.map { it.name.trimEnd('/') }.toSet()
+    links.forEach { link ->
+        if (link.hard) {
+            val target = link.target.trimEnd('/')
+            // A hard link is created through the host path: it must not be
+            // absolute, escape, or resolve through a link.
+            if (
+                link.target.startsWith("/") ||
+                    link.target.split('/').any { it == ".." } ||
+                    linkNames.any { target == it || target.startsWith("$it/") }
+            ) {
+                return "backup contains unsafe hard links"
+            }
+        }
+        val prefix = link.name.trimEnd('/') + "/"
+        if (names.any { it.startsWith(prefix) }) {
+            return "backup writes through a link"
+        }
+    }
+    return null
+}
+
+/**
+ * The link members of a `tar -tv` listing, matched against the exact member names from `tar -t` so the date field's
+ * format (and spaces in names) cannot matter.
+ */
+internal fun tarLinks(verboseListing: String, names: List<String>): List<TarLink> {
+    val byLongest = names.sortedByDescending { it.length }
+    return verboseListing
+        .lineSequence()
+        .mapNotNull { line ->
+            val mode = line.substringBefore(' ')
+            if (mode.isEmpty() || (mode[0] != 'l' && mode[0] != 'h')) return@mapNotNull null
+            val hard = mode[0] == 'h'
+            val separator = if (hard) " link to " else " -> "
+            val name = byLongest.firstOrNull { line.contains("$it$separator") } ?: return@mapNotNull null
+            val target = line.substringAfter("$name$separator")
+            if (target.isEmpty()) return@mapNotNull null
+            TarLink(name, target, hard)
+        }
+        .toList()
 }

@@ -39,6 +39,9 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.flow.Flow
 
+/** Cap for the live log text: the screen is a tail, not a record. */
+private const val MAX_LOG_CHARS = 1_000_000
+
 @Composable
 fun LogScreen(
     logText: String,
@@ -58,6 +61,11 @@ fun LogScreen(
         var lastEmit = 0L
         flow?.collect { newLine ->
             buffer.append(newLine).append('\n')
+            // Keep only the tail: this screen shows recent logs, and an open
+            // screen must not grow until the app OOMs.
+            if (buffer.length > MAX_LOG_CHARS) {
+                buffer.delete(0, buffer.length - MAX_LOG_CHARS / 2)
+            }
             val now = SystemClock.elapsedRealtime()
             if (now - lastEmit >= 100L) {
                 lastEmit = now

@@ -805,4 +805,95 @@ val omColor: ThemeHolder by lazy {
     )
 }
 
-val builtInThemes: List<ThemeHolder> by lazy { listOf(lime, tokyonight, gruvbox, ayu, omColor) }
+/**
+ * Amber: a black terminal theme with warm red-amber accents. The palette is a dark one, so it is used for both the
+ * light and the dark scheme: the theme reads the same in either mode instead of inventing a light variant.
+ */
+private val amberScheme by lazy {
+    darkColorScheme(
+        primary = Color(0xFFFF7A80),
+        onPrimary = Color(0xFF2B090D),
+        primaryContainer = Color(0xFF551A21),
+        onPrimaryContainer = Color(0xFFFFDADB),
+        secondary = Color(0xFFD8C2C6),
+        onSecondary = Color(0xFF30262A),
+        secondaryContainer = Color(0xFF34282D),
+        onSecondaryContainer = Color(0xFFF4DDE2),
+        tertiary = Color(0xFFBFC7E3),
+        onTertiary = Color(0xFF1C2438),
+        tertiaryContainer = Color(0xFF252D43),
+        onTertiaryContainer = Color(0xFFDEE4FF),
+        background = Color(0xFF000000),
+        onBackground = Color(0xFFF4EEE9),
+        surface = Color(0xFF000000),
+        onSurface = Color(0xFFF4EEE9),
+        surfaceVariant = Color(0xFF211D24),
+        onSurfaceVariant = Color(0xFFC7BCC1),
+        surfaceContainerLowest = Color(0xFF000000),
+        surfaceContainerLow = Color(0xFF08070A),
+        surfaceContainer = Color(0xFF0F0D11),
+        surfaceContainerHigh = Color(0xFF17141A),
+        surfaceContainerHighest = Color(0xFF211D24),
+        outline = Color(0xFF8D8087),
+        outlineVariant = Color(0xFF393239),
+        error = Color(0xFFFFB4AB),
+        errorContainer = Color(0xFF93000A),
+        surfaceTint = Color(0xFFFF7A80),
+        surfaceDim = Color(0xFF000000),
+        surfaceBright = Color(0xFF211D24),
+        inverseSurface = Color(0xFFF4EEE9),
+        inverseOnSurface = Color(0xFF211D24),
+        inversePrimary = Color(0xFF551A21),
+        scrim = Color(0xFF000000),
+    )
+}
+
+private fun amberTerminalColors(): Properties =
+    Properties().also {
+        it.applyBase16(
+            background = "#000000",
+            foreground = "#F4EEE9",
+            cursor = "#FF7A80",
+            // 0-15: the Amber palette, with Success/Warning/Info as green/yellow/blue.
+            colors =
+                listOf(
+                    "#211D24",
+                    "#FF7A80",
+                    "#A7C98E",
+                    "#E7BD73",
+                    "#A9BEE0",
+                    "#D8C2C6",
+                    "#BFC7E3",
+                    "#C7BCC1",
+                    "#8D8087",
+                    "#FFB4AB",
+                    "#A7C98E",
+                    "#E7BD73",
+                    "#A9BEE0",
+                    "#D8C2C6",
+                    "#BFC7E3",
+                    "#FFF7F4",
+                ),
+        )
+        // Read by the terminal view where it supports them.
+        it["selection"] = "#4B252C"
+        it["selection_foreground"] = "#FFF7F4"
+    }
+
+val amber: ThemeHolder by lazy {
+    ThemeHolder(
+        id = "amber",
+        name = "Amber",
+        inheritBase = true,
+        lightScheme = amberScheme,
+        darkScheme = amberScheme,
+        lightTokenColors = JsonArray(),
+        darkTokenColors = JsonArray(),
+        lightTerminalColors = amberTerminalColors(),
+        darkTerminalColors = amberTerminalColors(),
+    )
+}
+
+val builtInThemes: List<ThemeHolder> by lazy {
+    listOf(lime, tokyonight, gruvbox, ayu, omColor, amber)
+}

@@ -27,11 +27,15 @@ const REGS: [(ChainReg, Reg); 9] = [
     (ChainReg::InstrPointer, Reg::InstructionPointer),
 ];
 
-/// `get_systrap_size(tracee)` for the host architecture.  The Thumb bit of an
-/// ARM bank (its cpsr, in `regs[16]`) is not reachable through the stage's
-/// register interface, so an AArch32 tracee is assumed to run in ARM state,
-/// where the trap is the full AArch32 word.
+/// `get_systrap_size(tracee)` for the host architecture. The register bank
+/// knows the Thumb bit (see `RegBank::get_systrap_size`), so its answer wins;
+/// the architecture default covers register sources without one.
 fn systrap_size(arch: Arch, regs: &dyn SyscallRegs) -> u64 {
+    // The bank knows the Thumb bit (get_systrap_size); the arch default only
+    // covers register sources without one.
+    if let Some(size) = regs.systrap_size() {
+        return size;
+    }
     match arch {
         Arch::Arm64 if regs.is_32on64_mode() => reg_rs::SYSTRAP_SIZE_ARM,
         Arch::Arm64 => reg_rs::SYSTRAP_SIZE_ARM64,
@@ -142,9 +146,13 @@ mod tests {
     struct MockRegs {
         current: [u64; 10],
         poked: Vec<(Reg, u64)>,
+        systrap: Option<u64>,
     }
 
     impl SyscallRegs for MockRegs {
+        fn systrap_size(&self) -> Option<u64> {
+            self.systrap
+        }
         fn peek(&self, _original: bool, reg: Reg) -> u64 {
             self.current[reg as usize]
         }
@@ -292,5 +300,20 @@ mod tests {
         let first = chain.syscalls.as_ref().unwrap().front().unwrap();
         assert_eq!(first.sysnum, Sysnum::getdents64);
         assert_eq!(first.sysargs[0], 9);
+    }
+
+    /// A Thumb bank traps a 2-byte instruction; the arch default would rewind
+    /// 4 bytes and land mid-instruction.
+    #[test]
+    fn the_bank_decides_the_trap_size() {
+        let regs = MockRegs {
+            systrap: Some(2),
+            ..MockRegs::default()
+        };
+        assert_eq!(systrap_size(Arch::Arm64, &regs), 2);
+
+        // No bank answer: the architecture's default.
+        let regs = MockRegs::default();
+        assert_eq!(systrap_size(Arch::Arm64, &regs), reg_rs::SYSTRAP_SIZE_ARM64);
     }
 }

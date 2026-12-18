@@ -147,11 +147,14 @@ pub(crate) fn restart_syscall_after_seccomp(
     tracee: &mut dyn TraceeState,
 ) {
     tracee.set_restart_how(libc::PTRACE_SYSCALL as i32);
-    // Move the instruction pointer back to the original trap.
-    let systrap_size = match crate::runtime::HOST_ARCH {
-        Arch::Arm64 => reg_rs::SYSTRAP_SIZE_ARM64,
-        _ => reg_rs::SYSTRAP_SIZE_X86_64,
-    };
+    // Move the instruction pointer back to the original trap. The bank knows
+    // the Thumb bit (a 2-byte trap), so prefer it over the arch default.
+    let systrap_size = regs
+        .systrap_size()
+        .unwrap_or(match crate::runtime::HOST_ARCH {
+            Arch::Arm64 => reg_rs::SYSTRAP_SIZE_ARM64,
+            _ => reg_rs::SYSTRAP_SIZE_X86_64,
+        });
     let instr_pointer = regs.peek(false, Reg::InstructionPointer);
     regs.poke(Reg::InstructionPointer, instr_pointer - systrap_size);
     // X86 usually selects the syscall from orig_rax outside the syscall

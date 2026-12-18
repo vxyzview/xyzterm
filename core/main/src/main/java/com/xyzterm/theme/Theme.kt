@@ -31,6 +31,7 @@ val currentTheme = derivedStateOf {
         "tokyonight" -> tokyonight
         "gruvbox" -> gruvbox
         "ayu" -> ayu
+        "amber" -> amber
         else -> omColor
     }
 }
