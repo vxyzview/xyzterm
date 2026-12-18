@@ -12,6 +12,8 @@ args=""
 for a in "$@"; do
 	case "$a" in
 	-nodefaultlibs) ;;
+	# Driver-only target flags: lld picks the emulation from the objects.
+	-march=* | -mfloat-abi=* | -mfpu=* | -mthumb) ;;
 	-Wl,*)
 		rest=${a#-Wl,}
 		old_ifs=$IFS
