@@ -41,9 +41,7 @@ android {
             )
         }
     }
-    if (rustNative.get()) {
-        sourceSets.getByName("main").jniLibs.srcDir(rustJniLibs)
-    } else {
+    if (!rustNative.get()) {
         externalNativeBuild {
             cmake {
                 path("src/main/cpp/CMakeLists.txt")
@@ -58,20 +56,24 @@ android {
 }
 
 if (rustNative.get()) {
+    val ndkDirectory = androidComponents.sdkComponents.ndkDirectory.get().asFile
+    val jniLibsDirectory = rustJniLibs.get().asFile
     val buildRustProot = tasks.register<Exec>("buildRustProot") {
         description = "Builds the Rust proot and its loaders for the shipped ABIs."
         workingDir = layout.projectDirectory.dir("rust").asFile
-        outputs.dir(rustJniLibs)
-        doFirst {
-            commandLine(
-                "./android-build.sh",
-                androidComponents.sdkComponents.ndkDirectory.get().asFile.absolutePath,
-                rustJniLibs.get().asFile.absolutePath,
-                android.defaultConfig.minSdk!!.toString(),
-            )
-        }
+        commandLine(
+            "./android-build.sh",
+            ndkDirectory.absolutePath,
+            jniLibsDirectory.absolutePath,
+            android.defaultConfig.minSdk!!.toString(),
+        )
+        outputs.dir(jniLibsDirectory)
     }
     tasks.named("preBuild") { dependsOn(buildRustProot) }
+    // The Variant API is the only way to add a directory to a SourceSet.
+    androidComponents.onVariants { variant ->
+        variant.sources.jniLibs?.addStaticSourceDirectory(jniLibsDirectory.absolutePath)
+    }
 }
 
 dependencies {
