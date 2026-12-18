@@ -106,7 +106,7 @@ fun DisclaimerScreen(
             animateColorAsState(
                 targetValue =
                     if (consentChecked) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        MaterialTheme.colorScheme.primaryContainer
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerLow
                     },
@@ -175,7 +175,7 @@ fun DisclaimerScreen(
 private fun TermsDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        color = MaterialTheme.colorScheme.outlineVariant,
     )
 }
 

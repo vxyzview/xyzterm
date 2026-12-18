@@ -7,7 +7,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -52,8 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -196,7 +193,7 @@ private fun PermissionStep(
                 if (showNotifications) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        color = MaterialTheme.colorScheme.outlineVariant,
                     )
                     PermissionRow(
                         icon = Icons.Outlined.Notifications,
@@ -227,51 +224,41 @@ private fun PermissionProgress(
         } else {
             stringResource(strings.permission_allowed_count, allowed, required)
         }
-    val complete = allowed == required
-    Row(
+    val fraction by
+        animateFloatAsState(
+            targetValue = if (required == 0) 1f else allowed.toFloat() / required,
+            animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+            label = "permissionProgress",
+        )
+    Column(
         modifier =
             Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
                 liveRegion = LiveRegionMode.Polite
                 contentDescription = status
             },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(required) { index ->
-                val filled = index < allowed
-                val fraction by
-                    animateFloatAsState(
-                        targetValue = if (filled) 1f else 0f,
-                        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-                        label = "permissionSegment",
-                    )
-                Box(
-                    modifier =
-                        Modifier.weight(1f)
-                            .height(10.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (filled) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                },
-                            )
-                            .graphicsLayer {
-                                transformOrigin = TransformOrigin(0f, 0.5f)
-                                scaleX = 0.35f + 0.65f * fraction
-                                alpha = 0.45f + 0.55f * fraction
-                            },
-                )
-            }
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        ) {
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth(fraction)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+            )
         }
         Text(
             text = status,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color =
-                if (complete) {
+                if (allowed == required) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -338,47 +325,17 @@ private fun PermissionRow(
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
-        PermissionStatus(granted = granted)
-    }
-}
-
-@Composable
-private fun PermissionStatus(granted: Boolean) {
-    Surface(
-        modifier = Modifier.animateContentSize(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)),
-        shape = CircleShape,
-        color =
-            if (granted) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (granted) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-            Text(
-                text = stringResource(if (granted) strings.permission_granted else strings.permission_allow),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color =
-                    if (granted) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-            )
-        }
+        Text(
+            text = stringResource(if (granted) strings.permission_granted else strings.permission_allow),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color =
+                if (granted) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+        )
     }
 }
 
@@ -403,54 +360,44 @@ fun InstallCopyingScreen(
         Column(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (progress != null) {
-                ContainedLoadingIndicator(progress = { progress }, modifier = Modifier.size(132.dp))
+                ContainedLoadingIndicator(progress = { progress }, modifier = Modifier.size(96.dp))
             } else {
-                LoadingIndicator(modifier = Modifier.size(132.dp))
+                LoadingIndicator(modifier = Modifier.size(96.dp))
             }
             Text(
                 text = "$percent%",
-                style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
             )
             if (progress != null) {
                 LinearWavyProgressIndicator(
                     progress = { progress },
                     modifier =
-                        Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).semantics(mergeDescendants = true) {
+                        Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).semantics(mergeDescendants = true) {
                             contentDescription = installStatus
                         },
                 )
             } else {
                 LinearWavyProgressIndicator(
                     modifier =
-                        Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).semantics(mergeDescendants = true) {
+                        Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).semantics(mergeDescendants = true) {
                             contentDescription = installStatus
                         },
                 )
             }
-            if (totalBytes > 0) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    InstallStatChip(text = formatFileSize(downloadedBytes), container = true)
-                    Text(
-                        text = "/",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    InstallStatChip(text = formatFileSize(totalBytes), container = false)
-                }
-            } else {
-                Text(
-                    text = stringResource(strings.installing),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text =
+                    if (totalBytes > 0) {
+                        "${formatFileSize(downloadedBytes)} / ${formatFileSize(totalBytes)}"
+                    } else {
+                        stringResource(strings.installing)
+                    },
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Text(
             text = stringResource(strings.warn_dont_leave_setup),
@@ -458,36 +405,6 @@ fun InstallCopyingScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-/** One live size readout on the install screen: downloaded size filled, total size tonal. */
-@Composable
-private fun InstallStatChip(
-    text: String,
-    container: Boolean,
-) {
-    Surface(
-        shape = CircleShape,
-        color =
-            if (container) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.Bold,
-            color =
-                if (container) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
         )
     }
 }
