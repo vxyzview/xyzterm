@@ -10,6 +10,34 @@ build needs an uninstall first (the APK's `versionCode` repeats it).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-19
+
+Maintenance release: the fixes from a whole-repo audit, a new theme and a quieter setup flow.
+
+### Added
+
+- **Amber theme** - a black terminal theme with warm red-amber accents.
+- The first-run/setup flow is redesigned in a minimalist Material 3 Expressive style: the translucent
+  ambient backdrop is gone, the step pills are one thin progress track, and the install screen is calmer.
+
+### Fixed
+
+- **Backup/restore** - archives are validated before extraction (unsafe member names, writes through
+  links, hard links); an unrelated tar can no longer replace the rootfs; tree deletion never follows
+  symlinks; backups and restores are mutually exclusive; both refuse while shells are running, checked
+  on the foreground service instead of the activity.
+- Restoring a settings file with no known keys no longer wipes every setting.
+- Opening an SSH profile while the terminal is already running opens the session instead of dropping
+  it (and no longer runs it later by accident).
+- Picking a file named `document*` no longer resolves to a different path.
+- The home-directory SAF provider is off unless enabled, cannot be queried before the app is ready,
+  and refuses documents once the setting is off.
+- Multi-line paste asks for confirmation on every paste path; extra-key auto-repeat no longer touches
+  the UI from a background thread; snippet expansions with shell syntax do not auto-run; the log screen
+  keeps only a bounded tail.
+- **Rust proot**: seccomp stop ordering, the SIGSYS rewrite switch, register-buffer bounds, netlink
+  route relay, statx fd emulation, non-UTF-8 path joins and Thumb trap rewinds.
+
 ## [1.0.0] - 2026-12-18
 
 The release that ships the Rust proot engine.
@@ -34,5 +62,6 @@ The release that ships the Rust proot engine.
   replayed against the ported units.
 - The APK builds for both ABIs and is reproducible.
 
-[Unreleased]: https://github.com/vxyzview/xyzterm/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/vxyzview/xyzterm/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/vxyzview/xyzterm/releases/tag/v1.0.1
 [1.0.0]: https://github.com/vxyzview/xyzterm/releases/tag/v1.0.0

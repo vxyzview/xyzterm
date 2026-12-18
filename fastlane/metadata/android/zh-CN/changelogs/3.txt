@@ -1,0 +1,6 @@
+xyzterm 1.0.1
+
+- 全仓库审计后的修复：更安全的备份/恢复、设置导入、SSH 配置与粘贴确认
+- Rust proot 引擎：seccomp 顺序、SIGSYS 重写、netlink 路由、statx 与 Thumb 修复
+- 新增 Amber 主题
+- 更简洁的首次启动/安装流程

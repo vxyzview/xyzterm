@@ -1,10 +1,6 @@
-xyzterm 1.0.0
+xyzterm 1.0.1
 
-- proot, the sandbox engine, is now written in Rust - the whole native stack: the front door, the loader, every extension, the seccomp handler and the ptrace emulation
-- Real Debian Linux in a proot container, no root required
-- Per-ABI APK: each download contains only your device's rootfs
-- Rootfs is bundled and unpacked locally on first launch, no download
-- Terminal with themes (AMOLED, Material You), extra keys, snippets, named sessions
-- Encrypted backup/restore with pruning and an optional SAF mirror
-- Custom binds, SSH profiles and a package-manager screen
-- The versioning restarts here: uninstall an older build before installing this one
+- Fixes from a whole-repo audit: safer backup/restore, settings import, SSH profiles, paste confirmation
+- Rust proot engine: seccomp ordering, SIGSYS rewrites, netlink routes, statx and Thumb fixes
+- New Amber theme
+- Simpler first-run/setup flow
