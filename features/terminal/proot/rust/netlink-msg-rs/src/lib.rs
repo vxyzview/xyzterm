@@ -2071,7 +2071,12 @@ mod tests {
             msg[4..6].copy_from_slice(&24u16.to_ne_bytes()); // RTM_NEWROUTE
             msg
         };
-        let datagram: Vec<u8> = route.iter().copied().cycle().take(route.len() * 4).collect();
+        let datagram: Vec<u8> = route
+            .iter()
+            .copied()
+            .cycle()
+            .take(route.len() * 4)
+            .collect();
         let mut replies = vec![datagram];
         let mut out = [0u8; 4096];
         let off = relay_route_dump(

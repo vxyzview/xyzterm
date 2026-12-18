@@ -8,7 +8,9 @@
 
 use reg_rs::RegVersion;
 use seccomp_rewrite_rs as seccomp;
-use seccomp_rewrite_rs::{ExtensionStatus, PathComparison, SeccompRewriteContext, Statfs64, SysnumNames};
+use seccomp_rewrite_rs::{
+    ExtensionStatus, PathComparison, SeccompRewriteContext, Statfs64, SysnumNames,
+};
 use syscall_enter_rs::EnterHost;
 use syscall_rs::regs::TraceeRegs;
 use syscall_rs::{Reg, SyscallRegs, TraceeState};
@@ -628,7 +630,10 @@ mod seccomp_rewrite_tests {
     #[test]
     fn a_syscall_the_switch_has_no_case_for_is_unknown() {
         // The C's default answers -ENOSYS: only the switch's names map.
-        assert_eq!(ProotSysnumNames.name_of(sysnum_rs::sysnum::Sysnum::read as i32), None);
+        assert_eq!(
+            ProotSysnumNames.name_of(sysnum_rs::sysnum::Sysnum::read as i32),
+            None
+        );
     }
 
     #[test]
