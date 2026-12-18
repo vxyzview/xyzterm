@@ -907,9 +907,6 @@ impl SyscallHost for Runtime {
             .or_insert_with(|| new_heap(regs.abi() as i32));
         let extension_flags = self.extension_flags.get(&pid).copied().unwrap_or_default();
         let kompat = self.kompat_configs.entry(pid).or_insert(None);
-        // DBG: remove after the nested run.
-        let dbg_num = regs.original_sysnum();
-        let dbg_before = regs.peek(false, syscall_rs::Reg::Result);
         let mut stage = exit_stage::ExitStage {
             fs,
             exec,
@@ -929,6 +926,9 @@ impl SyscallHost for Runtime {
             pid,
             verbose: self.verbose,
         };
+        // DBG: remove after the nested run.
+        let dbg_num = regs.original_sysnum();
+        let dbg_before = regs.peek(false, syscall_rs::Reg::Result);
         exit_stage::translate(&mut stage);
         // DBG: remove after the nested run.
         eprintln!(
