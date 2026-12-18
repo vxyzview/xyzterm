@@ -19,7 +19,9 @@ auxv-rs = { path = "../auxv-rs" }
 binding-rs = { path = "../binding-rs" }
 chain-rs = { path = "../chain-rs" }
 cli-rs = { path = "../cli-rs" }
+elf-rs = { path = "../elf-rs" }
 event-rs = { path = "../event-rs" }
+ldso-rs = { path = "../ldso-rs" }
 execve-enter-rs = { path = "../execve-enter-rs" }
 fake-id0-rs = { path = "../fake-id0-rs" }
 hidden-files-rs = { path = "../hidden-files-rs" }

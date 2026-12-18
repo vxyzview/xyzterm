@@ -1091,6 +1091,75 @@ mod tests {
         );
     }
 
+    /// -q: a program of another architecture is run by the runner instead,
+    /// with argv[] expanded as the C does: the runner's words, the LD_
+    /// passthru pairs, "-0", the original argv[0] and the guest path.
+    #[test]
+    fn a_foreign_program_runs_through_the_qemu_runner() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("proot-qemu-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // A program of another architecture: is_host_elf() is false, so the
+        // runner is expanded.  RISC-V is no host's ELF machine.
+        let guest = dir.join("foreign");
+        let mut header = [0u8; 64];
+        header[0..4].copy_from_slice(b"\x7fELF");
+        header[4] = 2; // ELFCLASS64
+        header[16..18].copy_from_slice(&2u16.to_le_bytes()); // ET_EXEC
+        header[18..20].copy_from_slice(&243u16.to_le_bytes()); // EM_RISCV
+        std::fs::write(&guest, header).unwrap();
+        std::fs::set_permissions(&guest, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        // The runner records its argv[] ($0 first) instead of printing it:
+        // a child's stdout is not captured by the test harness.
+        let record = dir.join("record");
+        let script = dir.join("record.sh");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$0\" \"$@\" > {}\n",
+                record.display()
+            ),
+        )
+        .unwrap();
+
+        let qemu = format!("/bin/sh {}", script.display());
+        let guest = guest.display().to_string();
+        assert_eq!(
+            run(&["proot", "-q", &qemu, "-r", "/", &guest]),
+            Some(ExitCode::SUCCESS)
+        );
+
+        let lines: Vec<String> = std::fs::read_to_string(&record)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        // The runner path and its argument came first.
+        assert_eq!(lines[0], script.display().to_string());
+        // The LD_ variables of this environment are passed through (-E
+        // name=value) or LD_LIBRARY_PATH is undefined (-U), then the C's
+        // "-0 argv0 user_path" block.
+        let zero = lines
+            .iter()
+            .rposition(|line| line == "-0")
+            .expect("the -0 separator");
+        assert_eq!(zero, lines.len() - 3);
+        assert_eq!(&lines[zero + 1..], &[guest.clone(), guest]);
+        for pair in lines[1..zero].chunks(2) {
+            assert_eq!(pair.len(), 2, "a passthru pair: {pair:?}");
+            assert!(
+                pair[0] == "-E" || pair[0] == "-U",
+                "a passthru pair: {pair:?}"
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// fork(2) + wait(2): the child is registered at its fork event, let
     /// through its first SIGSTOP and reaped by the parent.
     #[test]

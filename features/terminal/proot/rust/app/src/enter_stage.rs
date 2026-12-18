@@ -256,6 +256,45 @@ impl EnterStage<'_> {
         alloc_on_stack(self.regs, self.tracee, self.arch, size)
     }
 
+    /// `push_array_of_xpointers(array, reg)`: the block of the table and the
+    /// modified pointees is allocated on the tracee's stack, written, then
+    /// the register is poked.
+    fn push_xpointer_array(
+        &mut self,
+        array: &mut aoxp_rs::ArrayOfXPointers,
+        reg: Reg,
+    ) -> Result<(), i32> {
+        // With no local copy the table would hold exactly the pointers the
+        // old one does: the C copies it anyway, so skip the copy.
+        if array
+            .xpointers
+            .iter()
+            .all(|xpointer| xpointer.local.is_none())
+        {
+            return Ok(());
+        }
+        let memory = self.memory();
+        let size = aoxp_rs::sizeof_array_of_xpointers(array, &memory)?;
+        let address = self.alloc(size);
+        if address == 0 {
+            // The C's push_array_of_xpointers() answers -E2BIG.
+            return Err(-7);
+        }
+        let pid = self.pid;
+        let is_32on64 = memory.is_32on64;
+        aoxp_rs::push_array_of_xpointers(
+            array,
+            &memory,
+            &mut |_memory, address, data| {
+                mem_rs::write_data(&LiveMemory::new(pid, is_32on64), address, data)
+            },
+            address,
+        )?;
+        // The C pokes the register only once the block is written.
+        self.regs.poke(reg, address);
+        Ok(())
+    }
+
     /// `notify_extensions(tracee, GUEST_PATH, ...)` for sysvipc: the guest
     /// path `/proc/sysvipc/shm` is replaced by a synthesized file.
     fn sysvipc_guest_path(&mut self, path: &[u8]) -> Result<Option<Vec<u8>>, i32> {
@@ -1515,16 +1554,88 @@ impl execve_enter_rs::ExecuteeEnterTracee for EnterStage<'_> {
         self.exec.skip_proot_loader = value;
     }
 
-    fn expand_runner(
-        &mut self,
-        _host_path: &mut [u8],
-        _user_path: &mut Vec<u8>,
-    ) -> Result<i32, i32> {
-        // -q: the runner expansion (the qemu command line and the host
-        // loader paths) is not wired yet. Refuse it rather than run the
-        // guest program as if no emulator was asked for.
-        self.note_error("the qemu runner (-q) is not supported by the Rust runtime yet");
-        Err(-38) // -ENOSYS
+    fn expand_runner(&mut self, host_path: &mut [u8], user_path: &mut Vec<u8>) -> Result<i32, i32> {
+        let memory = self.memory();
+
+        // Execution of host programs when QEMU is in use relies on LD_
+        // environment variables.
+        let envp_address = self.regs.peek(false, Reg::Arg3);
+        let mut envp = aoxp_rs::fetch_array_of_xpointers(&memory, envp_address, 0)?;
+        let mut envp_strings = read_string_array(&mut envp, &memory)?;
+
+        // (The C sets envp->compare_xpointee = compare_xpointee_env here;
+        // rebuild_host_ldso_paths() compares the variable names itself.)
+
+        let mut ldso_tracee = ldso_rs::port::Tracee {
+            host_ldso_paths: self.exec.host_ldso_paths.clone(),
+            guest_ldso_paths: self.exec.guest_ldso_paths.clone(),
+        };
+
+        // No need to adjust argv[] if it's a host binary (a.k.a. mixed-mode).
+        if !elf_rs::port::is_host_elf(true, c_string(host_path), host_elf_machine()) {
+            if std::env::var_os("PROOT_USE_LOADER_FOR_QEMU").is_none() {
+                self.exec.skip_proot_loader = true;
+            }
+
+            let argv_address = self.regs.peek(false, Reg::Arg2);
+            let mut argv = aoxp_rs::fetch_array_of_xpointers(&memory, argv_address, 0)?;
+
+            // INFALLIBLE: expand_runner() is only called when has_qemu().
+            let Some(qemu) = self.exec.qemu.clone() else {
+                return Err(-38); // -ENOSYS
+            };
+            expand_runner_argv(
+                &mut argv,
+                &memory,
+                &qemu,
+                user_path.as_slice(),
+                &ldso_tracee,
+                &mut envp_strings,
+            )?;
+            self.push_xpointer_array(&mut argv, Reg::Arg2)?;
+
+            // Launch the runner in lieu of the initial program.  An empty
+            // runner has no path to run (the C asserts on qemu[0] here).
+            let Some(runner) = qemu.first() else {
+                return Err(-2); // -ENOENT
+            };
+            let runner = runner.as_bytes();
+            // The C asserts strlen(qemu[0]) + strlen(HOST_ROOTFS) < PATH_MAX.
+            if runner.len() + ldso_rs::port::HOST_ROOTFS.len() >= host_path.len() {
+                return Err(-36); // -ENAMETOOLONG
+            }
+            host_path[..runner.len()].copy_from_slice(runner);
+            host_path[runner.len()] = 0;
+
+            if self.exec.skip_proot_loader {
+                *user_path = runner.to_vec();
+            } else {
+                *user_path = ldso_rs::port::HOST_ROOTFS.as_bytes().to_vec();
+                user_path.extend_from_slice(runner);
+            }
+        }
+
+        // Provide information to the host dynamic linker to find host
+        // libraries (remember the guest root file-system contains libraries
+        // for the guest architecture only).  The C caches
+        // getenv("LD_LIBRARY_PATH") on its first call; this environment does
+        // not change, so each call reads the same value.
+        let status = ldso_rs::port::rebuild_host_ldso_paths(
+            &mut ldso_tracee,
+            c_string(host_path),
+            &mut envp_strings,
+            None,
+        );
+        self.exec.host_ldso_paths = ldso_tracee.host_ldso_paths;
+        self.exec.guest_ldso_paths = ldso_tracee.guest_ldso_paths;
+        if status < 0 {
+            return Err(status);
+        }
+
+        write_string_array(&mut envp, &envp_strings)?;
+        self.push_xpointer_array(&mut envp, Reg::Arg3)?;
+
+        Ok(0)
     }
 
     fn clear_load_info(&mut self) {
@@ -1586,7 +1697,235 @@ impl execve_enter_rs::ExecuteeEnterTracee for EnterStage<'_> {
     }
 }
 
+/// The bytes of a C string buffer: up to its NUL.
+fn c_string(buffer: &[u8]) -> &[u8] {
+    let length = buffer
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(buffer.len());
+    &buffer[..length]
+}
+
+/// `HOST_ELF_MACHINE` (`arch.h`): the ELF `e_machine` values of this host's
+/// binaries (the C list is 0-terminated).
+fn host_elf_machine() -> &'static [u32] {
+    if cfg!(target_arch = "aarch64") {
+        &[183] // EM_AARCH64
+    } else if cfg!(target_arch = "arm") {
+        &[40] // EM_ARM
+    } else if cfg!(target_arch = "x86") {
+        &[3, 6] // EM_386, EM_486
+    } else {
+        &[62, 3, 6] // EM_X86_64, EM_386, EM_486
+    }
+}
+
+/// Reads every entry of a string xpointer array into the `StringArray` model
+/// of `ldso-rs`: the C string without its NUL, `None` for a remote NULL.
+/// The local copies are cached in `array`, as the C does.
+fn read_string_array(
+    array: &mut aoxp_rs::ArrayOfXPointers,
+    memory: &dyn aoxp_rs::RemoteMemory,
+) -> Result<ldso_rs::port::StringArray, i32> {
+    let mut entries = Vec::with_capacity(array.length());
+    for index in 0..array.length() {
+        let entry = array.read_xpointee(memory, index)?;
+        entries.push(entry.map(|string| string.strip_suffix(&[0]).unwrap_or(string).to_vec()));
+    }
+    Ok(ldso_rs::port::StringArray::new(entries))
+}
+
+/// Writes a `StringArray` back into its xpointer array: an entry inserted in
+/// the middle (the C inserts the new LD_LIBRARY_PATH before the NULL
+/// terminator) is inserted at the same place, and every non-NULL string
+/// becomes the entry's local copy.
+fn write_string_array(
+    array: &mut aoxp_rs::ArrayOfXPointers,
+    strings: &ldso_rs::port::StringArray,
+) -> Result<(), i32> {
+    if strings.length() != array.length() {
+        let index = array.length().saturating_sub(1);
+        array.resize(index, strings.length() as isize - array.length() as isize)?;
+    }
+    for (index, string) in strings.0.iter().enumerate() {
+        if let Some(string) = string {
+            array.write_xpointee(index, string)?;
+        }
+    }
+    Ok(())
+}
+
+/// The argv[] half of `expand_runner()` (`execve/enter.c:395-425`), over the
+/// xpointer array the C edits in place: the runner's words replace argv[0..],
+/// `-0 argv0 user_path` follows them, and the LD_ pairs inserted by
+/// `ldso_env_passthru()` go between the two.
+fn expand_runner_argv(
+    argv: &mut aoxp_rs::ArrayOfXPointers,
+    memory: &dyn aoxp_rs::RemoteMemory,
+    qemu: &[String],
+    user_path: &[u8],
+    ldso_tracee: &ldso_rs::port::Tracee,
+    envp: &mut ldso_rs::port::StringArray,
+) -> Result<(), i32> {
+    // read_xpointee_as_string(argv, 0, &argv0)
+    let argv0 = match argv.read_xpointee(memory, 0)? {
+        Some(string) => string.strip_suffix(&[0]).unwrap_or(string).to_vec(),
+        // The C keeps argv0 = NULL and fails to duplicate it
+        // (talloc_strdup(NULL)) with -ENOMEM when writing it back.
+        None => return Err(-12),
+    };
+
+    // Assuming PRoot was invoked this way:
+    //
+    //     proot -q 'qemu-arm -cpu cortex-a9' ...
+    //
+    // a call to:
+    //
+    //     execve("/bin/true", { "true", NULL }, ...)
+    //
+    // becomes:
+    //
+    //     execve("/usr/bin/qemu",
+    //           { "qemu", "-cpu", "cortex-a9", "-0", "true", "/bin/true", NULL }, ...)
+
+    // talloc_array_length(tracee->qemu) - 1: the C array also ends with a
+    // NULL pointer.
+    let nb_qemu_args = qemu.len();
+    argv.resize(1, nb_qemu_args as isize + 2)?;
+
+    for (index, argument) in qemu.iter().enumerate() {
+        argv.write_xpointee(index, argument.as_bytes())?;
+    }
+
+    let offset = nb_qemu_args;
+    aoxp_rs::write_xpointees(argv, offset, &[b"-0", argv0.as_slice(), user_path])?;
+
+    // Ensure LD_ features should not be applied to QEMU itself.  Only the
+    // pairs ldso_env_passthru() inserts matter, so it writes into an array
+    // of empty entries of argv's length.
+    let mut pairs = ldso_rs::port::StringArray::new(vec![None; argv.length()]);
+    let status =
+        ldso_rs::port::ldso_env_passthru(ldso_tracee, envp, &mut pairs, b"-E", b"-U", offset);
+    if status < 0 {
+        return Err(status);
+    }
+
+    // The C passes the real argv[]: the pairs it inserted at offset are
+    // written back at the same place.
+    let inserted = pairs.length() - argv.length();
+    if inserted > 0 {
+        argv.resize(offset, inserted as isize)?;
+        for (index, string) in pairs.0.iter().enumerate().skip(offset).take(inserted) {
+            if let Some(string) = string {
+                argv.write_xpointee(index, string)?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
 /// Drive the ported enter stage over `stage` and return the C's status.
 pub fn translate(stage: &mut EnterStage<'_>) -> i32 {
     translate_syscall_enter(stage)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aoxp_rs::MemoryImage;
+
+    /// A NUL-terminated string at `address`.
+    fn put_string(image: &MemoryImage, address: u64, string: &[u8]) {
+        let mut bytes = string.to_vec();
+        bytes.push(0);
+        image.write(address, &bytes);
+    }
+
+    #[test]
+    fn runner_argv_is_expanded() {
+        let image = MemoryImage::new(4096);
+        // argv[] at 0x100: "one" at 0x200, "two" at 0x208, NULL.
+        put_string(&image, 0x200, b"one");
+        put_string(&image, 0x208, b"two");
+        image.write(0x100, &0x200u64.to_ne_bytes());
+        image.write(0x108, &0x208u64.to_ne_bytes());
+        image.write(0x110, &0u64.to_ne_bytes());
+
+        let mut argv = aoxp_rs::fetch_array_of_xpointers(&image, 0x100, 0).unwrap();
+        let mut envp = ldso_rs::port::StringArray::new(vec![
+            Some(b"PATH=/bin".to_vec()),
+            Some(b"LD_PRELOAD=libx.so".to_vec()),
+            None,
+        ]);
+        expand_runner_argv(
+            &mut argv,
+            &image,
+            &[String::from("/bin/echo"), String::from("-cpu")],
+            b"/guest/prog",
+            &ldso_rs::port::Tracee::default(),
+            &mut envp,
+        )
+        .unwrap();
+
+        let locals: Vec<Option<&[u8]>> =
+            argv.xpointers.iter().map(|x| x.local.as_deref()).collect();
+        assert_eq!(
+            locals,
+            vec![
+                Some(b"/bin/echo\0".as_slice()),
+                Some(b"-cpu\0".as_slice()),
+                // The passthru pairs: the final undefine is inserted last,
+                // so it comes first.
+                Some(b"-U\0".as_slice()),
+                Some(b"LD_LIBRARY_PATH\0".as_slice()),
+                Some(b"-E\0".as_slice()),
+                Some(b"LD_PRELOAD=libx.so\0".as_slice()),
+                Some(b"-0\0".as_slice()),
+                Some(b"one\0".as_slice()),
+                Some(b"/guest/prog\0".as_slice()),
+                // The untouched tail keeps its remote pointer.
+                None,
+                None,
+            ]
+        );
+        assert_eq!(argv.xpointers[9].remote, 0x208);
+        assert_eq!(argv.xpointers[10].remote, 0);
+        // The LD_PRELOAD variable was emptied in envp.
+        assert_eq!(envp.0[0], Some(b"PATH=/bin".to_vec()));
+        assert_eq!(envp.0[1], Some(Vec::new()));
+    }
+
+    #[test]
+    fn string_arrays_bridge_to_xpointer_arrays() {
+        let image = MemoryImage::new(8192);
+        put_string(&image, 0x200, b"one");
+        image.write(0x100, &0x200u64.to_ne_bytes());
+        image.write(0x108, &0u64.to_ne_bytes());
+
+        let mut array = aoxp_rs::fetch_array_of_xpointers(&image, 0x100, 0).unwrap();
+        let mut strings = read_string_array(&mut array, &image).unwrap();
+        assert_eq!(strings.0, vec![Some(b"one".to_vec()), None]);
+
+        // A modified entry, and one inserted before the NULL terminator.
+        strings.write_xpointee_as_string(0, b"changed");
+        strings.resize_array_of_xpointers(1, 1).unwrap();
+        strings.write_xpointee_as_string(1, b"added");
+        write_string_array(&mut array, &strings).unwrap();
+
+        let mut write_data = |_memory: &dyn aoxp_rs::RemoteMemory, address: u64, data: &[u8]| {
+            image.write(address, data);
+            Ok(())
+        };
+        aoxp_rs::push_array_of_xpointers(&mut array, &image, &mut write_data, 0x1000).unwrap();
+
+        // The table: the two local strings after it, then the NULL.
+        let table = image.read(0x1000, 24);
+        let word = |bytes: &[u8]| u64::from_ne_bytes(bytes.try_into().unwrap());
+        assert_eq!(word(&table[0..8]), 0x1018);
+        assert_eq!(word(&table[8..16]), 0x1020);
+        assert_eq!(word(&table[16..24]), 0);
+        assert_eq!(image.read(0x1018, 8), b"changed\0");
+        assert_eq!(image.read(0x1020, 6), b"added\0");
+    }
 }

@@ -30,6 +30,12 @@ pub struct ExecState {
     pub no_new_privs: bool,
     /// `tracee->qemu`: the emulator command, from the CLI.
     pub qemu: Option<Vec<String>>,
+    /// `tracee->host_ldso_paths`: the LD_LIBRARY_PATH forged for the host
+    /// program, as the C string without its NUL (`ldso-rs`'s model).
+    pub host_ldso_paths: Option<Vec<u8>>,
+    /// `tracee->guest_ldso_paths`: the guest LD_LIBRARY_PATH saved before
+    /// the "guest -> host" transition, as the C string without its NUL.
+    pub guest_ldso_paths: Option<Vec<u8>>,
     /// `tracee->heap->disabled`.
     pub heap_disabled: bool,
     /// `tracee->opening_with_openat2`: this openat is the one PRoot made of

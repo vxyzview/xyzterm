@@ -232,6 +232,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ldso-rs"
+version = "0.1.0"
+dependencies = [
+ "elf-rs",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -372,6 +379,7 @@ dependencies = [
  "chain-rs",
  "clap",
  "cli-rs",
+ "elf-rs",
  "event-rs",
  "execve-enter-rs",
  "execve-exit-rs",
@@ -382,6 +390,7 @@ dependencies = [
  "heap-rs",
  "hidden-files-rs",
  "kompat-rs",
+ "ldso-rs",
  "libc",
  "link2symlink-rs",
  "live-rs",
