@@ -113,9 +113,9 @@ pub fn do_allocate(size: usize, shmid: i32) -> i32 {
         let length = name.len().min(name_buffer.len() - 1);
         name_buffer[..length].copy_from_slice(&name.as_bytes()[..length]);
         // SAFETY: ioctl on our descriptor with the ashmem request numbers.
-        let named = unsafe { libc::ioctl(fd, ASHMEM_SET_NAME, name_buffer.as_ptr()) };
+        let named = unsafe { libc::ioctl(fd, ASHMEM_SET_NAME as _, name_buffer.as_ptr()) };
         // SAFETY: as above.
-        let sized = unsafe { libc::ioctl(fd, ASHMEM_SET_SIZE, size) };
+        let sized = unsafe { libc::ioctl(fd, ASHMEM_SET_SIZE as _, size) };
         if named < 0 || sized < 0 {
             // SAFETY: closing our descriptor.
             unsafe { libc::close(fd) };

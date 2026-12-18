@@ -454,12 +454,19 @@ impl kompat_rs::KompatTracee for ExitStage<'_> {
         }
     }
 
+    #[cfg_attr(
+        target_pointer_width = "64",
+        expect(
+            trivial_numeric_casts,
+            reason = "c_ulong is u32 on 32-bit targets, u64 here"
+        )
+    )]
     fn get_sysnum(&mut self, modified: bool) -> i32 {
         if modified {
             let raw = self.regs.peek_modified(Reg::Num);
             sysnum_rs::port::translate_sysnum(
                 kompat_rs::abi_index(abi_rs::Abi::Default) as i32,
-                raw,
+                raw as std::ffi::c_ulong,
             ) as i32
         } else {
             self.regs.original_sysnum()

@@ -34,8 +34,9 @@ impl Clock for LiveClock {
             return None;
         }
         Some(Timespec {
-            tv_sec: now.tv_sec,
-            tv_nsec: now.tv_nsec,
+            // c_long is 32-bit on 32-bit targets.
+            tv_sec: now.tv_sec as _,
+            tv_nsec: now.tv_nsec as _,
         })
     }
 }
@@ -111,9 +112,16 @@ impl PipeOs for LivePipeOs {
             }
         };
         // SAFETY: a live itimerval, and no old value is read.
-        unsafe { libc::setitimer(libc::ITIMER_REAL, &timer, std::ptr::null_mut()) >= 0 }
+        unsafe { libc::setitimer(ITIMER_REAL, &timer, std::ptr::null_mut()) >= 0 }
     }
 }
+
+/// `ITIMER_REAL`, which the libc crate does not define for Android; it is 0
+/// on Linux (`ITIMER_VIRTUAL` 1, `ITIMER_PROF` 2).
+#[cfg(target_os = "android")]
+const ITIMER_REAL: libc::c_int = 0;
+#[cfg(not(target_os = "android"))]
+const ITIMER_REAL: libc::c_int = libc::ITIMER_REAL;
 
 /// The parent of @pid, from `/proc/<pid>/status`: what a stopped child reports
 /// before PRoot registers it.

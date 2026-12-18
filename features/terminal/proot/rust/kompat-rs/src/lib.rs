@@ -198,8 +198,8 @@ pub fn modify_syscall(tracee: &mut dyn KompatTracee, config: &KompatConfig, modi
     // Check if this syscall is supported on this architecture.
     let abi = abi_index(tracee.get_abi()) as i32;
     let syscall = sysnum_rs::detranslate_sysnum(abi, modif.new_sysarg_num);
-    if syscall == u64::MAX {
-        // SYSCALL_AVOIDER
+    // SYSCALL_AVOIDER is `(word_t) -1`: 32 bits wide on 32-bit targets.
+    if syscall == std::ffi::c_ulong::MAX {
         return false;
     }
 

@@ -193,9 +193,18 @@ impl Tracee {
 
     /// `get_sysnum(tracee, version)` (`syscall/sysnum.c`): the neutral
     /// syscall number of one register bank.
+    #[cfg_attr(
+        target_pointer_width = "64",
+        expect(
+            trivial_numeric_casts,
+            reason = "c_ulong is u32 on 32-bit targets, u64 here"
+        )
+    )]
     pub fn get_sysnum(&self, version: RegVersion) -> Sysnum {
-        let sysnum =
-            sysnum_rs::port::translate_sysnum(self.abi, self.peek_reg(version, Reg::SysArgNum));
+        let sysnum = sysnum_rs::port::translate_sysnum(
+            self.abi,
+            self.peek_reg(version, Reg::SysArgNum) as std::ffi::c_ulong,
+        );
         Sysnum::from_number(sysnum as i32).unwrap_or(Sysnum::void)
     }
 }
@@ -281,6 +290,14 @@ pub fn chain_next_syscall(tracee: &mut Tracee) {
     }
 
     let sysnum = sysnum_rs::port::detranslate_sysnum(tracee.abi, syscall.sysnum as i32);
+    #[cfg_attr(
+        target_pointer_width = "64",
+        expect(
+            trivial_numeric_casts,
+            reason = "c_ulong is u32 on 32-bit targets, u64 here"
+        )
+    )]
+    let sysnum = sysnum as u64;
     tracee.poke_reg(SYSTRAP_NUM, sysnum);
 
     // Move the instruction pointer back to the original trap.

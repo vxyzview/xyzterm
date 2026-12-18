@@ -48,7 +48,9 @@ impl LiveRegisterIo {
 fn ptrace(request: u32, pid: i32, addr: *mut c_void, data: *mut c_void) -> i64 {
     // SAFETY: `ptrace(2)` is variadic; the four arguments are the ones every
     // call of this file passes, and the pointers come from live buffers.
-    unsafe { libc::ptrace(request as libc::c_uint, pid, addr, data) as i64 }
+    // The request's type is c_uint on glibc and c_int on bionic: `as _`
+    // takes the parameter's own type.
+    unsafe { libc::ptrace(request as _, pid, addr, data) as i64 }
 }
 
 /// The same architecture in [`abi_rs`]'s terms (it models only the ones the
@@ -270,6 +272,21 @@ pub fn is_still_traced(pid: i32) -> bool {
     status == 0 || libc_errno() != libc::ECHILD
 }
 
+/// This thread's errno cell: bionic names its accessor `__errno`, glibc and
+/// musl `__errno_location`.
+fn errno_cell() -> *mut libc::c_int {
+    #[cfg(target_os = "android")]
+    // SAFETY: the accessor returns this thread's valid errno cell.
+    unsafe {
+        libc::__errno()
+    }
+    #[cfg(not(target_os = "android"))]
+    // SAFETY: the accessor returns this thread's valid errno cell.
+    unsafe {
+        libc::__errno_location()
+    }
+}
+
 fn libc_errno() -> i32 {
     std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
 }
@@ -279,7 +296,7 @@ fn libc_errno() -> i32 {
 pub fn peek_word(pid: i32, address: u64) -> Result<u64, i32> {
     // Clear errno so a legit -1 word isn't taken for a failure.
     // SAFETY: writing the thread-local errno is always sound.
-    unsafe { *libc::__errno_location() = 0 };
+    unsafe { *errno_cell() = 0 };
     let word = ptrace(
         ptrace_rs::request::PEEKDATA as u32,
         pid,
