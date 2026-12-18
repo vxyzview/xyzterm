@@ -14,6 +14,7 @@ fn main() {
         other => panic!("no LOADER_ADDRESS for architecture `{other}`"),
     };
     println!("cargo:rustc-link-arg-bins=-nostdlib");
+    println!("cargo:rustc-link-arg-bins=-no-pie");
     println!("cargo:rustc-link-arg-bins=-static");
     println!("cargo:rustc-link-arg-bins=-Wl,-Ttext={address},--rosegment,-z,noexecstack");
     println!("cargo:rustc-link-arg-bins=-Wl,--build-id=none");
