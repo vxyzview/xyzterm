@@ -1253,7 +1253,8 @@ assert len(data) > 16, len(data)
                 "/",
                 "/bin/sh",
                 "-c",
-                "test -s /proc/self/auxv"
+                // The diagnostics go to the log when it fails.
+                "wc -c /proc/self/auxv; ls -l /proc/self/auxv; test -s /proc/self/auxv"
             ]),
             Some(ExitCode::SUCCESS)
         );
