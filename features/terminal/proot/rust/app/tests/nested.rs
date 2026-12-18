@@ -14,7 +14,9 @@ use std::process::Command;
 /// Ignored: the nested run reaches the guest and usually finishes, but this
 /// sandbox nests it in yet another proot and a race remains (the guest is
 /// sometimes killed by SIGBUS), so it is not reliable enough for the suite.
-/// Run it by hand with `cargo test --test nested -- --ignored`.
+/// On a plain CI runner the inner proot started but its `/bin/true` lookup
+/// failed under the outer one ("not found", root = /, cwd = /). Run it by
+/// hand with `cargo test --test nested -- --ignored`.
 #[test]
 #[ignore = "nested proot runs its guest but a race remains under the sandbox's own proot"]
 fn a_proot_inside_proot_runs_its_guest() {
