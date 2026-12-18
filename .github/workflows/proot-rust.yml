@@ -121,6 +121,26 @@ jobs:
           PROOT_LOADER: ${{ runner.temp }}/libloader.so
         run: cargo test --locked
 
+  android_check:
+    name: The Rust port checks for Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+
+      # The ABIs the app ships. No linker is needed to check, so the NDK is
+      # not required here; the link is checked by the Android build.
+      - name: Check the front door for both shipped ABIs
+        working-directory: features/terminal/proot/rust/app
+        run: |
+          cargo check --locked --target aarch64-linux-android
+          cargo check --locked --target armv7-linux-androideabi
+
   rust_anything:
     name: rust-anything units and app replay
     runs-on: ubuntu-latest
