@@ -1253,8 +1253,8 @@ assert len(data) > 16, len(data)
                 "/",
                 "/bin/sh",
                 "-c",
-                // The diagnostics go to the log when it fails.
-                "wc -c /proc/self/auxv; ls -l /proc/self/auxv; test -s /proc/self/auxv"
+                // auxv is a procfs file: its stat size is 0, so read it.
+                "test \"$(wc -c < /proc/self/auxv)\" -gt 0"
             ]),
             Some(ExitCode::SUCCESS)
         );
