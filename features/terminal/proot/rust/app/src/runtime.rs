@@ -10,13 +10,16 @@
 //! It answers by default (ADR-005); `PROOT_RUST_LAUNCH=0` opts back into the
 //! C, which main() keeps for that and for a command line that is not UTF-8.
 
+use std::cell::RefCell;
 use std::ffi::CString;
 use std::process::ExitCode;
+use std::rc::Rc;
 
 use crate::enter_stage;
 use crate::exec_state::ExecState;
 use crate::exit_stage;
 use crate::guest_fs::GuestFs;
+use binding_rs::Bindings;
 use chain_rs::Chain;
 use cli_rs::proot::{Environment, ExtensionKind, ProotState, StartupHooks, StartupOutcome};
 use cli_rs::{Note, Origin, Severity};
@@ -59,6 +62,10 @@ pub struct Runtime {
     /// The guest file-system name-space of each tracee (`tracee->fs`), once
     /// the bindings are installed: a fork copies it, an execve keeps it.
     pub fs: std::collections::HashMap<i32, GuestFs>,
+    /// The C's `tmpfs_list` (`path/binding.c`): the directories standing for
+    /// the guest's tmpfs mounts and the files kept for bindings, removed once
+    /// no binding of any tracee leads to them.
+    pub tmpfs: crate::tmpfs_ctx::TmpfsList,
     /// The execve state of each tracee (`tracee->load_info`, `new_exe`, ...):
     /// a fork copies it, an execve fills it.
     pub exec: std::collections::HashMap<i32, ExecState>,
@@ -110,6 +117,7 @@ impl Default for Runtime {
         Runtime {
             arch: HOST_ARCH,
             fs: std::collections::HashMap::new(),
+            tmpfs: crate::tmpfs_ctx::TmpfsList::default(),
             exec: std::collections::HashMap::new(),
             heaps: std::collections::HashMap::new(),
             sockets: socket_rs::SocketTranslator::default(),
@@ -156,6 +164,18 @@ impl Runtime {
     /// `print_execve_help(tracee, tracee->exe, status)`.
     fn execve_help(&self, status: i32) {
         execve_help(self.exe.as_deref().unwrap_or_default(), status);
+    }
+
+    /// `forget_tmpfs()`: drop the tmpfs no binding holds anymore. The C
+    /// holds each from the bindings that lead to it (talloc references) and
+    /// frees it with the last one; here a tmpfs is held by a table whose host
+    /// list has a binding in it (see `TmpfsList`).
+    fn prune_tmpfs(&mut self) {
+        let fs = &self.fs;
+        self.tmpfs.retain_held(|path| {
+            fs.values()
+                .any(|tracee| tracee.bindings.borrow().has_binding_in(path))
+        });
     }
 }
 
@@ -612,6 +632,8 @@ impl EventRuntime for Runtime {
         self.seccomp_rewrite.remove(&pid);
         self.link2symlink.forget(pid);
         self.netlink.free(pid);
+        // The tracee's bindings are gone: what only they held goes too.
+        self.prune_tmpfs();
     }
 
     fn tracee_renamed(&mut self, from: i32, to: i32) {
@@ -684,6 +706,11 @@ impl EventRuntime for Runtime {
         state.status = tracee.status() as u64;
         state.restore_sysarg1_after_sigsys = tracee.restore_sysarg1_after_sigsys();
 
+        let all_bindings: Vec<Rc<RefCell<Bindings>>> = self
+            .fs
+            .values()
+            .map(|tracee| Rc::clone(&tracee.bindings))
+            .collect();
         let Some(fs) = self.fs.get_mut(&pid) else {
             return 0;
         };
@@ -713,6 +740,8 @@ impl EventRuntime for Runtime {
                 extension_flags,
                 pid,
                 arch: self.arch,
+                all_bindings: &all_bindings,
+                tmpfs: &mut self.tmpfs,
                 verbose: self.verbose,
                 state,
             };
@@ -730,6 +759,8 @@ impl EventRuntime for Runtime {
         tracee.set_status(state.status as i32);
         tracee.set_restore_sysarg1_after_sigsys(state.restore_sysarg1_after_sigsys);
         self.seccomp_rewrite.insert(pid, state);
+        // The handler may have applied a chroot(2), which replaces bindings.
+        self.prune_tmpfs();
         signal
     }
 
@@ -792,6 +823,14 @@ impl SyscallHost for Runtime {
         tracee: &mut dyn syscall_rs::TraceeState,
         regs: &mut dyn syscall_rs::SyscallRegs,
     ) -> i32 {
+        // The bindings of every tracee are cloned before the current
+        // name-space is taken out mutably: keep_bound_file() walks them all,
+        // as the C's tracee list.
+        let all_bindings: Vec<Rc<RefCell<Bindings>>> = self
+            .fs
+            .values()
+            .map(|tracee| Rc::clone(&tracee.bindings))
+            .collect();
         let Some(fs) = self.fs.get_mut(&pid) else {
             // Without the guest name-space (bindings not installed) the C
             // would have no tracee->fs at all: leave the syscall alone.
@@ -822,10 +861,16 @@ impl SyscallHost for Runtime {
             kompat,
             pid,
             arch: self.arch,
+            all_bindings: &all_bindings,
+            tmpfs: &mut self.tmpfs,
             extension_flags,
             verbose: self.verbose,
         };
-        enter_stage::translate(&mut stage)
+        let status = enter_stage::translate(&mut stage);
+        // A binding the stage dropped or moved may have been the last one
+        // holding a tmpfs.
+        self.prune_tmpfs();
+        status
     }
 
     fn translate_syscall_exit(
@@ -865,6 +910,9 @@ impl SyscallHost for Runtime {
             verbose: self.verbose,
         };
         exit_stage::translate(&mut stage);
+        // chroot(2) is applied at the exit stage: it replaces the name-space
+        // (and its bindings).
+        self.prune_tmpfs();
     }
 
     fn chain_next_syscall(
@@ -1380,6 +1428,117 @@ assert libc.semctl(id, 0, 0) == 0, ctypes.get_errno()  # IPC_RMID
             let diagnostics = std::fs::read_to_string(&diag).unwrap_or_default();
             panic!("the guest failed with {status:?}; target diagnostics:\n{diagnostics}");
         }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The C's `tmpfs_list` lifetime: an entry lives while a binding leads
+    /// to it, and is removed with the last one (as `forget_tmpfs()` does).
+    #[test]
+    fn a_tmpfs_lives_while_a_binding_leads_to_it() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let pid = 1;
+        let mut runtime = Runtime::default();
+        let fs = GuestFs::initialize(pid, &[(String::from("/"), Some(String::from("/")))], b"/");
+        let entry = path_temp_rs::create_temp_file("proot-test-tmpfs").unwrap();
+        let path = entry.path().to_path_buf();
+        let host_path = path.as_os_str().as_bytes().to_vec();
+        runtime.tmpfs.insert(host_path.clone(), entry);
+        fs.bindings
+            .borrow_mut()
+            .insort_binding3(&host_path, b"/kept");
+        runtime.fs.insert(pid, fs);
+
+        // A binding leads to the kept file: the entry stays.
+        runtime.prune_tmpfs();
+        assert!(path.exists());
+
+        // The binding is freed, as on umount: nothing holds it anymore.
+        let index = runtime
+            .fs
+            .get(&pid)
+            .unwrap()
+            .bindings
+            .borrow()
+            .get_binding(binding_rs::Side::Host, &host_path)
+            .unwrap()
+            .binding;
+        runtime.fs.get_mut(&pid).unwrap().free_binding(index);
+        runtime.prune_tmpfs();
+        assert!(!path.exists());
+    }
+
+    /// keep_bound_file(): the guest removes a file that bindings lead to
+    /// through another path: it is moved to a temporary file the bindings
+    /// lead to from now on, so both still read it. Through one of its own
+    /// bindings -- a mount point -- nothing is kept and the file really goes.
+    #[test]
+    fn an_unlinked_bound_file_is_kept_for_the_other_bindings() {
+        let dir = std::env::temp_dir().join(format!("proot-keep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // The guest sees the same (canonical) paths as the bindings.
+        let dir = std::fs::canonicalize(&dir).unwrap();
+        let file = dir.join("bound");
+        let one = dir.join("one");
+        let two = dir.join("two");
+        let source = dir.join("source");
+        let target = dir.join("target");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(&file, "kept\n").unwrap();
+        std::fs::write(&one, "").unwrap();
+        std::fs::write(&two, "").unwrap();
+
+        let mount = format!(
+            "import ctypes\n\
+             libc = ctypes.CDLL(None, use_errno=True)\n\
+             assert libc.mount(b'{source}', b'{target}', None, 4096, None) == 0, ctypes.get_errno()\n",
+            source = source.display(),
+            target = target.display(),
+        );
+
+        // Two bindings to the file; the guest removes it through the root
+        // binding, neither of theirs: it is kept and both bindings read it.
+        // The bind mount first: unlink(2) only looks for bindings once the
+        // guest made one (the C's bind_mount_emulated).
+        let script = format!(
+            "{mount}\
+             import os\n\
+             os.unlink(b'{file}')\n\
+             assert not os.path.exists(b'{file}')\n\
+             assert open(b'{one}', 'rb').read() == b'kept\\n'\n\
+             assert open(b'{two}', 'rb').read() == b'kept\\n'\n",
+            file = file.display(),
+            one = one.display(),
+            two = two.display(),
+        );
+        let one_arg = format!("{}:{}", file.display(), one.display());
+        let two_arg = format!("{}:{}", file.display(), two.display());
+        assert_eq!(
+            run(&[
+                "proot", "-r", "/", "-b", &one_arg, "-b", &two_arg, "python3", "-c", &script
+            ]),
+            Some(ExitCode::SUCCESS)
+        );
+
+        // A single binding, removed through it: nothing is kept, the host
+        // file is removed.
+        std::fs::write(&file, "gone\n").unwrap();
+        let script = format!(
+            "{mount}\
+             import os\n\
+             os.unlink(b'{one}')\n\
+             assert not os.path.exists(b'{one}')\n\
+             assert not os.path.exists(b'{file}')\n",
+            one = one.display(),
+            file = file.display(),
+        );
+        assert_eq!(
+            run(&["proot", "-r", "/", "-b", &one_arg, "python3", "-c", &script]),
+            Some(ExitCode::SUCCESS)
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

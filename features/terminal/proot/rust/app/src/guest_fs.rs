@@ -47,10 +47,6 @@ pub struct GuestFs {
     /// `fs->covered_cwd`: the host path of the working directory when a
     /// mount covered it (see `cover_cwd()`), else `None`.
     pub covered_cwd: Option<Vec<u8>>,
-    /// The directories of the emulated `mount -t tmpfs` bindings (the C's
-    /// `tmpfs_list`): kept alive while any copy of the name-space exists,
-    /// removed with it.
-    pub tmpfs_dirs: Rc<RefCell<Vec<path_temp_rs::TempEntry>>>,
     /// The synthesized mount tables of the mountinfo extension (the C's
     /// `create_temp_file(tracee->ctx, "mountinfo")` names): the guest opens
     /// them after the enter stage returns, so they live with the name-space.
@@ -119,7 +115,6 @@ impl GuestFs {
             exes: Rc::new(RefCell::new(BTreeMap::new())),
             bind_mount_emulated: false,
             covered_cwd: None,
-            tmpfs_dirs: Rc::new(RefCell::new(Vec::new())),
             mountinfo_files: Rc::new(RefCell::new(Vec::new())),
             link2symlink: None,
         }
@@ -143,7 +138,6 @@ impl GuestFs {
             exes: Rc::clone(&self.exes),
             bind_mount_emulated: self.bind_mount_emulated,
             covered_cwd: self.covered_cwd.clone(),
-            tmpfs_dirs: Rc::clone(&self.tmpfs_dirs),
             mountinfo_files: Rc::clone(&self.mountinfo_files),
             // link2symlink's INHERIT_CHILD returns 0: the child's
             // configuration is fresh, set by the runtime when inherited.

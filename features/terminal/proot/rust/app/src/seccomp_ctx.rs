@@ -55,6 +55,10 @@ pub struct SeccompStage<'a, 'b> {
     pub pid: i32,
     /// The architecture.
     pub arch: reg_rs::Arch,
+    /// The bindings of every tracee, for `keep_bound_file()`.
+    pub all_bindings: &'b [std::rc::Rc<std::cell::RefCell<binding_rs::Bindings>>],
+    /// The C's `tmpfs_list` (`path/binding.c`).
+    pub tmpfs: &'b mut crate::tmpfs_ctx::TmpfsList,
     /// `tracee->verbose`.
     pub verbose: i32,
     /// The state the C keeps in `struct Tracee` fields for this handler.
@@ -82,6 +86,8 @@ impl SeccompStage<'_, '_> {
             kompat: self.kompat,
             pid: self.pid,
             arch: self.arch,
+            all_bindings: self.all_bindings,
+            tmpfs: self.tmpfs,
             extension_flags: self.extension_flags,
             verbose: self.verbose,
         }

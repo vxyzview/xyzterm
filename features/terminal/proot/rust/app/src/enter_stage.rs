@@ -14,7 +14,9 @@ use binding_rs::Bindings;
 use execve_enter_rs::ExecuteeEnterTracee;
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use reg_rs::Arch;
+use std::cell::RefCell;
 use std::os::unix::ffi::OsStrExt;
+use std::rc::Rc;
 use syscall_enter_rs::{EnterEvent, EnterHost, translate_syscall_enter};
 use syscall_rs::{Reg, SyscallRegs, TraceeState};
 
@@ -59,6 +61,13 @@ pub struct EnterStage<'a> {
     pub kompat: &'a mut Option<kompat_rs::KompatConfig>,
     /// The architecture of the tracee, for the stack red zone.
     pub arch: Arch,
+    /// The bindings of every tracee (`tracee->fs->bindings`), for
+    /// `keep_bound_file()`: the C walks its tracee list, and the name-spaces
+    /// share their bindings, so these are the handles cloned out of the
+    /// runtime before the current name-space was taken from it.
+    pub all_bindings: &'a [Rc<RefCell<Bindings>>],
+    /// The C's `tmpfs_list` (`path/binding.c`), whichever the tracee.
+    pub tmpfs: &'a mut crate::tmpfs_ctx::TmpfsList,
     /// The extensions of this tracee's list (see [`ExtensionFlags`]).
     pub extension_flags: crate::runtime::ExtensionFlags,
     /// `tracee->verbose`.
@@ -198,12 +207,11 @@ impl EnterStage<'_> {
         self.fs.cover_cwd(self.pid, &guest_path);
 
         if tmpfs {
-            // A fresh empty directory stands for the tmpfs; it lives as long
-            // as the name-space does (the C's tmpfs_list).
+            // A fresh empty directory stands for the tmpfs, as the C's
+            // tmpfs_list keeps it: it lives while a binding leads to it.
             if let Ok(entry) = path_temp_rs::create_temp_directory("proot-tmpfs-") {
-                use std::os::unix::ffi::OsStrExt;
                 let host = entry.path().as_os_str().as_bytes().to_vec();
-                self.fs.tmpfs_dirs.borrow_mut().push(entry);
+                self.tmpfs.insert(host.clone(), entry);
                 self.fs.insort_binding3(&host, &guest_path);
             }
             return;
@@ -623,10 +631,16 @@ impl EnterHost for EnterStage<'_> {
         Ok(translated)
     }
 
-    fn keep_bound_file(&mut self, _host_path: &[u8], _guest_path: &[u8]) -> i32 {
-        // The binding move of an unlinked file is not ported yet: nothing is
-        // kept alive, and the syscall goes on as the C's "not kept" (0).
-        0
+    fn keep_bound_file(&mut self, host_path: &[u8], guest_path: &[u8]) -> i32 {
+        let mut host = KeptFileHost {
+            fs: &mut *self.fs,
+            all_bindings: self.all_bindings,
+            tmpfs: &mut *self.tmpfs,
+            pid: self.pid,
+            verbose: self.verbose,
+            pending: None,
+        };
+        binding_rs::keep_bound_file::keep_bound_file(&mut host, host_path, guest_path)
     }
 
     fn translate_path_guest(
@@ -1066,6 +1080,66 @@ impl EnterHost for EnterStage<'_> {
 
     fn seccomp_ptrace_event_is_supported(&self) -> bool {
         live_rs::kernel_supports_ptrace_event_seccomp()
+    }
+}
+
+/// The [`binding_rs::keep_bound_file::KeepHost`] of the runtime: the
+/// tracee's name-space, the bindings of every tracee and the tmpfs list.
+struct KeptFileHost<'a> {
+    fs: &'a mut GuestFs,
+    all_bindings: &'a [Rc<RefCell<Bindings>>],
+    tmpfs: &'a mut crate::tmpfs_ctx::TmpfsList,
+    /// `tracee->pid`, for the messages.
+    pid: i32,
+    verbose: i32,
+    /// The temporary file `create_temp_file()` made, until `insert_tmpfs()`
+    /// hands it to the tmpfs list; dropped (and the file removed) otherwise,
+    /// as the C frees the kept tmpfs on its error paths.
+    pending: Option<path_temp_rs::TempEntry>,
+}
+
+impl binding_rs::keep_bound_file::KeepHost for KeptFileHost<'_> {
+    fn with_bindings<R>(&mut self, f: impl FnOnce(&mut Bindings) -> R) -> R {
+        f(&mut self.fs.bindings.borrow_mut())
+    }
+
+    fn for_each_tracee_bindings(&mut self, mut f: impl FnMut(&mut Bindings)) {
+        // One borrow at a time: the name-spaces may share a table.
+        for bindings in self.all_bindings {
+            f(&mut bindings.borrow_mut());
+        }
+    }
+
+    fn lstat(&mut self, path: &[u8]) -> Option<std::fs::Metadata> {
+        std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(path)).ok()
+    }
+
+    fn create_temp_file(&mut self, prefix: &str) -> std::io::Result<std::path::PathBuf> {
+        let entry = path_temp_rs::create_temp_file(prefix)?;
+        let path = entry.path().to_path_buf();
+        self.pending = Some(entry);
+        Ok(path)
+    }
+
+    fn rename(&mut self, from: &[u8], to: &[u8]) -> std::io::Result<()> {
+        std::fs::rename(
+            std::ffi::OsStr::from_bytes(from),
+            std::ffi::OsStr::from_bytes(to),
+        )
+    }
+
+    fn insert_tmpfs(&mut self, tmpfs: binding_rs::keep_bound_file::Tmpfs) {
+        // INFALLIBLE: keep_bound_file() registers the file that
+        // create_temp_file() just made, and nothing else.
+        if let Some(entry) = self.pending.take() {
+            self.tmpfs.insert(tmpfs.path, entry);
+        }
+    }
+
+    fn verbose(&mut self, level: i32, message: &str) {
+        if self.verbose >= level {
+            eprintln!("proot info: vpid {}: {message}", self.pid);
+        }
     }
 }
 

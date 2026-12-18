@@ -2368,6 +2368,8 @@ mod tests {
         let mut regs = TestRegs::default();
         let mut chain = chain_rs::Chain::default();
         let mut kompat = None;
+        let all_bindings = [std::rc::Rc::clone(&fs.bindings)];
+        let mut tmpfs = crate::tmpfs_ctx::TmpfsList::default();
         let mut stage = EnterStage {
             fs: &mut fs,
             exec: &mut exec,
@@ -2385,6 +2387,8 @@ mod tests {
             chain: &mut chain,
             kompat: &mut kompat,
             arch: crate::runtime::HOST_ARCH,
+            all_bindings: &all_bindings,
+            tmpfs: &mut tmpfs,
             extension_flags: crate::runtime::ExtensionFlags::default(),
             verbose: 0,
         };

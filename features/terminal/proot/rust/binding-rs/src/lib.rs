@@ -775,6 +775,19 @@ impl Bindings {
         })
     }
 
+    /// Whether a binding of the host list lies in `path`, that is, its host
+    /// path is `path` or below it: what `get_tmpfs()` checks a binding
+    /// against the tmpfs list for. A table with no such binding doesn't hold
+    /// the tmpfs any more.
+    pub fn has_binding_in(&self, path: &[u8]) -> bool {
+        self.entries(Side::Host).into_iter().any(|binding| {
+            matches!(
+                compare_paths2(path, &binding.host.path),
+                Comparison::PathsAreEqual | Comparison::Path1IsPrefix
+            )
+        })
+    }
+
     /// Port of `move_bindings()`: make the bindings to the host path `path`
     /// lead to `kept`, where the file was moved (a temp file the bindings
     /// hold, see `keep_bound_file()`), with the substitution flag of the
@@ -1129,6 +1142,21 @@ mod tests {
         // It can be filled again afterwards.
         bindings.insort_binding3(b"/bin", b"/bin");
         assert_eq!(bindings.len(Side::Guest), 1);
+    }
+
+    #[test]
+    fn a_tmpfs_is_held_by_the_bindings_under_it() {
+        let mut bindings = Bindings::new();
+        let kept = bindings.insort_binding3(b"/tmp/kept", b"/guest");
+
+        // The kept file itself and its parents hold it ...
+        assert!(bindings.has_binding_in(b"/tmp/kept"));
+        assert!(bindings.has_binding_in(b"/tmp"));
+        // ... a sibling name does not ...
+        assert!(!bindings.has_binding_in(b"/tmp/kept-other"));
+        // ... and a freed binding holds nothing anymore.
+        bindings.free_binding(kept);
+        assert!(!bindings.has_binding_in(b"/tmp"));
     }
 
     #[test]

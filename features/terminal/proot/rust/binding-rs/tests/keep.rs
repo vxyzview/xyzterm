@@ -20,14 +20,15 @@ struct Host {
 }
 
 impl KeepHost for Host {
-    fn bindings(&mut self) -> &mut Bindings {
-        &mut self.bindings
+    fn with_bindings<R>(&mut self, f: impl FnOnce(&mut Bindings) -> R) -> R {
+        f(&mut self.bindings)
     }
 
-    fn tracee_bindings(&mut self) -> Vec<&mut Bindings> {
-        let mut all: Vec<&mut Bindings> = vec![&mut self.bindings];
-        all.extend(self.others.iter_mut());
-        all
+    fn for_each_tracee_bindings(&mut self, mut f: impl FnMut(&mut Bindings)) {
+        f(&mut self.bindings);
+        for other in &mut self.others {
+            f(other);
+        }
     }
 
     fn lstat(&mut self, _path: &[u8]) -> Option<std::fs::Metadata> {
@@ -58,9 +59,8 @@ impl KeepHost for Host {
         Ok(())
     }
 
-    fn insert_tmpfs(&mut self, tmpfs: Tmpfs) -> usize {
+    fn insert_tmpfs(&mut self, tmpfs: Tmpfs) {
         self.tmpfs.push(tmpfs);
-        self.tmpfs.len() - 1
     }
 
     fn verbose(&mut self, level: i32, message: &str) {
