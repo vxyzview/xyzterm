@@ -55,6 +55,10 @@ pub struct GuestFs {
     /// `create_temp_file(tracee->ctx, "mountinfo")` names): the guest opens
     /// them after the enter stage returns, so they live with the name-space.
     pub mountinfo_files: Rc<RefCell<Vec<path_temp_rs::TempEntry>>>,
+    /// The link2symlink extension's state for this tracee (-l), which the
+    /// path events of the canonicalization go through. None when the
+    /// extension is not attached.
+    pub link2symlink: Option<crate::link2symlink_ctx::Link2SymlinkFs>,
 }
 
 impl GuestFs {
@@ -96,6 +100,8 @@ impl GuestFs {
                 exes: &RefCell::new(BTreeMap::new()),
                 covered_cwd: &mut covered_cwd_for_host,
                 glue_type,
+                // No tracee runs yet: no extension is attached.
+                link2symlink: None,
             };
             // The C ignores the status: a binding that cannot be
             // canonicalized keeps its guest path at "/" and is still
@@ -115,6 +121,7 @@ impl GuestFs {
             covered_cwd: None,
             tmpfs_dirs: Rc::new(RefCell::new(Vec::new())),
             mountinfo_files: Rc::new(RefCell::new(Vec::new())),
+            link2symlink: None,
         }
     }
 
@@ -138,6 +145,9 @@ impl GuestFs {
             covered_cwd: self.covered_cwd.clone(),
             tmpfs_dirs: Rc::clone(&self.tmpfs_dirs),
             mountinfo_files: Rc::clone(&self.mountinfo_files),
+            // link2symlink's INHERIT_CHILD returns 0: the child's
+            // configuration is fresh, set by the runtime when inherited.
+            link2symlink: None,
         }
     }
 
@@ -249,6 +259,8 @@ impl GuestFs {
         let mut new_fs = GuestFs::initialize(self.pid, &pairs, &cwd);
         new_fs.fd_paths = fd_paths;
         new_fs.exes = exes;
+        // A chroot changes the name-space, not the extensions.
+        new_fs.link2symlink = self.link2symlink.take();
 
         // The working directory stays, it's "/" once out of reach.
         let mut cwd = cwd_host;
@@ -271,6 +283,7 @@ impl GuestFs {
             exes: &self.exes,
             covered_cwd: &mut self.covered_cwd,
             glue_type: 0,
+            link2symlink: self.link2symlink.clone(),
         }
     }
 
@@ -513,6 +526,8 @@ pub struct FsHost<'a> {
     /// `fs->covered_cwd`, for `cover_cwd()`.
     covered_cwd: &'a mut Option<Vec<u8>>,
     glue_type: u32,
+    /// The link2symlink state the path events go through, when attached.
+    link2symlink: Option<crate::link2symlink_ctx::Link2SymlinkFs>,
 }
 
 impl FsHost<'_> {
@@ -663,6 +678,34 @@ impl Host for FsHost<'_> {
 
     fn extensions_initialized(&self) -> bool {
         self.glue_type == 0
+    }
+
+    fn guest_path(&mut self, result: &mut String, user_path: &str) -> i32 {
+        match &self.link2symlink {
+            Some(link2symlink) => link2symlink.guest_path(result, user_path),
+            None => 0,
+        }
+    }
+
+    fn host_path(&mut self, host_path: &str, access: extension_rs::HostPathAccess) -> i32 {
+        match &self.link2symlink {
+            Some(link2symlink) => link2symlink.host_path(host_path, &access),
+            None => 0,
+        }
+    }
+
+    fn symlink_dereferenced(&mut self, host_path: &str, content: &mut String) -> i32 {
+        match &self.link2symlink {
+            Some(link2symlink) => link2symlink.symlink_dereferenced(host_path, content),
+            None => 0,
+        }
+    }
+
+    fn translated_path(&mut self, result: &mut String) -> i32 {
+        match &self.link2symlink {
+            Some(link2symlink) => link2symlink.translated_path(result),
+            None => 0,
+        }
     }
 }
 

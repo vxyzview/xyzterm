@@ -113,6 +113,14 @@ pub fn register_chained_syscall(chain: &mut Chain, sysnum: i32, sysargs: [u64; 6
     *chain = bridged.chain;
 }
 
+/// `has_chained_syscalls(tracee)`: whether syscalls are still to come in the
+/// chain (see [`chain_rs::has_chained_syscalls`]).
+pub fn has_chained_syscalls(chain: &Chain) -> bool {
+    let mut bridged = ChainTracee::new(0);
+    bridged.chain = chain.clone();
+    chain_rs::has_chained_syscalls(&bridged)
+}
+
 /// `force_chain_final_result(tracee, result)`: make the chain's last result
 /// this one (see [`chain_rs::force_chain_final_result`]).
 pub fn force_chain_final_result(chain: &mut Chain, result: u64) {

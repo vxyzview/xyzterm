@@ -1904,6 +1904,8 @@ pub enum ExtensionKind {
     AshmemMemfd,
     /// `sysvipc_callback`.
     Sysvipc,
+    /// `link2symlink_callback`.
+    Link2Symlink,
 }
 
 /// The extension to initialize for an option's request, and its CLI
@@ -1936,7 +1938,10 @@ pub fn extension_request_kind(
         ExtensionRequest::Sysvipc => {
             ::core::option::Option::Some((ExtensionKind::Sysvipc, ::core::option::Option::None))
         }
-        _ => ::core::option::Option::None,
+        ExtensionRequest::Link2Symlink => ::core::option::Option::Some((
+            ExtensionKind::Link2Symlink,
+            ::core::option::Option::None,
+        )),
     }
 }
 

@@ -112,6 +112,9 @@ pub struct HostPathAccess {
     /// What lstat(2) reported, when it was called and succeeded: the
     /// device and inode the C's `struct stat` carries for this purpose.
     pub lstat: Option<(u64, u64)>,
+    /// The `st_mode` of that lstat(2), when it succeeded: the C reads the
+    /// whole `struct stat`, extensions may need the file type.
+    pub mode: Option<u32>,
 }
 
 /// `enum ExtensionEvent`'s values, for a callback switch.

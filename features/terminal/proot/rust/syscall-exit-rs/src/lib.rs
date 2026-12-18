@@ -108,6 +108,12 @@ pub trait ExitTracee {
     fn verbose(&mut self, level: i32, message: &str);
     /// `shadow_new_pipe(pid, read_fd)`, see pipe-shadow-rs.
     fn shadow_new_pipe(&mut self, read_fd: i32);
+    /// `notify_extensions(tracee, READLINK_PROC_FD, &proc_fd, 0)`: an
+    /// extension may report another path for the descriptor the tracee read.
+    fn notify_readlink_proc_fd(&mut self, _proc_fd: &mut ProcFd) -> Result<(), i32> {
+        // The C's notify_extensions() with no extension to handle the event: 0.
+        Ok(())
+    }
 }
 
 /// Whether a mode is a directory (`S_ISDIR`).
@@ -287,8 +293,9 @@ pub struct ProcFd {
 }
 
 /// What the extension notification `READLINK_PROC_FD` may do to the noted
-/// descriptor, see link2symlink-rs's `readlink_proc_fd()`.
-pub type ReadlinkProcFdCallback<'a> = &'a mut dyn FnMut(&mut ProcFd) -> Result<(), i32>;
+/// descriptor, see link2symlink-rs's `readlink_proc_fd()`. The tracee is lent
+/// too: its extension state lives on it.
+pub type ReadlinkProcFdCallback<'a, T> = &'a mut dyn FnMut(&mut T, &mut ProcFd) -> Result<(), i32>;
 
 /// Port of the `PR_rename`/`PR_renameat` case of `translate_syscall_exit()`:
 /// when the renamed path is the current working directory, follow it to its
@@ -409,7 +416,7 @@ where
     F: FnMut(&[u8], &mut Vec<u8>) -> Option<usize>,
     P: FnMut(i32, i32) -> Result<Vec<u8>, i32>,
     D: FnMut(&mut T, &mut Vec<u8>, Option<&[u8]>) -> Result<i32, i32>,
-    N: FnMut(&mut ProcFd) -> Result<(), i32>,
+    N: FnMut(&mut T, &mut ProcFd) -> Result<(), i32>,
 {
     // Error reported by the kernel.
     if result < 0 {
@@ -502,7 +509,7 @@ where
 
     // Let extensions report another path for this descriptor.
     if proc_fd.fd >= 0 {
-        match notify_readlink_proc_fd(&mut proc_fd) {
+        match notify_readlink_proc_fd(tracee, &mut proc_fd) {
             Ok(()) => {}
             Err(status) => return ExitAction::UpdateResult(status),
         }
@@ -702,7 +709,7 @@ pub fn translate_syscall_exit<H: ExitHost>(tracee: &mut H) {
                     host_readlink,
                     host_readlink_proc_pid_fd,
                     detranslate_path_closure_of::<H>,
-                    no_proc_fd_extension,
+                    |tracee, proc_fd| tracee.notify_readlink_proc_fd(proc_fd),
                 )
             }
             "rename" | "renameat" => {
@@ -835,7 +842,8 @@ fn detranslate_path_without_referer_closure_of<H: ExitHost>(
 }
 
 /// No extension answers `READLINK_PROC_FD` here.
-fn no_proc_fd_extension(_proc_fd: &mut ProcFd) -> Result<(), i32> {
+#[cfg(test)]
+fn no_proc_fd_extension<T>(_tracee: &mut T, _proc_fd: &mut ProcFd) -> Result<(), i32> {
     // The C's notify_extensions() with no extension to handle the event: 0.
     Ok(())
 }
@@ -1270,7 +1278,7 @@ mod tests {
                 // The C status: the length of the path, NUL included.
                 Ok(11)
             },
-            |_| Ok(()),
+            |_, _| Ok(()),
         );
         assert_eq!(action, ExitAction::UpdateResult(10));
         assert_eq!(tracee.written, [(0x200, b"/data/file\0".to_vec())]);
@@ -1300,7 +1308,7 @@ mod tests {
                 // The status counts a NUL the port's path doesn't hold.
                 Ok(2)
             },
-            |_| Ok(()),
+            |_, _| Ok(()),
         );
 
         assert_eq!(action, ExitAction::UpdateResult(1));
@@ -1337,7 +1345,7 @@ mod tests {
                 *path = b"y".to_vec();
                 Ok(2)
             },
-            |_| Ok(()),
+            |_, _| Ok(()),
         );
 
         assert_eq!(action, ExitAction::UpdateResult(1));
@@ -1369,7 +1377,7 @@ mod tests {
                 assert_eq!(path.as_slice(), b"/host/data/some-long-name\0");
                 Ok(0)
             },
-            |_| Ok(()),
+            |_, _| Ok(()),
         );
         // Detranslated to itself (symmetric binding): nothing to write.
         assert_eq!(action, ExitAction::Done);
@@ -1393,7 +1401,7 @@ mod tests {
                 |_, _| None,
                 |_, _| Err(-9),
                 |_, _, _| Ok(0),
-                |_| Ok(()),
+                |_, _| Ok(()),
             ),
             ExitAction::UpdateResult(-9)
         );
@@ -1408,7 +1416,7 @@ mod tests {
                 |_, _| None,
                 |_, _| Err(-9),
                 |_, _, _| Ok(0),
-                |_| Ok(()),
+                |_, _| Ok(()),
             ),
             ExitAction::UpdateResult(-22)
         );

@@ -5,6 +5,8 @@
 //! and checked against the real C code by a C oracle harness
 //! (`tests/` documents the cases).
 
+pub mod callback;
+
 /// The `.l2s.` infix of every name this extension makes (PREFIX in
 /// link2symlink.c; the app build does not define USERLAND).
 pub const PREFIX: &[u8] = b".l2s.";
@@ -1317,7 +1319,7 @@ impl L2sDirectory {
 
     /// The part of [`L2sDirectory::open`] after the variable was read: what
     /// `get_l2s_directory()` does to its value, then opening it.
-    fn open_path(value: &[u8]) -> Result<Option<Self>, i32> {
+    pub fn open_path(value: &[u8]) -> Result<Option<Self>, i32> {
         use std::os::unix::ffi::OsStrExt;
         let mut path = value.to_vec();
         if path.is_empty() || path.len() >= 4096 {
@@ -3570,22 +3572,25 @@ pub fn remember_removed_link(
 /// or be another file's after rename(2).
 pub fn forget_removed_link(
     l2s: Option<&L2sDirectory>,
-    removed_link: Option<&[u8]>,
+    removed_link: Option<&RemovedLink>,
     result: i64,
     lost: &mut LostIntermediates,
 ) -> Option<i32> {
     let removed_link = removed_link?;
-    if removed_link.is_empty() {
+    if removed_link.removed_link.is_empty() {
         return None;
     }
-    // The intermediate is read again, from the link itself.
-    let intermediate = read_faked_hard_link(removed_link, lost).ok()?;
 
     let mut status = None;
     if result == 0 {
-        let still_there = read_link(removed_link).ok();
-        if still_there.as_deref() != Some(intermediate.as_slice()) {
-            match decrement_removed_link_count(l2s, removed_link, &intermediate, lost) {
+        let still_there = read_link(&removed_link.removed_link).ok();
+        if still_there.as_deref() != Some(removed_link.removed_intermediate.as_slice()) {
+            match decrement_removed_link_count(
+                l2s,
+                &removed_link.removed_link,
+                &removed_link.removed_intermediate,
+                lost,
+            ) {
                 Ok(_) => {}
                 Err(error) => status = Some(error),
             }

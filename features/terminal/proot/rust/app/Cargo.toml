@@ -34,6 +34,7 @@ load-script-transfer-rs = { path = "../load-script-transfer-rs" }
 mem-rs = { path = "../mem-rs" }
 mountinfo-rs = { path = "../mountinfo-rs" }
 path-canon-rs = { path = "../path-canon-rs" }
+link2symlink-rs = { path = "../link2symlink-rs" }
 path-proc-rs = { path = "../path-proc-rs" }
 path-string-rs = { path = "../path-string-rs" }
 path-temp-rs = { path = "../path-temp-rs" }

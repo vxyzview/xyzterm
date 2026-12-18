@@ -10,3 +10,5 @@ rustix = { version = "1", features = ["fs"] }
 sysnum-rs = { path = "../sysnum-rs" }
 path-rs = { path = "../path-rs" }
 statx-rs = { path = "../statx-rs" }
+reg-rs = { path = "../reg-rs" }
+libc = "0.2"

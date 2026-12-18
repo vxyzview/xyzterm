@@ -16,7 +16,7 @@
 
 #![forbid(unsafe_code)]
 
-use extension_rs::{ExtensionEvent, Extensions, HostPathAccess};
+use extension_rs::HostPathAccess;
 use path_rs::port::compare_paths;
 use path_rs::port::{join_paths, Comparison, PATH_MAX};
 
@@ -163,17 +163,43 @@ pub trait Host {
         Err(-20) // -ENOTDIR
     }
 
-    /// The tracee's extensions, for `notify_extensions()`: `None` when the
-    /// caller has none (no notification is sent then).
-    fn extensions(&mut self) -> Option<&mut Extensions> {
-        None
-    }
-
     /// Whether the extensions are initialized: the C skips the HOST_PATH
     /// and SYMLINK_DEREFERENCED notifications while `tracee->glue_type`
     /// is not 0, which is the case during the initialization of a binding.
     fn extensions_initialized(&self) -> bool {
         true
+    }
+
+    /// `notify_extensions(tracee, GUEST_PATH, result, user_path)`: a guest
+    /// path is about to be canonicalized. `result` is the base it starts
+    /// from (the guest root, a descriptor's guest path or the cwd), which
+    /// the extension may rewrite, and `user_path` what the tracee asked
+    /// for. Returns the C's status: a negative one stops the translation,
+    /// a positive one skips it (an extension translated the path itself).
+    fn guest_path(&mut self, _result: &mut String, _user_path: &str) -> i32 {
+        0
+    }
+
+    /// `notify_extensions(tracee, HOST_PATH, host_path, access)`: a
+    /// canonicalized host path is being accessed; `access` is what lstat(2)
+    /// reported for it, as the C passes it.
+    fn host_path(&mut self, _host_path: &str, _access: HostPathAccess) -> i32 {
+        0
+    }
+
+    /// `notify_extensions(tracee, SYMLINK_DEREFERENCED, host_path, content)`:
+    /// a symbolic link is being dereferenced. `host_path` is its host path and
+    /// `content` its content: the C hands the content as a mutable string,
+    /// extensions may rewrite it and the canonicalization goes on with the
+    /// result.
+    fn symlink_dereferenced(&mut self, _host_path: &str, _content: &mut String) -> i32 {
+        0
+    }
+
+    /// `notify_extensions(tracee, TRANSLATED_PATH, result, 0)`: the path was
+    /// translated to `result`, which an extension may rewrite in place.
+    fn translated_path(&mut self, _result: &mut String) -> i32 {
+        0
     }
 
     /// The file system access the HOST_PATH event carries: the lstat(2)
@@ -231,21 +257,14 @@ fn substitute_binding_stat<H: Host>(
         } else {
             None
         };
-        if let Some(extensions) = host.extensions() {
-            let access = HostPathAccess { is_final, lstat };
-            // The C passes pointers to the path and to the access as data1
-            // and data2; extensions read them through the callback's
-            // ExtensionData side channel. Here the callback gets the values
-            // themselves: data1 is the path's address for identity, data2 the
-            // access packed as its C layout would be (is_final, inode).
-            let code = extensions.notify(
-                ExtensionEvent::HostPath,
-                path_ptr(host_path),
-                access_data(access),
-            );
-            if code < 0 {
-                return Err(code);
-            }
+        let access = HostPathAccess {
+            is_final,
+            lstat,
+            mode: if status == 0 { Some(mode) } else { None },
+        };
+        let code = host.host_path(host_path, access);
+        if code < 0 {
+            return Err(code);
         }
     }
 
@@ -269,36 +288,6 @@ fn substitute_binding_stat<H: Host>(
     }
 
     Ok(mode & S_IFMT == S_IFLNK)
-}
-
-/// The C passes pointers as `intptr_t` to the extension callbacks. This
-/// crate keeps the strings themselves (the callback gets a copy through the
-/// event data), so the pointer arguments are the addresses of the locals
-/// the caller holds: 0 when there is nothing to point to, as the C's NULL.
-fn path_ptr(path: &str) -> i64 {
-    if path.is_empty() {
-        0
-    } else {
-        // A stable identity for the path within the call: the C pointer is
-        // only meaningful during the callback, extensions read the string.
-        path.as_ptr() as i64
-    }
-}
-
-/// The HOST_PATH access packed in the word the C passes as data2: bit 0 is
-/// `is_final`, the rest the inode (the device and inode fit a word on the
-/// targets proot runs on, and the C reads them through the pointer anyway).
-fn access_data(access: HostPathAccess) -> i64 {
-    let flags = i64::from(access.is_final);
-    match access.lstat {
-        Some((device, inode)) => {
-            // Keep the device in the high bits and the inode below, without
-            // overflowing: the extensions only compare identities.
-            let packed = (device << 32) ^ (inode & 0xffff_ffff);
-            flags | ((packed << 1) as i64)
-        }
-        None => flags,
-    }
 }
 
 /// Port of `canonicalize_in()`: canonicalize `user_path` into `guest_path`,
@@ -474,7 +463,7 @@ pub fn canonicalize_in<H: Host>(
             }
         }
 
-        let Some(referee) = host.readlink(&host_path) else {
+        let Some(mut referee) = host.readlink(&host_path) else {
             return Err(-2); // -ENOENT
         };
         if referee.len() >= PATH_MAX {
@@ -484,24 +473,15 @@ pub fn canonicalize_in<H: Host>(
         // Don't notify extensions during the initialization of a binding.
         if host.extensions_initialized() {
             // The C passes the host path and the link's content read so far;
-            // the content is still the raw referee here.
-            let referrer = host_path.clone();
-            let content = referee.clone();
-            if let Some(extensions) = host.extensions() {
-                let code = extensions.notify(
-                    ExtensionEvent::SymlinkDereferenced,
-                    path_ptr(&referrer),
-                    path_ptr(&content),
-                );
-                if code < 0 {
-                    return Err(code);
-                }
+            // extensions may rewrite the content in place.
+            let code = host.symlink_dereferenced(&host_path, &mut referee);
+            if code < 0 {
+                return Err(code);
             }
         }
 
         // Remove the leading "root" part if needed, it's useful for
         // "/proc/self/cwd/" for instance.
-        let mut referee = referee;
         host.detranslate_path(&mut referee, &host_path)?;
 
         // The referee may be relative: it is then relative to guest_path.
@@ -710,16 +690,11 @@ pub fn translate_path_guest<H: Host>(
 
     // notify_extensions(tracee, GUEST_PATH, result, user_path): a negative
     // status is an error, a positive one skips the translation.
-    let mut skip = false;
-    if let Some(extensions) = host.extensions() {
-        let result_handle = extensions.intern_string(&result);
-        let user_handle = extensions.intern_string(user_path);
-        let status = extensions.notify(ExtensionEvent::GuestPath, result_handle, user_handle);
-        if status < 0 {
-            return Err(status);
-        }
-        skip = status > 0;
+    let status = host.guest_path(&mut result, user_path);
+    if status < 0 {
+        return Err(status);
     }
+    let skip = status > 0;
 
     if !skip {
         // So far "result" was used as a base path, it's time to join it to
@@ -745,7 +720,7 @@ pub fn translate_path_guest<H: Host>(
                 host_path: host_result,
                 guest_path: chopped,
             };
-            notify_translated(host, &mut translated);
+            notify_translated(host, &mut translated)?;
             return Ok(translated);
         }
 
@@ -755,7 +730,7 @@ pub fn translate_path_guest<H: Host>(
             host_path: host_result,
             guest_path: String::new(),
         };
-        notify_translated(host, &mut translated);
+        notify_translated(host, &mut translated)?;
         return Ok(translated);
     }
 
@@ -763,16 +738,19 @@ pub fn translate_path_guest<H: Host>(
         host_path: result,
         guest_path: String::new(),
     };
-    notify_translated(host, &mut translated);
+    notify_translated(host, &mut translated)?;
     Ok(translated)
 }
 
-/// The `TRANSLATED_PATH` notification at the end of `translate_path_guest()`.
-fn notify_translated<H: Host>(host: &mut H, translated: &mut Translated) {
-    if let Some(extensions) = host.extensions() {
-        let handle = extensions.intern_string(&translated.host_path);
-        let _ = extensions.notify(ExtensionEvent::TranslatedPath, handle, 0);
+/// The `TRANSLATED_PATH` notification at the end of `translate_path_guest()`:
+/// an extension may rewrite the host path in place, -errno fails the
+/// translation.
+fn notify_translated<H: Host>(host: &mut H, translated: &mut Translated) -> Result<(), i32> {
+    let status = host.translated_path(&mut translated.host_path);
+    if status < 0 {
+        return Err(status);
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -794,28 +772,19 @@ mod tests {
         /// What readlink_proc answers for the given base.
         proc: BTreeMap<String, (i32, Option<String>)>,
         detranslated: RefCell<Vec<String>>,
-        /// The extensions to notify, when set.
-        extensions: Option<Extensions>,
+        /// What the path hooks were notified of, in order.
+        notified: Vec<Notified>,
         /// The glue type when a binding is being initialized.
         glue: Option<u32>,
         /// The (guest, host) paths given to build_glue.
         glued: Vec<(String, String)>,
     }
 
-    thread_local! {
-        /// What the test extensions were notified of.
-        static LOGGED: RefCell<Vec<(ExtensionEvent, i64, i64)>> = const { RefCell::new(Vec::new()) };
-    }
-
-    /// A test extension: records what it is notified of.
-    fn logger(
-        _extension: &mut extension_rs::Extension,
-        event: ExtensionEvent,
-        data1: i64,
-        data2: i64,
-    ) -> i32 {
-        LOGGED.with(|logged| logged.borrow_mut().push((event, data1, data2)));
-        0
+    /// What a test host was notified of by the path hooks.
+    #[derive(Clone, PartialEq, Eq, Debug)]
+    enum Notified {
+        HostPath(String, HostPathAccess),
+        SymlinkDereferenced(String, String),
     }
 
     const DIR: u32 = 0o040755;
@@ -891,8 +860,18 @@ mod tests {
             Ok(())
         }
 
-        fn extensions(&mut self) -> Option<&mut Extensions> {
-            self.extensions.as_mut()
+        fn host_path(&mut self, host_path: &str, access: HostPathAccess) -> i32 {
+            self.notified
+                .push(Notified::HostPath(host_path.to_string(), access));
+            0
+        }
+
+        fn symlink_dereferenced(&mut self, host_path: &str, content: &mut String) -> i32 {
+            self.notified.push(Notified::SymlinkDereferenced(
+                host_path.to_string(),
+                content.clone(),
+            ));
+            0
         }
 
         fn extensions_initialized(&self) -> bool {
@@ -933,22 +912,26 @@ mod tests {
         host.dir("/rootfs");
         host.dir("/rootfs/etc");
         host.file("/rootfs/etc/passwd");
-        host.extensions = Some(Extensions::new());
-        host.extensions.as_mut().unwrap().new_extension(logger);
         assert_eq!(
             canon(&mut host, "/etc/passwd", true).unwrap(),
             "/etc/passwd"
         );
-        let logged = LOGGED.with(|logged| logged.borrow().clone());
-        let host_paths: Vec<_> = logged
+        let host_paths: Vec<_> = host
+            .notified
             .iter()
-            .filter(|(event, _, _)| *event == ExtensionEvent::HostPath)
+            .filter_map(|notified| match notified {
+                Notified::HostPath(path, access) => Some((path.clone(), *access)),
+                Notified::SymlinkDereferenced(..) => None,
+            })
             .collect();
         assert_eq!(host_paths.len(), 2); // /etc and /etc/passwd
-                                         // The last component is final only for the final translation.
+                                         // The lstat result travels with the access: a directory, then the file.
+        let modes: Vec<_> = host_paths.iter().map(|(_, access)| access.mode).collect();
+        assert_eq!(modes, [Some(DIR), Some(FILE)]);
+        // The last component is final only for the final translation.
         let finals: Vec<bool> = host_paths
             .iter()
-            .map(|(_, _, data2)| data2 & 1 == 1)
+            .map(|(_, access)| access.is_final)
             .collect();
         assert_eq!(finals, [false, true]);
     }
@@ -958,13 +941,11 @@ mod tests {
         let mut host = FakeHost::with("/rootfs");
         host.dir("/rootfs");
         host.glue = Some(S_IFDIR);
-        host.extensions = Some(Extensions::new());
-        host.extensions.as_mut().unwrap().new_extension(logger);
         assert_eq!(canon(&mut host, "/black", true).unwrap(), "/black");
-        let logged = LOGGED.with(|logged| logged.borrow().clone());
-        assert!(logged
+        assert!(host
+            .notified
             .iter()
-            .all(|(event, _, _)| *event != ExtensionEvent::HostPath));
+            .all(|notified| !matches!(notified, Notified::HostPath(..))));
         assert_eq!(
             host.glued,
             vec![("/black".to_string(), "/rootfs/black".to_string())]
@@ -977,13 +958,11 @@ mod tests {
         host.dir("/rootfs");
         host.dir("/rootfs/usr");
         host.link("/rootfs/link", "/usr");
-        host.extensions = Some(Extensions::new());
-        host.extensions.as_mut().unwrap().new_extension(logger);
         assert_eq!(canon(&mut host, "/link", true).unwrap(), "/usr");
-        let logged = LOGGED.with(|logged| logged.borrow().clone());
-        assert!(logged
-            .iter()
-            .any(|(event, _, _)| *event == ExtensionEvent::SymlinkDereferenced));
+        assert!(host.notified.contains(&Notified::SymlinkDereferenced(
+            "/rootfs/link".to_string(),
+            "/usr".to_string()
+        )));
     }
 
     #[test]
@@ -1163,6 +1142,17 @@ mod translate_tests {
         /// symlinks: host path -> target
         links: BTreeMap<String, String>,
         git_paths: Vec<String>,
+        /// What the path hooks were told, in order.
+        events: Vec<Event>,
+        /// What the guest_path hook answers (the C's status).
+        guest_answer: i32,
+    }
+
+    /// One path event, as the hooks receive it.
+    #[derive(Clone, PartialEq, Eq, Debug)]
+    enum Event {
+        GuestPath(String, String),
+        TranslatedPath(String),
     }
 
     impl FakeHost {
@@ -1239,6 +1229,17 @@ mod translate_tests {
                 };
             }
             Ok(())
+        }
+
+        fn guest_path(&mut self, result: &mut String, user_path: &str) -> i32 {
+            self.events
+                .push(Event::GuestPath(result.clone(), user_path.to_string()));
+            self.guest_answer
+        }
+
+        fn translated_path(&mut self, result: &mut String) -> i32 {
+            self.events.push(Event::TranslatedPath(result.clone()));
+            0
         }
     }
 
@@ -1347,5 +1348,85 @@ mod translate_tests {
             translate_path_guest(&mut host, "/", AT_FDCWD, "/bin/sh", false, false).unwrap();
         assert_eq!(translated.guest_path, "");
         assert_eq!(translated.host_path, "/root/bin/sh");
+    }
+
+    #[test]
+    fn the_guest_path_event_carries_the_base_and_the_user_path() {
+        let mut host = FakeHost::root();
+        let translated =
+            translate_path_guest(&mut host, "/tmp", AT_FDCWD, "a", true, true).unwrap();
+        assert_eq!(translated.guest_path, "/tmp/a");
+        assert_eq!(
+            host.events.first(),
+            Some(&Event::GuestPath("/tmp".to_string(), "a".to_string()))
+        );
+    }
+
+    #[test]
+    fn a_positive_guest_path_answer_skips_the_translation() {
+        let mut host = FakeHost::root();
+        host.guest_answer = 1;
+        let translated =
+            translate_path_guest(&mut host, "/", AT_FDCWD, "/bin/sh", true, true).unwrap();
+        // The base is returned as is, nothing was canonicalized.
+        assert_eq!(translated.host_path, "/");
+        assert!(host.git_paths.is_empty());
+        // A negative answer is the translation's error.
+        host.guest_answer = -13;
+        assert_eq!(
+            translate_path_guest(&mut host, "/", AT_FDCWD, "/bin/sh", true, true),
+            Err(-13)
+        );
+    }
+
+    #[test]
+    fn the_translated_path_event_carries_the_result() {
+        let mut host = FakeHost::root();
+        let translated =
+            translate_path_guest(&mut host, "/", AT_FDCWD, "/bin/sh", true, true).unwrap();
+        assert_eq!(translated.host_path, "/root/bin/sh");
+        assert_eq!(
+            host.events.last(),
+            Some(&Event::TranslatedPath("/root/bin/sh".to_string()))
+        );
+    }
+
+    #[test]
+    fn the_translated_path_event_can_rewrite_the_result() {
+        struct Rewriting(FakeHost);
+        impl Host for Rewriting {
+            fn substitute_binding(&mut self, guest_path: &mut String) -> Result<(), i32> {
+                self.0.substitute_binding(guest_path)
+            }
+            fn lstat(&mut self, host_path: &str) -> Result<u32, i32> {
+                self.0.lstat(host_path)
+            }
+            fn readlink(&mut self, host_path: &str) -> Option<String> {
+                self.0.readlink(host_path)
+            }
+            fn readlink_proc(
+                &mut self,
+                scratch_path: &str,
+                proc_base: &str,
+                component: &str,
+                comparison: path_rs::port::Comparison,
+            ) -> (i32, Option<String>) {
+                self.0
+                    .readlink_proc(scratch_path, proc_base, component, comparison)
+            }
+            fn detranslate_path(&mut self, path: &mut String, referrer: &str) -> Result<(), i32> {
+                self.0.detranslate_path(path, referrer)
+            }
+            fn translated_path(&mut self, result: &mut String) -> i32 {
+                *result = format!("{result}.rewritten");
+                0
+            }
+        }
+        let mut host = Rewriting(FakeHost::root());
+        let translated =
+            translate_path_guest(&mut host, "/", AT_FDCWD, "/bin/sh", true, true).unwrap();
+        assert_eq!(translated.host_path, "/root/bin/sh.rewritten");
+        // The guest path is the canonicalized one, not rewritten.
+        assert_eq!(translated.guest_path, "/bin/sh");
     }
 }

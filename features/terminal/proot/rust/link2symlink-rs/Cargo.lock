@@ -28,7 +28,9 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 name = "link2symlink-rs"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "path-rs",
+ "reg-rs",
  "rustix",
  "statx-rs",
  "sysnum-rs",
@@ -42,6 +44,10 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "path-rs"
+version = "0.1.0"
+
+[[package]]
+name = "reg-rs"
 version = "0.1.0"
 
 [[package]]

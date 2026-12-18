@@ -43,6 +43,8 @@ pub struct SeccompStage<'a, 'b> {
     pub ashmem: &'b mut std::collections::HashMap<i32, ashmem_memfd_rs::AshmemMemfdState>,
     /// The sysvipc state of the runtime (--sysvipc).
     pub sysvipc: &'b mut crate::sysvipc_ctx::SysvipcState,
+    /// The link2symlink state of the runtime (-l).
+    pub link2symlink: &'b mut crate::link2symlink_ctx::Link2SymlinkState,
     /// The kompat configuration.
     pub kompat: &'b mut Option<kompat_rs::KompatConfig>,
     /// The extension flags.
@@ -70,6 +72,7 @@ impl SeccompStage<'_, '_> {
             fake_id0: self.fake_id0,
             ashmem: self.ashmem,
             sysvipc: self.sysvipc,
+            link2symlink: self.link2symlink,
             tracee: self.tracee,
             regs: &mut self.regs,
             chain: self.chain,

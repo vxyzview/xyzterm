@@ -37,6 +37,8 @@ pub struct ExtensionFlags {
     pub fix_symlink_size: bool,
     /// -p, `port_switch_callback`.
     pub port_switch: bool,
+    /// -l, `link2symlink_callback`.
+    pub link2symlink: bool,
 }
 
 /// The architecture of the host this binary runs on.
@@ -89,6 +91,9 @@ pub struct Runtime {
     pub sysvipc: crate::sysvipc_ctx::SysvipcState,
     /// The seccomp handler state of each tracee, by pid (`tracee/seccomp.c`).
     pub seccomp_rewrite: std::collections::HashMap<i32, seccomp_rewrite_rs::SeccompRewriteState>,
+    /// The link2symlink extension (-l): the per-tracee configurations and the
+    /// process-wide statics of `extension/link2symlink/link2symlink.c`.
+    pub link2symlink: crate::link2symlink_ctx::Link2SymlinkState,
     /// The command `launch_process()` execs (the C's `tracee->exe`), for the
     /// execve help.
     exe: Option<String>,
@@ -114,6 +119,7 @@ impl Default for Runtime {
             ashmem: std::collections::HashMap::new(),
             sysvipc: crate::sysvipc_ctx::SysvipcState::default(),
             seccomp_rewrite: std::collections::HashMap::new(),
+            link2symlink: crate::link2symlink_ctx::Link2SymlinkState::default(),
             exe: None,
             chain: Chain::default(),
         }
@@ -290,6 +296,17 @@ impl StartupHooks for Runtime {
                 );
                 0
             }
+            // initialize_extension(tracee, link2symlink_callback, NULL): the
+            // extension's INITIALIZATION only lists its filtered syscalls;
+            // the tracee gets a fresh configuration, and its name-space
+            // forwards the path events to it.
+            ExtensionKind::Link2Symlink => {
+                self.extension_flags.entry(tracee).or_default().link2symlink = true;
+                if let Some(fs) = self.fs.get_mut(&tracee) {
+                    self.link2symlink.initialize(tracee, fs);
+                }
+                0
+            }
             // initialize_extension(tracee, sysvipc_callback, NULL): the
             // extension's INITIALIZATION creates its ipc namespace and the
             // process state of the tracee (sysvipc.c); done here directly
@@ -424,6 +441,7 @@ impl StartupHooks for Runtime {
                 if let Some(flags) = self.extension_flags.remove(&tracee) {
                     self.extension_flags.insert(child, flags);
                 }
+                self.link2symlink.rename(tracee, child);
                 if let Some(config) = self.kompat_configs.remove(&tracee) {
                     self.kompat_configs.insert(child, config);
                 }
@@ -506,6 +524,16 @@ impl EventRuntime for Runtime {
             if let Some(flags) = self.extension_flags.get(&parent).copied() {
                 self.extension_flags.entry(child).or_insert(flags);
             }
+            // link2symlink is inheritable (INHERIT_PARENT returns 1), with a
+            // fresh configuration (INHERIT_CHILD returns 0).
+            if self
+                .extension_flags
+                .get(&child)
+                .is_some_and(|flags| flags.link2symlink)
+                && let Some(fs) = self.fs.get_mut(&child)
+            {
+                self.link2symlink.inherit(child, fs);
+            }
             // kompat shares its config on fork (INHERIT_PARENT answers 0); the
             // config never changes after its INITIALIZATION, so a copy is equal.
             if let Some(config) = self.kompat_configs.get(&parent).cloned() {
@@ -561,6 +589,7 @@ impl EventRuntime for Runtime {
         self.ashmem.remove(&pid);
         self.sysvipc.configs.remove(&pid);
         self.seccomp_rewrite.remove(&pid);
+        self.link2symlink.forget(pid);
     }
 
     fn tracee_renamed(&mut self, from: i32, to: i32) {
@@ -593,6 +622,7 @@ impl EventRuntime for Runtime {
         if let Some(state) = self.seccomp_rewrite.remove(&from) {
             self.seccomp_rewrite.insert(to, state);
         }
+        self.link2symlink.rename(from, to);
     }
 
     fn execve_done(&mut self, pid: i32) {
@@ -662,6 +692,7 @@ impl EventRuntime for Runtime {
                 fake_id0: &mut self.fake_id0,
                 ashmem: &mut self.ashmem,
                 sysvipc: &mut self.sysvipc,
+                link2symlink: &mut self.link2symlink,
                 kompat,
                 extension_flags,
                 pid,
@@ -767,6 +798,7 @@ impl SyscallHost for Runtime {
             fake_id0: &mut self.fake_id0,
             ashmem: &mut self.ashmem,
             sysvipc: &mut self.sysvipc,
+            link2symlink: &mut self.link2symlink,
             tracee,
             regs,
             chain: &mut self.chain,
@@ -805,6 +837,7 @@ impl SyscallHost for Runtime {
             fake_id0: &mut self.fake_id0,
             ashmem: &mut self.ashmem,
             sysvipc: &mut self.sysvipc,
+            link2symlink: &mut self.link2symlink,
             tracee,
             regs,
             chain: &mut self.chain,
@@ -1275,6 +1308,124 @@ assert libc.semctl(id, 0, 0) == 0, ctypes.get_errno()  # IPC_RMID
         }
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Whether this test itself runs under another PRoot with link2symlink:
+    /// its host-side view of the chains is then rewritten, so a chain's
+    /// existence can't tell this runtime's extension from the outer one.
+    fn nested_link2symlink() -> bool {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let tracer = status
+            .lines()
+            .find_map(|line| line.strip_prefix("TracerPid:"))
+            .and_then(|value| value.trim().parse::<u32>().ok())
+            .unwrap_or(0);
+        if tracer == 0 {
+            return false;
+        }
+        let cmdline = std::fs::read(format!("/proc/{tracer}/cmdline")).unwrap_or_default();
+        String::from_utf8_lossy(&cmdline).contains("link2symlink")
+    }
+
+    /// -l: link(2) is turned into a chain of the extension, visible on the
+    /// host as a final file `<PREFIX><name>0001.0002` next to the names.
+    /// In the guest the faked hard link behaves like a hard link (the
+    /// extension reports its stat as the file's); without -l the kernel's
+    /// hard link is made and no chain exists.
+    #[test]
+    fn the_link2symlink_extension_turns_links_into_symlinks() {
+        // A fresh directory: a previous run's chain files may be left behind
+        // (they are hidden from this process's listings by a nested PRoot).
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let unique = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("proot-l2s-{}-{unique}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir_text = dir.display().to_string();
+
+        // Without -l: a hard link, the same inode under both names, and no
+        // chain file.
+        let hard = format!(
+            "import os\n\
+             os.chdir({dir_text:?})\n\
+             open('a', 'w').write('data')\n\
+             os.link('a', 'b')\n\
+             assert open('b').read() == 'data'\n\
+             assert os.stat('a').st_ino == os.stat('b').st_ino\n"
+        );
+        assert_eq!(
+            run(&["proot", "-r", "/", "python3", "-c", &hard]),
+            Some(ExitCode::SUCCESS)
+        );
+        // Under another PRoot with link2symlink even this plain hard link is
+        // turned into a chain: only the guest side can be checked then.
+        if !nested_link2symlink() {
+            assert!(std::fs::read(dir.join(".l2s.a0001.0002")).is_err());
+        }
+
+        // With -l: the guest still sees a working link with a count, and the
+        // host keeps the chain.
+        let faked = format!(
+            "import os\n\
+             os.chdir({dir_text:?})\n\
+             open('c', 'w').write('data')\n\
+             os.link('c', 'd')\n\
+             assert open('d').read() == 'data'\n\
+             assert os.stat('d').st_nlink == 2, os.stat('d')\n\
+             os.unlink('d')\n\
+             assert open('c').read() == 'data'\n"
+        );
+        assert_eq!(
+            run(&["proot", "-l", "-r", "/", "python3", "-c", &faked]),
+            Some(ExitCode::SUCCESS)
+        );
+        // The chain file's exact name: a nested link2symlink also makes
+        // chains, with names of its own, so this only isolates this
+        // runtime's on a plain machine.
+        if !nested_link2symlink() {
+            assert_eq!(std::fs::read(dir.join(".l2s.c0001.0002")).unwrap(), b"data");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// -l initializes the extension: its configuration is attached to the
+    /// tracee and to its name-space, where the path events find it.
+    #[test]
+    fn the_link2symlink_extension_initializes() {
+        use cli_rs::proot::{ExtensionKind, StartupHooks};
+        let mut runtime = Runtime::default();
+        let pid = std::process::id() as i32;
+        let fs = crate::guest_fs::GuestFs::initialize(
+            pid,
+            &[(String::from("/"), Some(String::from("/")))],
+            b"/",
+        );
+        runtime.fs.insert(pid, fs);
+        assert_eq!(
+            runtime.initialize_extension(pid, ExtensionKind::Link2Symlink, None),
+            0
+        );
+        assert!(runtime.link2symlink.configs.contains_key(&pid));
+        assert!(runtime.fs[&pid].link2symlink.is_some());
+        assert!(runtime.extension_flags[&pid].link2symlink);
+
+        // INHERIT_CHILD: the child gets a fresh configuration sharing the
+        // process-wide state.
+        let child_fs = runtime.fs[&pid].fork_for(pid + 1);
+        runtime.fs.insert(pid + 1, child_fs);
+        runtime
+            .link2symlink
+            .inherit(pid + 1, runtime.fs.get_mut(&(pid + 1)).unwrap());
+        let parent = runtime.link2symlink.configs[&pid].config.clone();
+        let child = runtime.link2symlink.configs[&(pid + 1)].config.clone();
+        assert!(!std::rc::Rc::ptr_eq(&parent, &child));
+        assert!(std::rc::Rc::ptr_eq(
+            &runtime.link2symlink.configs[&pid].state,
+            &runtime.link2symlink.configs[&(pid + 1)].state
+        ));
+
+        // The tracee's configuration goes away with it.
+        runtime.tracee_freed(pid + 1);
+        assert!(!runtime.link2symlink.configs.contains_key(&(pid + 1)));
     }
 
     /// The guest's exit code is the shell's.

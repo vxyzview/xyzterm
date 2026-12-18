@@ -8,6 +8,7 @@ mod extension_ctx;
 mod guest_fs;
 mod heap_bridge;
 mod launch;
+mod link2symlink_ctx;
 mod memfd_probe;
 mod runtime;
 mod seccomp_ctx;

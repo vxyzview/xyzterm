@@ -50,6 +50,8 @@ pub struct ExitStage<'a> {
     pub ashmem: &'a mut std::collections::HashMap<i32, ashmem_memfd_rs::AshmemMemfdState>,
     /// The sysvipc state of the runtime (--sysvipc).
     pub sysvipc: &'a mut crate::sysvipc_ctx::SysvipcState,
+    /// The link2symlink state of the runtime (-l).
+    pub link2symlink: &'a mut crate::link2symlink_ctx::Link2SymlinkState,
     /// `tracee->chain`, the chained syscalls (hidden files reissue getdents).
     pub chain: &'a mut Chain,
     /// The extensions of this tracee's list (see [`ExtensionFlags`]).
@@ -199,6 +201,36 @@ impl ExitStage<'_> {
                 }
             }
         }
+        // link2symlink_callback at SYSCALL_EXIT_END/SYSCALL_CHAINED_EXIT: the
+        // stat of a faked hard link, the removed link's count, the rmdir and
+        // getdents fix-ups.
+        let link2symlink_event = match event {
+            ExtensionEvent::SyscallExitEnd => Some(true),
+            ExtensionEvent::SyscallChainedExit => Some(false),
+            _ => None,
+        };
+        if let Some(is_exit_end) = link2symlink_event
+            && let Some(handle) = self.link2symlink.configs.get(&self.pid).cloned()
+        {
+            let mut config = handle.config.borrow_mut();
+            let mut state = handle.state.borrow_mut();
+            let mut stage = crate::link2symlink_ctx::Link2SymlinkStage {
+                regs: &mut *self.regs,
+                tracee: &mut *self.tracee,
+                chain: &mut *self.chain,
+                extensions: &mut *self.extensions,
+                pid: self.pid,
+                verbose: self.verbose,
+            };
+            let status = if is_exit_end {
+                link2symlink_rs::callback::syscall_exit_end(&mut stage, &mut config, &mut state)
+            } else {
+                link2symlink_rs::callback::syscall_chained_exit(&mut stage, &mut config, &mut state)
+            };
+            if status != 0 {
+                return status;
+            }
+        }
         // sysvipc_callback at SYSCALL_EXIT_START: the ppoll/wait states and
         // the shmat chain.
         let sysvipc_event = match event {
@@ -340,7 +372,15 @@ impl statx_rs::StatxContext for ExitStage<'_> {
             };
             crate::extension_ctx::dispatch_statx(state, &mut context)
         };
-        if status < 0 { Err(status) } else { Ok(()) }
+        if status < 0 {
+            return Err(status);
+        }
+        // link2symlink_handle_statx: a file of the extension is statx()ed
+        // through one of its names, report the count its name carries.
+        if let Some(handle) = self.link2symlink.configs.get(&self.pid).cloned() {
+            link2symlink_rs::callback::statx(&mut handle.state.borrow_mut(), state);
+        }
+        Ok(())
     }
 }
 
@@ -725,6 +765,32 @@ impl ExitTracee for ExitStage<'_> {
         // The shadow pipe table lives in the live event loop, which the exit
         // stage is not given: pipes are not shadowed for now (their real
         // capacity is used, as on a native system).
+    }
+
+    fn notify_readlink_proc_fd(
+        &mut self,
+        proc_fd: &mut syscall_exit_rs::ProcFd,
+    ) -> Result<(), i32> {
+        // readlink_proc_fd(state): a descriptor opened through a faked hard
+        // link is reported by the name its tracee used.
+        let Some(handle) = self.link2symlink.configs.get(&self.pid).cloned() else {
+            return Ok(());
+        };
+        let mut state = handle.state.borrow_mut();
+        let state = &mut *state;
+        let (fd_cache, lost) = (&state.fd_cache, &mut state.lost);
+        let (host_path, substituted) = link2symlink_rs::readlink_proc_fd(
+            &proc_fd.host_path,
+            proc_fd.pid,
+            proc_fd.fd,
+            fd_cache,
+            lost,
+        );
+        if substituted {
+            proc_fd.host_path = host_path;
+            proc_fd.substituted = true;
+        }
+        Ok(())
     }
 }
 

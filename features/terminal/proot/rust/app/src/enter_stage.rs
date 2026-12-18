@@ -42,6 +42,8 @@ pub struct EnterStage<'a> {
     pub ashmem: &'a mut std::collections::HashMap<i32, ashmem_memfd_rs::AshmemMemfdState>,
     /// The sysvipc state of the runtime (--sysvipc).
     pub sysvipc: &'a mut crate::sysvipc_ctx::SysvipcState,
+    /// The link2symlink state of the runtime (-l).
+    pub link2symlink: &'a mut crate::link2symlink_ctx::Link2SymlinkState,
     /// The event state of the tracee.
     pub tracee: &'a mut dyn TraceeState,
     /// The registers.
@@ -437,6 +439,43 @@ impl EnterHost for EnterStage<'_> {
             EnterEvent::Start => (ExtensionEvent::SyscallEnterStart, 0),
             EnterEvent::End => (ExtensionEvent::SyscallEnterEnd, status as i64),
         };
+        // link2symlink_callback: at SYSCALL_ENTER_START it forgets the
+        // leftovers of the last translation and keeps the syscall number for
+        // the path events; at SYSCALL_ENTER_END it handles link/unlink/rename.
+        if event == ExtensionEvent::SyscallEnterStart {
+            let sysnum = self.regs.original_sysnum();
+            self.link2symlink.enter_start(self.pid, sysnum);
+            // The C's filter asks for the exit stop of these syscalls
+            // (FILTER_SYSEXIT); the runtime's filter table is empty, so ask
+            // here.
+            if self.extension_flags.link2symlink
+                && link2symlink_rs::callback::is_filtered_sysnum(sysnum)
+            {
+                self.request_sysexit();
+            }
+        } else if event == ExtensionEvent::SyscallEnterEnd
+            && let Some(handle) = self.link2symlink.configs.get(&self.pid).cloned()
+        {
+            let mut config = handle.config.borrow_mut();
+            let mut state = handle.state.borrow_mut();
+            let mut stage = crate::link2symlink_ctx::Link2SymlinkStage {
+                regs: &mut *self.regs,
+                tracee: &mut *self.tracee,
+                chain: &mut *self.chain,
+                extensions: &mut *self.extensions,
+                pid: self.pid,
+                verbose: self.verbose,
+            };
+            let status = link2symlink_rs::callback::syscall_enter_end(
+                &mut stage,
+                &mut config,
+                &mut state,
+                data1 as i32,
+            );
+            if status != 0 {
+                return status;
+            }
+        }
         // The C walks the extension list: fake_id0 is dispatched here with
         // the stage state, the others through the registry.
         let fake_status = {
@@ -1221,14 +1260,28 @@ impl execve_enter_rs::ExecuteeEnterTracee for EnterStage<'_> {
 
     fn notify_execve_proc_exe(
         &mut self,
-        _host_path: &[u8],
-        _guest_path: &mut Vec<u8>,
+        host_path: &[u8],
+        guest_path: &mut Vec<u8>,
     ) -> Result<bool, i32> {
-        // An extension (link2symlink in the C) may substitute the guest path
-        // through the EXECVE_PROC_EXE event. The registry's event interface
-        // passes interned strings by handle, with no way back for a
-        // substituted path yet, so nothing substitutes.
-        Ok(false)
+        // execve_proc_exe(extension, &proc_exe): the faked hard link the
+        // program was reached through is reported rather than the l2s file.
+        let Some(handle) = self.fs.link2symlink.clone() else {
+            return Ok(false);
+        };
+        let pid = self.pid;
+        let config = handle.config.borrow();
+        let mut state = handle.state.borrow_mut();
+        let dereferenced =
+            (!config.dereferenced_link.is_empty()).then_some(config.dereferenced_link.as_slice());
+        let result =
+            link2symlink_rs::execve_proc_exe(host_path, dereferenced, &mut state.lost, |path| {
+                self.fs.detranslate_path(pid, path, None).map(|_| ())
+            });
+        if !result.substituted {
+            return Ok(false);
+        }
+        *guest_path = result.guest_path;
+        Ok(true)
     }
 
     fn detranslate_path(&mut self, path: &mut Vec<u8>) -> Result<(), i32> {
