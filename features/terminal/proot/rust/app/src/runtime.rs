@@ -872,15 +872,7 @@ impl SyscallHost for Runtime {
             extension_flags,
             verbose: self.verbose,
         };
-        // DBG: remove after the nested run.
-        let dbg_num = stage.regs.original_sysnum();
-        let dbg_a1 = stage.regs.peek(false, syscall_rs::Reg::Arg1);
         let status = enter_stage::translate(&mut stage);
-        // DBG: remove after the nested run.
-        eprintln!(
-            "DBGT[{}] enter sysnum {dbg_num} arg1 {dbg_a1:x} -> {status}",
-            std::process::id()
-        );
         // A binding the stage dropped or moved may have been the last one
         // holding a tmpfs.
         self.prune_tmpfs();
@@ -907,9 +899,6 @@ impl SyscallHost for Runtime {
             .or_insert_with(|| new_heap(regs.abi() as i32));
         let extension_flags = self.extension_flags.get(&pid).copied().unwrap_or_default();
         let kompat = self.kompat_configs.entry(pid).or_insert(None);
-        // DBG: remove after the nested run.
-        let dbg_num = regs.original_sysnum();
-        let dbg_before = regs.peek(false, syscall_rs::Reg::Result);
         let mut stage = exit_stage::ExitStage {
             fs,
             exec,
@@ -930,12 +919,6 @@ impl SyscallHost for Runtime {
             verbose: self.verbose,
         };
         exit_stage::translate(&mut stage);
-        // DBG: remove after the nested run.
-        eprintln!(
-            "DBGX[{}] exit sysnum {dbg_num} result {dbg_before:x} -> {:x}",
-            std::process::id(),
-            stage.regs.peek(false, syscall_rs::Reg::Result)
-        );
         // chroot(2) is applied at the exit stage: it replaces the name-space
         // (and its bindings).
         self.prune_tmpfs();
