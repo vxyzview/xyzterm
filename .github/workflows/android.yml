@@ -143,19 +143,15 @@ jobs:
           esac
           NOTES_FILE="$RUNNER_TEMP/xyzterm-release-notes.md"
           cat > "$NOTES_FILE" <<'RELEASE_NOTES'
-          ## xyzterm __VERSION__ — new look
+          ## xyzterm __VERSION__
 
           ### Changed
-          - New launcher icon: one centered terminal prompt, precisely aligned, in the M3Y OmColor palette.
-          - README hero banner and badges restyled to match the theme, and the store icon regenerated from the same geometry.
-
-          ### Fixed
-          - The default Linux environment is now vanilla Debian (latest stable), replacing the previous Alpine Linux rootfs.
+          - proot, the sandbox engine, is now written in Rust: the whole native stack - the front door, the freestanding loader, every extension (fake ids, hidden files, symlink size, port switch, kernel compatibility, hard links, SysV IPC, ashmem, netlink), the seccomp/SIGSYS handler, the ptrace/wait emulation and the 32-on-64 ABI plumbing. The C sources are gone from the tree.
 
           ### Requirements and install
           - Android 8.0+ (`minSdk 26`), `arm64-v8a` or `armeabi-v7a`.
           - Install `xyzterm-__VERSION__-arm64.apk` (arm64) or `xyzterm-__VERSION__-arm.apk` (armv7). The Debian rootfs is bundled and staged locally on first launch; there is no download.
-          - Coming from an older version? The 1.2.4 notes list the full feature and fix set.
+          - The versioning restarted at 1.0.0: uninstall an older xyzterm first, since its versionCodes repeat.
 
           Licensed under GPL-3.0-or-later. Built from source on GitHub Actions.
           RELEASE_NOTES

@@ -1,8 +1,10 @@
-xyzterm 独立应用的首个稳定版本。
+xyzterm 1.0.0
 
-- 通过 proot 运行真实 Ubuntu 24.04——无需 root，按 ABI 分发 rootfs
-- 完整终端模拟器，支持自定义字体、配色与附加按键行
-- 多命名会话，重启后保留
-- AMOLED 纯黑主题与 Material You 动态取色
-- 终端环境备份与恢复
-- rootfs 下载经 SHA-256 完整性校验
+- proot 沙箱引擎改用 Rust 重写：入口、加载器、所有扩展、seccomp 处理与 ptrace 模拟
+- 在 proot 容器中运行真正的 Debian Linux，无需 root
+- 按 ABI 拆分 APK：每个安装包只包含本机的 rootfs
+- rootfs 内置，首次启动时本地解压，无需下载
+- 终端支持主题（AMOLED、Material You）、扩展按键、片段与命名会话
+- 加密备份/恢复，可自动清理，并可镜像到 SAF 目录
+- 自定义绑定、SSH 配置与软件包管理界面
+- 版本号从此重新开始：安装前请先卸载旧版本

@@ -256,6 +256,7 @@ If xyzterm is useful to you, consider [buying me a coffee on Ko-fi](https://ko-f
 
 - [Xed-Editor](https://github.com/Xed-Editor/Xed-Editor) - xyzterm started as a stripped-down fork; the shared infrastructure (settings, theming) is inherited from it
 - [proot](https://github.com/termux/proot) & [Termux](https://github.com/termux) - userspace rootfs magic and the terminal emulation stack
+- [rust-anything](https://github.com/erkamyaman/rust-anything) - the tooling that drove, recorded and verified the Rust port of proot
 - All contributors and translators
 
 ---
