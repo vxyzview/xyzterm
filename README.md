@@ -22,6 +22,16 @@
 <div align="center">
 <h3>Tap the icon. You're in a shell.</h3>
 <p>Nothing sits between you and the prompt.</p>
+
+<p>
+  <a href="#what-is-xyzterm">What it is</a> ·
+  <a href="#highlights">Highlights</a> ·
+  <a href="#proot-in-rust">proot in Rust</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#build">Build</a> ·
+  <a href="#privacy">Privacy</a>
+</p>
 </div>
 
 ## What is xyzterm?
@@ -31,6 +41,12 @@
 Tap the icon and you are in a shell. No code editor, no file manager, no extension marketplace - nothing between you and the command line. A pocket Linux box that respects your attention as much as your privacy.
 
 > **The shell is the product.** Everything else stays out of the way.
+
+| Layer | Built with |
+| --- | --- |
+| The sandbox engine | **proot**, rewritten in **Rust** here (ported from C, see [below](#proot-in-rust)) |
+| The app | Kotlin, Jetpack Compose, Material 3 Expressive |
+| The guest system | **Debian**, bundled per ABI and installed on first launch |
 
 ## Highlights
 
@@ -73,6 +89,38 @@ Tap the icon and you are in a shell. No code editor, no file manager, no extensi
 | **Verified rootfs** | CI bootstraps a vanilla Debian base rootfs per ABI with the official `debootstrap` from deb.debian.org, always tracking the latest stable suite, and bundles one per ABI. No rootfs is downloaded at runtime. |
 | **Stable release signing** | Every GitHub release is signed with the same key, so updates install in place. |
 | **Reproducible builds** | Verify our APKs match the source with [apksigcopier + diffoscope](docs/CONTRIBUTING.md). The rootfs tracks Debian's latest stable suite, so rebuilds after a Debian point release differ in the bundled packages. |
+
+---
+
+<div align="center">
+<h3 id="proot-in-rust">Under the hood: proot, rewritten in Rust</h3>
+<p>Debian runs without root because proot makes it so - and proot itself is now Rust, syscall by syscall, with the C kept as the reference.</p>
+</div>
+
+[proot](https://github.com/termux/proot) is a userspace <code>chroot</code>: it
+traces the guest's syscalls with <code>ptrace</code>, rewrites the paths through
+bindings, and fakes what Android would not allow. It was C, with a bit of
+assembly. This project carries its Rust port, unit by unit, next to the
+original under [`features/terminal/proot/rust`](features/terminal/proot/rust).
+
+| | **The original proot (C)** | **This Rust port** |
+| --- | --- | --- |
+| Language | C, with ARM/x86 assembly for the loader | Rust, `no_std` for the loader |
+| Shape | one tree, ~50k lines of C and headers (vendored `talloc` included) | 63 crates - small ports of the C files and subsystems, plus the front door |
+| Memory | manual: `talloc` contexts and raw pointers | owned values; `unsafe` only at the OS boundary, each block with its `SAFETY:` reason |
+| Errors | `errno` and negative return codes | `Result<T, i32>` carrying the same errno - and the same message text |
+| Tests | the original ships no test suite | every crate has its own; 823 cases recorded from the real C are replayed byte for byte against the Rust |
+| Correctness proof | it *is* the reference | per unit, <code>rust-anything gate</code>: every export covered, every recorded case matching, fmt, clippy, and no <code>unwrap</code>/<code>panic!</code> where the C returns an error |
+| The whole CLI | - | <code>app replay</code>: 24 recorded invocations, byte-exact output, the front door answering every one itself |
+
+Ported and wired so far: the **loader** (freestanding Rust, linked at the C's
+fixed address), the **path engine and bindings**, the **syscall enter/exit and
+chain stages**, the **seccomp/SIGSYS handler**, the **ptrace/wait emulation**,
+the **32-on-64 ABI**, and the extensions - fake ids, hidden files, symlink
+size, port switch, kernel compatibility, hard links, SysV IPC, ashmem,
+netlink. Nested proot (proot inside proot) is wired but still being
+stabilized. The C stays in the tree as the reference until the last unit
+passes.
 
 ---
 
