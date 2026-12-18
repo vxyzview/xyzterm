@@ -184,7 +184,7 @@ impl Request {
 pub struct RequestOutcome {
     /// The value the C returns, or the syscall result.
     pub status: i32,
-    /// The error the C returns as `-errno` (an `Err` here), if any.
+    /// The error the C returns as `-errno`, if any.
     pub error: Option<i32>,
     /// `PTRACEE.ignore_syscalls = false` (PTRACE_SYSCALL) or `true`
     /// (PTRACE_CONT), if changed.
@@ -508,7 +508,7 @@ pub fn translate_ptrace_exit_request(
                     ConvertedOffset::Offset(converted) => address = converted,
                     ConvertedOffset::Unsupported(area) => {
                         hooks.warn(&format!("ptrace user area '{area}' not supported yet"));
-                        outcome.error = Some(EIO);
+                        outcome.error = Some(-EIO);
                         return outcome;
                     }
                 }
@@ -532,13 +532,13 @@ pub fn translate_ptrace_exit_request(
                     ConvertedOffset::Offset(converted) => address = converted,
                     ConvertedOffset::Unsupported(area) => {
                         hooks.warn(&format!("ptrace user area '{area}' not supported yet"));
-                        outcome.error = Some(EIO);
+                        outcome.error = Some(-EIO);
                         return outcome;
                     }
                 }
             }
             match hooks.raw_ptrace(request.request, pid, address, request.data) {
-                status if status < 0 => outcome.error = Some(-status),
+                status if status < 0 => outcome.error = Some(status),
                 status => outcome.status = status,
             }
         }
@@ -555,7 +555,7 @@ pub fn translate_ptrace_exit_request(
                 }
             }
             match hooks.raw_ptrace(request.request, pid, address, data) {
-                status if status < 0 => outcome.error = Some(-status),
+                status if status < 0 => outcome.error = Some(status),
                 status => outcome.status = status,
             }
         }
@@ -680,7 +680,7 @@ pub fn translate_ptrace_exit_request(
                             "ptrace 32-bit request '{}' not supported on 64-bit yet",
                             stringify_ptrace(request.request)
                         ));
-                        outcome.error = Some(ENOTSUP);
+                        outcome.error = Some(-ENOTSUP);
                         return outcome;
                     }
                     let mut fpregs = vec![0u64; buffer.len() / 8];
@@ -781,7 +781,7 @@ pub fn translate_ptrace_exit_request(
                 "ptrace request '{}' not supported yet",
                 stringify_ptrace(request.request)
             ));
-            outcome.error = Some(ENOTSUP);
+            outcome.error = Some(-ENOTSUP);
         }
         ARCH_PRCTL if hooks.is_x86_64() => match request.data {
             ARCH_GET_GS | ARCH_GET_FS => match hooks.ptrace_arch_prctl(pid, request.data) {
@@ -796,13 +796,13 @@ pub fn translate_ptrace_exit_request(
                     "ptrace request '{}' ARCH_SET{{G,F}}S not supported yet",
                     stringify_ptrace(request.request)
                 ));
-                outcome.error = Some(ENOTSUP);
+                outcome.error = Some(-ENOTSUP);
             }
             _ => outcome.error = Some(ENOTSUP),
         },
         SET_SYSCALL => {
             match hooks.raw_ptrace(request.request, pid, request.address, request.data) {
-                status if status < 0 => outcome.error = Some(-status),
+                status if status < 0 => outcome.error = Some(status),
                 status => outcome.status = status,
             }
         }
@@ -811,7 +811,7 @@ pub fn translate_ptrace_exit_request(
                 "ptrace request '{}' not supported yet",
                 stringify_ptrace(request.request)
             ));
-            outcome.error = Some(ENOTSUP);
+            outcome.error = Some(-ENOTSUP);
         }
     }
 
@@ -1269,7 +1269,24 @@ mod tests {
         let request = Request::from_args(request::PEEKUSER, 42, 0x1000, 0x100, false);
         let outcome =
             translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
-        assert_eq!(outcome.error, Some(EIO));
+        assert_eq!(outcome.error, Some(-EIO));
+    }
+
+    #[test]
+    fn a_failed_poke_keeps_the_c_negative_errno() {
+        // The C returns -errno from a failed ptrace request, and the caller
+        // pokes that value into the result register: it must not be flipped
+        // to +errno (which the guest would read as success).
+        let mut hooks = FakeHooks {
+            ptrace_result: -EIO,
+            ..FakeHooks::default()
+        };
+        let request = Request::from_args(request::POKEUSER, 42, 0, 0, false);
+        let mut ptracer = Ptracer::default();
+        let mut ptracee = Ptracee::default();
+        let outcome =
+            translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
+        assert_eq!(outcome.error, Some(-EIO));
     }
 
     #[test]
@@ -1330,13 +1347,13 @@ mod tests {
         let request = Request::from_args(request::GETVFPREGS, 42, 0, 0, false);
         let outcome =
             translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
-        assert_eq!(outcome.error, Some(ENOTSUP));
+        assert_eq!(outcome.error, Some(-ENOTSUP));
         assert_eq!(hooks.warnings.len(), 1);
 
         let request = Request::from_args(0x9999, 42, 0, 0, false);
         let outcome =
             translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
-        assert_eq!(outcome.error, Some(ENOTSUP));
+        assert_eq!(outcome.error, Some(-ENOTSUP));
     }
 
     #[test]
@@ -1351,7 +1368,7 @@ mod tests {
         let request = Request::from_args(request::ARCH_PRCTL, 42, 0x400, ARCH_SET_FS, false);
         let outcome =
             translate_ptrace_exit_request(&mut hooks, &request, 5, 42, &mut ptracer, &mut ptracee);
-        assert_eq!(outcome.error, Some(ENOTSUP));
+        assert_eq!(outcome.error, Some(-ENOTSUP));
     }
 
     #[test]
