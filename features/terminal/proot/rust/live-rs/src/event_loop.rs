@@ -258,7 +258,8 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                     );
                 }
                 for (child, parent) in attached {
-                    self.runtime.child_attached(child, parent);
+                    let flags = self.attached_clone_flags(child, clone_flags);
+                    self.runtime.child_attached(child, parent, Some(flags));
                 }
                 self.note_all(notes);
             }
@@ -272,6 +273,12 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                 {
                     return;
                 }
+                // The parent's pending flags, before the adoption drops them.
+                let pending_flags: BTreeMap<i32, u64> = self
+                    .pending_children
+                    .iter()
+                    .map(|(pid, (flags, _))| (*pid, *flags))
+                    .collect();
                 let held = self.held_children();
                 let mut notes = Vec::new();
                 let mut attached = Vec::new();
@@ -289,11 +296,19 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                     );
                 }
                 for (child, parent) in attached {
-                    self.runtime.child_attached(child, parent);
+                    let flags = pending_flags.get(&parent).copied().unwrap_or(0);
+                    let flags = self.attached_clone_flags(child, flags);
+                    self.runtime.child_attached(child, parent, Some(flags));
                 }
                 self.note_all(notes);
             }
             ChildRequest::ResolvePending { pid } => {
+                // The parent's pending flags, before the resolution drops them.
+                let pending_flags = self
+                    .pending_children
+                    .get(&pid)
+                    .map(|(flags, _)| *flags)
+                    .unwrap_or(0);
                 let regs = self.regs.entry(pid).or_insert_with(|| RegTracee::new(arch));
                 // get_sysnum(parent, ORIGINAL) and SYSARG_RESULT.
                 let original_sysnum = syscall_rs::regs::translate_bank_sysnum(
@@ -320,10 +335,38 @@ impl<R: EventRuntime> LiveEventLoop<R> {
                     );
                 }
                 for (child, parent) in attached {
-                    self.runtime.child_attached(child, parent);
+                    let flags = self.attached_clone_flags(child, pending_flags);
+                    self.runtime.child_attached(child, parent, Some(flags));
                 }
                 self.note_all(notes);
             }
+            ChildRequest::StopTracee { pid } => {
+                // sysvipc_wake_tracee(): SIGSTOP interrupts the waiting ppoll
+                // and the stop itself is ignored by the tracee's event state.
+                // SAFETY: tkill only signals a process; it has no memory
+                // contract, and a gone pid is just ESRCH.
+                unsafe {
+                    libc::syscall(libc::SYS_tkill, pid, libc::SIGSTOP);
+                }
+                // The C sets tracee->sigstop of the woken tracee, which lives
+                // in its event state here.
+                self.state_of(pid).event.sigstop = sigstop::IGNORED;
+            }
+        }
+    }
+
+    /// The clone flags a child was attached with: the lifecycle's flags plus
+    /// CLONE_THREAD when the registry recorded the child as a thread (the
+    /// refined flags of a clone are not kept in the request that made it).
+    fn attached_clone_flags(&mut self, child: i32, clone_flags: u64) -> u64 {
+        if self
+            .tracees
+            .get_tracee(None, child, false)
+            .is_some_and(|tracee| tracee.clone)
+        {
+            clone_flags | tracee_child_rs::CLONE_THREAD
+        } else {
+            clone_flags
         }
     }
 
@@ -500,8 +543,9 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
             // The child's first stop can come before the fork event is
             // reported (a vfork child even execs before it), so give it its
             // copy of the parent's state right away; attach_child() later
-            // finds it already there.
-            self.runtime.child_attached(pid, parent);
+            // finds it already there. The clone flags are not known here:
+            // the extensions that need them inherit at the fork event.
+            self.runtime.child_attached(pid, parent, None);
         }
         let exe_is_null = self
             .tracees
@@ -536,7 +580,8 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
         };
 
         // The child lifecycle operations the handler asked for run now, on
-        // the whole live state.
+        // the whole live state. The runtime's stages queue theirs in it too.
+        child_requests.append(&mut self.runtime.take_child_requests());
         for request in child_requests {
             self.run_child_request(request);
         }

@@ -41,6 +41,8 @@ pub struct SeccompStage<'a, 'b> {
     pub fake_id0: &'b mut crate::extension_ctx::FakeId0Configs,
     /// The ashmem-memfd states.
     pub ashmem: &'b mut std::collections::HashMap<i32, ashmem_memfd_rs::AshmemMemfdState>,
+    /// The sysvipc state of the runtime (--sysvipc).
+    pub sysvipc: &'b mut crate::sysvipc_ctx::SysvipcState,
     /// The kompat configuration.
     pub kompat: &'b mut Option<kompat_rs::KompatConfig>,
     /// The extension flags.
@@ -67,6 +69,7 @@ impl SeccompStage<'_, '_> {
             extensions: self.extensions,
             fake_id0: self.fake_id0,
             ashmem: self.ashmem,
+            sysvipc: self.sysvipc,
             tracee: self.tracee,
             regs: &mut self.regs,
             chain: self.chain,
@@ -91,6 +94,25 @@ impl SeccompStage<'_, '_> {
                 ashmem_memfd_rs::Event::SigsysOcc,
             );
             self.ashmem.insert(self.pid, state);
+            match status {
+                s if s < 0 => return ExtensionStatus::Error(s),
+                1 => return ExtensionStatus::Handled,
+                2 => return ExtensionStatus::HandledWithResult,
+                _ => {}
+            }
+        }
+        // sysvipc_callback at SIGSYS_OCC: the ipc syscall was blocked by the
+        // seccomp filter, the extension answers it (or restarts it).
+        let pid = self.pid;
+        if self.sysvipc.configs.contains_key(&pid) {
+            let status = self.sysvipc.dispatch(
+                pid,
+                &mut self.regs,
+                &mut *self.tracee,
+                &mut *self.chain,
+                sysvipc_rs::Event::SigsysOcc,
+                sysvipc_rs::EventData::default(),
+            );
             match status {
                 s if s < 0 => return ExtensionStatus::Error(s),
                 1 => return ExtensionStatus::Handled,

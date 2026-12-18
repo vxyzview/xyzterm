@@ -40,6 +40,8 @@ pub struct EnterStage<'a> {
     pub fake_id0: &'a mut crate::extension_ctx::FakeId0Configs,
     /// The ashmem-memfd state of each tracee, by pid (--ashmem-memfd).
     pub ashmem: &'a mut std::collections::HashMap<i32, ashmem_memfd_rs::AshmemMemfdState>,
+    /// The sysvipc state of the runtime (--sysvipc).
+    pub sysvipc: &'a mut crate::sysvipc_ctx::SysvipcState,
     /// The event state of the tracee.
     pub tracee: &'a mut dyn TraceeState,
     /// The registers.
@@ -240,6 +242,18 @@ impl EnterStage<'_> {
     /// lowered (0 on error, as the C).
     fn alloc(&mut self, size: usize) -> u64 {
         alloc_on_stack(self.regs, self.tracee, self.arch, size)
+    }
+
+    /// `notify_extensions(tracee, GUEST_PATH, ...)` for sysvipc: the guest
+    /// path `/proc/sysvipc/shm` is replaced by a synthesized file.
+    fn sysvipc_guest_path(&mut self, path: &[u8]) -> Result<Option<Vec<u8>>, i32> {
+        self.sysvipc.guest_path(
+            self.pid,
+            &mut *self.regs,
+            &mut *self.tracee,
+            &mut *self.chain,
+            path,
+        )
     }
 }
 
@@ -489,6 +503,26 @@ impl EnterHost for EnterStage<'_> {
                 }
             }
         }
+        // sysvipc_callback at SYSCALL_ENTER_START/END: the wait-state machine
+        // around the ipc syscalls, and the execve mapping clean-up.
+        let sysvipc_event = match event {
+            ExtensionEvent::SyscallEnterStart => Some(sysvipc_rs::Event::SyscallEnterStart),
+            ExtensionEvent::SyscallEnterEnd => Some(sysvipc_rs::Event::SyscallEnterEnd),
+            _ => None,
+        };
+        if let Some(sysvipc_event) = sysvipc_event {
+            let status = self.sysvipc.dispatch(
+                self.pid,
+                &mut *self.regs,
+                &mut *self.tracee,
+                &mut *self.chain,
+                sysvipc_event,
+                sysvipc_rs::EventData { data1, data2: 0 },
+            );
+            if status != 0 {
+                return status;
+            }
+        }
         match self.extensions.get(self.pid, false) {
             Some(extensions) => extensions.notify(event, data1, 0),
             None => 0,
@@ -528,6 +562,9 @@ impl EnterHost for EnterStage<'_> {
         path: &[u8],
         deref_final: bool,
     ) -> Result<Vec<u8>, i32> {
+        if let Some(path) = self.sysvipc_guest_path(path)? {
+            return Ok(path);
+        }
         let mut translated = self
             .fs
             .translate_path(self.pid, dir_fd, path, deref_final)?;
@@ -547,6 +584,11 @@ impl EnterHost for EnterStage<'_> {
         path: &[u8],
         deref_final: bool,
     ) -> Result<(Vec<u8>, Vec<u8>), i32> {
+        if let Some(path) = self.sysvipc_guest_path(path)? {
+            // The C's skip: the extension translated the path by itself,
+            // so there is no canonicalized guest path.
+            return Ok((path, Vec::new()));
+        }
         let translated = self
             .fs
             .translate_path_guest(self.pid, dir_fd, path, deref_final)?;
@@ -676,6 +718,19 @@ impl EnterHost for EnterStage<'_> {
         // Special case where the argument was NULL.
         if path.is_empty() {
             return 0;
+        }
+
+        // The C's GUEST_PATH notification inside translate_path_guest():
+        // the sysvipc extension may translate the path by itself.
+        match self.sysvipc_guest_path(path) {
+            Ok(Some(new_path)) => {
+                return match EnterHost::set_sysarg_path(self, &new_path, reg) {
+                    Ok(()) => 0,
+                    Err(status) => status,
+                };
+            }
+            Ok(None) => {}
+            Err(status) => return status,
         }
 
         let translated = match self

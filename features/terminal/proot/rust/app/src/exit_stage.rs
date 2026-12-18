@@ -48,6 +48,8 @@ pub struct ExitStage<'a> {
     pub fake_id0: &'a mut crate::extension_ctx::FakeId0Configs,
     /// The ashmem-memfd state of each tracee, by pid (--ashmem-memfd).
     pub ashmem: &'a mut std::collections::HashMap<i32, ashmem_memfd_rs::AshmemMemfdState>,
+    /// The sysvipc state of the runtime (--sysvipc).
+    pub sysvipc: &'a mut crate::sysvipc_ctx::SysvipcState,
     /// `tracee->chain`, the chained syscalls (hidden files reissue getdents).
     pub chain: &'a mut Chain,
     /// The extensions of this tracee's list (see [`ExtensionFlags`]).
@@ -195,6 +197,26 @@ impl ExitStage<'_> {
                 if status != 0 {
                     return status;
                 }
+            }
+        }
+        // sysvipc_callback at SYSCALL_EXIT_START: the ppoll/wait states and
+        // the shmat chain.
+        let sysvipc_event = match event {
+            ExtensionEvent::SyscallExitStart => Some(sysvipc_rs::Event::SyscallExitStart),
+            ExtensionEvent::SyscallChainedExit => Some(sysvipc_rs::Event::SyscallChainedExit),
+            _ => None,
+        };
+        if let Some(sysvipc_event) = sysvipc_event {
+            let status = self.sysvipc.dispatch(
+                self.pid,
+                &mut *self.regs,
+                &mut *self.tracee,
+                &mut *self.chain,
+                sysvipc_event,
+                sysvipc_rs::EventData::default(),
+            );
+            if status != 0 {
+                return status;
             }
         }
         match self.extensions.get(self.pid, false) {

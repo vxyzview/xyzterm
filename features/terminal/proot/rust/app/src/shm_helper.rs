@@ -17,13 +17,6 @@ pub const SOCKET_LEN: usize = sysvipc_rs::shm::SHMHELPER_SOCKET_LEN;
 
 /// The C's `enum SysVIpcShmHelperRequestOp` value of an op (its order in the
 /// C enum, `SHMHELPER_DISTRIBUTE` being 0).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the sysvipc extension's parent side sends requests; it is not wired yet"
-    )
-)]
 fn op_number(op: HelperRequestOp) -> i32 {
     match op {
         HelperRequestOp::Distribute => 0,
@@ -58,13 +51,6 @@ pub const REQUEST_SIZE: usize = 16 + std::mem::size_of::<usize>();
 
 /// The request as the C struct's bytes (native endianness, the C compiler's
 /// padding after the two ints).
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the sysvipc extension's parent side sends requests; it is not wired yet"
-    )
-)]
 pub fn encode_request(request: &HelperRequest) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(REQUEST_SIZE);
     bytes.extend_from_slice(&op_number(request.op).to_ne_bytes());
@@ -205,6 +191,9 @@ pub fn serve(input: &mut dyn Read, output: &mut dyn Write, socket: RawFd) -> i32
             HelperAction::Allocate { size, shmid } => {
                 let fd = do_allocate(size, shmid);
                 let _ = output.write_all(&encode_fd(fd));
+                // The parent waits for the answer: Rust's stdout is
+                // buffered, the C's write(2) is not.
+                let _ = output.flush();
             }
             HelperAction::Free { fd } => {
                 // SAFETY: the parent asked for this descriptor to be closed.

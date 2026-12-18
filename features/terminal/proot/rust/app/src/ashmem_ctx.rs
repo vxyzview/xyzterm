@@ -142,7 +142,10 @@ impl AshmemTracee for AshmemStage<'_> {
 /// `restart_syscall_after_seccomp(tracee)` (`tracee/seccomp.c`): the syscall
 /// that raised SIGSYS is restarted from its original trap instruction, with
 /// the registers pushed so the kernel runs it again.
-fn restart_syscall_after_seccomp(regs: &mut dyn SyscallRegs, tracee: &mut dyn TraceeState) {
+pub(crate) fn restart_syscall_after_seccomp(
+    regs: &mut dyn SyscallRegs,
+    tracee: &mut dyn TraceeState,
+) {
     tracee.set_restart_how(libc::PTRACE_SYSCALL as i32);
     // Move the instruction pointer back to the original trap.
     let systrap_size = match crate::runtime::HOST_ARCH {

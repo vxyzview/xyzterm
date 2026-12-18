@@ -149,8 +149,16 @@ pub trait SyscallHost {
     fn fetch_regs_if_needed(&mut self) -> Result<(), i32>;
     /// `tracee->chain`, the chained syscalls.
     fn chain(&mut self) -> &mut Chain;
-    /// `notify_extensions(tracee, event, ...)`: the C's status.
-    fn notify_extensions(&mut self, event: ExtensionEvent) -> i32;
+    /// `notify_extensions(tracee, event, ...)`: the C's status, with the
+    /// tracee, its registers and its pid at hand for the events that need
+    /// them (the chained syscalls).
+    fn notify_extensions(
+        &mut self,
+        pid: i32,
+        event: ExtensionEvent,
+        tracee: &mut dyn TraceeState,
+        regs: &mut dyn SyscallRegs,
+    ) -> i32;
     /// `translate_syscall_enter(tracee)`: the C's status.
     fn translate_syscall_enter(
         &mut self,
@@ -651,7 +659,12 @@ where
             status
         } else {
             if host.chain().sysnum_workaround_state != SysnumWorkaroundState::ProcessReplacedCall {
-                let _ = host.notify_extensions(ExtensionEvent::SyscallChainedEnter);
+                let _ = host.notify_extensions(
+                    host.pid(),
+                    ExtensionEvent::SyscallChainedEnter,
+                    tracee,
+                    regs,
+                );
             }
             tracee.set_restart_how(PTRACE_SYSCALL);
             0
@@ -718,7 +731,12 @@ where
         } else if host.chain().sysnum_workaround_state == SysnumWorkaroundState::ProcessFaultyCall {
             host.chain().sysnum_workaround_state = SysnumWorkaroundState::ProcessReplacedCall;
         } else {
-            let _ = host.notify_extensions(ExtensionEvent::SyscallChainedExit);
+            let _ = host.notify_extensions(
+                host.pid(),
+                ExtensionEvent::SyscallChainedExit,
+                tracee,
+                regs,
+            );
         }
 
         // Reset the tracee's status.
@@ -968,7 +986,13 @@ mod tests {
         fn chain(&mut self) -> &mut Chain {
             &mut self.chain
         }
-        fn notify_extensions(&mut self, event: ExtensionEvent) -> i32 {
+        fn notify_extensions(
+            &mut self,
+            _pid: i32,
+            event: ExtensionEvent,
+            _tracee: &mut dyn TraceeState,
+            _regs: &mut dyn SyscallRegs,
+        ) -> i32 {
             self.events.push(event);
             0
         }

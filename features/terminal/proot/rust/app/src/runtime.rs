@@ -84,6 +84,9 @@ pub struct Runtime {
     pub kompat_configs: std::collections::HashMap<i32, Option<kompat_rs::KompatConfig>>,
     /// The ashmem-memfd state of each tracee, by pid (--ashmem-memfd).
     pub ashmem: std::collections::HashMap<i32, ashmem_memfd_rs::AshmemMemfdState>,
+    /// The sysvipc state: the per-tracee configs, the shm helper and the
+    /// files it synthesizes (--sysvipc).
+    pub sysvipc: crate::sysvipc_ctx::SysvipcState,
     /// The seccomp handler state of each tracee, by pid (`tracee/seccomp.c`).
     pub seccomp_rewrite: std::collections::HashMap<i32, seccomp_rewrite_rs::SeccompRewriteState>,
     /// The command `launch_process()` execs (the C's `tracee->exe`), for the
@@ -109,6 +112,7 @@ impl Default for Runtime {
             extension_flags: std::collections::HashMap::new(),
             kompat_configs: std::collections::HashMap::new(),
             ashmem: std::collections::HashMap::new(),
+            sysvipc: crate::sysvipc_ctx::SysvipcState::default(),
             seccomp_rewrite: std::collections::HashMap::new(),
             exe: None,
             chain: Chain::default(),
@@ -286,6 +290,26 @@ impl StartupHooks for Runtime {
                 );
                 0
             }
+            // initialize_extension(tracee, sysvipc_callback, NULL): the
+            // extension's INITIALIZATION creates its ipc namespace and the
+            // process state of the tracee (sysvipc.c); done here directly
+            // since no tracee stage exists yet.
+            ExtensionKind::Sysvipc => {
+                self.sysvipc.configs.insert(
+                    tracee,
+                    sysvipc_rs::Config {
+                        ipc_namespace: std::rc::Rc::new(std::cell::RefCell::new(
+                            sysvipc_rs::Namespace::default(),
+                        )),
+                        process: std::rc::Rc::new(std::cell::RefCell::new(sysvipc_rs::Process {
+                            pgid: tracee,
+                            ..sysvipc_rs::Process::default()
+                        })),
+                        ..sysvipc_rs::Config::default()
+                    },
+                );
+                0
+            }
         }
     }
 
@@ -403,6 +427,13 @@ impl StartupHooks for Runtime {
                 if let Some(config) = self.kompat_configs.remove(&tracee) {
                     self.kompat_configs.insert(child, config);
                 }
+                // The sysvipc process state follows the first tracee; the C
+                // gives it to the guest at its fork (INHERIT_CHILD), here it
+                // is the same process under the child's pid.
+                if let Some(config) = self.sysvipc.configs.remove(&tracee) {
+                    config.process.borrow_mut().pgid = child;
+                    self.sysvipc.configs.insert(child, config);
+                }
                 (0, false)
             }
             Err(errno) => {
@@ -435,72 +466,86 @@ impl StartupHooks for Runtime {
 }
 
 impl EventRuntime for Runtime {
-    fn child_attached(&mut self, child: i32, parent: i32) {
+    fn child_attached(&mut self, child: i32, parent: i32, clone_flags: Option<u64>) {
         // attach_child() gives the child a copy of its parent's fs and exe
         // (the C shares the exe string; execve(2) replaces it).  Called
         // again at the fork event: the first stop may already have done it.
-        if self.fs.contains_key(&child) {
-            return;
-        }
-        let source = self
-            .fs
-            .get(&parent)
-            // An orphan child keeps its (unregistered) parent's bindings;
-            // any copy has the same bindings, the cwd may differ.
-            .or_else(|| self.fs.values().next())
-            .map(|fs| fs.fork_for(child));
-        if let Some(child_fs) = source {
-            self.fs.insert(child, child_fs);
-        }
-        if !self.exec.contains_key(&child)
-            && let Some(parent_exec) = self
-                .exec
+        if !self.fs.contains_key(&child) {
+            let source = self
+                .fs
                 .get(&parent)
-                .or_else(|| self.exec.values().next())
-                .cloned()
-        {
-            self.exec.insert(child, parent_exec);
+                // An orphan child keeps its (unregistered) parent's bindings;
+                // any copy has the same bindings, the cwd may differ.
+                .or_else(|| self.fs.values().next())
+                .map(|fs| fs.fork_for(child));
+            if let Some(child_fs) = source {
+                self.fs.insert(child, child_fs);
+            }
+            if !self.exec.contains_key(&child)
+                && let Some(parent_exec) = self
+                    .exec
+                    .get(&parent)
+                    .or_else(|| self.exec.values().next())
+                    .cloned()
+            {
+                self.exec.insert(child, parent_exec);
+            }
+            // The C copies the heap (or shares it under CLONE_VM, which the
+            // registry's single heap per pid cannot tell apart yet).
+            if !self.heaps.contains_key(&child)
+                && let Some(parent_heap) = self
+                    .heaps
+                    .get(&parent)
+                    .or_else(|| self.heaps.values().next())
+                    .cloned()
+            {
+                self.heaps.insert(child, parent_heap);
+            }
+            // inherit_extensions(): the child gets its own copy of every
+            // extension of its parent.
+            if let Some(flags) = self.extension_flags.get(&parent).copied() {
+                self.extension_flags.entry(child).or_insert(flags);
+            }
+            // kompat shares its config on fork (INHERIT_PARENT answers 0); the
+            // config never changes after its INITIALIZATION, so a copy is equal.
+            if let Some(config) = self.kompat_configs.get(&parent).cloned() {
+                self.kompat_configs.entry(child).or_insert(config);
+            }
+            // ashmem-memfd's INHERIT_CHILD keeps the parent's probe answer and
+            // starts a fresh chain state.
+            if let Some(parent_state) = self.ashmem.get(&parent).cloned() {
+                self.ashmem
+                    .entry(child)
+                    .or_insert(ashmem_memfd_rs::AshmemMemfdState {
+                        memfd_supported: parent_state.memfd_supported,
+                        ..ashmem_memfd_rs::AshmemMemfdState::default()
+                    });
+            }
+            // inherit_extensions(): fake_id0 asks for a copy of its config
+            // (INHERIT_CHILD), so uid/gid changes in one process stay local.
+            if !self.fake_id0.contains_key(&child)
+                && let Some(mut parent_config) = self.fake_id0.get(&parent).cloned()
+            {
+                // INHERIT_CHILD clears the path of the parent's current syscall.
+                parent_config.pending_path = None;
+                self.fake_id0.insert(child, parent_config);
+            }
         }
-        // The C copies the heap (or shares it under CLONE_VM, which the
-        // registry's single heap per pid cannot tell apart yet).
-        if !self.heaps.contains_key(&child)
-            && let Some(parent_heap) = self
-                .heaps
-                .get(&parent)
-                .or_else(|| self.heaps.values().next())
-                .cloned()
-        {
-            self.heaps.insert(child, parent_heap);
-        }
-        // inherit_extensions(): the child gets its own copy of every
-        // extension of its parent.
-        if let Some(flags) = self.extension_flags.get(&parent).copied() {
-            self.extension_flags.entry(child).or_insert(flags);
-        }
-        // kompat shares its config on fork (INHERIT_PARENT answers 0); the
-        // config never changes after its INITIALIZATION, so a copy is equal.
-        if let Some(config) = self.kompat_configs.get(&parent).cloned() {
-            self.kompat_configs.entry(child).or_insert(config);
-        }
-        // ashmem-memfd's INHERIT_CHILD keeps the parent's probe answer and
-        // starts a fresh chain state.
-        if let Some(parent_state) = self.ashmem.get(&parent).cloned() {
-            self.ashmem
-                .entry(child)
-                .or_insert(ashmem_memfd_rs::AshmemMemfdState {
-                    memfd_supported: parent_state.memfd_supported,
-                    ..ashmem_memfd_rs::AshmemMemfdState::default()
-                });
-        }
-        // inherit_extensions(): fake_id0 asks for a copy of its config
-        // (INHERIT_CHILD), so uid/gid changes in one process stay local.
-        if !self.fake_id0.contains_key(&child)
-            && let Some(mut parent_config) = self.fake_id0.get(&parent).cloned()
-        {
-            // INHERIT_CHILD clears the path of the parent's current syscall.
-            parent_config.pending_path = None;
-            self.fake_id0.insert(child, parent_config);
-        }
+        // sysvipc's INHERIT_CHILD: at the fork event the clone flags are
+        // known; at the child's first stop (before it) /proc tells whether
+        // it is a thread, which the C's data2 & CLONE_THREAD decides on.
+        let clone_flags = clone_flags.unwrap_or_else(|| {
+            let is_thread = std::fs::read_to_string(format!("/proc/{child}/status"))
+                .ok()
+                .and_then(|status| tracee_registry_rs::read_proc_status_ids(&status).ok())
+                .is_some_and(|(tgid, _, _)| tgid != child);
+            if is_thread {
+                libc::CLONE_THREAD as u64
+            } else {
+                0
+            }
+        });
+        self.sysvipc.inherit(child, parent, clone_flags);
     }
 
     fn tracee_freed(&mut self, pid: i32) {
@@ -514,6 +559,7 @@ impl EventRuntime for Runtime {
         self.extension_flags.remove(&pid);
         self.kompat_configs.remove(&pid);
         self.ashmem.remove(&pid);
+        self.sysvipc.configs.remove(&pid);
         self.seccomp_rewrite.remove(&pid);
     }
 
@@ -540,6 +586,9 @@ impl EventRuntime for Runtime {
         }
         if let Some(state) = self.ashmem.remove(&from) {
             self.ashmem.insert(to, state);
+        }
+        if let Some(config) = self.sysvipc.configs.remove(&from) {
+            self.sysvipc.configs.insert(to, config);
         }
         if let Some(state) = self.seccomp_rewrite.remove(&from) {
             self.seccomp_rewrite.insert(to, state);
@@ -612,6 +661,7 @@ impl EventRuntime for Runtime {
                 extensions: &mut self.extensions,
                 fake_id0: &mut self.fake_id0,
                 ashmem: &mut self.ashmem,
+                sysvipc: &mut self.sysvipc,
                 kompat,
                 extension_flags,
                 pid,
@@ -639,6 +689,11 @@ impl EventRuntime for Runtime {
     fn note(&mut self, _pid: i32, message: &str) {
         self.note_here(Severity::Warning, Origin::Internal, message);
     }
+
+    fn take_child_requests(&mut self) -> Vec<live_rs::event_context::ChildRequest> {
+        // The sysvipc stages queue the wakes of other tracees here.
+        std::mem::take(&mut self.sysvipc.requests)
+    }
 }
 
 impl SyscallHost for Runtime {
@@ -661,8 +716,27 @@ impl SyscallHost for Runtime {
         &mut self.chain
     }
 
-    fn notify_extensions(&mut self, _event: ExtensionEvent) -> i32 {
-        0
+    fn notify_extensions(
+        &mut self,
+        pid: i32,
+        event: ExtensionEvent,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: &mut dyn syscall_rs::SyscallRegs,
+    ) -> i32 {
+        // The chained syscalls of a chain: sysvipc drives its ppoll dance on
+        // them (the C's SYSCALL_CHAINED_ENTER/EXIT).
+        let sysvipc_event = match event {
+            ExtensionEvent::SyscallChainedEnter => sysvipc_rs::Event::SyscallChainedEnter,
+            ExtensionEvent::SyscallChainedExit => sysvipc_rs::Event::SyscallChainedExit,
+        };
+        self.sysvipc.dispatch(
+            pid,
+            regs,
+            tracee,
+            &mut self.chain,
+            sysvipc_event,
+            sysvipc_rs::EventData::default(),
+        )
     }
 
     fn translate_syscall_enter(
@@ -692,6 +766,7 @@ impl SyscallHost for Runtime {
             extensions: &mut self.extensions,
             fake_id0: &mut self.fake_id0,
             ashmem: &mut self.ashmem,
+            sysvipc: &mut self.sysvipc,
             tracee,
             regs,
             chain: &mut self.chain,
@@ -729,6 +804,7 @@ impl SyscallHost for Runtime {
             extensions: &mut self.extensions,
             fake_id0: &mut self.fake_id0,
             ashmem: &mut self.ashmem,
+            sysvipc: &mut self.sysvipc,
             tracee,
             regs,
             chain: &mut self.chain,
@@ -1022,6 +1098,71 @@ mod tests {
     fn a_guest_runs_with_a_virtual_kernel_release() {
         assert_eq!(
             run(&["proot", "-k", "4.19", "-r", "/", "/bin/true"]),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+
+    /// --sysvipc: the guest's message queue calls are answered by the
+    /// extension, and a child blocked in msgrcv is woken by the parent's
+    /// msgsnd (the SIGSTOP wake through the live loop).
+    #[test]
+    fn the_sysvipc_extension_answers_message_queues() {
+        let script = r#"
+import ctypes, os, time
+libc = ctypes.CDLL(None, use_errno=True)
+libc.msgget.restype = ctypes.c_int
+libc.msgget.argtypes = [ctypes.c_int, ctypes.c_int]
+libc.msgsnd.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+libc.msgrcv.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_long, ctypes.c_int]
+libc.msgctl.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+id = libc.msgget(0, 0o666 | 0o1000)
+assert id >= 0, ctypes.get_errno()
+data = ctypes.create_string_buffer(16)
+ctypes.c_long.from_buffer(data, 0).value = 1
+data[8:10] = b'hi'
+assert libc.msgsnd(id, ctypes.byref(data), 2, 0) == 0, ctypes.get_errno()
+out = ctypes.create_string_buffer(16)
+assert libc.msgrcv(id, ctypes.byref(out), 8, 0, 0) == 2, ctypes.get_errno()
+assert out[8:10] == b'hi'
+pid = os.fork()
+if pid == 0:
+    out = ctypes.create_string_buffer(16)
+    r = libc.msgrcv(id, ctypes.byref(out), 8, 0, 0)
+    os._exit(0 if r == 3 and out[8:11] == b'hi2' else 1)
+time.sleep(0.3)
+data[8:11] = b'hi2'
+assert libc.msgsnd(id, ctypes.byref(data), 3, 0) == 0, ctypes.get_errno()
+_, status = os.waitpid(pid, 0)
+assert status == 0, status
+assert libc.msgctl(id, 0, None) == 0, ctypes.get_errno()
+"#;
+        assert_eq!(
+            run(&["proot", "--sysvipc", "-r", "/", "python3", "-c", script]),
+            Some(ExitCode::SUCCESS)
+        );
+    }
+
+    /// --sysvipc: the guest's semaphore calls are answered by the extension.
+    #[test]
+    fn the_sysvipc_extension_answers_semaphores() {
+        let script = r#"
+import ctypes
+libc = ctypes.CDLL(None, use_errno=True)
+libc.semget.restype = ctypes.c_int
+libc.semget.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int]
+libc.semop.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_size_t]
+libc.semctl.restype = ctypes.c_int
+class Sembuf(ctypes.Structure):
+    _fields_ = [('sem_num', ctypes.c_ushort), ('sem_op', ctypes.c_short), ('sem_flg', ctypes.c_short)]
+id = libc.semget(0, 1, 0o666 | 0o1000)
+assert id >= 0, ctypes.get_errno()
+ops = Sembuf(0, 1, 0)
+assert libc.semop(id, ctypes.byref(ops), 1) == 0, ctypes.get_errno()
+assert libc.semctl(id, 0, 12) == 1, ctypes.get_errno()  # GETVAL
+assert libc.semctl(id, 0, 0) == 0, ctypes.get_errno()  # IPC_RMID
+"#;
+        assert_eq!(
+            run(&["proot", "--sysvipc", "-r", "/", "python3", "-c", script]),
             Some(ExitCode::SUCCESS)
         );
     }

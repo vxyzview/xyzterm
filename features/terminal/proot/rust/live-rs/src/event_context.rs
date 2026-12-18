@@ -34,7 +34,10 @@ pub trait EventRuntime: SyscallHost {
     fn check_architecture(&mut self, tracees: &mut Tracees, pid: i32);
     /// The child lifecycle registered @child as a child of @parent: the
     /// state a fork copies (the file-system name-space, its exe, ...).
-    fn child_attached(&mut self, child: i32, parent: i32);
+    /// `clone_flags` is `None` when the clone flags are not known yet (the
+    /// child's first stop may come before its fork event); it carries the
+    /// `CLONE_THREAD` bit once they are.
+    fn child_attached(&mut self, child: i32, parent: i32, clone_flags: Option<u64>);
     /// The tracee @pid has executed its new program (the PTRACE_EVENT_EXEC
     /// stop): the state an execve(2) commits.
     fn execve_done(&mut self, pid: i32);
@@ -57,6 +60,11 @@ pub trait EventRuntime: SyscallHost {
     ) -> i32;
     /// The C's `note(tracee, level, kind, message)`, formatted by the app.
     fn note(&mut self, pid: i32, message: &str);
+    /// The child lifecycle operations the runtime's syscall stages asked
+    /// for (they run after the event handler, on the whole live state).
+    fn take_child_requests(&mut self) -> Vec<ChildRequest> {
+        Vec::new()
+    }
 }
 
 /// The kernel's `siginfo_t` fields the event handler reads, laid out as the
@@ -107,6 +115,12 @@ pub enum ChildRequest {
     /// `resolve_pending_child(tracee)`.
     ResolvePending {
         /// The tracee at the exit stage of its fork-like syscall.
+        pid: i32,
+    },
+    /// `sysvipc_wake_tracee()`: signal @pid with SIGSTOP and ignore that stop,
+    /// so its interrupted ppoll returns and the extension resumes it.
+    StopTracee {
+        /// The tracee to wake.
         pid: i32,
     },
 }
@@ -215,8 +229,14 @@ impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
         self.runtime.chain()
     }
 
-    fn notify_extensions(&mut self, event: syscall_rs::ExtensionEvent) -> i32 {
-        self.runtime.notify_extensions(event)
+    fn notify_extensions(
+        &mut self,
+        pid: i32,
+        event: syscall_rs::ExtensionEvent,
+        tracee: &mut dyn syscall_rs::TraceeState,
+        regs: &mut dyn syscall_rs::SyscallRegs,
+    ) -> i32 {
+        self.runtime.notify_extensions(pid, event, tracee, regs)
     }
 
     fn translate_syscall_enter(
@@ -457,8 +477,14 @@ mod tests {
         fn chain(&mut self) -> &mut chain_rs::Chain {
             self.inner.chain()
         }
-        fn notify_extensions(&mut self, event: syscall_rs::ExtensionEvent) -> i32 {
-            self.inner.notify_extensions(event)
+        fn notify_extensions(
+            &mut self,
+            pid: i32,
+            event: syscall_rs::ExtensionEvent,
+            tracee: &mut dyn syscall_rs::TraceeState,
+            regs: &mut dyn syscall_rs::SyscallRegs,
+        ) -> i32 {
+            self.inner.notify_extensions(pid, event, tracee, regs)
         }
         fn translate_syscall_enter(
             &mut self,
@@ -505,7 +531,7 @@ mod tests {
         fn check_architecture(&mut self, _tracees: &mut Tracees, pid: i32) {
             self.checked.push(pid);
         }
-        fn child_attached(&mut self, _child: i32, _parent: i32) {}
+        fn child_attached(&mut self, _child: i32, _parent: i32, _clone_flags: Option<u64>) {}
         fn execve_done(&mut self, _pid: i32) {}
         fn tracee_freed(&mut self, _pid: i32) {}
         fn tracee_renamed(&mut self, _from: i32, _to: i32) {}

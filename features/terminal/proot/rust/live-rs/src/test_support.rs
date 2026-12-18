@@ -32,7 +32,13 @@ impl SyscallHost for NoopRuntime {
     fn chain(&mut self) -> &mut Chain {
         &mut self.chain
     }
-    fn notify_extensions(&mut self, _event: ExtensionEvent) -> i32 {
+    fn notify_extensions(
+        &mut self,
+        _pid: i32,
+        _event: ExtensionEvent,
+        _tracee: &mut dyn syscall_rs::TraceeState,
+        _regs: &mut dyn syscall_rs::SyscallRegs,
+    ) -> i32 {
         0
     }
     fn translate_syscall_enter(
@@ -74,7 +80,7 @@ impl SyscallHost for NoopRuntime {
 
 impl EventRuntime for NoopRuntime {
     fn check_architecture(&mut self, _tracees: &mut Tracees, _pid: i32) {}
-    fn child_attached(&mut self, _child: i32, _parent: i32) {}
+    fn child_attached(&mut self, _child: i32, _parent: i32, _clone_flags: Option<u64>) {}
     fn execve_done(&mut self, _pid: i32) {}
     fn tracee_freed(&mut self, _pid: i32) {}
     fn tracee_renamed(&mut self, _from: i32, _to: i32) {}

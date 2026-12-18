@@ -566,7 +566,12 @@ pub fn shmat_chain<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
             let Some(address) = host.helper_address() else {
                 return fail_dont_close(host, config);
             };
-            if host.write_data(guest_addr, &address).is_err() {
+            // The C writes the whole struct sockaddr_un (the family, then
+            // the helper's socket path).
+            let mut sockaddr = [0u8; SOCKADDR_UN_SIZE];
+            sockaddr[..2].copy_from_slice(&(AF_UNIX as u16).to_ne_bytes());
+            sockaddr[2..].copy_from_slice(&address);
+            if host.write_data(guest_addr, &sockaddr).is_err() {
                 return fail_dont_close(host, config);
             }
             host.register_chained_syscall(

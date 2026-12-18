@@ -12,6 +12,7 @@ mod memfd_probe;
 mod runtime;
 mod seccomp_ctx;
 mod shm_helper;
+mod sysvipc_ctx;
 mod tracee_mem;
 mod units;
 

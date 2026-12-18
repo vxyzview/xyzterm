@@ -1405,6 +1405,13 @@ mod tests {
             host.chained.last().unwrap().0,
             sysnum_rs::sysnum::Sysnum::connect as i32
         );
+        // The guest received the whole sockaddr_un at its stack pointer: the
+        // family, then the helper's socket path.
+        let (written_at, written) = host.written.last().unwrap();
+        assert_eq!(*written_at, 0x100000 - crate::shm::SOCKADDR_UN_SIZE as u64);
+        assert_eq!(written.len(), crate::shm::SOCKADDR_UN_SIZE);
+        assert_eq!(written[..2], (crate::shm::AF_UNIX as u16).to_ne_bytes());
+        assert_eq!(&written[2..], &[b'/'; crate::shm::SHMHELPER_SOCKET_LEN]);
 
         // connect -> a DISTRIBUTE request + recvmsg.
         host.registers.insert(0, 0);

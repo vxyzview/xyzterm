@@ -1902,6 +1902,8 @@ pub enum ExtensionKind {
     Kompat,
     /// `ashmem_memfd_callback`.
     AshmemMemfd,
+    /// `sysvipc_callback`.
+    Sysvipc,
 }
 
 /// The extension to initialize for an option's request, and its CLI
@@ -1930,6 +1932,9 @@ pub fn extension_request_kind(
         )),
         ExtensionRequest::AshmemMemfd => {
             ::core::option::Option::Some((ExtensionKind::AshmemMemfd, ::core::option::Option::None))
+        }
+        ExtensionRequest::Sysvipc => {
+            ::core::option::Option::Some((ExtensionKind::Sysvipc, ::core::option::Option::None))
         }
         _ => ::core::option::Option::None,
     }
