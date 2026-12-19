@@ -120,9 +120,24 @@ if [ ! -e "$LOCAL/sandbox$SHELL_BIN" ] && [ ! -L "$LOCAL/sandbox$SHELL_BIN" ]; t
   SHELL_BIN=/bin/bash
 fi
 
-# Pass Debian's command directories into every guest shell, including shells
-# that do not load init.sh or whose startup files replace PATH.
+# Debian commands must resolve in the guest during setup-base as well as in
+# the eventual interactive shell.
 export PATH="/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/sbin:$LOCAL/bin:${PATH:-}"
+
+# Repair an incomplete Debian bootstrap before the selected guest shell starts.
+# Bash's rcfile keeps a second guard for shells started outside this launcher.
+if {
+  [ ! -f "$LOCAL/sandbox/var/lib/dpkg/.xyz-configured" ] \
+    || ! grep -q '^root:[^:]*:0:0:' "$LOCAL/sandbox/etc/passwd" 2>/dev/null \
+    || ! grep -q '^root:[^:]*:0:' "$LOCAL/sandbox/etc/group" 2>/dev/null \
+    || ! grep -q '^_apt:' "$LOCAL/sandbox/etc/passwd" 2>/dev/null \
+    || [ ! -k "$LOCAL/sandbox/tmp" ]
+}; then
+  if ! "$PROOT" "${ARGS[@]}" /bin/bash "$LOCAL/bin/setup-base"; then
+    echo "Debian setup failed. Check /var/log/xyz-setup.log and start a new session after fixing the error."
+    exit 1
+  fi
+fi
 
 if [ "${SHELL_BIN##*/}" = bash ]; then
   if [ $# -gt 0 ]; then

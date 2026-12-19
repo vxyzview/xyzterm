@@ -11,6 +11,7 @@ flock 9
 
 ensure_master_entries() {
     local master="$1" target="$2" line name
+    [ -e "$target" ] || : > "$target" || return 1
     [ -s "$master" ] || return 0
     if [ ! -s "$target" ]; then
         cp "$master" "$target"
@@ -35,13 +36,21 @@ ensure_root_record() {
         fi
     done < "$target"
 
-    while IFS= read -r line || [ -n "$line" ]; do
-        if [ "${line%%:*}" = root ]; then
-            root_line=$line
-            break
-        fi
-    done < "$master"
-    [ -n "$root_line" ] || return 1
+    if [ -r "$master" ]; then
+        while IFS= read -r line || [ -n "$line" ]; do
+            if [ "${line%%:*}" = root ]; then
+                root_line=$line
+                break
+            fi
+        done < "$master"
+    fi
+    if [ -z "$root_line" ]; then
+        case "$kind" in
+            passwd) root_line='root:x:0:0:root:/root:/bin/bash' ;;
+            group) root_line='root:x:0:' ;;
+            *) return 1 ;;
+        esac
+    fi
 
     {
         printf '%s\n' "$root_line"
@@ -53,12 +62,39 @@ ensure_root_record() {
     mv "$target.xyzterm" "$target"
 }
 
+ensure_apt_user() {
+    local master=/usr/share/base-passwd/passwd.master line
+    if grep -q '^_apt:' /etc/passwd 2>/dev/null; then
+        return 0
+    fi
+
+    if [ -r "$master" ]; then
+        while IFS= read -r line || [ -n "$line" ]; do
+            if [ "${line%%:*}" = _apt ]; then
+                printf '%s\n' "$line" >> /etc/passwd
+                return 0
+            fi
+        done < "$master"
+    fi
+
+    # Keep apt's configured sandbox account resolvable even if the package
+    # master files were lost along with /etc/passwd.
+    printf '\n_apt:x:42:65534::/nonexistent:/usr/sbin/nologin\n' >> /etc/passwd
+}
+
 # Restore Debian's base users/groups even when an older setup left nonempty but
 # incomplete files. Keep existing local records and add only missing names.
 ensure_master_entries /usr/share/base-passwd/passwd.master /etc/passwd
 ensure_master_entries /usr/share/base-passwd/group.master /etc/group
-ensure_root_record /etc/passwd /usr/share/base-passwd/passwd.master passwd
-ensure_root_record /etc/group /usr/share/base-passwd/group.master group
+if ! ensure_root_record /etc/passwd /usr/share/base-passwd/passwd.master passwd \
+    || ! ensure_root_record /etc/group /usr/share/base-passwd/group.master group \
+    || ! ensure_apt_user \
+    || ! grep -q '^root:[^:]*:0:0:' /etc/passwd \
+    || ! grep -q '^root:[^:]*:0:' /etc/group \
+    || ! grep -q '^_apt:' /etc/passwd; then
+    echo "Unable to restore Debian root and _apt accounts; check /etc/passwd, /etc/group, and base-passwd files."
+    exit 1
+fi
 
 # The rootfs manifest carries rwx permissions but not the sticky bit on /tmp.
 mkdir -p /tmp
