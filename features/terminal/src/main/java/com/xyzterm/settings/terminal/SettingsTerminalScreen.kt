@@ -125,7 +125,7 @@ fun TerminalAdvancedSettings(navController: NavController) {
             PreferenceList(
                 label = stringResource(strings.default_shell),
                 description = stringResource(strings.default_shell_desc),
-                items = listOf("bash" to "bash + Starship", "sh" to "sh", "zsh" to "zsh", "fish" to "fish"),
+                items = listOf("bash", "sh", "zsh", "fish").map { it to it },
                 selectedItem = Settings.default_shell,
                 onItemSelected = {
                     Settings.default_shell = it
