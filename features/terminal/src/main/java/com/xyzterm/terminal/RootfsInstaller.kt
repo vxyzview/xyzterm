@@ -225,7 +225,18 @@ object RootfsInstaller {
                 Files.delete(toPath())
             } catch (e: Exception) {}
         }
+        if (isFile && readText() == text) return
         writeText(text)
+    }
+
+    /**
+     * Re-assert the app-managed guest config on every sandbox spawn, not only on install: an existing rootfs keeps
+     * whatever /tmp mode or resolv.conf it had, and a changed network (or a stray chmod inside the guest) would
+     * otherwise leave it broken forever. Idempotent: files are only rewritten when their content actually differs.
+     */
+    fun ensureContainerConfig(root: File) {
+        if (!root.child("etc").isDirectory) return
+        writeContainerConfig(root)
     }
 
     private fun writeContainerConfig(root: File) {
@@ -235,8 +246,15 @@ object RootfsInstaller {
             Os.chmod(root.child("tmp").absolutePath, 0b1000000000 or 0b111111111)
         } catch (e: Exception) {}
         root.child("etc/hostname").writeGuestConfig("xyz\n")
-        val dns = systemDns().ifEmpty { listOf("8.8.8.8", "8.8.4.4") }
-        root.child("etc/resolv.conf").writeGuestConfig(dns.joinToString("\n") { "nameserver $it" } + "\n")
+        // Only trust a live lookup: offline (or before the network exists) an empty list would
+        // clobber a working resolv.conf, so keep the existing one and only seed a fallback if missing.
+        val dns = systemDns()
+        val resolv = root.child("etc/resolv.conf")
+        if (dns.isNotEmpty()) {
+            resolv.writeGuestConfig(dns.joinToString("\n") { "nameserver $it" } + "\n")
+        } else if (!resolv.exists()) {
+            resolv.writeGuestConfig("nameserver 8.8.8.8\nnameserver 8.8.4.4\n")
+        }
         root
             .child("etc/hosts")
             .writeGuestConfig(

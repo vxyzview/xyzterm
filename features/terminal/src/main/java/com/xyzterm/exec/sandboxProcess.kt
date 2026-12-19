@@ -9,6 +9,7 @@ import com.xyzterm.file.localBinDir
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.settings.Settings
+import com.xyzterm.terminal.RootfsInstaller
 import com.xyzterm.utils.application
 import com.xyzterm.utils.getTempDir
 import java.io.File
@@ -129,6 +130,9 @@ suspend fun sandboxProcess(
 ): Process =
     withContext(Dispatchers.IO) {
         if (!root.exists()) throw NoSuchFileException(root)
+
+        // Heal the guest config (tmp mode, stale DNS) before every spawn, not only on install.
+        RootfsInstaller.ensureContainerConfig(root)
 
         val randomInt = Random.nextInt()
         val tmpDir = getTempDir().child("$randomInt-sandbox")

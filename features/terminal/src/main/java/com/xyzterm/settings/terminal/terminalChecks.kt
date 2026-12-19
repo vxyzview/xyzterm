@@ -65,7 +65,11 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                         )
                     }
                         .getOrNull()
-                        ?.let { printLog("Guest seccomp: ${it.output.lineSequence().firstOrNull() ?: "unknown"}") }
+                        ?.let {
+                            printLog("Guest seccomp: ${it.output.lineSequence().firstOrNull() ?: "unknown"}")
+                            // An empty answer means sh/grep never ran; the proot error is on stderr.
+                            if (it.output.isBlank() && it.error.isNotBlank()) printLog("stderr: ${it.error}")
+                        }
                     libproot.exists() && result?.exitCode == 0 && result.timedOut.not()
                 },
             ),
@@ -225,7 +229,11 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                                 timeoutSeconds = CHECK_TIMEOUT_SECONDS,
                             )
                         } else {
+                            // touch may itself have failed to run; the message must not claim a
+                            // permission problem when the probe never executed.
                             printLog("Abnormality: /tmp is not writable inside sandbox.")
+                            printLog("touch exit code: ${touch.exitCode}")
+                            if (touch.error.isNotBlank()) printLog("stderr: ${touch.error}")
                             abnormalities++
                         }
                     } catch (e: Exception) {
