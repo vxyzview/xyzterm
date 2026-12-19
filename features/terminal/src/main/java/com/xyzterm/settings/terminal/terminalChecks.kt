@@ -21,8 +21,7 @@ const val CHECK_TIMEOUT_SECONDS = 15L
 
 /** These checks are intended for troubleshooting terminal issues */
 @Composable
-@Suppress("NOTHING_TO_INLINE")
-inline fun terminalChecks(): SnapshotStateList<Check> {
+fun terminalChecks(): SnapshotStateList<Check> {
     val checkProot = stringResource(strings.check_proot)
     val checkSystemShell = stringResource(strings.check_system_shell)
     val checkStoragePermissions = stringResource(strings.check_storage_permissions)
