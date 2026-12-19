@@ -560,17 +560,17 @@ object TerminalBackup {
             }
         val output = StringBuilder()
         val drain = Thread {
-            runCatching {
+            try {
                 process.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { output.append(it).append('\n') }
                 }
-            }
+            } catch (e: Exception) {}
         }
         // An undrained stderr pipe can fill and block tar forever.
         val errors = Thread {
-            runCatching {
+            try {
                 process.errorStream.bufferedReader().useLines { lines -> lines.forEach {} }
-            }
+            } catch (e: Exception) {}
         }
         drain.start()
         errors.start()

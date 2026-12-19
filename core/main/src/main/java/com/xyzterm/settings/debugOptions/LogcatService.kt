@@ -117,7 +117,11 @@ class LogcatService : Service() {
         themeSubscription =
             Events.subscribe<AppEvent.ThemeChanged> {
                 val manager = getSystemService(NotificationManager::class.java) ?: return@subscribe
-                runCatching { manager.notify(NOTIFICATION_ID, createNotification()) }
+                try {
+                    manager.notify(NOTIFICATION_ID, createNotification())
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
             }
 
         // Start collecting logcat

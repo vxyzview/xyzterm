@@ -14,8 +14,12 @@ fn main() {
         other => panic!("no LOADER_ADDRESS for architecture `{other}`"),
     };
     println!("cargo:rustc-link-arg-bins=-nostdlib");
-    println!("cargo:rustc-link-arg-bins=-no-pie");
     println!("cargo:rustc-link-arg-bins=-static");
+    // -static already yields a non-PIE EXEC, and rustc forces -pie for Android
+    // targets, which clang ignores (and warns about) while linking statically.
+    // Forward -no-pie to the linker for real and silence the unused -pie warning.
+    println!("cargo:rustc-link-arg-bins=-Wl,-no-pie");
+    println!("cargo:rustc-link-arg-bins=-Wno-unused-command-line-argument");
     println!("cargo:rustc-link-arg-bins=-Wl,-Ttext={address},--rosegment,-z,noexecstack");
     println!("cargo:rustc-link-arg-bins=-Wl,--build-id=none");
     println!("cargo:rerun-if-changed=build.rs");
