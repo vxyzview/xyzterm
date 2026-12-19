@@ -10,7 +10,7 @@ plugins {
 // The versioning restarted at 1.0.0 (the earlier tags and releases were
 // deleted): these versionCodes repeat the old lineage, so installing over an
 // old build needs an uninstall first.
-private val BASE_VERSION_CODE = 5
+private val BASE_VERSION_CODE = 6
 
 android {
     namespace = "com.xyzterm.app"
@@ -27,7 +27,7 @@ android {
 
         // versioning
         versionCode = BASE_VERSION_CODE
-        versionName = "1.0.4"
+        versionName = "1.0.5"
         vectorDrawables { useSupportLibrary = true }
     }
 
