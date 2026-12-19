@@ -632,11 +632,14 @@ pub fn handle_tracee_event(
                     tracee.seccomp = SeccompState::Enabled;
                     let after_ptrace_enter = !tracee.is_in_sysenter();
                     SECCOMP_AFTER_PTRACE_ENTER.store(after_ptrace_enter, Ordering::Relaxed);
-                    context.note_verbose(1, if after_ptrace_enter {
-                        "ptrace acceleration (seccomp mode 2, new syscall order) enabled"
-                    } else {
-                        "ptrace acceleration (seccomp mode 2, old syscall order) enabled"
-                    });
+                    context.note_verbose(
+                        1,
+                        if after_ptrace_enter {
+                            "ptrace acceleration (seccomp mode 2, new syscall order) enabled"
+                        } else {
+                            "ptrace acceleration (seccomp mode 2, old syscall order) enabled"
+                        },
+                    );
                 }
 
                 tracee.skip_next_seccomp_signal = false;
