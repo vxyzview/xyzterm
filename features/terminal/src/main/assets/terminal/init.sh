@@ -57,6 +57,9 @@ if [[ -f ~/.bashrc ]]; then
 fi
 
 # Show debian@xyz instead of user@host; custom prompts without \u@\h are kept.
+# /etc/bash.bashrc normally sets PS1, but an unconfigured rootfs may not have
+# one yet: give the substitutions below something to rewrite.
+[ -n "${PS1:-}" ] || PS1='\u@\h:\w\$ '
 PS1="${PS1//'\u@\h'/debian@xyz}"
 # A not-yet-configured rootfs has no /etc/passwd entry for the current uid
 # ("I have no name!") and \h is the kernel hostname ("localhost"), so replace
@@ -94,5 +97,11 @@ if [[ -f /initrc ]]; then
     source /initrc
 fi
 
-# shellcheck disable=SC2164
-cd "$WKDIR" || cd $HOME
+# Start in the requested directory, else in $HOME. An empty WKDIR (one-shot
+# commands pass none) must be tested for: `cd ""` succeeds without moving, which
+# used to leave the session in / (proot's -w /) instead of $HOME.
+if [ -n "${WKDIR:-}" ] && [ -d "$WKDIR" ]; then
+    cd "$WKDIR" || cd "$HOME"
+else
+    cd "$HOME"
+fi
