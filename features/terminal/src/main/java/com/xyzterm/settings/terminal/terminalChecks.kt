@@ -172,6 +172,26 @@ fun terminalChecks(): SnapshotStateList<Check> {
                         printLog("Execution failed: ${e.message}")
                     }
 
+                    if (!working) {
+                        // The guest is what the runtime sees, not what the host tree
+                        // has: report PATH, apt, passwd and the first-time setup state.
+                        runCatching {
+                            ShellUtils.runSandbox(
+                                "bash",
+                                "-c",
+                                "echo PATH=\$PATH; ls -l /usr/bin/apt /etc/passwd 2>&1; " +
+                                    "head -3 /etc/passwd 2>&1; " +
+                                    "test -f /var/lib/dpkg/.xyz-configured && echo setup-base done || echo setup-base NOT done",
+                                timeoutSeconds = CHECK_TIMEOUT_SECONDS,
+                            )
+                        }
+                            .getOrNull()
+                            ?.let { probe ->
+                                probe.output.lines().filter(String::isNotBlank).forEach(::printLog)
+                                if (probe.error.isNotBlank()) printLog("stderr: ${probe.error}")
+                            }
+                    }
+
                     working
                 },
             ),

@@ -31,6 +31,12 @@ fi
 
 # Show debian@xyz instead of user@host; custom prompts without \u@\h are kept.
 PS1="${PS1//'\u@\h'/debian@xyz}"
+# A not-yet-configured rootfs has no /etc/passwd entry for the current uid
+# ("I have no name!") and \h is the kernel hostname ("localhost"), so replace
+# whatever is left of them too: the identity is always debian@xyz.
+PS1="${PS1//'\u'/debian}"
+PS1="${PS1//'\h'/xyz}"
+PS1="${PS1//'\H'/xyz}"
 
 # Starship prompt (installed in the rootfs) with the bundled compact config:
 # single line, ASCII only, so missing Nerd Font glyphs cannot leave gaps.
