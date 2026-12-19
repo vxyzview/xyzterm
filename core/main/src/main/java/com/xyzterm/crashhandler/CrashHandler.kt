@@ -18,6 +18,10 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
     private val SCROLL_SAVED_STATE = "android.widget.HorizontalScrollView" + '$' + "SavedState"
 
     override fun uncaughtException(thread: Thread, ex: Throwable) {
+        // Persist the trace first: the crash screen may never be seen (process
+        // killed, native follow-up), but files/crash.log stays readable.
+        logErrorOrExit(ex)
+
         runCatching {
             if (
                 ex.message.toString().contains(VIEW_SAVED_STATE) || ex.message.toString().contains(SCROLL_SAVED_STATE)
@@ -83,7 +87,14 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
     }
 
     fun logErrorOrExit(throwable: Throwable) {
-        runCatching { application!!.filesDir.child("crash.log").createFileIfNot().appendText(throwable.toString()) }
+        runCatching {
+            val writer = StringWriter()
+            throwable.printStackTrace(PrintWriter(writer))
+            val log = application!!.filesDir.child("crash.log")
+            // A crash loop must not grow app data forever; keep the newest traces.
+            if (log.length() > 512 * 1024) log.writeText("")
+            log.createFileIfNot().appendText(writer.toString())
+        }
             .onFailure {
                 it.printStackTrace()
                 exitProcess(-1)
