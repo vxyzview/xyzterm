@@ -81,15 +81,24 @@ fi
 
 set -A ARGS -- "${ARGS[@]}" -b "$LOCAL/sandbox/tmp:/dev/shm"
 
-# User-defined binds from the Custom Binds setting (CUSTOM_BINDS env var,
-# newline-separated entries of "outside" or "outside:inside"). Sources that
-# do not exist are skipped, matching bind_if_exists behavior above.
-# Kept last so custom binds match getDefaultBindings() ordering in sandboxProcess.kt.
-while IFS= read -r user_bind || [ -n "$user_bind" ]; do
+# User-defined binds are newline-separated entries of "outside" or
+# "outside:inside". Avoid a here-document: Android's /system/bin/sh creates a
+# temporary file for it under /data/local, which app processes cannot write.
+# Parameter expansion keeps spaces in bind paths intact and runs in this shell
+# so additions to ARGS are preserved.
+custom_bind_newline='
+'
+remaining_custom_binds=$CUSTOM_BINDS
+while [ -n "$remaining_custom_binds" ]; do
+  user_bind=${remaining_custom_binds%%"$custom_bind_newline"*}
+  if [ "$user_bind" = "$remaining_custom_binds" ]; then
+    remaining_custom_binds=
+  else
+    remaining_custom_binds=${remaining_custom_binds#*"$custom_bind_newline"}
+  fi
   [ -n "$user_bind" ] && bind_if_exists "$user_bind"
-done <<__CUSTOM_BINDS__
-$CUSTOM_BINDS
-__CUSTOM_BINDS__
+done
+unset custom_bind_newline remaining_custom_binds user_bind
 
 set -A ARGS -- "${ARGS[@]}" -r "$LOCAL/sandbox" -0 --link2symlink --sysvipc -L
 
