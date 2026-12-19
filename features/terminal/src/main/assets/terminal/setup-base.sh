@@ -9,12 +9,65 @@ LOG=/var/log/xyz-setup.log
 exec 9>/var/lib/dpkg/.xyz-lock
 flock 9
 
-# Same order as debootstrap: users and groups must exist before base-files.
-[ -s /etc/passwd ] || cp /usr/share/base-passwd/passwd.master /etc/passwd
-[ -s /etc/group ] || cp /usr/share/base-passwd/group.master /etc/group
-if ! grep -q '^root:[^:]*:0:0:' /etc/passwd; then
-    printf 'root:x:0:0:root:/root:/bin/bash\n' >> /etc/passwd
-fi
+ensure_master_entries() {
+    local master="$1" target="$2" line name
+    [ -s "$master" ] || return 0
+    if [ ! -s "$target" ]; then
+        cp "$master" "$target"
+        return
+    fi
+
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in ''|'#'*) continue ;; esac
+        name=${line%%:*}
+        if ! grep -q "^${name}:" "$target"; then
+            printf '%s\n' "$line" >> "$target"
+        fi
+    done < "$master"
+}
+
+ensure_root_record() {
+    local target="$1" master="$2" kind="$3" line name password uid gid rest root_line
+    while IFS= read -r line || [ -n "$line" ]; do
+        IFS=: read -r name password uid gid rest <<< "$line"
+        if [ "$name" = root ] && [ "$uid" = 0 ] && { [ "$kind" = group ] || [ "$gid" = 0 ]; }; then
+            return 0
+        fi
+    done < "$target"
+
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [ "${line%%:*}" = root ]; then
+            root_line=$line
+            break
+        fi
+    done < "$master"
+    [ -n "$root_line" ] || return 1
+
+    {
+        printf '%s\n' "$root_line"
+        while IFS= read -r line || [ -n "$line" ]; do
+            [ "${line%%:*}" = root ] || printf '%s\n' "$line"
+        done < "$target"
+    } > "$target.xyzterm"
+    chmod 644 "$target.xyzterm"
+    mv "$target.xyzterm" "$target"
+}
+
+# Restore Debian's base users/groups even when an older setup left nonempty but
+# incomplete files. Keep existing local records and add only missing names.
+ensure_master_entries /usr/share/base-passwd/passwd.master /etc/passwd
+ensure_master_entries /usr/share/base-passwd/group.master /etc/group
+ensure_root_record /etc/passwd /usr/share/base-passwd/passwd.master passwd
+ensure_root_record /etc/group /usr/share/base-passwd/group.master group
+
+# The rootfs manifest carries rwx permissions but not the sticky bit on /tmp.
+mkdir -p /tmp
+chmod 1777 /tmp
+
+# proot cannot really drop privileges, so apt downloads as root. Recreate this
+# even for an install with an existing setup marker.
+mkdir -p /etc/apt/apt.conf.d /etc/tmpfiles.d
+echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99xyz-sandbox
 
 # A previous setup may have left the marker without a resolvable root account.
 [ -f "$MARK" ] && exit 0
@@ -27,10 +80,6 @@ echo "Finishing first-time Debian setup (runs once)..."
 for script in /var/lib/dpkg/info/*.{config,preinst,postinst,prerm,postrm}; do
     [ -f "$script" ] && chmod +x "$script"
 done
-
-# proot cannot really drop privileges, so apt downloads as root.
-mkdir -p /etc/apt/apt.conf.d /etc/tmpfiles.d
-echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99xyz-sandbox
 
 # Earlier builds shipped systemd units with the exec bit set.
 [ -d /usr/lib/systemd/system ] &&
