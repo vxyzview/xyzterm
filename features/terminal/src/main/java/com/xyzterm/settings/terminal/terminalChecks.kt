@@ -1,5 +1,6 @@
 package com.xyzterm.settings.terminal
 
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
@@ -11,6 +12,7 @@ import com.xyzterm.file.child
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.resources.strings
+import com.xyzterm.terminal.systemDns
 import com.xyzterm.utils.application
 import java.io.File
 
@@ -41,6 +43,12 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                     printLog("PRoot readable: ${libproot.canRead()}")
                     printLog("PRoot Loader exists: ${prootloader.exists()}")
                     printLog("32bit PRoot Loader exists: ${prootloader32.exists()}")
+                    // An APK/rootfs ABI mismatch makes every exec fail silently, so
+                    // report what each shipped binary actually is.
+                    printLog("Supported ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
+                    printLog("PRoot ELF: ${elfDescription(libproot)}")
+                    printLog("Loader ELF: ${elfDescription(prootloader)}")
+                    printLog("32bit Loader ELF: ${elfDescription(prootloader32)}")
 
                     // Use the same linker-based launch path as real sessions.
                     val result =
@@ -138,6 +146,7 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                     printLog("Bash exists: ${bash.exists()}")
                     if (bash.exists()) {
                         printLog("Bash executable: ${bash.canExecute()}")
+                        printLog("Bash ELF: ${elfDescription(bash)}")
                     }
 
                     val dpkg = rootfs.child("usr/bin/dpkg")
@@ -176,6 +185,7 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                     }
 
                     printLog("Checking DNS resolution (google.com)...")
+                    printLog("System DNS: ${systemDns().joinToString().ifEmpty { "(none)" }}")
                     try {
                         val dns =
                             ShellUtils.runSandbox(
@@ -250,5 +260,39 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                 },
             ),
         )
+    }
+}
+
+/** "ELF64 AArch64"-style summary of a file's ELF header, for APK/rootfs ABI mismatch hunts. */
+private fun elfDescription(file: File): String {
+    if (!file.exists()) return "missing"
+    return try {
+        val header = ByteArray(20)
+        file.inputStream().use { stream ->
+            var read = 0
+            while (read < header.size) {
+                val count = stream.read(header, read, header.size - read)
+                if (count <= 0) return "unreadable"
+                read += count
+            }
+        }
+        val bits =
+            when (header[4].toInt()) {
+                1 -> "ELF32"
+                2 -> "ELF64"
+                else -> "ELF?"
+            }
+        val machine = (header[18].toInt() and 0xFF) or ((header[19].toInt() and 0xFF) shl 8)
+        val arch =
+            when (machine) {
+                0x28 -> "ARM"
+                0xB7 -> "AArch64"
+                0x03 -> "x86"
+                0x3E -> "x86_64"
+                else -> "machine=0x${machine.toString(16)}"
+            }
+        "$bits $arch"
+    } catch (e: Exception) {
+        "unreadable"
     }
 }
