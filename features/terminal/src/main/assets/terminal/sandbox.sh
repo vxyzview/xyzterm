@@ -88,6 +88,12 @@ if [ ! -d "$LOCAL/sandbox/tmp" ]; then
  chmod 1777 "$LOCAL/sandbox/tmp"
 fi
 
+# The Rust proot has no glue for bindings (path/glue.c): a guest path whose
+# parent directories are missing from the rootfs can't be traversed, the
+# PRIVATE_DIR binding is dropped, and bash then silently ignores --rcfile
+# init. Create the guest path here; the binding shadows it once proot starts.
+[ -n "$PRIVATE_DIR" ] && mkdir -p "$LOCAL/sandbox$PRIVATE_DIR" 2>/dev/null
+
 set -A ARGS -- "${ARGS[@]}" -b "$LOCAL/sandbox/tmp:/dev/shm"
 
 # User-defined binds from the Custom Binds setting (CUSTOM_BINDS env var,
