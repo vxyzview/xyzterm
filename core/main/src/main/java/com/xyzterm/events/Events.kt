@@ -4,6 +4,8 @@ import com.xyzterm.settings.debugOptions.LogEntry
 import com.xyzterm.theme.ThemeHolder
 import com.xyzterm.utils.logError
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KClass
 
 /** Base interface for all events in the application. */
@@ -31,7 +33,11 @@ interface EventSubscription {
 /** Central event bus for the application. */
 object Events {
 
-    @PublishedApi internal val listeners = mutableMapOf<KClass<out Event>, MutableList<suspend (Event) -> Unit>>()
+    // Subscribers register on the main thread while publishers iterate from
+    // DefaultScope, so both the map and each listener list must be concurrent:
+    // CopyOnWriteArrayList also lets unsubscribe run during a publish.
+    @PublishedApi
+    internal val listeners = ConcurrentHashMap<KClass<out Event>, CopyOnWriteArrayList<suspend (Event) -> Unit>>()
 
     /**
      * Subscribes to events of type [T].
@@ -41,7 +47,7 @@ object Events {
      * @return An [EventSubscription] object that can be used to unsubscribe.
      */
     inline fun <reified T : Event> subscribe(noinline listener: suspend (T) -> Unit): EventSubscription {
-        val list = listeners.getOrPut(T::class) { mutableListOf() }
+        val list = listeners.computeIfAbsent(T::class) { CopyOnWriteArrayList() }
 
         val wrapper: suspend (Event) -> Unit = { listener(it as T) }
 

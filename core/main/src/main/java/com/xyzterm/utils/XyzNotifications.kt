@@ -29,8 +29,10 @@ object XyzNotifications {
     @Volatile private var cachedGlyphColor: Int = 0
 
     private fun scheme(context: Context): ColorScheme {
-        // Mirror XyzTheme: "dynamic" resolves to the wallpaper-derived scheme, not
-        // to currentTheme (which falls back to omColor for unknown ids).
+        // Match XyzTheme's resolved scheme for the colors this class reads (primary,
+        // primaryContainer): "dynamic" is the wallpaper-derived scheme (currentTheme falls
+        // back to omColor for that id), and AMOLED only rewrites background/surface, which
+        // the accent and icon tile never use.
         if (Settings.theme == DYNAMIC_THEME_ID && supportsDynamicTheming()) {
             return if (isDarkTheme(context)) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }

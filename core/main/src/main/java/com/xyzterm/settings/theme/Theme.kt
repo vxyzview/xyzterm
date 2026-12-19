@@ -165,6 +165,13 @@ fun DayNightDialog(showBottomSheet: MutableState<Boolean>, context: Context) {
                                     selectedMode = mode
                                     Settings.theme_mode = selectedMode
                                     AppCompatDelegate.setDefaultNightMode(selectedMode)
+                                    // Day/night flips the resolved scheme (and thus the
+                                    // notification accent) without changing the theme id.
+                                    DefaultScope.launch {
+                                        Events.publish(
+                                            AppEvent.ThemeChanged(currentTheme.value, currentTheme.value),
+                                        )
+                                    }
                                     coroutineScope.launch {
                                         bottomSheetState.hide()
                                         showBottomSheet.value = false
