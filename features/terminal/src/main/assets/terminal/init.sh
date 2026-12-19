@@ -5,6 +5,15 @@ shopt -s checkwinsize
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/sbin:$LOCAL/bin:$PATH
 export SHELL="${DEFAULT_SHELL:-bash}"
 
+# The base rootfs ships neither a dialog-like program nor Term::ReadLine, so
+# debconf tries Dialog, then Readline and prints a wall of errors before using
+# Teletype anyway. Ask for Teletype up front instead; an installed dialog
+# program still wins.
+if [ -z "${DEBIAN_FRONTEND:-}" ] &&
+    ! command -v whiptail >/dev/null 2>&1 && ! command -v dialog >/dev/null 2>&1; then
+    export DEBIAN_FRONTEND=teletype
+fi
+
 # Debian helpers (utils.sh refuses to run inside the Android shell).
 export TERMINAL_MODE=debian
 source "$LOCAL/bin/utils"

@@ -115,6 +115,11 @@ case "$DEFAULT_SHELL" in
   *) SHELL_BIN=/bin/$DEFAULT_SHELL ;;
 esac
 
+INIT="$LOCAL/bin/init"
+if [ ! -f "$INIT" ]; then
+  echo "xyzterm: $INIT is missing; Debian setup and the prompt will not load. Restart the app to reinstall it." >&2
+fi
+
 # A selected shell may not be installed; never strand a session in exec failure.
 if [ ! -e "$LOCAL/sandbox$SHELL_BIN" ] && [ ! -L "$LOCAL/sandbox$SHELL_BIN" ]; then
   SHELL_BIN=/bin/bash
@@ -130,9 +135,9 @@ export TMPDIR=/tmp TMP_DIR=/tmp
 
 if [ "${SHELL_BIN##*/}" = bash ]; then
   if [ $# -gt 0 ]; then
-    exec "$PROOT" "${ARGS[@]}" "$SHELL_BIN" --rcfile "$LOCAL/bin/init" -i -c "$*"
+    exec "$PROOT" "${ARGS[@]}" "$SHELL_BIN" --rcfile "$INIT" -i -c "$*"
   else
-    exec "$PROOT" "${ARGS[@]}" "$SHELL_BIN" --rcfile "$LOCAL/bin/init" -i
+    exec "$PROOT" "${ARGS[@]}" "$SHELL_BIN" --rcfile "$INIT" -i
   fi
 elif [ $# -gt 0 ]; then
   exec "$PROOT" "${ARGS[@]}" "$SHELL_BIN" -c "$*"
