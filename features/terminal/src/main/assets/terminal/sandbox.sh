@@ -111,6 +111,12 @@ if [ ! -e "$LOCAL/sandbox$SHELL_BIN" ] && [ ! -L "$LOCAL/sandbox$SHELL_BIN" ]; t
   SHELL_BIN=/bin/bash
 fi
 
+# Everything above needs Android's PATH; the guest must not inherit it (it
+# has no /usr/bin, so apt and friends would be "command not found").
+# init.sh refines this, but a session that fails to source init keeps a
+# working shell. Export last so no host command below sees the guest PATH.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/sbin:$LOCAL/bin
+
 if [ "${SHELL_BIN##*/}" = bash ]; then
   if [ $# -gt 0 ]; then
     exec "$PROOT" "${ARGS[@]}" "$SHELL_BIN" --rcfile "$LOCAL/bin/init" -i -c "$*"

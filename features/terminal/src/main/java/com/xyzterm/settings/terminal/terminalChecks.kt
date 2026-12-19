@@ -187,7 +187,7 @@ fun terminalChecks(): SnapshotStateList<Check> {
                         }
                             .getOrNull()
                             ?.let { probe ->
-                                probe.output.lines().filter(String::isNotBlank).forEach(::printLog)
+                                probe.output.lines().filter { it.isNotBlank() }.forEach { printLog(it) }
                                 if (probe.error.isNotBlank()) printLog("stderr: ${probe.error}")
                             }
                     }
