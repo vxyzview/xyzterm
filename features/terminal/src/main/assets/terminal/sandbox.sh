@@ -1,6 +1,15 @@
 # shellcheck disable=SC2034
 force_color_prompt=yes
 
+# mksh creates here-document temp files under TMPDIR, rejects a non-directory
+# (Android has no /tmp) and then falls back to an unwritable default. Point it
+# at a host-writable dir for this script; the guest gets TMPDIR=/tmp back
+# right before exec. The dir must exist before the assignment: mksh validates
+# TMPDIR when it is set.
+mkdir -p "$LOCAL/tmp" 2>/dev/null
+TMPDIR="$LOCAL/tmp"
+export TMPDIR
+
 # Build proot arguments as an argv array, not a string: custom bind paths may
 # contain spaces, and unquoted expansion would split them into broken args.
 # /system/bin/sh is mksh, which supports `set -A name -- ...`.
@@ -116,6 +125,8 @@ fi
 # init.sh refines this, but a session that fails to source init keeps a
 # working shell. Export last so no host command below sees the guest PATH.
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/sbin:$LOCAL/bin
+# The guest's own /tmp (TMPDIR above was only for this script's mksh).
+export TMPDIR=/tmp TMP_DIR=/tmp
 
 if [ "${SHELL_BIN##*/}" = bash ]; then
   if [ $# -gt 0 ]; then
