@@ -14,6 +14,9 @@ for a in "$@"; do
 	-nodefaultlibs) ;;
 	# Driver-only target flags: lld picks the emulation from the objects.
 	-march=* | -mfloat-abi=* | -mfpu=* | -mthumb) ;;
+	# clang's unused-argument suppression (loader-rs passes it because rustc
+	# forces -pie for Android targets); lld has no such warning to silence.
+	-Wno-unused-command-line-argument) ;;
 	-Wl,*)
 		rest=${a#-Wl,}
 		old_ifs=$IFS
