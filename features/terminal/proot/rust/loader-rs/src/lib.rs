@@ -243,6 +243,49 @@ fn read_start(next: &mut impl FnMut() -> Word) -> Start {
 #[cfg(test)]
 extern crate std;
 
+/// The errno a failed syscall returned (negative status), or 0.
+pub fn errno(status: Word) -> Word {
+    if (status as isize) < 0 {
+        0usize.wrapping_sub(status)
+    } else {
+        0
+    }
+}
+
+/// Append `bytes` at `buf[len..]`, truncating at the buffer's end; returns the new length.
+pub fn append(buf: &mut [u8], mut len: usize, bytes: &[u8]) -> usize {
+    for &byte in bytes {
+        if len < buf.len() {
+            buf[len] = byte;
+            len += 1;
+        }
+    }
+    len
+}
+
+/// Append `value` in decimal at `buf[len..]`, truncating at the buffer's end;
+/// returns the new length.
+pub fn push_decimal(buf: &mut [u8], mut len: usize, mut value: u32) -> usize {
+    let mut digits = [0u8; 10];
+    let mut count = 0;
+    loop {
+        digits[count] = b'0' + (value % 10) as u8;
+        value /= 10;
+        count += 1;
+        if value == 0 {
+            break;
+        }
+    }
+    while count > 0 {
+        count -= 1;
+        if len < buf.len() {
+            buf[len] = digits[count];
+            len += 1;
+        }
+    }
+    len
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,5 +399,32 @@ mod tests {
         // SAFETY: the slot is writable.
         unsafe { write_word(&mut slot as *mut Word as Word, 0xabc) };
         assert_eq!(slot, 0xabc);
+    }
+
+    #[test]
+    fn append_truncates_at_the_end_of_the_buffer() {
+        let mut buffer = [0u8; 4];
+        let len = append(&mut buffer, 0, b"ab");
+        assert_eq!(len, 2);
+        let len = append(&mut buffer, len, b"cdef");
+        assert_eq!(len, 4);
+        assert_eq!(&buffer, b"abcd");
+    }
+
+    #[test]
+    fn push_decimal_writes_the_number() {
+        let mut buffer = [0u8; 12];
+        let len = push_decimal(&mut buffer, 0, 4_294_967_295);
+        assert_eq!(&buffer[..len], b"4294967295");
+        let len = push_decimal(&mut buffer, 0, 0);
+        assert_eq!(&buffer[..len], b"0");
+    }
+
+    #[test]
+    fn errno_of_a_failed_syscall() {
+        // Syscalls report -errno in the result word.
+        assert_eq!(errno(0usize.wrapping_sub(13)), 13);
+        assert_eq!(errno(0), 0);
+        assert_eq!(errno(42), 0);
     }
 }

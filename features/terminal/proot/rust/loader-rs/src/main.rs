@@ -14,7 +14,10 @@
 
 use core::panic::PanicInfo;
 
-use loader_rs::{Statement, WORD, Word, basename, byte_at, clear, word_at, write_word};
+use loader_rs::{
+    Statement, WORD, Word, append, basename, byte_at, clear, errno, push_decimal, word_at,
+    write_word,
+};
 
 /// `AT_*` entries the loader adjusts on the stack.
 const AT_NULL: Word = 0;
@@ -180,46 +183,6 @@ fn fatal(step: &[u8], errno: Word) -> ! {
     loop {
         core::hint::spin_loop();
     }
-}
-
-/// The errno a failed syscall returned (negative status), or 0.
-fn errno(status: Word) -> Word {
-    if (status as isize) < 0 {
-        0usize.wrapping_sub(status)
-    } else {
-        0
-    }
-}
-
-fn append(buf: &mut [u8], mut len: usize, bytes: &[u8]) -> usize {
-    for &byte in bytes {
-        if len < buf.len() {
-            buf[len] = byte;
-            len += 1;
-        }
-    }
-    len
-}
-
-fn push_decimal(buf: &mut [u8], mut len: usize, mut value: u32) -> usize {
-    let mut digits = [0u8; 10];
-    let mut count = 0;
-    loop {
-        digits[count] = b'0' + (value % 10) as u8;
-        value /= 10;
-        count += 1;
-        if value == 0 {
-            break;
-        }
-    }
-    while count > 0 {
-        count -= 1;
-        if len < buf.len() {
-            buf[len] = digits[count];
-            len += 1;
-        }
-    }
-    len
 }
 
 /// The C's `BRANCH(stack_pointer, destination)`: restore the stack pointer,
