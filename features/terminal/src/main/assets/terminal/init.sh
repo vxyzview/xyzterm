@@ -19,8 +19,13 @@ fi
 # Follow the device timezone when the app exports one (Debian defaults to UTC).
 # Skip the `ln` exec when the link already points at the right zone: execs are
 # the expensive part under proot, and this runs on every session start.
-if [ -n "${TZ:-}" ] && [ -e "/usr/share/zoneinfo/$TZ" ] && ! [ /etc/localtime -ef "/usr/share/zoneinfo/$TZ" ]; then
-    ln -snf "/usr/share/zoneinfo/$TZ" /etc/localtime
+if [ -n "${TZ:-}" ] && [ -e "/usr/share/zoneinfo/$TZ" ]; then
+    if [ "$(cat /etc/timezone 2>/dev/null)" != "$TZ" ]; then
+        echo "$TZ" > /etc/timezone
+    fi
+    if ! [ /etc/localtime -ef "/usr/share/zoneinfo/$TZ" ]; then
+        ln -snf "/usr/share/zoneinfo/$TZ" /etc/localtime
+    fi
 fi
 
 

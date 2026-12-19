@@ -26,6 +26,18 @@ done
 mkdir -p /etc/apt/apt.conf.d /etc/tmpfiles.d
 echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99xyz-sandbox
 
+# Follow the device timezone instead of asking: tzdata's debconf questions are
+# preseeded from $TZ (exported by the app) so the upgrade never blocks on the
+# interactive city picker. Only a real zone with an area/zone split is used.
+if [ -n "${TZ:-}" ] && [ -e "/usr/share/zoneinfo/$TZ" ] && [ "${TZ#*/}" != "$TZ" ]; then
+    area=${TZ%%/*}
+    zone=${TZ#*/}
+    if command -v debconf-set-selections >/dev/null 2>&1; then
+        printf 'tzdata tzdata/Areas select %s\ntzdata tzdata/Zones/%s select %s\n' \
+            "$area" "$area" "$zone" | debconf-set-selections
+    fi
+fi
+
 # Earlier builds shipped systemd units with the exec bit set.
 [ -d /usr/lib/systemd/system ] &&
     find /usr/lib/systemd/system -type f -perm /111 -exec chmod a-x {} +
