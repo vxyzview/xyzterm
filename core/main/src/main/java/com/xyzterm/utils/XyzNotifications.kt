@@ -6,10 +6,15 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import com.xyzterm.resources.drawables
+import com.xyzterm.settings.Settings
+import com.xyzterm.theme.DYNAMIC_THEME_ID
 import com.xyzterm.theme.currentTheme
+import com.xyzterm.theme.supportsDynamicTheming
 
 /**
  * Shared Material 3 Expressive treatment for every xyzterm notification: the current theme's primary as the accent
@@ -24,6 +29,11 @@ object XyzNotifications {
     @Volatile private var cachedGlyphColor: Int = 0
 
     private fun scheme(context: Context): ColorScheme {
+        // Mirror XyzTheme: "dynamic" resolves to the wallpaper-derived scheme, not
+        // to currentTheme (which falls back to omColor for unknown ids).
+        if (Settings.theme == DYNAMIC_THEME_ID && supportsDynamicTheming()) {
+            return if (isDarkTheme(context)) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
         val holder = currentTheme.value
         return if (isDarkTheme(context)) holder.darkScheme else holder.lightScheme
     }
