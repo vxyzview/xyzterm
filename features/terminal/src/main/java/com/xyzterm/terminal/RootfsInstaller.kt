@@ -230,22 +230,38 @@ object RootfsInstaller {
     }
 
     /**
-     * Re-assert the app-managed guest config on every sandbox spawn, not only on install: an existing rootfs keeps
-     * whatever /tmp mode or resolv.conf it had, and a changed network (or a stray chmod inside the guest) would
-     * otherwise leave it broken forever. Idempotent: files are only rewritten when their content actually differs.
+     * Re-assert only what must track the device state on every sandbox spawn: /tmp's mode and the current DNS. Best
+     * effort - a heal must never take the spawn down with it, so a bad guest file or a full disk is logged and the
+     * command runs with whatever config exists.
      */
     fun ensureContainerConfig(root: File) {
         if (!root.child("etc").isDirectory) return
-        writeContainerConfig(root)
+        try {
+            ensureWritableTmp(root)
+            refreshResolvConf(root)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 
-    private fun writeContainerConfig(root: File) {
-        root.child("etc").mkdirs()
-        root.child("tmp").mkdirs()
-        try {
-            Os.chmod(root.child("tmp").absolutePath, 0b1000000000 or 0b111111111)
-        } catch (e: Exception) {}
-        root.child("etc/hostname").writeGuestConfig("xyz\n")
+    /** /tmp must stay a real 1777 directory: proot's temp files and package managers need it. */
+    private fun ensureWritableTmp(root: File) {
+        val tmp = root.child("tmp")
+        // A guest-planted symlink must not redirect the chmod to its target on the host.
+        if (Files.isSymbolicLink(tmp.toPath())) {
+            try {
+                Files.delete(tmp.toPath())
+            } catch (e: Exception) {}
+        }
+        tmp.mkdirs()
+        if (tmp.isDirectory && !Files.isSymbolicLink(tmp.toPath())) {
+            try {
+                Os.chmod(tmp.absolutePath, 0b1000000000 or 0b111111111)
+            } catch (e: Exception) {}
+        }
+    }
+
+    private fun refreshResolvConf(root: File) {
         // Only trust a live lookup: offline (or before the network exists) an empty list would
         // clobber a working resolv.conf, so keep the existing one and only seed a fallback if missing.
         val dns = systemDns()
@@ -255,6 +271,13 @@ object RootfsInstaller {
         } else if (!resolv.exists()) {
             resolv.writeGuestConfig("nameserver 8.8.8.8\nnameserver 8.8.4.4\n")
         }
+    }
+
+    private fun writeContainerConfig(root: File) {
+        root.child("etc").mkdirs()
+        ensureWritableTmp(root)
+        root.child("etc/hostname").writeGuestConfig("xyz\n")
+        refreshResolvConf(root)
         root
             .child("etc/hosts")
             .writeGuestConfig(

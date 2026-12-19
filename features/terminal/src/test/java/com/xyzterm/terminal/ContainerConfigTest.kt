@@ -12,12 +12,13 @@ class ContainerConfigTest {
     private fun tempRoot(): File = Files.createTempDirectory("rootfs").toFile().also { File(it, "etc").mkdirs() }
 
     @Test
-    fun seedsMissingFilesAndKeepsAnExistingResolverWhenOffline() {
+    fun healsTmpAndResolverWithoutTouchingHosts() {
         val root = tempRoot()
         try {
             RootfsInstaller.ensureContainerConfig(root)
             assertTrue(File(root, "tmp").isDirectory)
-            assertTrue(File(root, "etc/hosts").isFile)
+            // Spawn-time healing is limited to what tracks the device: no hosts/hostname churn.
+            assertFalse(File(root, "etc/hosts").exists())
             // No ConnectivityManager in unit tests: fallback resolver only when the file is missing.
             assertEquals("nameserver 8.8.8.8\nnameserver 8.8.4.4\n", File(root, "etc/resolv.conf").readText())
 
@@ -27,6 +28,21 @@ class ContainerConfigTest {
             assertEquals(custom, File(root, "etc/resolv.conf").readText())
         } finally {
             root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun replacesAPlantedTmpSymlinkInsteadOfFollowingIt() {
+        val root = tempRoot()
+        val outside = Files.createTempDirectory("outside").toFile()
+        try {
+            Files.createSymbolicLink(File(root, "tmp").toPath(), outside.toPath())
+            RootfsInstaller.ensureContainerConfig(root)
+            assertFalse(Files.isSymbolicLink(File(root, "tmp").toPath()))
+            assertTrue(File(root, "tmp").isDirectory)
+        } finally {
+            root.deleteRecursively()
+            outside.deleteRecursively()
         }
     }
 
