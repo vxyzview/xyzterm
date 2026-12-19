@@ -29,6 +29,9 @@ if [[ -f ~/.bashrc ]]; then
     source ~/.bashrc
 fi
 
+# Keep core Debian commands available if a user's .bashrc replaces PATH.
+export PATH="/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/sbin:$LOCAL/bin:${PATH:-}"
+
 # Show debian@xyz instead of user@host; custom prompts without \u@\h are kept.
 PS1="${PS1//'\u@\h'/debian@xyz}"
 
