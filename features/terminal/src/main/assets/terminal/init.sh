@@ -22,12 +22,25 @@ fi
 if [ -n "${TZ:-}" ] && [ -e "/usr/share/zoneinfo/$TZ" ]; then
     if [ "$(cat /etc/timezone 2>/dev/null)" != "$TZ" ]; then
         echo "$TZ" > /etc/timezone
+        # Keep tzdata's debconf answer in step too, or the next apt upgrade
+        # asks for a city interactively (setup-base only preseeded the first run).
+        if [ "${TZ#*/}" != "$TZ" ] && command -v debconf-set-selections >/dev/null 2>&1; then
+            area=${TZ%%/*}
+            zone=${TZ#*/}
+            printf 'tzdata tzdata/Areas select %s\ntzdata tzdata/Zones/%s select %s\n' \
+                "$area" "$area" "$zone" | debconf-set-selections
+        fi
     fi
     if ! [ /etc/localtime -ef "/usr/share/zoneinfo/$TZ" ]; then
         ln -snf "/usr/share/zoneinfo/$TZ" /etc/localtime
     fi
 fi
 
+# A fresh install has an empty home: give it Debian's skel .bashrc so
+# ~/.bashrc (sourced below) exists like on any normal account.
+if [[ ! -e ~/.bashrc && -f /etc/skel/.bashrc ]]; then
+    cp /etc/skel/.bashrc ~/.bashrc
+fi
 
 if [[ -f ~/.bashrc ]]; then
     # shellcheck disable=SC1090

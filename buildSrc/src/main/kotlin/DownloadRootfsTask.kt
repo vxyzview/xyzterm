@@ -24,8 +24,8 @@ private val TRIMMABLE =
     listOf(
         "usr/share/doc",
         "usr/share/info",
-        // man(1) is not installed, so the pages are dead weight.
-        "usr/share/man",
+        // man pages stay: update-alternatives warns for every slave link whose
+        // page is missing, on each package that registers one.
         // The shell runs with LANG=C.UTF-8 by default; translated messages are opt-in via apt.
         "usr/share/locale",
     )

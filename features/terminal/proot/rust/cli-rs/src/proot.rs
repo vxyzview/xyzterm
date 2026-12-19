@@ -200,46 +200,117 @@ impl crate::UsageOption for ProotOption {
 }
 
 /// `new_binding(tracee, host, guest, true)`: remember a binding the user
-/// asked for, after checking the host path exists (`realpath2()`); a missing
-/// one is a warning (unless PROOT_IGNORE_MISSING_BINDINGS) and fails the
-/// option, as the C's NULL return does.
-fn new_binding(state: &mut ProotState, host: &str, guest: ::core::option::Option<&str>) -> Status {
+/// asked for. The host path is canonicalized with `realpath2()` so the
+/// stored binding matches the host paths the kernel reports (e.g. through
+/// `/proc/<pid>/fd`); `/proc/self/...` stays as written so the kernel resolves
+/// it per tracee. A missing host is a warning (unless
+/// PROOT_IGNORE_MISSING_BINDINGS) and fails the option, as the C's NULL
+/// return does.
+fn new_binding(
+    state: &mut ProotState,
+    host: &str,
+    guest: ::core::option::Option<&str>,
+    must_exist: bool,
+) -> Status {
+    const PATH_MAX: usize = path_string_rs::PATH_MAX;
+
     // /proc/self is special: the kernel resolves it at syscall time,
     // relative to the tracee, never realpath(3) at init time relative to
     // proot.
     let is_proc_self = host.starts_with("/proc/self")
         && matches!(host.as_bytes().get("/proc/self".len()), None | Some(b'/'));
-    if !is_proc_self {
-        if let Err(status) = state.fs.realpath2(host.as_bytes(), true) {
-            if state
-                .environment
-                .get("PROOT_IGNORE_MISSING_BINDINGS")
-                .is_none()
+    let host_path = if is_proc_self {
+        if host.len() >= PATH_MAX {
+            if must_exist
+                && state
+                    .environment
+                    .get("PROOT_IGNORE_MISSING_BINDINGS")
+                    .is_none()
             {
                 state.config.note(
                     crate::Severity::Warning,
                     crate::Origin::Internal,
                     format!(
                         "can't sanitize binding \"{host}\": {}",
-                        replace_rs::strerror(-status)
+                        replace_rs::strerror(36) // -ENAMETOOLONG
                     ),
                 );
             }
             return -1;
         }
-    }
+        host.as_bytes().to_vec()
+    } else {
+        match state.fs.realpath2(host.as_bytes(), true) {
+            Ok(path) => path,
+            Err(status) => {
+                if must_exist
+                    && state
+                        .environment
+                        .get("PROOT_IGNORE_MISSING_BINDINGS")
+                        .is_none()
+                {
+                    state.config.note(
+                        crate::Severity::Warning,
+                        crate::Origin::Internal,
+                        format!(
+                            "can't sanitize binding \"{host}\": {}",
+                            replace_rs::strerror(-status)
+                        ),
+                    );
+                }
+                return -1;
+            }
+        }
+    };
 
-    state
-        .config
-        .user_bindings
-        .push((host.to_string(), guest.map(str::to_string)));
+    // Symmetric binding? The C defaults the guest side to the *raw* host
+    // argument (before canonicalization), then resolves it relative to the
+    // working directory when it is not absolute.
+    let guest = guest.unwrap_or(host);
+    let guest_path = if guest.starts_with('/') {
+        guest.to_string()
+    } else {
+        let base = match state.fs.getcwd2() {
+            Ok(cwd) => String::from_utf8_lossy(&cwd).into_owned(),
+            Err(status) => {
+                state.config.note(
+                    crate::Severity::Warning,
+                    crate::Origin::Internal,
+                    format!(
+                        "can't sanitize binding \"{guest}\": {}",
+                        replace_rs::strerror(-status)
+                    ),
+                );
+                return -1;
+            }
+        };
+        match path_string_rs::join_paths(&[Some(&base), Some(guest)]) {
+            Ok(path) => path,
+            Err(status) => {
+                state.config.note(
+                    crate::Severity::Warning,
+                    crate::Origin::System,
+                    format!(
+                        "can't sanitize binding \"{guest}\": {}",
+                        replace_rs::strerror(-status)
+                    ),
+                );
+                return -1;
+            }
+        }
+    };
+
+    state.config.user_bindings.push((
+        String::from_utf8_lossy(&host_path).into_owned(),
+        Some(guest_path),
+    ));
     0
 }
 
 /// `handle_option_r()`: `chroot $PATH` is `mount --bind $PATH /`.
 pub fn handle_option_r(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
     let value = value.unwrap_or("");
-    let status = new_binding(state, value, Some("/"));
+    let status = new_binding(state, value, Some("/"), true);
     if status < 0 {
         return status;
     }
@@ -251,8 +322,8 @@ pub fn handle_option_r(state: &mut ProotState, value: ::core::option::Option<&st
 pub fn handle_option_b(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
     let value = value.unwrap_or("");
     match value.split_once(':') {
-        Some((host, guest)) => new_binding(state, host, Some(guest)),
-        None => new_binding(state, value, None),
+        Some((host, guest)) => new_binding(state, host, Some(guest), true),
+        None => new_binding(state, value, None, true),
     }
 }
 
@@ -436,7 +507,7 @@ pub fn new_bindings(state: &mut ProotState, bindings: &[&str], value: &str) {
         } else {
             value.to_string()
         };
-        state.config.user_bindings.push((path, None));
+        let _ = new_binding(state, &path, None, false);
     }
 }
 
@@ -1170,6 +1241,7 @@ pub fn tool_name() -> &'static str {
 #[derive(Default)]
 struct FakeFs {
     missing: Vec<Vec<u8>>,
+    resolved: Vec<(Vec<u8>, Vec<u8>)>,
     cwd: Vec<u8>,
 }
 
@@ -1182,6 +1254,8 @@ impl ProotFs for FakeFs {
             .any(|missing| path.starts_with(missing.as_slice()))
         {
             Err(-2) // -ENOENT
+        } else if let Some((_, resolved)) = self.resolved.iter().find(|(from, _)| from == path) {
+            Ok(resolved.clone())
         } else {
             Ok(path.to_vec())
         }
@@ -1406,7 +1480,7 @@ mod tests {
     fn a_missing_binding_is_warned_about() {
         let fs = FakeFs {
             missing: vec![b"/nonexistent".to_vec()],
-            cwd: Vec::new(),
+            ..FakeFs::default()
         };
         let mut state = ProotState::new(
             "proot",
@@ -1425,7 +1499,7 @@ mod tests {
         // PROOT_IGNORE_MISSING_BINDINGS silences the warning; it still fails.
         let fs = FakeFs {
             missing: vec![b"/nonexistent".to_vec()],
-            cwd: Vec::new(),
+            ..FakeFs::default()
         };
         let mut state = ProotState::new(
             "proot",
@@ -1438,7 +1512,7 @@ mod tests {
         // -b checks its host part too.
         let fs = FakeFs {
             missing: vec![b"/gone".to_vec()],
-            cwd: Vec::new(),
+            ..FakeFs::default()
         };
         let mut state = ProotState::new("proot", Environment::default(), Box::new(fs));
         assert_eq!(handle_option_b(&mut state, Some("/gone:/x")), -1);
@@ -1453,9 +1527,34 @@ mod tests {
         assert_eq!(
             state.config.user_bindings,
             vec![
-                ("/host".to_string(), None),
+                ("/host".to_string(), Some("/host".to_string())),
                 ("/a".to_string(), Some("/b".to_string()))
             ]
+        );
+    }
+
+    /// -b /home (a symlink on the device) must store the canonical host
+    /// path: get_binding() compares it against the paths the kernel reports,
+    /// and a non-canonical host misses, so detranslate_path() falls through
+    /// to strip_root() and fails with EPERM outside the rootfs (find(1):
+    /// "Operation not permitted").
+    #[test]
+    fn a_binding_host_is_stored_canonicalized() {
+        let fs = FakeFs {
+            resolved: vec![(
+                b"/home".to_vec(),
+                b"/data/user/0/app/files/local/home".to_vec(),
+            )],
+            ..FakeFs::default()
+        };
+        let mut state = ProotState::new("proot", Environment::default(), Box::new(fs));
+        handle_option_b(&mut state, Some("/home"));
+        assert_eq!(
+            state.config.user_bindings,
+            vec![(
+                "/data/user/0/app/files/local/home".to_string(),
+                Some("/home".to_string())
+            )]
         );
     }
 
@@ -1539,9 +1638,9 @@ mod tests {
         let bindings = &state.config.user_bindings;
         assert_eq!(bindings[0], ("/guest".to_string(), Some("/".to_string())));
         assert_eq!(bindings.len(), 1 + RECOMMENDED_BINDINGS.len());
-        assert!(bindings.contains(&("/etc/passwd".to_string(), None)));
-        assert!(bindings.contains(&("/home/user".to_string(), None)));
-        assert!(bindings.contains(&("/guest".to_string(), None)));
+        assert!(bindings.contains(&("/etc/passwd".to_string(), Some("/etc/passwd".to_string()))));
+        assert!(bindings.contains(&("/home/user".to_string(), Some("/home/user".to_string()))));
+        assert!(bindings.contains(&("/guest".to_string(), Some("/guest".to_string()))));
     }
 
     #[test]
