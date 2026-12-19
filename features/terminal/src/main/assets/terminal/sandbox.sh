@@ -111,6 +111,10 @@ if [ ! -e "$LOCAL/sandbox$SHELL_BIN" ] && [ ! -L "$LOCAL/sandbox$SHELL_BIN" ]; t
   SHELL_BIN=/bin/bash
 fi
 
+# Pass Debian's command directories into every guest shell, including shells
+# that do not load init.sh or whose startup files replace PATH.
+export PATH="/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/sbin:$LOCAL/bin:${PATH:-}"
+
 if [ "${SHELL_BIN##*/}" = bash ]; then
   if [ $# -gt 0 ]; then
     exec "$PROOT" "${ARGS[@]}" "$SHELL_BIN" --rcfile "$LOCAL/bin/init" -i -c "$*"

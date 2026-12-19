@@ -8,13 +8,19 @@ LOG=/var/log/xyz-setup.log
 # Several sessions can start at once; only one may run dpkg.
 exec 9>/var/lib/dpkg/.xyz-lock
 flock 9
-[ -f "$MARK" ] && exit 0
-
-echo "Finishing first-time Debian setup (runs once)..."
 
 # Same order as debootstrap: users and groups must exist before base-files.
 [ -s /etc/passwd ] || cp /usr/share/base-passwd/passwd.master /etc/passwd
 [ -s /etc/group ] || cp /usr/share/base-passwd/group.master /etc/group
+if ! grep -q '^root:[^:]*:0:0:' /etc/passwd; then
+    printf 'root:x:0:0:root:/root:/bin/bash\n' >> /etc/passwd
+fi
+
+# A previous setup may have left the marker without a resolvable root account.
+[ -f "$MARK" ] && exit 0
+
+echo "Finishing first-time Debian setup (runs once)..."
+
 [ -e /usr/bin/awk ] || ln -s mawk /usr/bin/awk
 
 # Some builds shipped maintainer scripts without the exec bit; debconf needs it.

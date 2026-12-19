@@ -10,7 +10,9 @@ export TERMINAL_MODE=debian
 source "$LOCAL/bin/utils"
 
 # Configure the base system before anything reads users or runs apt.
-[ -f /var/lib/dpkg/.xyz-configured ] || bash "$LOCAL/bin/setup-base"
+if [ ! -f /var/lib/dpkg/.xyz-configured ] || ! grep -q '^root:[^:]*:0:0:' /etc/passwd 2>/dev/null; then
+    bash "$LOCAL/bin/setup-base"
+fi
 
 if [ -f "$LOCAL/.sandbox_degraded" ]; then
     warn "Running in degraded mode. Some features may not work. Please reinstall the terminal"
@@ -33,7 +35,7 @@ fi
 export PATH="/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/sbin:$LOCAL/bin:${PATH:-}"
 
 # Show debian@xyz instead of user@host; custom prompts without \u@\h are kept.
-PS1="${PS1//'\u@\h'/debian@xyz}"
+PS1="${PS1//\\u@\\h/debian@xyz}"
 
 # Starship prompt (installed in the rootfs) with the bundled compact config:
 # single line, ASCII only, so missing Nerd Font glyphs cannot leave gaps.
@@ -43,6 +45,8 @@ if command -v starship >/dev/null 2>&1; then
         export STARSHIP_CONFIG="$LOCAL/bin/starship.toml"
     fi
     eval "$(starship init bash)"
+else
+    warn "Starship is missing. Install it with apt-get install starship"
 fi
 
 alias ls='ls --color=auto'
@@ -50,6 +54,9 @@ alias grep='grep --color=auto'
 alias egrep='egrep --color=auto'
 alias fgrep='fgrep --color=auto'
 alias pkg='apt-get'
+if ! command -v apt >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+    alias apt='apt-get'
+fi
 
 # Ring the bell when a command ends so the app can notify the session.
 note() {
