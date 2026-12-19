@@ -555,7 +555,12 @@ class Terminal : AppCompatActivity() {
             totalBytes = 0L
             installed = false
             progressText = strings.installing.getString()
-            val alreadyInstalled = withContext(Dispatchers.IO) { isTerminalInstalled() }
+            val alreadyInstalled =
+                withContext(Dispatchers.IO) {
+                    isTerminalInstalled().also { installed ->
+                        if (installed) RootfsInstaller.refreshRuntimeConfig(sandboxDir())
+                    }
+                }
             if (alreadyInstalled) installed = true
             checking = false
             if (alreadyInstalled) return@LaunchedEffect
