@@ -9,8 +9,13 @@ export SHELL="${DEFAULT_SHELL:-bash}"
 export TERMINAL_MODE=debian
 source "$LOCAL/bin/utils"
 
-# Configure the base system before anything reads users or runs apt.
-if [ ! -f /var/lib/dpkg/.xyz-configured ] || ! grep -q '^root:[^:]*:0:0:' /etc/passwd 2>/dev/null; then
+# Configure the base system before anything reads users or runs apt. Older
+# installs can have a setup marker despite incomplete account files or /tmp.
+if [ ! -f /var/lib/dpkg/.xyz-configured ] \
+    || ! grep -q '^root:[^:]*:0:0:' /etc/passwd 2>/dev/null \
+    || ! grep -q '^root:[^:]*:0:' /etc/group 2>/dev/null \
+    || ! grep -q '^_apt:' /etc/passwd 2>/dev/null \
+    || [ ! -k /tmp ]; then
     bash "$LOCAL/bin/setup-base"
 fi
 

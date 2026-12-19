@@ -50,7 +50,9 @@ object SandboxEnv {
                 "EXT_HOME" to sandboxHomeDir(context).absolutePath,
                 "LD_LIBRARY_PATH" to localLibDir(context).absolutePath,
                 "TMP_DIR" to getTempDir().absolutePath,
-                "TMPDIR" to getTempDir().absolutePath,
+                // TMPDIR is inherited by commands inside Debian. Keep it in the
+                // guest namespace; PROOT_TMP_DIR separately names PRoot's host temp dir.
+                "TMPDIR" to "/tmp",
                 "TZ" to TimeZone.getDefault().id,
                 "DOTNET_GCHeapHardLimit" to "1C0000000",
                 "SOURCE_DIR" to context.applicationInfo.sourceDir,
