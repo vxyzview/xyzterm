@@ -52,6 +52,7 @@ const MMAP_OFFSET_SHIFT: Word = 12;
 mod nr {
     pub const OPENAT: usize = 56;
     pub const CLOSE: usize = 57;
+    pub const WRITE: usize = 64;
     pub const MMAP: usize = 222;
     pub const MPROTECT: usize = 226;
     pub const EXECVE: usize = 221;
@@ -63,6 +64,7 @@ mod nr {
 mod nr {
     pub const OPEN: usize = 2;
     pub const CLOSE: usize = 3;
+    pub const WRITE: usize = 1;
     pub const MMAP: usize = 9;
     pub const MPROTECT: usize = 10;
     pub const EXECVE: usize = 59;
@@ -74,6 +76,7 @@ mod nr {
 mod nr {
     pub const OPEN: usize = 5;
     pub const CLOSE: usize = 6;
+    pub const WRITE: usize = 4;
     pub const MMAP: usize = 192;
     pub const MPROTECT: usize = 125;
     pub const EXECVE: usize = 11;
@@ -159,13 +162,64 @@ core::arch::global_asm!(
     "bx lr",
 );
 
-/// `FATAL()`: `exit(1)` through a raw syscall (the C's is silent).
-fn fatal() -> ! {
-    syscall(nr::EXIT, [1, 182, 0, 0, 0, 0]);
+/// `FATAL()`: report the failed step on stderr, then `exit(1)` through a raw
+/// syscall. Unlike the C's silent exit, the message makes a dead session
+/// diagnosable (it lands in the app's stderr, i.e. logcat).
+fn fatal(step: &[u8], errno: Word) -> ! {
+    let mut buf = [0u8; 64];
+    let mut len = append(&mut buf, 0, b"proot loader: ");
+    len = append(&mut buf, len, step);
+    if errno != 0 {
+        len = append(&mut buf, len, b" errno=");
+        len = push_decimal(&mut buf, len, errno as u32);
+    }
+    len = append(&mut buf, len, b"\n");
+    syscall(nr::WRITE, [2, buf.as_ptr() as Word, len as Word, 0, 0, 0]);
+    syscall(nr::EXIT, [1, 0, 0, 0, 0, 0]);
     // exit never returns; the loop keeps the type `!`.
     loop {
         core::hint::spin_loop();
     }
+}
+
+/// The errno a failed syscall returned (negative status), or 0.
+fn errno(status: Word) -> Word {
+    if (status as isize) < 0 {
+        0usize.wrapping_sub(status)
+    } else {
+        0
+    }
+}
+
+fn append(buf: &mut [u8], mut len: usize, bytes: &[u8]) -> usize {
+    for &byte in bytes {
+        if len < buf.len() {
+            buf[len] = byte;
+            len += 1;
+        }
+    }
+    len
+}
+
+fn push_decimal(buf: &mut [u8], mut len: usize, mut value: u32) -> usize {
+    let mut digits = [0u8; 10];
+    let mut count = 0;
+    loop {
+        digits[count] = b'0' + (value % 10) as u8;
+        value /= 10;
+        count += 1;
+        if value == 0 {
+            break;
+        }
+    }
+    while count > 0 {
+        count -= 1;
+        if len < buf.len() {
+            buf[len] = digits[count];
+            len += 1;
+        }
+    }
+    len
 }
 
 /// The C's `BRANCH(stack_pointer, destination)`: restore the stack pointer,
@@ -212,13 +266,13 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
     loop {
         // SAFETY: the script is mapped memory the tracee's stack carries.
         let Some((statement, size)) = (unsafe { Statement::read(cursor) }) else {
-            fatal();
+            fatal(b"script", 0);
         };
         match statement {
             Statement::OpenNext(open) => {
                 let status = syscall(nr::CLOSE, [fd, 0, 0, 0, 0, 0]);
                 if (status as isize) < 0 {
-                    fatal();
+                    fatal(b"close", errno(status));
                 }
                 fd = open_file(open.string_address);
                 reset_at_base = true;
@@ -240,7 +294,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
                     ],
                 );
                 if status != mmap.addr {
-                    fatal();
+                    fatal(b"mmap", errno(status));
                 }
                 if mmap.clear_length != 0 {
                     // SAFETY: the mapping [addr, addr + length) is ours.
@@ -269,7 +323,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
                     ],
                 );
                 if status != mmap.addr {
-                    fatal();
+                    fatal(b"mmap-anon", errno(status));
                 }
             }
             Statement::MakeStackExec(make_stack_exec) => {
@@ -283,7 +337,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
 
                 let status = syscall(nr::CLOSE, [fd, 0, 0, 0, 0, 0]);
                 if (status as isize) < 0 {
-                    fatal();
+                    fatal(b"close", errno(status));
                 }
 
                 // Right after execve the stack holds argc, argv[], envp[],
@@ -343,7 +397,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
                     // restores it and never returns.
                     unsafe { branch(start.stack_pointer, start.entry_point) };
                 }
-                fatal();
+                fatal(b"exec", 0);
             }
         }
         cursor += size;
@@ -357,7 +411,7 @@ fn open_file(string_address: Word) -> Word {
     #[cfg(not(target_arch = "aarch64"))]
     let opened = syscall(nr::OPEN, [string_address, O_RDONLY, 0, 0, 0, 0]);
     if (opened as isize) < 0 {
-        fatal();
+        fatal(b"open", errno(opened));
     }
     opened
 }
@@ -379,5 +433,5 @@ fn path_bytes(string_address: Word) -> &'static [u8] {
 #[cfg(not(test))]
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
-    fatal()
+    fatal(b"panic", 0)
 }
