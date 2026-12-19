@@ -12,6 +12,7 @@ import com.xyzterm.file.childSafe
 import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
+import com.xyzterm.file.sandboxDir
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.settings.Settings
 import java.io.IOException
@@ -104,6 +105,8 @@ object MkSession {
 
         command?.env?.let { env.addAll(it) }
 
+        // Same invariant as one-shot sandbox commands, before the session's proot starts.
+        RootfsInstaller.ensureContainerConfig(sandboxDir())
         setupTerminalFiles()
 
         val sandboxSH = localBinDir(context).child("sandbox")
