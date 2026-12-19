@@ -6,7 +6,6 @@ import com.xyzterm.file.localDir
 import com.xyzterm.file.localLibDir
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.settings.Settings
-import com.xyzterm.utils.getTempDir
 import java.io.File
 import java.util.TimeZone
 
@@ -48,8 +47,12 @@ object SandboxEnv {
                 "PRIVATE_DIR" to context.filesDir.parentFile!!.absolutePath,
                 "EXT_HOME" to sandboxHomeDir(context).absolutePath,
                 "LD_LIBRARY_PATH" to localLibDir(context).absolutePath,
-                "TMP_DIR" to getTempDir().absolutePath,
-                "TMPDIR" to getTempDir().absolutePath,
+                // The guest's own /tmp, not the host temp dir: dpkg maintainer
+                // scripts mktemp there, and a host path can be absent from the
+                // guest view (base-passwd then fails and /etc/passwd is never
+                // created). /tmp is re-asserted before every spawn.
+                "TMP_DIR" to "/tmp",
+                "TMPDIR" to "/tmp",
                 "TZ" to TimeZone.getDefault().id,
                 "DOTNET_GCHeapHardLimit" to "1C0000000",
                 "SOURCE_DIR" to context.applicationInfo.sourceDir,
