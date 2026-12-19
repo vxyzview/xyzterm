@@ -875,9 +875,6 @@ private fun amberTerminalColors(): Properties =
                     "#FFF7F4",
                 ),
         )
-        // Read by the terminal view where it supports them.
-        it["selection"] = "#4B252C"
-        it["selection_foreground"] = "#FFF7F4"
     }
 
 val amber: ThemeHolder by lazy {
