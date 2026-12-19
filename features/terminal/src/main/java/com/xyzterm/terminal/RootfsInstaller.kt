@@ -230,10 +230,9 @@ object RootfsInstaller {
     }
 
     /**
-     * Re-assert the app-managed guest config on every sandbox spawn, not only on install: an existing
-     * rootfs keeps whatever /tmp mode or resolv.conf it had, and a changed network (or a stray chmod
-     * inside the guest) would otherwise leave it broken forever. Idempotent: files are only rewritten
-     * when their content actually differs.
+     * Re-assert the app-managed guest config on every sandbox spawn, not only on install: an existing rootfs keeps
+     * whatever /tmp mode or resolv.conf it had, and a changed network (or a stray chmod inside the guest) would
+     * otherwise leave it broken forever. Idempotent: files are only rewritten when their content actually differs.
      */
     fun ensureContainerConfig(root: File) {
         if (!root.child("etc").isDirectory) return

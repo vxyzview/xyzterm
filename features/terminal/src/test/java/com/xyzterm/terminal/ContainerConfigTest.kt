@@ -9,8 +9,7 @@ import org.junit.Test
 
 class ContainerConfigTest {
 
-    private fun tempRoot(): File =
-        Files.createTempDirectory("rootfs").toFile().also { File(it, "etc").mkdirs() }
+    private fun tempRoot(): File = Files.createTempDirectory("rootfs").toFile().also { File(it, "etc").mkdirs() }
 
     @Test
     fun seedsMissingFilesAndKeepsAnExistingResolverWhenOffline() {
