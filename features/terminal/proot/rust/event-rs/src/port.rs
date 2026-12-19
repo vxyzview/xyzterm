@@ -486,6 +486,8 @@ pub trait EventContext {
     fn sys_seccomp(&self) -> i32;
     /// Note a message (the C's `VERBOSE`/`note`), for the recorded tests.
     fn note(&mut self, message: &str);
+    /// Emit a message only when PRoot verbosity reaches the given level.
+    fn note_verbose(&mut self, _level: i32, _message: &str) {}
 }
 
 /// `seccomp_after_ptrace_enter = getenv("PROOT_ASSUME_NEW_SECCOMP") != NULL`,
@@ -630,11 +632,14 @@ pub fn handle_tracee_event(
                     tracee.seccomp = SeccompState::Enabled;
                     let after_ptrace_enter = !tracee.is_in_sysenter();
                     SECCOMP_AFTER_PTRACE_ENTER.store(after_ptrace_enter, Ordering::Relaxed);
-                    context.note(if after_ptrace_enter {
-                        "ptrace acceleration (seccomp mode 2, new syscall order) enabled"
-                    } else {
-                        "ptrace acceleration (seccomp mode 2, old syscall order) enabled"
-                    });
+                    context.note_verbose(
+                        1,
+                        if after_ptrace_enter {
+                            "ptrace acceleration (seccomp mode 2, new syscall order) enabled"
+                        } else {
+                            "ptrace acceleration (seccomp mode 2, old syscall order) enabled"
+                        },
+                    );
                 }
 
                 tracee.skip_next_seccomp_signal = false;
@@ -643,7 +648,10 @@ pub fn handle_tracee_event(
                 // the syscall enter, skip it.
                 if !seccomp_event_happens_after_enter_sigtrap() && !tracee.is_in_sysenter() {
                     tracee.restart_how = tracee.last_restart_how;
-                    context.note("skipping PTRACE_EVENT_SECCOMP for already handled sysenter");
+                    context.note_verbose(
+                        6,
+                        "skipping PTRACE_EVENT_SECCOMP for already handled sysenter",
+                    );
                     return signal;
                 }
 
@@ -735,7 +743,7 @@ pub fn handle_tracee_event(
                     tracee.seccomp_already_handled_enter = false;
 
                     if !tracee.is_in_sysenter() {
-                        context.note("Handling syscall exit from SIGSYS");
+                        context.note_verbose(1, "Handling syscall exit from SIGSYS");
                         context.translate_syscall(tracee);
                         // The synthesized sysexit handlers may poke
                         // SYSARG_RESULT, which is SYSARG_1 on ARM: restore
@@ -746,7 +754,7 @@ pub fn handle_tracee_event(
                     if tracee.skip_next_seccomp_signal
                         || context.siginfo_si_syscall() == context.syscall_avoider()
                     {
-                        context.note("suppressed SIGSYS after void syscall");
+                        context.note_verbose(4, "suppressed SIGSYS after void syscall");
                         tracee.skip_next_seccomp_signal = false;
                         tracee.restore_sysarg1_after_sigsys = false;
                         signal = 0;
@@ -754,7 +762,7 @@ pub fn handle_tracee_event(
                         signal = context.handle_seccomp_event(tracee);
                     }
                 } else {
-                    context.note("non-seccomp SIGSYS");
+                    context.note_verbose(1, "non-seccomp SIGSYS");
                 }
             }
             _ => {
