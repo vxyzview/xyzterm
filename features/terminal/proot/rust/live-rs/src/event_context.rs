@@ -56,6 +56,8 @@ pub trait EventRuntime: SyscallHost {
     ) -> i32;
     /// The C's `note(tracee, level, kind, message)`, formatted by the app.
     fn note(&mut self, pid: i32, message: &str);
+    /// `VERBOSE(tracee, level, message)`: informational, gated on the verbosity level.
+    fn note_verbose(&mut self, _pid: i32, _level: i32, _message: &str) {}
     /// The child lifecycle operations the runtime's syscall stages asked
     /// for (they run after the event handler, on the whole live state).
     fn take_child_requests(&mut self) -> Vec<ChildRequest> {
@@ -660,6 +662,10 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
 
     fn note(&mut self, message: &str) {
         self.runtime.note(self.pid, message);
+    }
+
+    fn note_verbose(&mut self, level: i32, message: &str) {
+        self.runtime.note_verbose(self.pid, level, message);
     }
 }
 

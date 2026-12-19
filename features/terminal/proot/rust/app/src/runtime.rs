@@ -771,6 +771,13 @@ impl EventRuntime for Runtime {
         self.note_here(Severity::Warning, Origin::Internal, message);
     }
 
+    fn note_verbose(&mut self, _pid: i32, level: i32, message: &str) {
+        // VERBOSE(): the C prints an INFO note only at or below the verbosity level.
+        if level <= self.verbose {
+            self.note_here(Severity::Info, Origin::Internal, message);
+        }
+    }
+
     fn take_child_requests(&mut self) -> Vec<live_rs::event_context::ChildRequest> {
         // The sysvipc stages queue the wakes of other tracees here.
         std::mem::take(&mut self.sysvipc.requests)
