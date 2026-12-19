@@ -18,6 +18,9 @@ import androidx.core.app.NotificationCompat
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.xyzterm.activities.terminal.Terminal
+import com.xyzterm.events.AppEvent
+import com.xyzterm.events.EventSubscription
+import com.xyzterm.events.Events
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.getFilledString
 import com.xyzterm.resources.getString
@@ -307,6 +310,7 @@ class SessionService : Service() {
     override fun onDestroy() {
         sessions.forEach { s -> s.value.finishIfRunning() }
 
+        themeSubscription?.unsubscribe()
         restoreScope.cancel()
         daemonRunning = false
         // Only an explicit destroy clears the choice; an LMK kill skips this
@@ -332,6 +336,12 @@ class SessionService : Service() {
         super.onCreate()
         instanceRef = WeakReference(this)
         createNotificationChannel()
+        // The ongoing notification carries the theme accent color and a themed
+        // large icon; rebuild it when the user switches themes mid-service.
+        themeSubscription =
+            Events.subscribe<AppEvent.ThemeChanged> {
+                updateNotification()
+            }
 
         if (wakeLock == null) {
             wakeLock =
@@ -469,6 +479,9 @@ class SessionService : Service() {
 
     private val notificationHandler = Handler(Looper.getMainLooper())
     private val notificationRunnable = Runnable { postNotificationNow() }
+
+    // Keeps the ongoing notification's accent and large icon in step with the palette.
+    private var themeSubscription: EventSubscription? = null
 
     private fun updateNotification() {
         // Coalesce bursts (a script spawning many shells) into a single post.

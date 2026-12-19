@@ -15,6 +15,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.xyzterm.activities.settings.SettingsActivity
+import com.xyzterm.events.AppEvent
+import com.xyzterm.events.EventSubscription
+import com.xyzterm.events.Events
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
@@ -32,6 +35,9 @@ class LogcatService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + Job())
     private var logcatProcess: Process? = null
+
+    // Keeps the ongoing notification's accent and large icon in step with the palette.
+    private var themeSubscription: EventSubscription? = null
 
     companion object {
         private const val CHANNEL_ID = "logcat_service_channel"
@@ -106,6 +112,14 @@ class LogcatService : Service() {
             },
         )
 
+        // The notification carries the theme accent color and a themed large icon;
+        // rebuild it when the user switches themes while logcat runs.
+        themeSubscription =
+            Events.subscribe<AppEvent.ThemeChanged> {
+                val manager = getSystemService(NotificationManager::class.java) ?: return@subscribe
+                runCatching { manager.notify(NOTIFICATION_ID, createNotification()) }
+            }
+
         // Start collecting logcat
         serviceScope.launch {
             try {
@@ -176,6 +190,7 @@ class LogcatService : Service() {
     }
 
     override fun onDestroy() {
+        themeSubscription?.unsubscribe()
         serviceScope.cancel()
         logcatProcess?.destroy()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
