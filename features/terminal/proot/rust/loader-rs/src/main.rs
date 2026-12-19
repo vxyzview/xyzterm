@@ -52,6 +52,7 @@ const MMAP_OFFSET_SHIFT: Word = 12;
 mod nr {
     pub const OPENAT: usize = 56;
     pub const CLOSE: usize = 57;
+    pub const WRITE: usize = 64;
     pub const MMAP: usize = 222;
     pub const MPROTECT: usize = 226;
     pub const EXECVE: usize = 221;
@@ -63,6 +64,7 @@ mod nr {
 mod nr {
     pub const OPEN: usize = 2;
     pub const CLOSE: usize = 3;
+    pub const WRITE: usize = 1;
     pub const MMAP: usize = 9;
     pub const MPROTECT: usize = 10;
     pub const EXECVE: usize = 59;
@@ -74,6 +76,7 @@ mod nr {
 mod nr {
     pub const OPEN: usize = 5;
     pub const CLOSE: usize = 6;
+    pub const WRITE: usize = 4;
     pub const MMAP: usize = 192;
     pub const MPROTECT: usize = 125;
     pub const EXECVE: usize = 11;
@@ -159,8 +162,54 @@ core::arch::global_asm!(
     "bx lr",
 );
 
-/// `FATAL()`: `exit(1)` through a raw syscall (the C's is silent).
-fn fatal() -> ! {
+/// Writes a short loader failure to inherited stderr without libc.
+fn write_stderr(bytes: &[u8]) {
+    syscall(nr::WRITE, [2, bytes.as_ptr() as Word, bytes.len(), 0, 0, 0]);
+}
+
+fn write_stderr_c_string(address: Word) {
+    let mut length = 0;
+    while unsafe { byte_at(address + length) } != 0 {
+        length += 1;
+    }
+    syscall(nr::WRITE, [2, address, length, 0, 0, 0]);
+}
+
+fn write_stderr_decimal(mut value: Word) {
+    let mut digits = [0u8; 20];
+    let mut start = digits.len();
+    loop {
+        start -= 1;
+        digits[start] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    write_stderr(&digits[start..]);
+}
+
+/// The C loader exits silently, leaving Android load failures indistinguishable
+/// from a guest command returning 1. Report the failing operation and errno.
+fn fatal(operation: &[u8], path: Option<Word>, result: Option<Word>) -> ! {
+    write_stderr(b"proot loader: ");
+    write_stderr(operation);
+    if let Some(path) = path {
+        write_stderr(b" ");
+        write_stderr_c_string(path);
+    }
+    if let Some(result) = result {
+        let signed = result as isize;
+        if signed < 0 {
+            write_stderr(b" (errno ");
+            write_stderr_decimal(signed.wrapping_neg() as Word);
+        } else {
+            write_stderr(b" (result ");
+            write_stderr_decimal(result);
+        }
+        write_stderr(b")");
+    }
+    write_stderr(b"\n");
     syscall(nr::EXIT, [1, 182, 0, 0, 0, 0]);
     // exit never returns; the loop keeps the type `!`.
     loop {
@@ -208,23 +257,26 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
     let mut reset_at_base = true;
     let mut at_base: Word = 0;
     let mut fd: Word = !0;
+    let mut file_path = 0;
 
     loop {
         // SAFETY: the script is mapped memory the tracee's stack carries.
         let Some((statement, size)) = (unsafe { Statement::read(cursor) }) else {
-            fatal();
+            fatal(b"invalid load script", None, None);
         };
         match statement {
             Statement::OpenNext(open) => {
                 let status = syscall(nr::CLOSE, [fd, 0, 0, 0, 0, 0]);
                 if (status as isize) < 0 {
-                    fatal();
+                    fatal(b"close failed", None, Some(status));
                 }
-                fd = open_file(open.string_address);
+                file_path = open.string_address;
+                fd = open_file(file_path);
                 reset_at_base = true;
             }
             Statement::Open(open) => {
-                fd = open_file(open.string_address);
+                file_path = open.string_address;
+                fd = open_file(file_path);
                 reset_at_base = true;
             }
             Statement::MmapFile(mmap) => {
@@ -240,7 +292,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
                     ],
                 );
                 if status != mmap.addr {
-                    fatal();
+                    fatal(b"file mmap failed for", Some(file_path), Some(status));
                 }
                 if mmap.clear_length != 0 {
                     // SAFETY: the mapping [addr, addr + length) is ours.
@@ -269,7 +321,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
                     ],
                 );
                 if status != mmap.addr {
-                    fatal();
+                    fatal(b"anonymous mmap failed", None, Some(status));
                 }
             }
             Statement::MakeStackExec(make_stack_exec) => {
@@ -283,7 +335,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
 
                 let status = syscall(nr::CLOSE, [fd, 0, 0, 0, 0, 0]);
                 if (status as isize) < 0 {
-                    fatal();
+                    fatal(b"close failed", None, Some(status));
                 }
 
                 // Right after execve the stack holds argc, argv[], envp[],
@@ -343,7 +395,7 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
                     // restores it and never returns.
                     unsafe { branch(start.stack_pointer, start.entry_point) };
                 }
-                fatal();
+                fatal(b"unable to enter guest program", None, None);
             }
         }
         cursor += size;
@@ -357,7 +409,7 @@ fn open_file(string_address: Word) -> Word {
     #[cfg(not(target_arch = "aarch64"))]
     let opened = syscall(nr::OPEN, [string_address, O_RDONLY, 0, 0, 0, 0]);
     if (opened as isize) < 0 {
-        fatal();
+        fatal(b"open failed for", Some(string_address), Some(opened));
     }
     opened
 }
@@ -379,5 +431,5 @@ fn path_bytes(string_address: Word) -> &'static [u8] {
 #[cfg(not(test))]
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
-    fatal()
+    fatal(b"loader panicked", None, None)
 }

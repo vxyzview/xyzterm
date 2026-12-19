@@ -218,6 +218,8 @@ inline fun terminalChecks(): SnapshotStateList<Check> {
                                 "/tmp/.test_xed",
                                 timeoutSeconds = CHECK_TIMEOUT_SECONDS,
                             )
+                        printLog("touch exit code: ${touch.exitCode}")
+                        if (touch.error.isNotBlank()) printLog("Stderr: ${touch.error}")
                         if (touch.exitCode == 0 && !touch.timedOut) {
                             ShellUtils.runSandbox(
                                 "rm",

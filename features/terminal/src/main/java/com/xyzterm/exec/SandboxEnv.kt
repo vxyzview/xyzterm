@@ -17,6 +17,7 @@ import java.util.TimeZone
 object SandboxEnv {
     fun build(context: Context, prootTmpDir: String): MutableMap<String, String> {
         val nativeLibDir = context.applicationInfo.nativeLibraryDir
+        val debugMode = FeatureRegistry.isEnabled("debug_mode")
         val env =
             mutableMapOf(
                 "PROOT" to "$nativeLibDir/libproot.so",
@@ -33,7 +34,7 @@ object SandboxEnv {
                 "EDITOR" to "nano",
                 "VISUAL" to "nano",
                 "LANG" to "C.UTF-8",
-                "DEBUG" to FeatureRegistry.isEnabled("debug_mode").toString(),
+                "DEBUG" to debugMode.toString(),
                 "PUBLIC_HOME" to context.getExternalFilesDir(null)?.absolutePath.orEmpty(),
                 "HOME" to
                     if (Settings.sandbox) {
@@ -54,6 +55,8 @@ object SandboxEnv {
                 "DOTNET_GCHeapHardLimit" to "1C0000000",
                 "SOURCE_DIR" to context.applicationInfo.sourceDir,
             )
+
+        if (debugMode) env["PROOT_VERBOSE"] = "1"
 
         listOf(
                 "ANDROID_ART_ROOT",
