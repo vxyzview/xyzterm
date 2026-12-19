@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
-import com.xyzterm.file.localBinDir
 import com.xyzterm.resources.getFilledString
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
@@ -200,12 +199,11 @@ object UpdateManager {
                     deleteRecursively()
                 }
             }
-
-            localBinDir().apply {
-                if (exists()) {
-                    deleteRecursively()
-                }
-            }
+            // local/bin is deliberately not deleted here: its scripts are
+            // content-synced from the APK assets by setupTerminalFiles(), and
+            // wiping them mid-process leaves that module's cached "installed"
+            // flag pointing at missing files (bash then starts with a missing
+            // --rcfile init and no first-time setup).
         }
 
     @Suppress("DEPRECATION") // migration code intentionally uses deprecated legacy APIs

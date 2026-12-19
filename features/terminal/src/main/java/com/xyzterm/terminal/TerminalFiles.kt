@@ -8,25 +8,30 @@ import com.xyzterm.utils.application
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// ponytail: one-shot per process — scripts only change at app update (which
-// restarts the process), so re-reading+comparing 5 assets on every session
-// spawn is pure waste. Reset to false if manual file deletion ever matters.
+// ponytail: per process - scripts only change at app update (which restarts
+// the process), so the flag skips re-reading+comparing 5 assets on every
+// session spawn; the existence check below catches outside deletions cheaply.
 // Mutex (not a plain var) because setupTerminalFiles runs on Dispatchers.IO for
-// every session — including N parallel restores — and the old non-atomic guard
+// every session - including N parallel restores - and the old non-atomic guard
 // let concurrent first-time spawns all pass and double-write the same files.
 private val installMutex = Mutex()
 private var terminalFilesInstalled = false
+
+private val internalFiles = listOf("init", "sandbox", "utils", "setup-base", "starship.toml")
 
 /** Called when the terminal is uninstalled in a live process so the next session reinstalls the scripts. */
 suspend fun resetTerminalFiles() = installMutex.withLock { terminalFilesInstalled = false }
 
 suspend fun setupTerminalFiles() {
-    if (terminalFilesInstalled) return
+    // The flag alone is not enough: maintenance code can delete local/bin behind
+    // this module's back (it did on app updates), and a stale "installed" leaves
+    // bash with a missing --rcfile init. Existence checks are far cheaper than
+    // re-reading every asset.
+    if (terminalFilesInstalled && internalFiles.all { localBinDir().child(it).exists() }) return
     installMutex.withLock {
-        if (terminalFilesInstalled) return
+        if (terminalFilesInstalled && internalFiles.all { localBinDir().child(it).exists() }) return
         if (sandboxDir().exists().not() || localBinDir().exists().not()) return
 
-        val internalFiles = listOf("init", "sandbox", "utils", "setup-base", "starship.toml")
         internalFiles.forEach { setupAssetFile(it) }
 
         terminalFilesInstalled = true
