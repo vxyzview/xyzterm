@@ -230,17 +230,38 @@ object RootfsInstaller {
     }
 
     /**
-     * Re-assert only what must track the device state on every sandbox spawn: /tmp's mode and the current DNS. Best
-     * effort - a heal must never take the spawn down with it, so a bad guest file or a full disk is logged and the
-     * command runs with whatever config exists.
+     * Re-assert what must track the device state on every sandbox spawn: /tmp's mode, the base users the unconfigured
+     * tree lacks, and the current DNS. Best effort - a heal must never take the spawn down with it, so a bad guest file
+     * or a full disk is logged and the command runs with whatever config exists.
      */
     fun ensureContainerConfig(root: File) {
         if (!root.child("etc").isDirectory) return
         try {
             ensureWritableTmp(root)
+            ensureBaseUsers(root)
             refreshResolvConf(root)
         } catch (e: Exception) {
             e.printStackTrace()
+        }
+    }
+
+    /**
+     * The shipped tree is an unconfigured debootstrap: /etc/passwd only appears when setup-base runs, and without it
+     * dpkg's own postinsts fail (chown root:root), leaving the base system unconfigured. Seed the users before anything
+     * in the guest runs, exactly like setup-base. An existing file is never touched - it may hold the user's own
+     * accounts.
+     */
+    private fun ensureBaseUsers(root: File) {
+        listOf("passwd" to "passwd.master", "group" to "group.master").forEach { (target, master) ->
+            val file = root.child("etc/$target")
+            if (file.exists()) return@forEach
+            val source = root.child("usr/share/base-passwd/$master")
+            if (!source.isFile) return@forEach
+            try {
+                source.copyTo(file)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
     }
 

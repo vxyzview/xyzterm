@@ -47,6 +47,28 @@ class ContainerConfigTest {
     }
 
     @Test
+    fun seedsBaseUsersOnlyWhenMissing() {
+        val root = tempRoot()
+        try {
+            File(root, "usr/share/base-passwd").mkdirs()
+            File(root, "usr/share/base-passwd/passwd.master").writeText("root:x:0:0:root:/root:/bin/bash\n")
+            File(root, "usr/share/base-passwd/group.master").writeText("root:x:0:\n")
+
+            RootfsInstaller.ensureContainerConfig(root)
+            assertEquals("root:x:0:0:root:/root:/bin/bash\n", File(root, "etc/passwd").readText())
+            assertEquals("root:x:0:\n", File(root, "etc/group").readText())
+
+            // An existing file may hold the user's own accounts: never overwritten.
+            val custom = "root:x:0:0:root:/root:/bin/sh\nme:x:1000:1000::/home/me:/bin/bash\n"
+            File(root, "etc/passwd").writeText(custom)
+            RootfsInstaller.ensureContainerConfig(root)
+            assertEquals(custom, File(root, "etc/passwd").readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun skipsARootfsThatIsNotInstalled() {
         val root = Files.createTempDirectory("rootfs").toFile()
         try {
