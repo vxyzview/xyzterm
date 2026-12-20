@@ -693,7 +693,26 @@ impl<R: EventRuntime> PtraceeEventHooks for LivePtraceeEventHooks<'_, R> {
         let ptracer = self.ptracer;
         let ptracee = self.ptracee;
         match live.tracees.update_wait_status(ptracer, ptracee) {
-            tracee_registry_rs::WaitStatusUpdate::RestartOriginal => Ok(0),
+            tracee_registry_rs::WaitStatusUpdate::RestartOriginal => {
+                // The C's update_wait_status() restarts the ptracer's original
+                // syscall before returning 0 (ptrace/wait.c); the following
+                // chain_next_syscall() then restarts it instead of asserting on
+                // an empty chain.
+                let arch = live.arch.unwrap_or(Arch::X86_64);
+                let inherited = live.inherited_aarch32(ptracer);
+                let mut io = LiveRegisterIo::new(LiveTracee { pid: ptracer }, arch);
+                let regs = live.regs.entry(ptracer).or_insert_with(|| {
+                    let mut regs = RegTracee::new(arch);
+                    regs.is_aarch32 = inherited;
+                    regs
+                });
+                let regs = syscall_rs::regs::TraceeRegs {
+                    tracee: regs,
+                    io: &mut io,
+                };
+                live.runtime.restart_original_syscall(regs);
+                Ok(0)
+            }
             tracee_registry_rs::WaitStatusUpdate::Poke { value, pid } => {
                 let address = live
                     .regs
