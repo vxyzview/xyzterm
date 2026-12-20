@@ -240,8 +240,9 @@ object RootfsInstaller {
 
     /**
      * Re-assert what must track the device state on every sandbox spawn: /tmp's mode, the base users the unconfigured
-     * tree lacks, and the current DNS. Best effort - a heal must never take the spawn down with it, so a bad guest file
-     * or a full disk is logged and the command runs with whatever config exists.
+     * tree lacks, the current DNS, and the mount points of the external storage bindings. Best effort - a heal must
+     * never take the spawn down with it, so a bad guest file or a full disk is logged and the command runs with
+     * whatever config exists.
      */
     fun ensureContainerConfig(root: File) {
         if (!root.child("etc").isDirectory) return
@@ -249,8 +250,20 @@ object RootfsInstaller {
             ensureWritableTmp(root)
             ensureBaseUsers(root)
             refreshResolvConf(root)
+            ensureBindMountPoints(root)
         } catch (e: Exception) {
             e.printStackTrace()
+        }
+    }
+
+    /**
+     * proot's C creates the missing target of a binding inside the guest rootfs (`build_glue()`, path/glue.c); the
+     * Rust port does not implement it yet, so a binding whose target is absent from the rootfs is invisible to the
+     * guest. A Debian tree has no /sdcard or /storage, which hid the phone's storage from the shell.
+     */
+    internal fun ensureBindMountPoints(root: File, mounts: List<String> = listOf("/sdcard", "/storage")) {
+        mounts.forEach { mount ->
+            if (File(mount).exists()) root.child(mount.trimStart('/')).mkdirs()
         }
     }
 

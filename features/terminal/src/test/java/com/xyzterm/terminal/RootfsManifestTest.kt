@@ -49,4 +49,19 @@ class RootfsManifestTest {
         assertFalse(isSafeLinkTarget("usr/bin", "../../../etc/passwd"))
         assertFalse(isSafeLinkTarget("bin", "../.."))
     }
+
+    @Test
+    fun bind_mount_points_are_created_only_for_existing_sources() {
+        val root = java.nio.file.Files.createTempDirectory("rootfs").toFile()
+        val external = java.nio.file.Files.createTempDirectory("sdcard").toFile()
+        try {
+            RootfsInstaller.ensureBindMountPoints(root, listOf(external.absolutePath, "/does-not-exist-xyz"))
+            // The guest target mirrors the host path, so the binding can be traversed.
+            assertTrue(java.io.File(root, external.absolutePath.trimStart('/')).isDirectory)
+            assertFalse(java.io.File(root, "does-not-exist-xyz").exists())
+        } finally {
+            root.deleteRecursively()
+            external.deleteRecursively()
+        }
+    }
 }
