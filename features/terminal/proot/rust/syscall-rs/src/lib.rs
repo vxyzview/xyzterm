@@ -333,8 +333,8 @@ pub trait SyscallHost {
     /// `tracee->regs_fetched_at_stop`, and then `fetch_regs(tracee)`:
     /// `Ok(())` if the registers are there.
     fn fetch_regs_if_needed(&mut self) -> Result<(), i32>;
-    /// `tracee->chain`, the chained syscalls.
-    fn chain(&mut self) -> &mut Chain;
+    /// `tracee->chain`, the chained syscalls: each tracee has its own.
+    fn chain(&mut self, pid: i32) -> &mut Chain;
     /// `notify_extensions(tracee, event, ...)`: the C's status, with the
     /// tracee, its registers and its pid at hand for the events that need
     /// them (the chained syscalls).
@@ -360,10 +360,16 @@ pub trait SyscallHost {
         regs: &mut dyn SyscallRegs,
     );
     /// `chain_next_syscall(tracee)`.
-    fn chain_next_syscall(&mut self, tracee: &mut dyn TraceeState, regs: &mut dyn SyscallRegs);
+    fn chain_next_syscall(
+        &mut self,
+        pid: i32,
+        tracee: &mut dyn TraceeState,
+        regs: &mut dyn SyscallRegs,
+    );
     /// `restart_current_syscall_as_chained(tracee)`: the C's status.
     fn restart_current_syscall_as_chained(
         &mut self,
+        pid: i32,
         tracee: &mut dyn TraceeState,
         regs: &mut dyn SyscallRegs,
     ) -> i32;
@@ -834,14 +840,16 @@ where
 
         // Translate the syscall only if it was actually requested by the
         // tracee, it is not a syscall chained by PRoot.
-        let status = if !chain_is_allocated(host.chain()) {
+        let status = if !chain_is_allocated(host.chain(host.pid())) {
             regs.save_current(true);
             let pid = host.pid();
             let status = host.translate_syscall_enter(pid, tracee, regs);
             regs.save_current(false);
             status
         } else {
-            if host.chain().sysnum_workaround_state != SysnumWorkaroundState::ProcessReplacedCall {
+            if host.chain(host.pid()).sysnum_workaround_state
+                != SysnumWorkaroundState::ProcessReplacedCall
+            {
                 let _ = host.notify_extensions(
                     host.pid(),
                     ExtensionEvent::SyscallChainedEnter,
@@ -908,15 +916,18 @@ where
 
         // Translate the syscall only if it was actually requested by the
         // tracee, it is not a syscall chained by PRoot.
-        let chain = host.chain();
+        let chain = host.chain(host.pid());
         if !chain_is_allocated(chain)
             || chain.sysnum_workaround_state == SysnumWorkaroundState::ProcessReplacedCall
         {
             chain.sysnum_workaround_state = SysnumWorkaroundState::Inactive;
             let pid = host.pid();
             host.translate_syscall_exit(pid, tracee, regs);
-        } else if host.chain().sysnum_workaround_state == SysnumWorkaroundState::ProcessFaultyCall {
-            host.chain().sysnum_workaround_state = SysnumWorkaroundState::ProcessReplacedCall;
+        } else if host.chain(host.pid()).sysnum_workaround_state
+            == SysnumWorkaroundState::ProcessFaultyCall
+        {
+            host.chain(host.pid()).sysnum_workaround_state =
+                SysnumWorkaroundState::ProcessReplacedCall;
         } else {
             let _ = host.notify_extensions(
                 host.pid(),
@@ -930,12 +941,12 @@ where
         tracee.set_status(0);
 
         // Insert the next chained syscall, if any.
-        if chain_is_allocated(host.chain()) {
-            host.chain_next_syscall(tracee, regs);
+        if chain_is_allocated(host.chain(host.pid())) {
+            host.chain_next_syscall(host.pid(), tracee, regs);
         }
     }
 
-    let override_sysnum = is_enter_stage && !chain_is_allocated(host.chain());
+    let override_sysnum = is_enter_stage && !chain_is_allocated(host.chain(host.pid()));
     sync_restore_flags(regs, tracee);
     let mut push_regs_status = host_push_specific(regs, host, override_sysnum);
 
@@ -951,7 +962,7 @@ where
         if orig_sysnum != current_sysnum {
             // Restart current syscall as chained.
             if current_sysnum != SYSCALL_AVOIDER as u64 {
-                let _ = host.restart_current_syscall_as_chained(tracee, regs);
+                let _ = host.restart_current_syscall_as_chained(host.pid(), tracee, regs);
             } else if suppressed_syscall_status != 0 {
                 // If we've decided to fail this syscall by setting it to
                 // no-op and continuing, but turns out that we can't just make
@@ -1176,7 +1187,7 @@ mod tests {
         fn fetch_regs_if_needed(&mut self) -> Result<(), i32> {
             Ok(())
         }
-        fn chain(&mut self) -> &mut Chain {
+        fn chain(&mut self, _pid: i32) -> &mut Chain {
             &mut self.chain
         }
         fn notify_extensions(
@@ -1207,12 +1218,14 @@ mod tests {
         }
         fn chain_next_syscall(
             &mut self,
+            _pid: i32,
             _tracee: &mut dyn TraceeState,
             _regs: &mut dyn SyscallRegs,
         ) {
         }
         fn restart_current_syscall_as_chained(
             &mut self,
+            _pid: i32,
             _tracee: &mut dyn TraceeState,
             _regs: &mut dyn SyscallRegs,
         ) -> i32 {

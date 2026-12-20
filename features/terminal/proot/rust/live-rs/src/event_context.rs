@@ -61,7 +61,7 @@ pub trait EventRuntime: SyscallHost {
     /// `restart_original_syscall(ptracer)`: append the ptracer's original
     /// syscall to its chain, so the `chain_next_syscall()` that follows
     /// restarts it (the C's `ptrace/wait.c` `update_wait_status()`).
-    fn restart_original_syscall(&mut self, regs: syscall_rs::regs::TraceeRegs<'_>);
+    fn restart_original_syscall(&mut self, pid: i32, regs: syscall_rs::regs::TraceeRegs<'_>);
     /// The child lifecycle operations the runtime's syscall stages asked
     /// for (they run after the event handler, on the whole live state).
     fn take_child_requests(&mut self) -> Vec<ChildRequest> {
@@ -435,8 +435,8 @@ impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
         Ok(())
     }
 
-    fn chain(&mut self) -> &mut chain_rs::Chain {
-        self.runtime.chain()
+    fn chain(&mut self, pid: i32) -> &mut chain_rs::Chain {
+        self.runtime.chain(pid)
     }
 
     fn notify_extensions(
@@ -469,19 +469,21 @@ impl<R: EventRuntime> SyscallHost for ContextHost<'_, R> {
 
     fn chain_next_syscall(
         &mut self,
+        pid: i32,
         tracee: &mut dyn syscall_rs::TraceeState,
         regs: &mut dyn syscall_rs::SyscallRegs,
     ) {
-        self.runtime.chain_next_syscall(tracee, regs)
+        self.runtime.chain_next_syscall(pid, tracee, regs)
     }
 
     fn restart_current_syscall_as_chained(
         &mut self,
+        pid: i32,
         tracee: &mut dyn syscall_rs::TraceeState,
         regs: &mut dyn syscall_rs::SyscallRegs,
     ) -> i32 {
         self.runtime
-            .restart_current_syscall_as_chained(tracee, regs)
+            .restart_current_syscall_as_chained(pid, tracee, regs)
     }
 
     fn print_current_regs(&mut self, verbose_level: i32, message: &str) {
@@ -693,8 +695,8 @@ mod tests {
         fn fetch_regs_if_needed(&mut self) -> Result<(), i32> {
             self.inner.fetch_regs_if_needed()
         }
-        fn chain(&mut self) -> &mut chain_rs::Chain {
-            self.inner.chain()
+        fn chain(&mut self, pid: i32) -> &mut chain_rs::Chain {
+            self.inner.chain(pid)
         }
         fn notify_extensions(
             &mut self,
@@ -723,17 +725,20 @@ mod tests {
         }
         fn chain_next_syscall(
             &mut self,
+            pid: i32,
             tracee: &mut dyn syscall_rs::TraceeState,
             regs: &mut dyn syscall_rs::SyscallRegs,
         ) {
-            self.inner.chain_next_syscall(tracee, regs)
+            self.inner.chain_next_syscall(pid, tracee, regs)
         }
         fn restart_current_syscall_as_chained(
             &mut self,
+            pid: i32,
             tracee: &mut dyn syscall_rs::TraceeState,
             regs: &mut dyn syscall_rs::SyscallRegs,
         ) -> i32 {
-            self.inner.restart_current_syscall_as_chained(tracee, regs)
+            self.inner
+                .restart_current_syscall_as_chained(pid, tracee, regs)
         }
         fn print_current_regs(&mut self, verbose_level: i32, message: &str) {
             self.inner.print_current_regs(verbose_level, message)
@@ -747,7 +752,8 @@ mod tests {
         fn check_architecture(&mut self, _tracees: &mut Tracees, pid: i32) {
             self.checked.push(pid);
         }
-        fn restart_original_syscall(&mut self, _regs: syscall_rs::regs::TraceeRegs<'_>) {}
+        fn restart_original_syscall(&mut self, _pid: i32, _regs: syscall_rs::regs::TraceeRegs<'_>) {
+        }
         fn child_attached(&mut self, _child: i32, _parent: i32, _clone_flags: Option<u64>) {}
         fn execve_done(&mut self, _pid: i32) {}
         fn tracee_freed(&mut self, _pid: i32) {}

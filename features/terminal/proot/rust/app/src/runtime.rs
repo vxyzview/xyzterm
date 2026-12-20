@@ -132,8 +132,9 @@ pub struct Runtime {
     /// The command `launch_process()` execs (the C's `tracee->exe`), for the
     /// execve help.
     exe: Option<String>,
-    /// `tracee->chain`, the chained syscalls.
-    chain: Chain,
+    /// `tracee->chain`, the chained syscalls, by pid: each tracee has its
+    /// own (a fork's child starts empty).
+    chains: std::collections::HashMap<i32, Chain>,
     /// `filtered_flags`: the flags of the seccomp filter each syscall is
     /// traced with, remembered before the tracee installs it (the C's
     /// static table, moved to the event loop once it runs).
@@ -162,7 +163,7 @@ impl Default for Runtime {
             link2symlink: crate::link2symlink_ctx::Link2SymlinkState::default(),
             netlink: crate::netlink_ctx::NetlinkState::default(),
             exe: None,
-            chain: Chain::default(),
+            chains: std::collections::HashMap::new(),
             filtered_flags: seccomp_rs::FilteredFlags::new(),
         }
     }
@@ -652,7 +653,7 @@ impl StartupHooks for Runtime {
 }
 
 impl EventRuntime for Runtime {
-    fn restart_original_syscall(&mut self, regs: syscall_rs::regs::TraceeRegs<'_>) {
+    fn restart_original_syscall(&mut self, pid: i32, regs: syscall_rs::regs::TraceeRegs<'_>) {
         // restart_original_syscall(ptracer): chain the ORIGINAL syscall and its
         // original arguments (syscall/chain.c).
         let sysnum = regs.original_sysnum();
@@ -664,7 +665,8 @@ impl EventRuntime for Runtime {
             regs.peek(true, syscall_rs::Reg::Arg5),
             regs.peek(true, syscall_rs::Reg::Arg6),
         ];
-        crate::chain_bridge::register_chained_syscall(&mut self.chain, sysnum, args);
+        let chain = self.chains.entry(pid).or_default();
+        crate::chain_bridge::register_chained_syscall(chain, sysnum, args);
     }
 
     fn child_attached(&mut self, child: i32, parent: i32, clone_flags: Option<u64>) {
@@ -784,6 +786,7 @@ impl EventRuntime for Runtime {
         self.ashmem.remove(&pid);
         self.sysvipc.configs.remove(&pid);
         self.seccomp_rewrite.remove(&pid);
+        self.chains.remove(&pid);
         self.link2symlink.forget(pid);
         self.netlink.free(pid);
         // The tracee's bindings are gone: what only they held goes too.
@@ -819,6 +822,9 @@ impl EventRuntime for Runtime {
         }
         if let Some(state) = self.seccomp_rewrite.remove(&from) {
             self.seccomp_rewrite.insert(to, state);
+        }
+        if let Some(chain) = self.chains.remove(&from) {
+            self.chains.insert(to, chain);
         }
         self.link2symlink.rename(from, to);
         // The thread that execve'd becomes the process the leader was; the
@@ -882,7 +888,7 @@ impl EventRuntime for Runtime {
             let mut stage = crate::seccomp_ctx::SeccompStage {
                 regs,
                 tracee,
-                chain: &mut self.chain,
+                chain: self.chains.entry(pid).or_default(),
                 fs,
                 exec,
                 heap,
@@ -954,8 +960,8 @@ impl SyscallHost for Runtime {
         Ok(())
     }
 
-    fn chain(&mut self) -> &mut Chain {
-        &mut self.chain
+    fn chain(&mut self, pid: i32) -> &mut Chain {
+        self.chains.entry(pid).or_default()
     }
 
     fn notify_extensions(
@@ -975,7 +981,7 @@ impl SyscallHost for Runtime {
             pid,
             regs,
             tracee,
-            &mut self.chain,
+            self.chains.entry(pid).or_default(),
             sysvipc_event,
             sysvipc_rs::EventData::default(),
         )
@@ -1024,7 +1030,7 @@ impl SyscallHost for Runtime {
             netlink: &mut self.netlink,
             tracee,
             regs,
-            chain: &mut self.chain,
+            chain: self.chains.entry(pid).or_default(),
             kompat,
             pid,
             arch: self.arch,
@@ -1073,7 +1079,7 @@ impl SyscallHost for Runtime {
             netlink: &mut self.netlink,
             tracee,
             regs,
-            chain: &mut self.chain,
+            chain: self.chains.entry(pid).or_default(),
             kompat,
             extension_flags,
             pid,
@@ -1087,23 +1093,22 @@ impl SyscallHost for Runtime {
 
     fn chain_next_syscall(
         &mut self,
+        pid: i32,
         tracee: &mut dyn syscall_rs::TraceeState,
         regs: &mut dyn syscall_rs::SyscallRegs,
     ) {
-        crate::chain_bridge::chain_next_syscall(&mut self.chain, self.arch, tracee, regs);
+        let chain = self.chains.entry(pid).or_default();
+        crate::chain_bridge::chain_next_syscall(chain, self.arch, tracee, regs);
     }
 
     fn restart_current_syscall_as_chained(
         &mut self,
+        pid: i32,
         tracee: &mut dyn syscall_rs::TraceeState,
         regs: &mut dyn syscall_rs::SyscallRegs,
     ) -> i32 {
-        crate::chain_bridge::restart_current_syscall_as_chained(
-            &mut self.chain,
-            self.arch,
-            tracee,
-            regs,
-        )
+        let chain = self.chains.entry(pid).or_default();
+        crate::chain_bridge::restart_current_syscall_as_chained(chain, self.arch, tracee, regs)
     }
 
     fn print_current_regs(&mut self, _verbose_level: i32, _message: &str) {}

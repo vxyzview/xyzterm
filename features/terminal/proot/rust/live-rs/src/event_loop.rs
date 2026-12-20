@@ -710,7 +710,7 @@ impl<R: EventRuntime> PtraceeEventHooks for LivePtraceeEventHooks<'_, R> {
                     tracee: regs,
                     io: &mut io,
                 };
-                live.runtime.restart_original_syscall(regs);
+                live.runtime.restart_original_syscall(ptracer, regs);
                 Ok(0)
             }
             tracee_registry_rs::WaitStatusUpdate::Poke { value, pid } => {
@@ -757,7 +757,8 @@ impl<R: EventRuntime> PtraceeEventHooks for LivePtraceeEventHooks<'_, R> {
             &mut live.tracees,
             &mut live.ptrace_requests,
         );
-        live.runtime.chain_next_syscall(&mut state, &mut regs);
+        live.runtime
+            .chain_next_syscall(ptracer, &mut state, &mut regs);
     }
 
     fn poke_sysarg_result(&mut self, status: i32) {
