@@ -801,6 +801,16 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
             let Some(removed) = self.tracees.remove(*pid) else {
                 continue;
             };
+            // A freed ptracer releases its stopped ptracees: handle a pending
+            // proot event, then restart each one with its signal.
+            for &(pid, value, proot_event) in removed.restart_ptracees.iter() {
+                let signal = if proot_event {
+                    self.handle_tracee_event(pid, value)
+                } else {
+                    value
+                };
+                self.restart_tracee_live(pid, signal);
+            }
             if let Some(ptracer) = removed.wake_ptracer() {
                 if let Some(regs) = self.regs.get_mut(&ptracer) {
                     regs.poke_reg(Reg::Result, event_rs::port::ECHILD as i64 as u64);

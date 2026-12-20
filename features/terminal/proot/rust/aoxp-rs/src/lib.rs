@@ -399,7 +399,9 @@ pub fn push_array_of_xpointers(
         if array.xpointers[i].local.is_some() {
             array.xpointers[i].remote += address;
         }
-        if memory.is_32on64_mode() {
+        // The C branches on is_32on64_mode(), where word_t is 4 bytes on a
+        // 32-bit host too: the tracee word size decides.
+        if word == 4 {
             let bytes = (array.xpointers[i].remote as u32).to_ne_bytes();
             pod_array[i * word..i * word + 4].copy_from_slice(&bytes);
         } else {

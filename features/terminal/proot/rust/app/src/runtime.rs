@@ -47,6 +47,8 @@ pub struct ExtensionFlags {
 /// The architecture of the host this binary runs on.
 pub const HOST_ARCH: Arch = if cfg!(target_arch = "aarch64") {
     Arch::Arm64
+} else if cfg!(target_arch = "arm") {
+    Arch::ArmEabi
 } else {
     Arch::X86_64
 };
