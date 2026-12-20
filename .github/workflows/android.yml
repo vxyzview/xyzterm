@@ -145,13 +145,14 @@ jobs:
           cat > "$NOTES_FILE" <<'RELEASE_NOTES'
           ## xyzterm __VERSION__
 
-          ### Fixed
-          - Audit fixes across the app and the Rust proot engine: backup/restore validates archives before extracting them, never deletes through symlinks and refuses while shells are running; an unrelated settings file no longer wipes your settings; SSH profiles open while the terminal is already running; the home-directory SAF provider stays off unless enabled.
-          - Rust proot: seccomp stop ordering, the SIGSYS rewrite switch, register-buffer bounds, netlink route relay, statx fd emulation, non-UTF-8 path joins and Thumb trap rewinds.
+          ### Changed
+          - Faster shell: the default prompt no longer runs starship on every command (it still does when you bring your own starship config), and the one-time Debian setup batches its permission fixes and shows dpkg's progress.
+          - Rust proot: LTO release builds, O(1) syscall dispatch and a lazy scrollback search.
 
-          ### Added
-          - The Amber theme.
-          - A simpler first-run/setup flow.
+          ### Fixed
+          - Terminal: the device timezone without prompting, base users seeded before the guest runs, shell scripts surviving updates, a Debian PATH and a guest TMPDIR, starting in $HOME, and bind mount points for external storage.
+          - The Amber theme crashing the terminal on apply; notification colors tracking the theme; crash stack traces persisted to `crash.log`.
+          - Rust proot: audit findings across the syscall path, live loop, exit stage, port-switch, sysvipc, auxv, netlink and statx; canonicalized binding hosts; 39-bit-safe ARM64 PIC addresses; the loader now reports why it exits.
 
           ### Requirements and install
           - Android 8.0+ (`minSdk 26`), `arm64-v8a` or `armeabi-v7a`.

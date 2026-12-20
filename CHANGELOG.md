@@ -10,6 +10,33 @@ build needs an uninstall first (the APK's `versionCode` repeats it).
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-20
+
+Performance release: the shell answers faster and the first-run setup stops hiding its work.
+
+### Changed
+
+- **Faster prompt** - the default prompt is drawn by bash itself instead of running the starship
+  binary on every command. Starship still starts when you bring your own config
+  (`$STARSHIP_CONFIG` or `~/.config/starship.toml`).
+- **Faster first-run setup** - the one-time Debian setup fixes maintainer-script permissions with
+  one batched `chmod` instead of hundreds of execs, and streams dpkg's "Setting up ..." progress
+  instead of staying silent for a minute.
+- Session start reads `/etc/timezone` with a bash builtin instead of forking `cat`.
+- **Rust proot** - LTO release builds, O(1) syscall dispatch and a lazy scrollback search.
+
+### Fixed
+
+- Terminal: the device timezone is followed without prompting, the base users are seeded before
+  the guest runs, the shell scripts (`init` included) survive updates, the guest gets a Debian
+  `PATH` and its own `TMPDIR`, the session starts in `$HOME` when no directory is requested, and
+  external-storage bind mount points are created.
+- The Amber theme no longer crashes the terminal when applied; ongoing notifications recolor with
+  the theme; a crash persists its full stack trace to `crash.log`.
+- **Rust proot**: audit findings across the syscall path, the live loop, the exit stage,
+  port-switch, sysvipc, auxv, netlink-msg and statx; canonicalized binding hosts; 39-bit-safe
+  ARM64 PIC addresses; the loader now reports why it exits instead of dying silently.
+
 ## [1.0.1] - 2026-12-19
 
 Maintenance release: the fixes from a whole-repo audit, a new theme and a quieter setup flow.
@@ -62,6 +89,7 @@ The release that ships the Rust proot engine.
   replayed against the ported units.
 - The APK builds for both ABIs and is reproducible.
 
-[Unreleased]: https://github.com/vxyzview/xyzterm/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/vxyzview/xyzterm/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/vxyzview/xyzterm/releases/tag/v1.0.2
 [1.0.1]: https://github.com/vxyzview/xyzterm/releases/tag/v1.0.1
 [1.0.0]: https://github.com/vxyzview/xyzterm/releases/tag/v1.0.0

@@ -1,0 +1,6 @@
+xyzterm 1.0.2
+
+- Faster shell: the prompt no longer starts starship on every command (only with your own starship config)
+- Faster first-run Debian setup, with visible progress
+- Rust proot: LTO builds, O(1) syscall dispatch, lazy scrollback search
+- Terminal fixes: timezone, PATH, TMPDIR, shell scripts surviving updates, start in $HOME
