@@ -151,6 +151,10 @@ class UriWrapper : FileObject {
         }
 
     override suspend fun renameTo(string: String): Boolean {
+        // The name can come from another app's provider: a SAF provider
+        // resolves it as new File(parent, name), so a path segment would
+        // rename outside the picked folder.
+        if (!isSafeFileName(string)) return false
         return try {
             withContext(Dispatchers.IO) {
                 val ok = file.renameTo(string)
@@ -184,6 +188,8 @@ class UriWrapper : FileObject {
 
     override suspend fun createChild(createFile: Boolean, name: String): FileObject? =
         withContext(Dispatchers.IO) {
+            // See renameTo(): the name is a single path segment or nothing.
+            if (!isSafeFileName(name)) return@withContext null
             return@withContext if (createFile) {
                 file.createFile("application/octet-stream", name)?.let { UriWrapper(it) }
             } else {

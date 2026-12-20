@@ -240,8 +240,9 @@ impl RegBank {
                     Reg::Arg2 => Some(w(if i386 { 11 } else { 13 })),
                     Reg::Arg3 => Some(w(12)),
                     Reg::Arg4 => Some(w(if i386 { 13 } else { 7 })),
-                    Reg::Arg5 => Some(w(if i386 { 14 } else { 8 })),
-                    Reg::Arg6 => Some(w(if i386 { 4 } else { 9 })),
+                    // x86_64: arg5 is r8 (word 9), arg6 is r9 (word 8).
+                    Reg::Arg5 => Some(w(if i386 { 14 } else { 9 })),
+                    Reg::Arg6 => Some(w(if i386 { 4 } else { 8 })),
                     Reg::Result => Some(w(10)),
                     Reg::StackPointer => Some(w(19)),
                     Reg::InstrPointer => Some(w(16)),

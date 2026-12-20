@@ -77,6 +77,7 @@ impl SyscallHost for NoopRuntime {
 
 impl EventRuntime for NoopRuntime {
     fn check_architecture(&mut self, _tracees: &mut Tracees, _pid: i32) {}
+    fn restart_original_syscall(&mut self, _regs: syscall_rs::regs::TraceeRegs<'_>) {}
     fn child_attached(&mut self, _child: i32, _parent: i32, _clone_flags: Option<u64>) {}
     fn execve_done(&mut self, _pid: i32) {}
     fn tracee_freed(&mut self, _pid: i32) {}

@@ -53,11 +53,15 @@ object PathUtils {
                         }
 
                         isDownloadsDocument(it) -> {
-                            val fileName = getFilePath(context, it)
-                            if (fileName != null) {
-                                return "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$fileName"
+                            // The document's real location first: a display
+                            // name alone can name a different file (a backup
+                            // in Download/sub/ vs one in Download/).
+                            getDataColumn(context, it, null, null)?.let { path ->
+                                return path
                             }
-                            // If unable to get the file name, fall back to a default path
+                            // Without it, don't guess by name: the caller falls
+                            // back to the SAF wrapper, which reads the picked
+                            // document itself.
                             return "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/"
                         }
 
@@ -122,21 +126,5 @@ object PathUtils {
 
     private fun isMediaDocument(uri: Uri): Boolean {
         return "com.android.providers.media.documents" == uri.authority
-    }
-
-    private fun getFilePath(context: Context, uri: Uri): String? {
-        try {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val columnIndex = cursor.getColumnIndex("_display_name")
-                    if (columnIndex != -1) {
-                        return cursor.getString(columnIndex)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            // Log the exception or handle it as needed
-        }
-        return null
     }
 }

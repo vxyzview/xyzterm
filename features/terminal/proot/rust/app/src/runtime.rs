@@ -47,6 +47,8 @@ pub struct ExtensionFlags {
 /// The architecture of the host this binary runs on.
 pub const HOST_ARCH: Arch = if cfg!(target_arch = "aarch64") {
     Arch::Arm64
+} else if cfg!(target_arch = "arm") {
+    Arch::ArmEabi
 } else {
     Arch::X86_64
 };
@@ -524,6 +526,21 @@ impl StartupHooks for Runtime {
 }
 
 impl EventRuntime for Runtime {
+    fn restart_original_syscall(&mut self, regs: syscall_rs::regs::TraceeRegs<'_>) {
+        // restart_original_syscall(ptracer): chain the ORIGINAL syscall and its
+        // original arguments (syscall/chain.c).
+        let sysnum = regs.original_sysnum();
+        let args = [
+            regs.peek(true, syscall_rs::Reg::Arg1),
+            regs.peek(true, syscall_rs::Reg::Arg2),
+            regs.peek(true, syscall_rs::Reg::Arg3),
+            regs.peek(true, syscall_rs::Reg::Arg4),
+            regs.peek(true, syscall_rs::Reg::Arg5),
+            regs.peek(true, syscall_rs::Reg::Arg6),
+        ];
+        crate::chain_bridge::register_chained_syscall(&mut self.chain, sysnum, args);
+    }
+
     fn child_attached(&mut self, child: i32, parent: i32, clone_flags: Option<u64>) {
         // attach_child() gives the child a copy of its parent's fs and exe
         // (the C shares the exe string; execve(2) replaces it).  Called

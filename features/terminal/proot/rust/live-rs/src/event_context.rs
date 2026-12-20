@@ -58,6 +58,10 @@ pub trait EventRuntime: SyscallHost {
     fn note(&mut self, pid: i32, message: &str);
     /// `VERBOSE(tracee, level, message)`: informational, gated on the verbosity level.
     fn note_verbose(&mut self, _pid: i32, _level: i32, _message: &str) {}
+    /// `restart_original_syscall(ptracer)`: append the ptracer's original
+    /// syscall to its chain, so the `chain_next_syscall()` that follows
+    /// restarts it (the C's `ptrace/wait.c` `update_wait_status()`).
+    fn restart_original_syscall(&mut self, regs: syscall_rs::regs::TraceeRegs<'_>);
     /// The child lifecycle operations the runtime's syscall stages asked
     /// for (they run after the event handler, on the whole live state).
     fn take_child_requests(&mut self) -> Vec<ChildRequest> {
@@ -743,6 +747,7 @@ mod tests {
         fn check_architecture(&mut self, _tracees: &mut Tracees, pid: i32) {
             self.checked.push(pid);
         }
+        fn restart_original_syscall(&mut self, _regs: syscall_rs::regs::TraceeRegs<'_>) {}
         fn child_attached(&mut self, _child: i32, _parent: i32, _clone_flags: Option<u64>) {}
         fn execve_done(&mut self, _pid: i32) {}
         fn tracee_freed(&mut self, _pid: i32) {}

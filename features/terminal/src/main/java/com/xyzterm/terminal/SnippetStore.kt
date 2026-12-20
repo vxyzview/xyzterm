@@ -17,8 +17,16 @@ object SnippetStore {
      */
     fun expand(command: String, cwd: String?, clipboard: String?, date: Date = Date()): String {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(date)
-        return command.replace("\$CWD", cwd.orEmpty()).replace("\$CLIP", clipboard.orEmpty()).replace("\$DATE", stamp)
+        // $DATE first: a clipboard that itself contains "$DATE" must not be
+        // rewritten. Control characters are dropped from the substituted
+        // values: an embedded newline would run a second command without Enter.
+        return command
+            .replace("\$DATE", stamp)
+            .replace("\$CWD", withoutControls(cwd.orEmpty()))
+            .replace("\$CLIP", withoutControls(clipboard.orEmpty()))
     }
+
+    private fun withoutControls(value: String): String = value.filterNot { it.isISOControl() }
 
     /**
      * True when the expanded values contain nothing that could add or change shell syntax, so the snippet can run in

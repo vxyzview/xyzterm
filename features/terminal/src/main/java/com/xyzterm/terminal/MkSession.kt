@@ -36,6 +36,18 @@ object MkSession {
         return "${base.take(200)}_${id.hashCode().toUInt().toString(36)}"
     }
 
+    /** POSIX single-quoted words, joined for one `sh -c` string. */
+    internal fun sandboxCommandLine(vararg parts: String): String =
+        parts.joinToString(" ") { part -> "'" + part.replace("'", "'\\''") + "'" }
+
+    /**
+     * The `sh -c` string that runs [exe] with [args] through [sandbox]: two shells parse it (`sh` runs sandbox.sh,
+     * which hands `"$*"` to the guest shell), so the guest command line is quoted for the guest shell and the result
+     * quoted again for `sh` - it then arrives as one argument with its quoting intact.
+     */
+    internal fun launcherCommandLine(sandbox: String, exe: String, args: Array<String>): String =
+        sandboxCommandLine(sandbox, sandboxCommandLine(exe, *args))
+
     /** Everything the [TerminalSession] constructor needs, assembled off the main thread. */
     private class Prepared(
         val workingDir: String,
@@ -126,7 +138,8 @@ object MkSession {
                 args = command.args
                 command.exe
             } else {
-                args = mutableListOf(sandboxSH.absolutePath, command.exe, *command.args).toTypedArray<String>()
+                // Two shells parse this: see launcherCommandLine().
+                args = arrayOf(launcherCommandLine(sandboxSH.absolutePath, command.exe, command.args))
 
                 "/system/bin/sh"
             }

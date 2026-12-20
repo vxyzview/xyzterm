@@ -147,14 +147,16 @@ object TerminalBackup {
     fun backupDir(): File = localDir().child("backups")
 
     /** Tars the sandbox and user home into [targetFile]. Returns true on success. */
-    suspend fun create(targetFile: File): Boolean = sandboxMutex.withLock {
+    suspend fun create(targetFile: File, forceLight: Boolean = false): Boolean = sandboxMutex.withLock {
         // The authoritative check: the settings screen's guard races with a
         // session starting, and the service outlives the activity it checks.
-        if (SessionService.instance?.hasActiveWork() == true) return@withLock false
-        createUnlocked(targetFile)
+        // A light backup only reads home and settings, so it may run beside
+        // live sessions (see autoBackup()).
+        if (!forceLight && SessionService.instance?.hasActiveWork() == true) return@withLock false
+        createUnlocked(targetFile, forceLight)
     }
 
-    private suspend fun createUnlocked(targetFile: File): Boolean =
+    private suspend fun createUnlocked(targetFile: File, forceLight: Boolean): Boolean =
         withContext(Dispatchers.IO) {
             sandboxHomeDir().mkdirs()
             // Stage settings and keybindings inside the tar's working directory so
@@ -174,7 +176,7 @@ object TerminalBackup {
                 // the whole rootfs. Layout detection in restore() relies on the
                 // manifest file being inside the staged meta directory.
                 val sources =
-                    if (Settings.backup_mode == "light") {
+                    if (forceLight || Settings.backup_mode == "light") {
                         val packages = ShellUtils.runSandbox("dpkg-query", "-W", timeoutSeconds = 30)
                         File(metaDir, "installed-packages.txt")
                             .writeText(
@@ -218,7 +220,7 @@ object TerminalBackup {
             }
         }
 
-    /** Backs up the sandbox to a timestamped file in [backupDir], keeping the newest [KEEP]. */
+    /** Backs up the sandbox to a timestamped file in [backupDir], keeping the newest [KEEP] of each kind. */
     suspend fun autoBackup(): Boolean {
         val phrase =
             when (val state = AutoBackupPassphrase.getState()) {
@@ -230,16 +232,20 @@ object TerminalBackup {
             }
         val dir = backupDir()
         dir.mkdirs()
+        // Live sessions keep the sandbox busy for days, so a full backup would
+        // never run: back up home and settings only while they are (and in
+        // light mode, as configured). The name and pruning follow the archive
+        // that is really written, not just the session state.
+        val activeSessions = SessionService.instance?.hasActiveWork() == true
+        val light = activeSessions || Settings.backup_mode == "light"
         // tar writes a .part and encryption writes a second full copy, so peak
-        // usage is roughly three archives. Refuse before creating a truncated one.
+        // usage is roughly three archives. Refuse before creating a truncated
+        // one; a full archive is no yardstick for a light one.
         val typicalArchive =
-            dir.listFiles { f ->
-                    f.name.startsWith("terminal-backup-") &&
-                        (f.name.endsWith(".tar.gz") || f.name.endsWith(".tar.gz.enc"))
-                }
-                ?.maxOfOrNull { it.length() } ?: (100L * 1024 * 1024)
+            dir.listFiles { f -> isArchiveName(f.name) && isLightName(f.name) == light }?.maxOfOrNull { it.length() }
+                ?: if (light) (10L * 1024 * 1024) else (100L * 1024 * 1024)
         if (dir.usableSpace < typicalArchive * 3) return false
-        val suffix = if (phrase == null) ".tar.gz" else ".tar.gz.enc"
+        val suffix = (if (light) ".light" else "") + if (phrase == null) ".tar.gz" else ".tar.gz.enc"
         // Keep the timestamp so pruning still keeps the newest KEEP archives;
         // the UUID makes concurrent/same-millisecond runs non-colliding.
         val unique = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
@@ -247,7 +253,13 @@ object TerminalBackup {
         // Write to a temp name first so an interrupted run never leaves a
         // truncated archive that a later restore would choke on.
         val partial = File(dir, "${target.name}.part")
-        if (!create(partial)) {
+        if (!create(partial, forceLight = light)) {
+            partial.delete()
+            return false
+        }
+        // A session may have started while tar ran (create()'s check is one
+        // moment in time): a full archive of a tree being written is torn.
+        if (!light && SessionService.instance?.hasActiveWork() == true) {
             partial.delete()
             return false
         }
@@ -264,14 +276,23 @@ object TerminalBackup {
             return false
         }
         partial.delete()
-        dir.listFiles { f ->
-                f.name.startsWith("terminal-backup-") && (f.name.endsWith(".tar.gz") || f.name.endsWith(".tar.gz.enc"))
-            }
+        prune(dir, light)
+        copyToSafFolder(target)
+        return true
+    }
+
+    /** `.light.` marks a home-only archive, so pruning one kind never deletes the other. */
+    private fun isLightName(name: String): Boolean = name.contains(".light.")
+
+    private fun isArchiveName(name: String): Boolean =
+        name.startsWith("terminal-backup-") && (name.endsWith(".tar.gz") || name.endsWith(".tar.gz.enc"))
+
+    /** Keeps the newest [KEEP] archives of the same kind as the one just written. */
+    private fun prune(dir: File, light: Boolean) {
+        dir.listFiles { f -> isArchiveName(f.name) && isLightName(f.name) == light }
             ?.sortedByDescending { it.lastModified() }
             ?.drop(KEEP)
             ?.forEach { it.delete() }
-        copyToSafFolder(target)
-        return true
     }
 
     /** Mirrors auto-backups into a user-picked SAF folder, which survives uninstall and clear-data. */
@@ -286,9 +307,10 @@ object TerminalBackup {
             val output = context.contentResolver.openOutputStream(document.uri) ?: error("cannot open SAF output")
             output.use { archive.inputStream().use { input -> input.copyTo(it) } }
             check(document.length() == archive.length()) { "SAF copy size mismatch" }
+            val light = isLightName(archive.name)
             tree
                 .listFiles()
-                .filter { it.name?.startsWith("terminal-backup-") == true }
+                .filter { it.name?.let { name -> isArchiveName(name) && isLightName(name) == light } == true }
                 .sortedByDescending { it.lastModified() }
                 .drop(KEEP)
                 .forEach { it.delete() }
@@ -429,6 +451,12 @@ object TerminalBackup {
                         ?.let { File(it, "keybindings.json") }
                         ?.takeIf { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
                         ?.readText()
+                // A session may have started while the archive was extracted
+                // (restore()'s check is one moment in time): swapping the
+                // rootfs under a live shell strands it on deleted files.
+                if (SessionService.instance?.hasActiveWork() == true) {
+                    return@withContext "sessions are running"
+                }
                 // A V1 archive is itself a rootfs, so it can legitimately contain both
                 // /sandbox and /home. `bin/bash` at the archive root settles the case.
                 val isRootfsAtRoot = File(staging, "bin/bash").isFile

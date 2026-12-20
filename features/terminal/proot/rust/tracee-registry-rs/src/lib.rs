@@ -379,6 +379,9 @@ impl Tracees {
     pub fn remove(&mut self, pid: i32) -> Option<RemovedTracee> {
         let index = self.entries.iter().position(|tracee| tracee.pid == pid)?;
         let removed = self.entries.remove(index);
+        // Released ptracees the caller must restart: (pid, event value,
+        // whether the event is proot's to handle first).
+        let mut restart_ptracees = Vec::new();
 
         for tracee in &mut self.entries {
             // Its children are now orphan.
@@ -388,9 +391,17 @@ impl Tracees {
 
             // Its tracees are now free.
             if tracee.ptracer == Some(pid) {
-                // The C restarts the ptracee with its pending event before
-                // the bzero; the registry only has the state, the runtime
-                // does the restart (it keeps the tracee's event state).
+                // The C handles a pending proot event then restarts the
+                // ptracee with the event's signal; a pending ptracer event is
+                // restarted with event4.proot.value, as the C (mis)reads it.
+                // A zombie has no live process to restart.
+                if !tracee.is_zombie {
+                    if tracee.proot_event_pending {
+                        restart_ptracees.push((tracee.pid, tracee.proot_event_value, true));
+                    } else if tracee.ptracer_event_pending {
+                        restart_ptracees.push((tracee.pid, tracee.proot_event_value, false));
+                    }
+                }
                 tracee.ptracer = None;
                 tracee.proot_event_pending = false;
                 tracee.proot_event_value = 0;
@@ -412,6 +423,7 @@ impl Tracees {
                 removed,
                 zombie: None,
                 wake_ptracer: false,
+                restart_ptracees,
             });
         };
 
@@ -441,6 +453,7 @@ impl Tracees {
                 removed,
                 zombie: Some(zombie),
                 wake_ptracer: false,
+                restart_ptracees,
             });
         }
 
@@ -454,6 +467,7 @@ impl Tracees {
                     removed,
                     zombie: None,
                     wake_ptracer: true,
+                    restart_ptracees,
                 });
             }
         }
@@ -462,6 +476,7 @@ impl Tracees {
             removed,
             zombie: None,
             wake_ptracer: false,
+            restart_ptracees,
         })
     }
 
@@ -648,6 +663,10 @@ pub struct RemovedTracee {
     /// The ptracer is waiting and has no ptracee left: its wait(2) must be
     /// answered `-ECHILD` and it must be restarted.
     pub wake_ptracer: bool,
+    /// Ptracees released from the removed ptracer: `(pid, event value,
+    /// whether handle_tracee_event() runs first)`. The runtime restarts them,
+    /// as the C's remove_tracee() does.
+    pub restart_ptracees: Vec<(i32, i32, bool)>,
 }
 
 /// `WIFEXITED(status)`.
@@ -842,6 +861,27 @@ mod tests {
         // restarts it.
         assert_eq!(removed.wake_ptracer(), Some(1));
         assert_eq!(tracees.get_tracee(None, 1, false).unwrap().wait_pid, 0);
+    }
+
+    #[test]
+    fn a_freed_ptracer_releases_its_stopped_ptracees() {
+        let mut tracees = Tracees::new();
+        tracees.new_tracee(1);
+        let ptracee = tracees.new_tracee(2);
+        ptracee.ptracer = Some(1);
+        ptracee.proot_event_pending = true;
+        ptracee.proot_event_value = 5;
+        let zombie = tracees.new_tracee(3);
+        zombie.ptracer = Some(1);
+        zombie.ptracer_event_pending = true;
+        zombie.is_zombie = true;
+
+        let removed = tracees.remove(1).unwrap();
+        // The stopped ptracee is restarted with its pending event handled
+        // first; a zombie has no live process to restart.
+        assert_eq!(removed.restart_ptracees, vec![(2, 5, true)]);
+        assert_eq!(tracees.get_tracee(None, 2, false).unwrap().ptracer, None);
+        assert_eq!(tracees.get_tracee(None, 3, false).unwrap().ptracer, None);
     }
 
     #[test]
