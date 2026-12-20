@@ -394,10 +394,13 @@ impl Tracees {
                 // The C handles a pending proot event then restarts the
                 // ptracee with the event's signal; a pending ptracer event is
                 // restarted with event4.proot.value, as the C (mis)reads it.
-                if tracee.proot_event_pending {
-                    restart_ptracees.push((tracee.pid, tracee.proot_event_value, true));
-                } else if tracee.ptracer_event_pending {
-                    restart_ptracees.push((tracee.pid, tracee.proot_event_value, false));
+                // A zombie has no live process to restart.
+                if !tracee.is_zombie {
+                    if tracee.proot_event_pending {
+                        restart_ptracees.push((tracee.pid, tracee.proot_event_value, true));
+                    } else if tracee.ptracer_event_pending {
+                        restart_ptracees.push((tracee.pid, tracee.proot_event_value, false));
+                    }
                 }
                 tracee.ptracer = None;
                 tracee.proot_event_pending = false;
@@ -858,6 +861,27 @@ mod tests {
         // restarts it.
         assert_eq!(removed.wake_ptracer(), Some(1));
         assert_eq!(tracees.get_tracee(None, 1, false).unwrap().wait_pid, 0);
+    }
+
+    #[test]
+    fn a_freed_ptracer_releases_its_stopped_ptracees() {
+        let mut tracees = Tracees::new();
+        tracees.new_tracee(1);
+        let ptracee = tracees.new_tracee(2);
+        ptracee.ptracer = Some(1);
+        ptracee.proot_event_pending = true;
+        ptracee.proot_event_value = 5;
+        let zombie = tracees.new_tracee(3);
+        zombie.ptracer = Some(1);
+        zombie.ptracer_event_pending = true;
+        zombie.is_zombie = true;
+
+        let removed = tracees.remove(1).unwrap();
+        // The stopped ptracee is restarted with its pending event handled
+        // first; a zombie has no live process to restart.
+        assert_eq!(removed.restart_ptracees, vec![(2, 5, true)]);
+        assert_eq!(tracees.get_tracee(None, 2, false).unwrap().ptracer, None);
+        assert_eq!(tracees.get_tracee(None, 3, false).unwrap().ptracer, None);
     }
 
     #[test]
