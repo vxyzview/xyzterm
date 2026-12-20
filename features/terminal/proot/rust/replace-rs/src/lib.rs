@@ -227,16 +227,18 @@ pub fn strerror(errnum: i32) -> String {
 /// the C's ERANGE saturation.
 pub fn strtoll(string: &[u8], base: u32) -> (i64, usize) {
     let (magnitude, consumed, negative) = parse_number(string, base);
-    let mut value = magnitude as i128;
-    if negative {
-        value = -value;
-    }
-    if value > i64::MAX as i128 {
-        (i64::MAX, consumed)
-    } else if value < i64::MIN as i128 {
-        (i64::MIN, consumed)
+    // Compare on the unsigned magnitude: `magnitude as i128` wraps for a
+    // saturated u128 and would flip the sign.
+    let limit = if negative {
+        1u128 << 63
     } else {
-        (value as i64, consumed)
+        i64::MAX as u128
+    };
+    if magnitude > limit {
+        (if negative { i64::MIN } else { i64::MAX }, consumed)
+    } else {
+        let value = magnitude as i128;
+        ((if negative { -value } else { value }) as i64, consumed)
     }
 }
 
@@ -721,6 +723,12 @@ mod tests {
         assert_eq!(strtoll(b"0x1f", 0), (31, 4));
         assert_eq!(strtoll(b"017", 0), (15, 3));
         assert_eq!(strtoll(b"99999999999999999999999", 10), (i64::MAX, 23));
+        // A magnitude past i128 keeps its sign: it used to wrap to -1.
+        assert_eq!(
+            strtoll(b"-999999999999999999999999999999999999999", 10).0,
+            i64::MIN
+        );
+        assert_eq!(strtoll(b"-9223372036854775808", 10), (i64::MIN, 20));
         assert_eq!(strtoll(b"abc", 10), (0, 0));
     }
 
