@@ -144,7 +144,9 @@ impl PtraceHooks for LivePtraceHooks {
     }
 
     fn peek_word(&mut self, address: u64) -> Result<u64, i32> {
-        // errno is cleared first, as the C's peek_word().
+        // errno is cleared first, as the C's peek_word(): a legit -1 word
+        // must not be taken for a failure because of a stale errno.
+        crate::clear_errno();
         let result = ptrace(
             ptrace_rs::request::PEEKDATA as u32,
             self.tracee.pid,
@@ -172,6 +174,8 @@ impl PtraceHooks for LivePtraceHooks {
     }
 
     fn raw_ptrace_peek(&mut self, request: u64, pid: i64, address: u64) -> Result<u64, i32> {
+        // Same errno discipline as peek_word(): clear it before the call.
+        crate::clear_errno();
         let result = ptrace(
             request as u32,
             pid as i32,

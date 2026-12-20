@@ -291,12 +291,18 @@ fn libc_errno() -> i32 {
     std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
 }
 
+/// Clears this thread's errno, so a successful call that returns -1 can be
+/// told from a failure.
+pub(crate) fn clear_errno() {
+    // SAFETY: writing the thread-local errno is always sound.
+    unsafe { *errno_cell() = 0 };
+}
+
 /// `ptrace(PTRACE_PEEKDATA, pid, address)`: the tracee's word at `address`,
 /// or -errno.
 pub fn peek_word(pid: i32, address: u64) -> Result<u64, i32> {
     // Clear errno so a legit -1 word isn't taken for a failure.
-    // SAFETY: writing the thread-local errno is always sound.
-    unsafe { *errno_cell() = 0 };
+    clear_errno();
     let word = ptrace(
         ptrace_rs::request::PEEKDATA as u32,
         pid,
