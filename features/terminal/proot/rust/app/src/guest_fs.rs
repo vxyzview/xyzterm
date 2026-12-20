@@ -359,6 +359,15 @@ impl GuestFs {
         self.bindings.borrow_mut().free_host_only_bindings();
     }
 
+    /// `insort_host_only_binding(tracee, bindings, host_path, guest_path)`:
+    /// a binding only the host side reaches, the old root a pivot_root(".",
+    /// ".") stacked over the new one.
+    pub fn insort_host_only_binding(&mut self, host_path: &[u8], guest_path: &[u8]) {
+        self.bindings
+            .borrow_mut()
+            .insort_host_only_binding(host_path, guest_path);
+    }
+
     /// `unshare_fs(tracee, new_mount_ns)` (`tracee/tracee.c:1020`): stop
     /// sharing the name-space with the tracees a `clone(CLONE_FS)` shared it
     /// with. The port keeps one name-space per tracee (a fork copies it), so

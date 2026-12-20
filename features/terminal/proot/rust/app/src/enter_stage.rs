@@ -250,6 +250,55 @@ impl EnterStage<'_> {
         self.fs.free_binding(binding);
     }
 
+    /// `emulate_pivot_root()`: switch the root binding to the new root and
+    /// re-expose the previous root at `put_old`, so that sandbox helpers like
+    /// bubblewrap can keep accessing the prior file-system through the agreed
+    /// "oldroot" path. The planning is in fix-symlink-size-rs; this applies
+    /// its plan to the live binding tree.
+    fn emulate_pivot_root(&mut self, new_root_user: &[u8], put_old_user: &[u8]) {
+        let cwd = self.fs.cwd.clone();
+        let bindings: Vec<fix_symlink_size_rs::Binding> = self
+            .fs
+            .bindings
+            .borrow()
+            .entries(binding_rs::Side::Guest)
+            .iter()
+            .map(|binding| fix_symlink_size_rs::Binding {
+                host_path: binding.host.path.clone(),
+                guest_path: binding.guest.path.clone(),
+            })
+            .collect();
+
+        // The first two translations do not depend on each other: run them
+        // before the planning so that only the put_old one borrows the
+        // name-space (it needs the base path the plan computes).
+        let pid = self.pid;
+        let new_root_host =
+            self.fs
+                .translate_path(pid, -100 /* AT_FDCWD */, new_root_user, true);
+        let new_root_guest = self.fs.guest_canonicalize(pid, new_root_user);
+        let fs = &mut *self.fs;
+        let plan = fix_symlink_size_rs::emulate_pivot_root(
+            new_root_user,
+            put_old_user,
+            &cwd,
+            &bindings,
+            |_| new_root_host.clone(),
+            |_| new_root_guest.clone(),
+            |path, base| {
+                let user_path = String::from_utf8_lossy(path).into_owned();
+                let mut guest_path = String::from_utf8_lossy(base).into_owned();
+                let mut host = fs.host(pid);
+                path_canon_rs::canonicalize(&mut host, &user_path, true, &mut guest_path, 0)
+                    .map(|()| guest_path.into_bytes())
+            },
+        );
+        let Some(plan) = plan else {
+            return;
+        };
+        apply_pivot_root_plan(fs, &plan);
+    }
+
     /// `alloc_mem(tracee, size)`: a block below the stack pointer, which is
     /// lowered (0 on error, as the C).
     fn alloc(&mut self, size: usize) -> u64 {
@@ -305,6 +354,48 @@ impl EnterStage<'_> {
             &mut *self.chain,
             path,
         )
+    }
+}
+
+/// Applies a [`fix_symlink_size_rs::PivotRootPlan`] to the live name-space:
+/// the second half of the C's `emulate_pivot_root()`, where it mutates the
+/// binding lists.
+fn apply_pivot_root_plan(fs: &mut GuestFs, plan: &fix_symlink_size_rs::PivotRootPlan) {
+    // free_binding(tracee, root_binding); insort_binding3(new_root, "/")
+    if let Some(index) = fs.get_guest_binding(b"/") {
+        fs.free_binding(index);
+    }
+    fs.insort_binding3(&plan.new_root_host, b"/");
+    if let Some(put_old_after) = &plan.put_old_after {
+        fs.insort_binding3(&plan.old_root_host, put_old_after);
+    } else if plan.stack_old_root {
+        // The old root is stacked over the new one: the guest reaches it
+        // through its descriptors only, until it unmounts "/".
+        fs.free_host_only_bindings();
+        fs.insort_host_only_binding(&plan.old_root_host, b"/");
+    }
+    if let Some(rebased_cwd) = &plan.rebased_cwd {
+        fs.cwd = rebased_cwd.clone();
+        fs.covered_cwd = None;
+    }
+    for action in &plan.actions {
+        match action {
+            fix_symlink_size_rs::BindingAction::Insert {
+                host_path,
+                guest_path,
+            } => {
+                fs.insort_binding3(host_path, guest_path);
+            }
+            // The C frees the binding the plan snapshotted; the guest path
+            // identifies it, unless an earlier insert replaced it.
+            fix_symlink_size_rs::BindingAction::Remove { guest_path } => {
+                if let Some(index) = fs.get_guest_binding(guest_path)
+                    && fs.binding_guest_path(index) == *guest_path
+                {
+                    fs.free_binding(index);
+                }
+            }
+        }
     }
 }
 
@@ -734,6 +825,17 @@ impl EnterHost for EnterStage<'_> {
             return;
         };
         self.emulate_umount(&target_user);
+    }
+
+    fn apply_emulated_pivot_root(&mut self) {
+        // get_sysarg_path(tracee, new_root_user, SYSARG_1), SYSARG_2.
+        let Ok(new_root_user) = self.get_sysarg_path(Reg::Arg1) else {
+            return;
+        };
+        let Ok(put_old_user) = self.get_sysarg_path(Reg::Arg2) else {
+            return;
+        };
+        self.emulate_pivot_root(&new_root_user, &put_old_user);
     }
 
     fn bind_mount_emulated(&self) -> bool {
@@ -1900,6 +2002,82 @@ pub fn translate(stage: &mut EnterStage<'_>) -> i32 {
 mod tests {
     use super::*;
     use aoxp_rs::MemoryImage;
+
+    /// A pivot_root: the root binding moves to the new root, the old root is
+    /// re-exposed at put_old, the bindings below the new root are rebased and
+    /// the working directory follows.
+    #[test]
+    fn a_pivot_root_plan_moves_the_root_and_its_bindings() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let dir = std::env::temp_dir().join(format!("proot-pivot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (old_root, new_root, usr) = (dir.join("old"), dir.join("new"), dir.join("usr"));
+        for path in [&old_root, &new_root, &usr] {
+            std::fs::create_dir_all(path).unwrap();
+        }
+        let bytes = |path: &std::path::Path| path.as_os_str().as_bytes().to_vec();
+        let (old, new, usr) = (bytes(&old_root), bytes(&new_root), bytes(&usr));
+
+        let mut fs = GuestFs::initialize(
+            1,
+            &[(
+                String::from_utf8(old.clone()).unwrap(),
+                Some(String::from("/")),
+            )],
+            b"/new/sub",
+        );
+        fs.insort_binding3(&usr, b"/new/usr");
+
+        let bindings: Vec<fix_symlink_size_rs::Binding> = fs
+            .bindings
+            .borrow()
+            .entries(binding_rs::Side::Guest)
+            .iter()
+            .map(|binding| fix_symlink_size_rs::Binding {
+                host_path: binding.host.path.clone(),
+                guest_path: binding.guest.path.clone(),
+            })
+            .collect();
+        let plan = fix_symlink_size_rs::emulate_pivot_root(
+            b"/new",
+            b"/new/oldroot",
+            b"/new/sub",
+            &bindings,
+            |_| Ok(new.clone()),
+            |_| Ok(b"/new".to_vec()),
+            |path, base| {
+                let mut joined = base.to_vec();
+                if joined != b"/" {
+                    joined.push(b'/');
+                }
+                joined.extend_from_slice(path.strip_prefix(b"/").unwrap_or(path));
+                Ok(joined)
+            },
+        )
+        .unwrap();
+
+        apply_pivot_root_plan(&mut fs, &plan);
+
+        // The old root is now the root, and the previous one sits at put_old.
+        assert_eq!(fs.root(), new);
+        let oldroot = fs.get_guest_binding(b"/oldroot").unwrap();
+        assert_eq!(fs.bindings.borrow().binding_at(oldroot).host.path, old);
+        // "/new/usr" moved with the pivot, the stale one is gone.
+        let rebased = fs.get_guest_binding(b"/usr").unwrap();
+        assert_eq!(fs.bindings.borrow().binding_at(rebased).host.path, usr);
+        assert!(
+            !fs.bindings
+                .borrow()
+                .entries(binding_rs::Side::Guest)
+                .iter()
+                .any(|binding| binding.guest.path == b"/new/usr")
+        );
+        // The working directory followed the new root.
+        assert_eq!(fs.cwd, b"/sub".to_vec());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A NUL-terminated string at `address`.
     fn put_string(image: &MemoryImage, address: u64, string: &[u8]) {
