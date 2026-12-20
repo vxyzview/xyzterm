@@ -490,8 +490,21 @@ private fun ColumnScope.TerminalView(
                 .also { view ->
                     // Session creation performs disk I/O (tmp dir cleanup, sandbox
                     // build, setup scripts) — run it off the main thread and attach
-                    // the finished session to this view when it lands.
-                    scope.launch { view.attachOrCreateSession(scope, client, terminalActivity) }
+                    // the finished session to this view when it lands. It can fail
+                    // (missing asset, unwritable tmp dir): log, never crash.
+                    scope.launch {
+                        try {
+                            view.attachOrCreateSession(scope, client, terminalActivity)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.e(
+                                "TerminalScreen",
+                                "Failed to create the terminal session",
+                                e,
+                            )
+                        }
+                    }
                 }
         },
         modifier = Modifier.fillMaxWidth().weight(1f).semantics { contentDescription = terminalOutputLabel },

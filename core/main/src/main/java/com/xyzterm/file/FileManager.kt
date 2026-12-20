@@ -145,15 +145,21 @@ class FileManager(private val activity: ComponentActivity) {
                     if (uri != null) {
                         DefaultScope.launch(Dispatchers.IO) {
                             try {
-                                activity.contentResolver.openInputStream(file.toUri()).use { inputStream ->
-                                    activity.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                                        inputStream?.copyTo(outputStream)
-                                        callback(true)
-                                    } ?: callback(false)
-                                }
+                                val saved =
+                                    activity.contentResolver.openInputStream(file.toUri()).use { inputStream ->
+                                        activity.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                                            if (inputStream == null) {
+                                                false
+                                            } else {
+                                                inputStream.copyTo(outputStream)
+                                                true
+                                            }
+                                        } ?: false
+                                    }
+                                withContext(Dispatchers.Main) { callback(saved) }
                             } catch (e: Exception) {
                                 e.printStackTrace()
-                                callback(false)
+                                withContext(Dispatchers.Main) { callback(false) }
                             }
                         }
                     } else {

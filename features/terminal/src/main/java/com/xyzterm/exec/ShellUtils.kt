@@ -45,7 +45,13 @@ object ShellUtils {
                 false
             }
 
-        if (timedOut) process.destroyForcibly()
+        if (timedOut) {
+            process.destroyForcibly()
+            // A surviving grandchild can keep the pipe open: close our end so
+            // the readers see EOF/IOException instead of blocking forever.
+            runCatching { process.inputStream.close() }
+            runCatching { process.errorStream.close() }
+        }
 
         val joinMs = (timeoutSeconds ?: 0) * 1000 // join(0) = wait forever
         outputThread.join(joinMs)

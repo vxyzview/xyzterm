@@ -58,6 +58,7 @@ pub struct StatxTimestamp {
 pub struct Statx {
     pub stx_mask: u32,
     pub stx_blksize: u32,
+    pub stx_attributes: u64,
     pub stx_nlink: u32,
     pub stx_uid: u32,
     pub stx_gid: u32,
@@ -65,6 +66,7 @@ pub struct Statx {
     pub stx_ino: u64,
     pub stx_size: u64,
     pub stx_blocks: u64,
+    pub stx_attributes_mask: u64,
     pub stx_atime: StatxTimestamp,
     pub stx_btime: StatxTimestamp,
     pub stx_ctime: StatxTimestamp,
@@ -73,6 +75,9 @@ pub struct Statx {
     pub stx_rdev_minor: u32,
     pub stx_dev_major: u32,
     pub stx_dev_minor: u32,
+    pub stx_mnt_id: u64,
+    pub stx_dio_mem_align: u32,
+    pub stx_dio_offset_align: u32,
 }
 
 /// `struct stat` (`sys/stat.h`), the fields statx.c reads.
@@ -496,6 +501,7 @@ pub fn decode_statx(data: &[u8]) -> Statx {
         Statx {
             stx_mask: raw.stx_mask,
             stx_blksize: raw.stx_blksize,
+            stx_attributes: raw.stx_attributes,
             stx_nlink: raw.stx_nlink,
             stx_uid: raw.stx_uid,
             stx_gid: raw.stx_gid,
@@ -523,6 +529,9 @@ pub fn decode_statx(data: &[u8]) -> Statx {
             stx_rdev_minor: raw.stx_rdev_minor,
             stx_dev_major: raw.stx_dev_major,
             stx_dev_minor: raw.stx_dev_minor,
+            stx_mnt_id: raw.stx_mnt_id,
+            stx_dio_mem_align: raw.stx_dio_mem_align,
+            stx_dio_offset_align: raw.stx_dio_offset_align,
         }
     }
 }
@@ -532,7 +541,7 @@ pub fn encode_statx(statx: &Statx) -> Vec<u8> {
     let raw = RawStatx {
         stx_mask: statx.stx_mask,
         stx_blksize: statx.stx_blksize,
-        stx_attributes: 0,
+        stx_attributes: statx.stx_attributes,
         stx_nlink: statx.stx_nlink,
         stx_uid: statx.stx_uid,
         stx_gid: statx.stx_gid,
@@ -541,7 +550,7 @@ pub fn encode_statx(statx: &Statx) -> Vec<u8> {
         stx_ino: statx.stx_ino,
         stx_size: statx.stx_size,
         stx_blocks: statx.stx_blocks,
-        stx_attributes_mask: 0,
+        stx_attributes_mask: statx.stx_attributes_mask,
         stx_atime: RawTimestamp {
             tv_sec: statx.stx_atime.tv_sec,
             tv_nsec: statx.stx_atime.tv_nsec,
@@ -566,9 +575,9 @@ pub fn encode_statx(statx: &Statx) -> Vec<u8> {
         stx_rdev_minor: statx.stx_rdev_minor,
         stx_dev_major: statx.stx_dev_major,
         stx_dev_minor: statx.stx_dev_minor,
-        stx_mnt_id: 0,
-        stx_dio_mem_align: 0,
-        stx_dio_offset_align: 0,
+        stx_mnt_id: statx.stx_mnt_id,
+        stx_dio_mem_align: statx.stx_dio_mem_align,
+        stx_dio_offset_align: statx.stx_dio_offset_align,
         __spare3: [0; 12],
     };
     let mut bytes = vec![0u8; std::mem::size_of::<RawStatx>()];

@@ -115,6 +115,7 @@ fun LanguageScreen(modifier: Modifier = Modifier) {
                         startWidget = {
                             RadioButton(
                                 selected = selectedLocaleInfo == localeInfo,
+                                enabled = localeInfo.isInstalled,
                                 onClick = { setAppLanguage(localeInfo.locale, currentLocale) },
                             )
                         },

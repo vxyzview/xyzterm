@@ -1624,7 +1624,14 @@ pub fn fake_id0_callback(
             handle_sysenter_end(tracee, host, config, userland)
         }
 
-        ExtensionEvent::SyscallChainedExit | ExtensionEvent::SyscallExitEnd => {
+        // The C compiles the chained-exit case only under USERLAND.
+        ExtensionEvent::SyscallChainedExit if userland => {
+            let Some(config) = config.as_mut() else {
+                return 0;
+            };
+            handle_sysexit_end(tracee, host, config, userland)
+        }
+        ExtensionEvent::SyscallExitEnd => {
             let Some(config) = config.as_mut() else {
                 return 0;
             };
@@ -1671,8 +1678,10 @@ pub fn fake_id0_callback(
             let Some(config) = config.as_ref() else {
                 return 0;
             };
-            fake_id0_handle_statx_syscall(tracee, host, config, state)
+            fake_id0_handle_statx_syscall(tracee, host, config, state, userland)
         }
+        // The chained exit without USERLAND: not compiled in the C either.
+        ExtensionEvent::SyscallChainedExit => 0,
     }
 }
 

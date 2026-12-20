@@ -83,11 +83,16 @@ class SessionService : Service() {
             activity: Terminal,
         ): SessionInfo = sessionCreationMutex.withLock {
             val existing = sessionList.toSet()
+            val base = strings.default_session_numbered.getString()
             var index = 1
-            var name: String
-            do {
-                name = strings.default_session_numbered.getString().format(index++)
-            } while (name in existing)
+            var name = base.format(index)
+            while (name in existing) {
+                index++
+                val formatted = base.format(index)
+                // A translation without the placeholder never changes: number
+                // it here so the loop always makes progress.
+                name = if (formatted == base.format(index - 1)) "$base $index" else formatted
+            }
             createSessionLocked(name, client, activity, null)
         }
 

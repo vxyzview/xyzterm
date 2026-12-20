@@ -234,9 +234,10 @@ pub fn fake_id0_handle_statx_syscall(
     host: &mut dyn Host,
     config: &Config,
     state: &mut StatxState,
+    userland: bool,
 ) -> i32 {
-    // Report what the meta file says, as stat(2) does.
-    if tracee.belongs_to_guestfs(&state.host_path) {
+    // Report what the meta file says, as stat(2) does (#ifdef USERLAND).
+    if userland && tracee.belongs_to_guestfs(&state.host_path) {
         if let Ok(meta_path) = get_meta_path(&state.host_path) {
             if path_exists(host, &meta_path) == 0 {
                 let (mode, uid, gid) = read_meta_file(host, &meta_path, config);
@@ -504,7 +505,7 @@ mod tests {
             updated_stats: false,
         };
         assert_eq!(
-            fake_id0_handle_statx_syscall(&mut tracee, &mut host, &config(), &mut state),
+            fake_id0_handle_statx_syscall(&mut tracee, &mut host, &config(), &mut state, true),
             0
         );
         assert!(state.updated_stats);
@@ -530,7 +531,7 @@ mod tests {
             updated_stats: false,
         };
         assert_eq!(
-            fake_id0_handle_statx_syscall(&mut tracee, &mut host, &config(), &mut state),
+            fake_id0_handle_statx_syscall(&mut tracee, &mut host, &config(), &mut state, false),
             0
         );
         assert_eq!((state.statx_buf.stx_uid, state.statx_buf.stx_gid), (5, 6));
@@ -552,7 +553,7 @@ mod tests {
             updated_stats: false,
         };
         assert_eq!(
-            fake_id0_handle_statx_syscall(&mut tracee, &mut host, &config(), &mut state),
+            fake_id0_handle_statx_syscall(&mut tracee, &mut host, &config(), &mut state, false),
             0
         );
         assert_eq!(state.statx_buf.stx_uid, 2000);
@@ -577,7 +578,7 @@ mod tests {
             updated_stats: false,
         };
         assert_eq!(
-            fake_id0_handle_statx_syscall(&mut tracee, &mut host, &config(), &mut state),
+            fake_id0_handle_statx_syscall(&mut tracee, &mut host, &config(), &mut state, false),
             0
         );
         assert_eq!(state.statx_buf.stx_uid, 5);

@@ -140,7 +140,8 @@ class FileWrapper(var file: File) : FileObject {
 
     override suspend fun renameTo(string: String): Boolean =
         withContext(Dispatchers.IO) {
-            val newFile = file.childSafe(string)
+            // A sibling of the file, not a child of it.
+            val newFile = file.parentFile?.childSafe(string) ?: return@withContext false
             val ok = file.renameTo(newFile)
             if (ok) this@FileWrapper.file = newFile
             ok

@@ -96,8 +96,11 @@ fun SingleInputDialog(
                     keyboardActions =
                         KeyboardActions(
                             onDone = {
-                                onConfirm()
-                                onFinish()
+                                // The confirm button's guards apply to the IME too.
+                                if (confirmEnabled && errorMessage == null) {
+                                    onConfirm()
+                                    onFinish()
+                                }
                             },
                         ),
                     keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Done),

@@ -96,7 +96,10 @@ fun ThemeScreen(navController: NavController, modifier: Modifier = Modifier) {
                     startWidget = {
                         RadioButton(
                             modifier = Modifier.padding(start = 16.dp),
-                            selected = currentTheme.value.id == theme.id,
+                            // The stored choice, not the resolved theme: with
+                            // "dynamic" the resolved one is the fallback, and
+                            // its row would show selected too.
+                            selected = Settings.theme == theme.id,
                             onClick = null,
                         )
                     },

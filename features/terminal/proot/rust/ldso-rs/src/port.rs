@@ -394,9 +394,9 @@ pub fn rebuild_host_ldso_paths(
             elf_rs::port::iterate_program_headers(&mut iteration, elf_header, callback)
         },
     );
-    if status.is_err() {
-        // The C returns the error; the caller treats it as not fatal.
-        return 0;
+    if let Err(status) = status {
+        // The C returns the error, and its caller treats it as fatal.
+        return status;
     }
 
     let mut host_ldso_paths: Vec<u8> = Vec::new();

@@ -133,6 +133,11 @@ class LogcatService : Service() {
                 // Run logcat continuously in brief format
                 val process = Runtime.getRuntime().exec(arrayOf("logcat", "-v", "brief"))
                 logcatProcess = process
+                // onDestroy may have run while the process was starting, in
+                // which case it saw no process to destroy.
+                if (serviceScope.coroutineContext[Job]?.isActive == false) {
+                    process.destroy()
+                }
 
                 val batch = mutableListOf<String>()
                 var lastUpdateTime = System.currentTimeMillis()

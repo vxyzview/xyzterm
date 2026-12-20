@@ -27,7 +27,7 @@ sealed class Icon {
             is ExternalResourceIcon -> {
                 ResourcesCompat.getDrawable(resources, drawableRes, null)
             }
-            is SvgIcon -> loadSvg(file.inputStream())
+            is SvgIcon -> file.inputStream().use { loadSvg(it) }
             else -> null
         }
     }

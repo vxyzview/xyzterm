@@ -218,8 +218,17 @@ object RootfsInstaller {
             links.all { Files.exists(File(root, it.path).toPath(), LinkOption.NOFOLLOW_LINKS) }
     }
 
+    /** Whether a parent of this file resolves outside [root] (a guest-planted symlink). */
+    private fun File.hasParentOutside(root: File): Boolean {
+        val parent = parentFile ?: return true
+        val rootPath = root.canonicalPath
+        val parentPath = parent.canonicalPath
+        return parentPath != rootPath && !parentPath.startsWith("$rootPath${File.separator}")
+    }
+
     /** Never write through a symlink planted at a config path: host writes must stay in the rootfs. */
-    private fun File.writeGuestConfig(text: String) {
+    private fun File.writeGuestConfig(root: File, text: String) {
+        if (hasParentOutside(root)) return
         if (Files.isSymbolicLink(toPath())) {
             try {
                 Files.delete(toPath())
@@ -257,6 +266,8 @@ object RootfsInstaller {
             if (file.exists()) return@forEach
             val source = root.child("usr/share/base-passwd/$master")
             if (!source.isFile) return@forEach
+            // A guest-planted symlink must not redirect the copy outside.
+            if (file.hasParentOutside(root)) return@forEach
             try {
                 source.copyTo(file)
             } catch (e: Exception) {
@@ -288,20 +299,21 @@ object RootfsInstaller {
         val dns = systemDns()
         val resolv = root.child("etc/resolv.conf")
         if (dns.isNotEmpty()) {
-            resolv.writeGuestConfig(dns.joinToString("\n") { "nameserver $it" } + "\n")
+            resolv.writeGuestConfig(root, dns.joinToString("\n") { "nameserver $it" } + "\n")
         } else if (!resolv.exists()) {
-            resolv.writeGuestConfig("nameserver 8.8.8.8\nnameserver 8.8.4.4\n")
+            resolv.writeGuestConfig(root, "nameserver 8.8.8.8\nnameserver 8.8.4.4\n")
         }
     }
 
     private fun writeContainerConfig(root: File) {
         root.child("etc").mkdirs()
         ensureWritableTmp(root)
-        root.child("etc/hostname").writeGuestConfig("xyz\n")
+        root.child("etc/hostname").writeGuestConfig(root, "xyz\n")
         refreshResolvConf(root)
         root
             .child("etc/hosts")
             .writeGuestConfig(
+                root,
                 "127.0.0.1   localhost.localdomain localhost xyz\n\n" +
                     "::1         localhost.localdomain localhost ip6-localhost ip6-loopback\n" +
                     "fe00::0     ip6-localnet\nff00::0     ip6-mcastprefix\n" +

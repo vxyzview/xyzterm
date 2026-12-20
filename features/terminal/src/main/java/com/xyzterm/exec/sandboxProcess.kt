@@ -183,7 +183,14 @@ suspend fun sandboxProcess(
                 "/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/sbin:${localBinDir()}:${System.getenv("PATH")}"
         }
 
-        val process = processBuilder.start()
+        val process =
+            try {
+                processBuilder.start()
+            } catch (e: Exception) {
+                // No process will reap the tmp dir: remove it here.
+                tmpDir.deleteSafely()
+                throw e
+            }
 
         // The per-invocation PROOT_TMP_DIR binding is never reused; reap it once
         // the process is gone instead of leaking one temp dir per spawn.
@@ -223,10 +230,11 @@ suspend fun Process.readStdout(): String =
 /** Extension to write to process stdin */
 suspend fun Process.writeInput(input: String, flush: Boolean = true) =
     withContext(Dispatchers.IO) {
-        OutputStreamWriter(outputStream).use { writer ->
-            writer.write(input)
-            if (flush) writer.flush()
-        }
+        // Don't close the process's stdin: a second write would then fail
+        // and the shell would see EOF.
+        val writer = OutputStreamWriter(outputStream)
+        writer.write(input)
+        if (flush) writer.flush()
     }
 
 /** Extension to wait for process to finish and return exit code */

@@ -213,8 +213,9 @@ class ZipFileObject(
             throw IllegalStateException("Cannot get child of non-directory: $entryPath")
         }
 
-        val childEntryPath = if (entryPath.isEmpty()) name else "$entryPath$name"
-        return ZipFileObject(zipFileObject, childEntryPath).takeIf { it.exists() }
+        // listFiles builds the canonical entry paths: a directory keeps its
+        // trailing slash, which getChild's caller doesn't have to know.
+        return listFiles().firstOrNull { it.getName() == name }
     }
 
     override suspend fun readText(): String = getInputStream().bufferedReader().use { it.readText() }

@@ -321,10 +321,13 @@ pub fn handle_option_r(state: &mut ProotState, value: ::core::option::Option<&st
 /// `handle_option_b()`: `-b host[:guest]`.
 pub fn handle_option_b(state: &mut ProotState, value: ::core::option::Option<&str>) -> Status {
     let value = value.unwrap_or("");
-    match value.split_once(':') {
+    // The C ignores new_binding()'s status here: a missing host path is
+    // only a warning, the launch proceeds.
+    let _ = match value.split_once(':') {
         Some((host, guest)) => new_binding(state, host, Some(guest), true),
         None => new_binding(state, value, None, true),
-    }
+    };
+    0
 }
 
 /// `handle_option_q()`: split `command` on spaces, like the C's loop, then

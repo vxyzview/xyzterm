@@ -822,7 +822,13 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
     }
 
     fn get_execve_tracee(&mut self, leader_pid: i32) -> i32 {
-        let former_pid = self.exec_former_pid.get(&leader_pid).copied().unwrap_or(0);
+        // The C reads it here: ptrace(PTRACE_GETEVENTMSG, leader->pid, ...),
+        // and takes 0 when that fails.
+        let former_pid = self.exec_former_pid.get(&leader_pid).copied().unwrap_or_else(|| {
+            crate::get_event_msg(leader_pid)
+                .map(|message| message as i64)
+                .unwrap_or(0)
+        });
         let pid = self.tracees.get_execve_tracee(leader_pid, former_pid);
         // The thread takes the leader's pid: move the register cache too.
         if pid != leader_pid {

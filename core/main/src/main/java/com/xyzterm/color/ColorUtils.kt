@@ -55,11 +55,12 @@ fun String.parseRgb(): Color? {
     val match =
         Regex("rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*(?:,\\s*([\\d.]+)\\s*)?\\)").find(trim())
             ?: return null
+    // CSS rgb() components are 0..255, the Color constructor takes 0..1.
     val r = match.groupValues[1].toFloatOrNull() ?: return null
     val g = match.groupValues[2].toFloatOrNull() ?: return null
     val b = match.groupValues[3].toFloatOrNull() ?: return null
     val a = match.groupValues[4].takeIf { it.isNotEmpty() }?.toFloatOrNull() ?: 1f
-    return Color(r, g, b, a)
+    return Color(r / 255f, g / 255f, b / 255f, a)
 }
 
 private fun rgbToHsl(rf: Float, gf: Float, bf: Float): FloatArray {

@@ -213,7 +213,8 @@ object TerminalBackup {
                 }
                 createOk
             } finally {
-                metaDir.deleteRecursively()
+                // deleteSafely: the guest can plant links in localDir().
+                metaDir.deleteSafely()
             }
         }
 
@@ -415,6 +416,19 @@ object TerminalBackup {
                                 Files.isDirectory(file.toPath(), LinkOption.NOFOLLOW_LINKS)
                         }
                         .orEmpty()
+                // Read the meta snapshot before a swap can move the staging
+                // tree it lives in (the V1 swap renames all of staging).
+                val metaDir = metaDirs.firstOrNull()
+                val settingsSnapshot =
+                    metaDir
+                        ?.let { File(it, "settings.json") }
+                        ?.takeIf { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
+                        ?.readText()
+                val keybindingsSnapshot =
+                    metaDir
+                        ?.let { File(it, "keybindings.json") }
+                        ?.takeIf { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
+                        ?.readText()
                 // A V1 archive is itself a rootfs, so it can legitimately contain both
                 // /sandbox and /home. `bin/bash` at the archive root settles the case.
                 val isRootfsAtRoot = File(staging, "bin/bash").isFile
@@ -443,6 +457,11 @@ object TerminalBackup {
                         }
                     }
                     RestoreKind.V2_SANDBOX_HOME -> {
+                        // A V2 archive is trusted on two directory names: make
+                        // sure the sandbox really is a rootfs before swapping.
+                        if (!File(stagedSandbox, "bin/bash").isFile) {
+                            return@withContext "not a terminal backup archive"
+                        }
                         val sandboxSwap = swapDirectory(stagedSandbox, sandboxTarget)
                         sandboxSwap.error?.let {
                             return@withContext it
@@ -467,28 +486,22 @@ object TerminalBackup {
 
                 // Newer archives carry a settings/keybindings snapshot. Older ones simply
                 // skip this step, so restoring them stays backwards compatible.
-                metaDirs.firstOrNull()?.let { meta ->
-                    File(meta, "settings.json")
-                        .takeIf { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
-                        ?.let { file ->
-                            BackupSettings.restore(
-                                file.readText(),
-                                BackupSettings.schemaFromClasses(
-                                    Preference.preferenceTypes + FeatureRegistry.toggleTypes(),
-                                ),
-                            ) { key, value ->
-                                Preference.put(key, value)
-                            }
-                            // Toggles are plain preferences, not CachedPreferences, so
-                            // put() does not update their in-memory state.
-                            FeatureRegistry.syncToggles()
-                        }
-                    File(meta, "keybindings.json")
-                        .takeIf { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
-                        ?.let { file ->
-                            file.copyTo(application!!.filesDir.resolve("keybindings.json"), overwrite = true)
-                            KeybindingsManager.loadKeybindings()
-                        }
+                settingsSnapshot?.let { text ->
+                    BackupSettings.restore(
+                        text,
+                        BackupSettings.schemaFromClasses(
+                            Preference.preferenceTypes + FeatureRegistry.toggleTypes(),
+                        ),
+                    ) { key, value ->
+                        Preference.put(key, value)
+                    }
+                    // Toggles are plain preferences, not CachedPreferences, so
+                    // put() does not update their in-memory state.
+                    FeatureRegistry.syncToggles()
+                }
+                keybindingsSnapshot?.let { text ->
+                    application!!.filesDir.resolve("keybindings.json").writeText(text)
+                    KeybindingsManager.loadKeybindings()
                 }
 
                 localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").createFileIfNot()
