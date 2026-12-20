@@ -177,6 +177,9 @@ internal fun CommandPaletteSheet(
 /**
  * Rows (external coordinates) containing [query], oldest first. External row 0 is the first visible screen line;
  * transcript lines above it are negative, matching [com.termux.view.TerminalView.setTopRow].
+ *
+ * Searches line by line instead of splitting and lowercasing the whole transcript at once: a large scrollback
+ * would otherwise keep every line and its lowercase copy alive for the duration of the search.
  */
 internal fun findScrollbackMatches(
     emulator: com.termux.terminal.TerminalEmulator,
@@ -185,20 +188,16 @@ internal fun findScrollbackMatches(
     val screen = emulator.getScreen()
     val active = screen.getActiveTranscriptRows()
     val needle = query.lowercase()
-    return screen
-        .getTranscriptText()
-        .split('\n')
-        .flatMapIndexed { lineIndex, line ->
-            val haystack = line.lowercase()
-            val rows = mutableListOf<Int>()
-            var at = haystack.indexOf(needle)
-            while (at >= 0) {
-                rows.add(lineIndex - active)
-                at = haystack.indexOf(needle, at + needle.length)
-            }
-            rows
+    val rows = mutableListOf<Int>()
+    var lineIndex = 0
+    screen.getTranscriptText().lineSequence().forEach { line ->
+        val row = lineIndex - active
+        if (row != rows.lastOrNull() && line.lowercase().contains(needle)) {
+            rows.add(row)
         }
-        .distinct()
+        lineIndex++
+    }
+    return rows
 }
 
 /** Search bar for the scrollback; jumps the view to each matching row. */

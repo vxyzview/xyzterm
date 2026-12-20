@@ -60,5 +60,13 @@ path-rs = { path = "../path-rs" }
 ptrace-rs = { path = "../ptrace-rs" }
 ptrace-wait-rs = { path = "../ptrace-wait-rs" }
 
+# This is the workspace root of the shipped proot binary, so this is the only
+# profile that reaches it: the same settings the loader already builds with.
+# Without it the binary keeps Cargo's defaults (no LTO, 16 codegen units).
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+
 [workspace]
 
