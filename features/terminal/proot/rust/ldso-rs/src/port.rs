@@ -741,12 +741,13 @@ mod tests {
     }
 
     #[test]
-    fn a_non_elf_file_is_not_fatal() {
+    fn a_non_elf_file_is_fatal() {
         let mut tracee = Tracee::default();
         let mut envp = StringArray::from(vec![Some(b"LD_LIBRARY_PATH=/".to_vec()), None]);
+        // The C returns open_elf's status, and its caller treats it as fatal.
         assert_eq!(
             rebuild_host_ldso_paths(&mut tracee, b"/etc/hostname", &mut envp, Some(b"/")),
-            0
+            -8 // -ENOEXEC
         );
         // Nothing was touched.
         assert_eq!(

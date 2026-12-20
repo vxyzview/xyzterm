@@ -8,16 +8,17 @@
 use crate::sysnum;
 use crate::tables;
 
+/// `SYSCALL_AVOIDER` from arch.h: -1 on AArch64 ("Syscall -2 appears to cause
+/// some odd side effects, use -1"), 222 (tuxcall) on ARM EABI, -2 elsewhere.
+#[cfg(target_arch = "aarch64")]
+pub const SYSCALL_AVOIDER: std::ffi::c_ulong = std::ffi::c_ulong::MAX;
+#[cfg(target_arch = "arm")]
+pub const SYSCALL_AVOIDER: std::ffi::c_ulong = 222;
+#[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
+pub const SYSCALL_AVOIDER: std::ffi::c_ulong = -2i64 as std::ffi::c_ulong;
+
 /// Port of `word_t detranslate_sysnum(Abi abi, Sysnum sysnum)` (`syscall/sysnum.c:104`).
 pub fn detranslate_sysnum(abi: std::ffi::c_int, sysnum: std::ffi::c_int) -> std::ffi::c_ulong {
-    // SYSCALL_AVOIDER from arch.h: -1 on AArch64 ("Syscall -2 appears to cause
-    // some odd side effects, use -1"), 222 (tuxcall) on ARM EABI, -2 elsewhere.
-    #[cfg(target_arch = "aarch64")]
-    const SYSCALL_AVOIDER: std::ffi::c_ulong = std::ffi::c_ulong::MAX;
-    #[cfg(target_arch = "arm")]
-    const SYSCALL_AVOIDER: std::ffi::c_ulong = 222;
-    #[cfg(not(any(target_arch = "aarch64", target_arch = "arm")))]
-    const SYSCALL_AVOIDER: std::ffi::c_ulong = -2i64 as std::ffi::c_ulong;
     const ABI_DEFAULT: std::ffi::c_int = 0;
     const ABI_2: std::ffi::c_int = 1;
     // PR_void is 0, the first entry of the Sysnum enum.
@@ -210,18 +211,18 @@ mod tests {
 
     #[test]
     fn detranslate_answers_the_avoiders() {
-        assert_eq!(detranslate_sysnum(0, 0), std::ffi::c_ulong::MAX);
-        assert_eq!(detranslate_sysnum(1, 0), std::ffi::c_ulong::MAX);
+        assert_eq!(detranslate_sysnum(0, 0), SYSCALL_AVOIDER);
+        assert_eq!(detranslate_sysnum(1, 0), SYSCALL_AVOIDER);
         // Not in the tables of this host (getpmsg is an i386 one).
         if arch_number(tables::default_abi(), "getpmsg").is_none()
             && arch_number(tables::abi2(), "getpmsg").is_none()
         {
-            assert_eq!(detranslate_sysnum(0, pr("getpmsg")), std::ffi::c_ulong::MAX);
+            assert_eq!(detranslate_sysnum(0, pr("getpmsg")), SYSCALL_AVOIDER);
         }
     }
 
     #[test]
     fn an_unknown_abi_has_no_table() {
-        assert_eq!(detranslate_sysnum(7, pr("openat")), std::ffi::c_ulong::MAX);
+        assert_eq!(detranslate_sysnum(7, pr("openat")), SYSCALL_AVOIDER);
     }
 }

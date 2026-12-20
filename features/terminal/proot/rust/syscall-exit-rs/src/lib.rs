@@ -420,7 +420,7 @@ where
 {
     // Error reported by the kernel. As in the C, the test is on the int
     // cast: a 32-bit bank zero-extends a negative result.
-    if result as i32 < 0 {
+    if (result as i32) < 0 {
         return ExitAction::Done;
     }
     let old_size = result as usize;
@@ -772,7 +772,7 @@ pub fn translate_syscall_exit<H: ExitHost>(tracee: &mut H) {
                     && tracee.regs().peek(true, ExitReg::Arg2) == 0
                 {
                     ExitAction::Done
-                } else if tracee.syscall_result() as i32 < 0 {
+                } else if (tracee.syscall_result() as i32) < 0 {
                     // Error reported by the kernel (int cast, as the C).
                     ExitAction::Done
                 } else {

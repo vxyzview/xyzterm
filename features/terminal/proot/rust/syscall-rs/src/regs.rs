@@ -206,15 +206,13 @@ mod tests {
         regs.save_current(true);
         assert_eq!(regs.peek(true, Reg::Arg2), 0x5678);
 
-        // PR_void is the avoider in the bank, the kernel's own -1 number.
+        // PR_void is the avoider in the bank, the architecture's number.
         regs.set_sysnum(sysnum_rs::sysnum::Sysnum::void as i32);
-        assert_eq!(regs.peek(false, Reg::Num), (-1i64) as Word);
+        let avoider = (sysnum_rs::port::SYSCALL_AVOIDER as i64) as Word;
+        assert_eq!(regs.peek(false, Reg::Num), avoider);
         // MODIFIED is saved from CURRENT by save_current(false).
         regs.save_current(false);
-        assert_eq!(
-            regs.tracee.peek_reg(RegVersion::Modified, BankReg::Num),
-            (-1i64) as Word
-        );
+        assert_eq!(regs.tracee.peek_reg(RegVersion::Modified, BankReg::Num), avoider);
 
         regs.push_specific(true).unwrap();
     }
