@@ -140,9 +140,17 @@ pub fn mod_port<T: PortTracee>(
     }
 
     if is_bind {
-        println!("\nATTENTION: A bind system call was requested on port: {port}");
+        // A failed write must not take the tracer down: `println!` panics on
+        // a closed stdout, and the binary aborts on panic.
+        use std::io::Write;
+        let mut stdout = std::io::stdout();
+        let _ = writeln!(
+            stdout,
+            "\nATTENTION: A bind system call was requested on port: {port}"
+        );
         sockaddr.set_port(port + PORT_ADDITION);
-        println!(
+        let _ = writeln!(
+            stdout,
             "The port has been changed. If connecting from outside Termux, use: {}\n",
             sockaddr.port()
         );

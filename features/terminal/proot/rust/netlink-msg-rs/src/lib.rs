@@ -1483,7 +1483,7 @@ pub fn emulate_fake_netlink_recv(
     iovs: Option<&[(u64, u64)]>,
     msghdr: Option<(u64, u32)>,
     mut write: impl FnMut(u64, &[u8]) -> bool,
-    mut write_source: impl FnMut(u64, &[u8; 12]) -> bool,
+    mut write_source: impl FnMut(u64, &[u8]) -> bool,
 ) -> Option<FakeNetlinkRecv> {
     // Rtnetlink never delivers a zero-length datagram, and reporting one
     // makes every caller that reads until NLMSG_DONE spin forever.
@@ -1533,7 +1533,9 @@ pub fn emulate_fake_netlink_recv(
             let copy = in_namelen.min(address.len() as u32) as usize;
             let mut written = [0u8; 12];
             written[..copy].copy_from_slice(&address[..copy]);
-            if write_source(msg_name, &written) {
+            // Only what the caller's buffer holds: the kernel never writes
+            // past msg_namelen, and the full size is reported separately.
+            if write_source(msg_name, &written[..copy]) {
                 answer.source = Some((msg_name, written, out_size));
             }
         }
@@ -2327,7 +2329,7 @@ mod tests {
             Some((0x3000, 8)),
             |_, _| true,
             |address, data| {
-                source.push((address, *data));
+                source.push((address, data.to_vec()));
                 true
             },
         )
@@ -2338,9 +2340,12 @@ mod tests {
         let (address, written, size) = answer.source.unwrap();
         assert_eq!(address, 0x3000);
         assert_eq!(size, 12);
-        assert_eq!(written, source[0].1);
+        // The caller's buffer was 8 bytes: exactly 8 were written, never
+        // the whole 12-byte address.
+        assert_eq!(source[0].1.len(), 8);
+        assert_eq!(&written[..8], source[0].1.as_slice());
         assert_eq!(
-            u16::from_ne_bytes([written[0], written[1]]),
+            u16::from_ne_bytes([source[0].1[0], source[0].1[1]]),
             AF_NETLINK as u16
         );
         // The buffers were too small: MSG_TRUNC is reported.

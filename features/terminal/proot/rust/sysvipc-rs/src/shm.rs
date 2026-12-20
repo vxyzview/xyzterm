@@ -945,7 +945,7 @@ pub fn fill_proc(namespace: &crate::Namespace, page_size: u64) -> String {
         let mut shm = shm.clone();
         update_stats(&mut shm);
         let map_size = shm.stats.shm_segsz as u64;
-        let map_size = (map_size + (page_size - 1)) & !page_size;
+        let map_size = (map_size + (page_size - 1)) & !(page_size - 1);
         out.push_str(&format!(
             "{:10} {:10}  {:4o} {:21} {:5} {:5}  {:5} {:5} {:5} {:5} {:5} {:10} {:10} {:10} {:21} {:21}\n",
             shm.key,

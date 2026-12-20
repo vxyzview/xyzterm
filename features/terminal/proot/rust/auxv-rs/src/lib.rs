@@ -172,19 +172,29 @@ fn fetch(tracee: *const Tracee, address: Word) -> *mut CElfAuxVector {
         return std::ptr::null_mut();
     };
     // The C allocates the vectors on the tracee's context with talloc; the
-    // caller frees them. A Vec is leaked into a raw block the caller can free
-    // with free_elf_aux_vectors(), its length prefixed.
-    let mut block = Vec::with_capacity(8 + vectors.len() * std::mem::size_of::<CElfAuxVector>());
-    block.extend_from_slice(&(vectors.len() as u64).to_ne_bytes());
-    for vector in &vectors {
-        block.extend_from_slice(&vector.r#type.to_ne_bytes());
-        block.extend_from_slice(&vector.value.to_ne_bytes());
+    // caller frees them. The block is length-prefixed and allocated with the
+    // alignment of the vectors, so free_elf_aux_vectors() can deallocate it
+    // with the same layout (a Vec<u8> block would only be aligned for u8).
+    let size = 8 + vectors.len() * std::mem::size_of::<CElfAuxVector>();
+    let layout =
+        std::alloc::Layout::from_size_align(size, std::mem::align_of::<CElfAuxVector>()).unwrap();
+    // SAFETY: the layout has a nonzero size.
+    let block = unsafe { std::alloc::alloc(layout) };
+    if block.is_null() {
+        std::alloc::handle_alloc_error(layout);
     }
-    let block = block.into_boxed_slice();
-    let pointer = Box::into_raw(block);
-    // SAFETY: the block starts with the length, then the vectors; the
-    // alignment of u64 is enough for CElfAuxVector on every supported ABI.
-    unsafe { (pointer as *mut u8).add(8) as *mut CElfAuxVector }
+    // SAFETY: `block` is a fresh allocation of `size` bytes; the length and
+    // every vector are written inside it before the caller reads them.
+    unsafe {
+        std::ptr::write(block as *mut u64, vectors.len() as u64);
+        let mut offset = 8;
+        for vector in &vectors {
+            std::ptr::write_unaligned(block.add(offset) as *mut u64, vector.r#type);
+            std::ptr::write_unaligned(block.add(offset + 8) as *mut u64, vector.value);
+            offset += std::mem::size_of::<CElfAuxVector>();
+        }
+        block.add(8) as *mut CElfAuxVector
+    }
 }
 
 /// `int add_elf_aux_vector(ElfAuxVector **vectors, word_t type, word_t value)`
