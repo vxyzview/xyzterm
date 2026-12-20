@@ -8,8 +8,8 @@
 #![forbid(unsafe_code)]
 
 use crate::{
-    ipc_object_id, lookup_ipc_object, ChainStateKind, Config, ForEach, MsgQueue, MsgQueueItem,
-    VipcHost, WaitReason,
+    ChainStateKind, Config, ForEach, MsgQueue, MsgQueueItem, VipcHost, WaitReason, ipc_object_id,
+    lookup_ipc_object,
 };
 
 /// `SYSVIPC_MAX_MSG_SIZE`.

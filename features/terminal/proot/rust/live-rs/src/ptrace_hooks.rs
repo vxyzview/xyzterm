@@ -4,8 +4,8 @@
 //! Only the transport lives here; every decision is the ported
 //! `ptrace_rs::translate_ptrace_exit*()`.
 
-use crate::{kill, ptrace, read_vm, write_vm, LiveTracee};
-use ptrace_rs::{PtraceHooks, UserRegs, SIGINFO_SIZE, USER_DESC_SIZE};
+use crate::{LiveTracee, kill, ptrace, read_vm, write_vm};
+use ptrace_rs::{PtraceHooks, SIGINFO_SIZE, USER_DESC_SIZE, UserRegs};
 use std::ffi::c_void;
 
 /// The live ptrace hooks of one tracee (the C's `ptracer`).
@@ -66,11 +66,7 @@ fn raw(request: u64, pid: i64, address: u64, data: u64) -> i32 {
         address as usize as *mut c_void,
         data as usize as *mut c_void,
     );
-    if result < 0 {
-        -errno()
-    } else {
-        0
-    }
+    if result < 0 { -errno() } else { 0 }
 }
 
 impl PtraceHooks for LivePtraceHooks {
@@ -121,11 +117,7 @@ impl PtraceHooks for LivePtraceHooks {
             0,
             &mut result as *mut u64 as u64,
         );
-        if status < 0 {
-            Err(status)
-        } else {
-            Ok(result)
-        }
+        if status < 0 { Err(status) } else { Ok(result) }
     }
 
     fn poke_word(&mut self, address: u64, value: u64) -> Result<(), i32> {
@@ -136,11 +128,7 @@ impl PtraceHooks for LivePtraceHooks {
             address,
             value,
         );
-        if status < 0 {
-            Err(status)
-        } else {
-            Ok(())
-        }
+        if status < 0 { Err(status) } else { Ok(()) }
     }
 
     fn peek_word(&mut self, address: u64) -> Result<u64, i32> {
@@ -196,11 +184,7 @@ impl PtraceHooks for LivePtraceHooks {
             0,
             siginfo.as_mut_ptr() as u64,
         );
-        if status < 0 {
-            Err(status)
-        } else {
-            Ok(siginfo)
-        }
+        if status < 0 { Err(status) } else { Ok(siginfo) }
     }
 
     fn ptrace_setsiginfo(&mut self, pid: i64, siginfo: &[u8]) -> Result<(), i32> {
@@ -210,11 +194,7 @@ impl PtraceHooks for LivePtraceHooks {
             0,
             siginfo.as_ptr() as u64,
         );
-        if status < 0 {
-            Err(status)
-        } else {
-            Ok(())
-        }
+        if status < 0 { Err(status) } else { Ok(()) }
     }
 
     fn ptrace_getregs(&mut self, pid: i64) -> Result<(UserRegs, usize), i32> {
@@ -240,11 +220,7 @@ impl PtraceHooks for LivePtraceHooks {
             0,
             copy.as_mut_ptr() as u64,
         );
-        if status < 0 {
-            Err(status)
-        } else {
-            Ok(())
-        }
+        if status < 0 { Err(status) } else { Ok(()) }
     }
 
     fn ptrace_getfpregs(&mut self, pid: i64) -> Result<(Vec<u64>, usize), i32> {
@@ -271,11 +247,7 @@ impl PtraceHooks for LivePtraceHooks {
             0,
             copy.as_mut_ptr() as u64,
         );
-        if status < 0 {
-            Err(status)
-        } else {
-            Ok(())
-        }
+        if status < 0 { Err(status) } else { Ok(()) }
     }
 
     fn ptrace_get_thread_area(
@@ -290,11 +262,7 @@ impl PtraceHooks for LivePtraceHooks {
             address,
             desc.as_mut_ptr() as u64,
         );
-        if status < 0 {
-            Err(status)
-        } else {
-            Ok(desc)
-        }
+        if status < 0 { Err(status) } else { Ok(desc) }
     }
 
     fn ptrace_set_thread_area(&mut self, pid: i64, address: u64, desc: &[u8]) -> Result<(), i32> {
@@ -304,11 +272,7 @@ impl PtraceHooks for LivePtraceHooks {
             address,
             desc.as_ptr() as u64,
         );
-        if status < 0 {
-            Err(status)
-        } else {
-            Ok(())
-        }
+        if status < 0 { Err(status) } else { Ok(()) }
     }
 
     fn ptrace_getregset(
@@ -345,11 +309,7 @@ impl PtraceHooks for LivePtraceHooks {
             address,
             &mut iov as *mut libc::iovec as u64,
         );
-        if status < 0 {
-            Err(status)
-        } else {
-            Ok(())
-        }
+        if status < 0 { Err(status) } else { Ok(()) }
     }
 
     fn ptrace_arch_prctl(&mut self, pid: i64, code: u64) -> Result<u64, i32> {
@@ -360,11 +320,7 @@ impl PtraceHooks for LivePtraceHooks {
             &mut result as *mut u64 as u64,
             code,
         );
-        if status < 0 {
-            Err(status)
-        } else {
-            Ok(result)
-        }
+        if status < 0 { Err(status) } else { Ok(result) }
     }
 
     fn regs_size(&self) -> usize {
@@ -401,11 +357,7 @@ impl PtraceHooks for LivePtraceHooks {
     }
 
     fn word_size(&self) -> usize {
-        if self.is_32on64 {
-            4
-        } else {
-            8
-        }
+        if self.is_32on64 { 4 } else { 8 }
     }
 
     fn handle_tracee_event(&mut self, _ptracee: i32, _event: i32) -> i32 {

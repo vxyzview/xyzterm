@@ -3,7 +3,7 @@
 //! rust/HANDOFF.md for the harness). `next_component` cases are one step
 //! each, in order, for the same input path.
 
-use path_canon_rs::{next_component, pop_component, Finality};
+use path_canon_rs::{Finality, next_component, pop_component};
 
 #[test]
 fn every_oracle_case_matches() {

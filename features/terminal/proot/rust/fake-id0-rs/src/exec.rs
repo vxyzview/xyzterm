@@ -5,7 +5,7 @@ use crate::chmod::stat_mode::{S_ISGID, S_ISUID};
 use crate::helper_functions::{
     check_dir_perms, get_meta_path, get_permissions, path_exists, read_meta_file, read_sysarg_path,
 };
-use crate::{errno, Config, Host, Reg, RegVersion, Tracee};
+use crate::{Config, Host, Reg, RegVersion, Tracee, errno};
 
 /// `handle_exec_enter_end(tracee, filename_sysarg, config)`: check the
 /// permissions in a meta file if it exists, and return errors matching those

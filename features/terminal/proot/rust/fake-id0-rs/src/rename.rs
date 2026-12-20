@@ -6,7 +6,7 @@ use crate::helper_functions::{
     check_dir_perms, get_fd_path, get_meta_path, path_exists, read_meta_file, read_sysarg_path,
     write_meta_file,
 };
-use crate::{Config, Host, Reg, RegVersion, Tracee, IGNORE_SYSARG};
+use crate::{Config, Host, IGNORE_SYSARG, Reg, RegVersion, Tracee};
 
 /// `RENAME_EXCHANGE` (`linux/fs.h`).
 pub const RENAME_EXCHANGE: u32 = 1 << 1;
@@ -279,9 +279,11 @@ mod tests {
             ),
             0
         );
-        assert!(!host
-            .files
-            .contains_key(b"/guest/.proot-meta-file.old".as_slice()));
+        assert!(
+            !host
+                .files
+                .contains_key(b"/guest/.proot-meta-file.old".as_slice())
+        );
         assert_eq!(
             host.files[b"/guest/.proot-meta-file.new".as_slice()],
             b"644\n1\n2\n"
@@ -308,9 +310,10 @@ mod tests {
             ),
             0
         );
-        assert!(host
-            .files
-            .contains_key(b"/guest/.proot-meta-file.old".as_slice()));
+        assert!(
+            host.files
+                .contains_key(b"/guest/.proot-meta-file.old".as_slice())
+        );
     }
 
     #[test]
@@ -365,9 +368,10 @@ mod tests {
             ),
             0
         );
-        assert!(host
-            .files
-            .contains_key(b"/guest/.proot-meta-file.old".as_slice()));
+        assert!(
+            host.files
+                .contains_key(b"/guest/.proot-meta-file.old".as_slice())
+        );
     }
 
     #[test]
@@ -393,9 +397,11 @@ mod tests {
             ),
             0
         );
-        assert!(!host
-            .files
-            .contains_key(b"/guest/.proot-meta-file.old".as_slice()));
+        assert!(
+            !host
+                .files
+                .contains_key(b"/guest/.proot-meta-file.old".as_slice())
+        );
         assert_eq!(
             host.files[b"/guest/.proot-meta-file.new".as_slice()],
             b"644\n1\n2\n"

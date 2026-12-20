@@ -2,7 +2,7 @@
 //! of path/proc.c with a tracee whose pid is the oracle's own pid (see
 //! rust/HANDOFF.md for the harness).
 
-use path_proc_rs::{readlink_proc, Action, Comparison};
+use path_proc_rs::{Action, Comparison, readlink_proc};
 
 #[test]
 fn every_oracle_case_matches() {

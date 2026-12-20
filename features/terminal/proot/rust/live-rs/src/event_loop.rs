@@ -6,9 +6,9 @@
 //! process state, the way `tracee/event.c` does with the C's globals.
 
 use crate::event_context::{ChildRequest, EventRuntime, LiveEventContext};
-use crate::{restart_tracee, wait_any_tracee, LiveRegisterIo, LiveTracee};
+use crate::{LiveRegisterIo, LiveTracee, restart_tracee, wait_any_tracee};
 use event_rs::port::{
-    sigstop, EventLoopHooks, PtraceeEventAction, PtraceeEventContext, PtraceeEventHooks,
+    EventLoopHooks, PtraceeEventAction, PtraceeEventContext, PtraceeEventHooks, sigstop,
 };
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use pipe_shadow_rs::{Clock, PipeOs, PipeShadows, Timespec};
@@ -537,10 +537,10 @@ impl<R: EventRuntime> LiveEventLoop<R> {
             } => {
                 // PTRACE_SINGLESTEP/SINGLEBLOCK set it before the event is
                 // handled: handle_tracee_event() must not overwrite it.
-                if let Some(how) = restart_how {
-                    if let Some(state) = self.states.get_mut(&ptracee) {
-                        state.event.restart_how = how;
-                    }
+                if let Some(how) = restart_how
+                    && let Some(state) = self.states.get_mut(&ptracee)
+                {
+                    state.event.restart_how = how;
                 }
                 let signal = match event {
                     Some(event) => self.handle_tracee_event(ptracee, event),

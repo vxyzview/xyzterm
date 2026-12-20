@@ -12,12 +12,12 @@ use std::ffi::c_void;
 use event_rs::port::{EventContext, EventTracee};
 use extension_rs::{ExtensionEvent, ExtensionRegistry};
 use reg_rs::{Arch, Reg, RegVersion, RegisterIo, Tracee as RegTracee};
-use seccomp_rs::{FilteredFlags, FILTER_SYSEXIT, PR_VOID};
+use seccomp_rs::{FILTER_SYSEXIT, FilteredFlags, PR_VOID};
 use syscall_rs::regs::translate_syscall_regs;
-use syscall_rs::{SyscallHost, SYSCALL_AVOIDER};
+use syscall_rs::{SYSCALL_AVOIDER, SyscallHost};
 use tracee_registry_rs::Tracees;
 
-use crate::{kernel_supports_ptrace_event_seccomp, ptrace_setoptions, LiveRegisterIo, LiveTracee};
+use crate::{LiveRegisterIo, LiveTracee, kernel_supports_ptrace_event_seccomp, ptrace_setoptions};
 
 /// `SYS_SECCOMP` (`signal.h`): the `si_code` of a `SIGSYS` raised by a
 /// seccomp filter.

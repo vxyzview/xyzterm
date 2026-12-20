@@ -499,10 +499,10 @@ where
     // readlink(2) returns exactly the buffer size never notice.
     if old_size == max_size {
         let mut full_path = Vec::new();
-        if let Some(full) = readlink(&referer, &mut full_path) {
-            if full > 0 {
-                referee = full_path;
-            }
+        if let Some(full) = readlink(&referer, &mut full_path)
+            && full > 0
+        {
+            referee = full_path;
         }
     }
 
@@ -575,11 +575,7 @@ pub fn parse_proc_pid_fd(referer: &[u8]) -> Option<(i32, i32)> {
     let rest = rest.strip_prefix("fd/")?;
     let pid: i32 = pid.parse().ok()?;
     let fd: i32 = rest.parse().ok()?;
-    if fd >= 0 {
-        Some((pid, fd))
-    } else {
-        None
-    }
+    if fd >= 0 { Some((pid, fd)) } else { None }
 }
 
 /// The host side of [`translate_syscall_exit`]: the tracee's registers and

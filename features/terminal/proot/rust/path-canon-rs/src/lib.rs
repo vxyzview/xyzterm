@@ -18,7 +18,7 @@
 
 use extension_rs::HostPathAccess;
 use path_rs::port::compare_paths;
-use path_rs::port::{join_paths, Comparison, PATH_MAX};
+use path_rs::port::{Comparison, PATH_MAX, join_paths};
 
 /// How a component ends the path, as `Finality` in `path/path.h`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -928,7 +928,7 @@ mod tests {
             })
             .collect();
         assert_eq!(host_paths.len(), 2); // /etc and /etc/passwd
-                                         // The lstat result travels with the access: a directory, then the file.
+        // The lstat result travels with the access: a directory, then the file.
         let modes: Vec<_> = host_paths.iter().map(|(_, access)| access.mode).collect();
         assert_eq!(modes, [Some(DIR), Some(FILE)]);
         // The last component is final only for the final translation.
@@ -945,10 +945,11 @@ mod tests {
         host.dir("/rootfs");
         host.glue = Some(S_IFDIR);
         assert_eq!(canon(&mut host, "/black", true).unwrap(), "/black");
-        assert!(host
-            .notified
-            .iter()
-            .all(|notified| !matches!(notified, Notified::HostPath(..))));
+        assert!(
+            host.notified
+                .iter()
+                .all(|notified| !matches!(notified, Notified::HostPath(..)))
+        );
         assert_eq!(
             host.glued,
             vec![("/black".to_string(), "/rootfs/black".to_string())]

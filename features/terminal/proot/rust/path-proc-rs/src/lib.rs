@@ -315,14 +315,16 @@ mod tests {
             Err(-1)
         );
         // strtol() reads the prefix: "12abc" is fine.
-        assert!(readlink_proc(
-            42,
-            b"/proc/42/fd",
-            b"12abc",
-            Comparison::Path1IsPrefix,
-            None
-        )
-        .is_ok());
+        assert!(
+            readlink_proc(
+                42,
+                b"/proc/42/fd",
+                b"12abc",
+                Comparison::Path1IsPrefix,
+                None
+            )
+            .is_ok()
+        );
     }
 
     #[test]

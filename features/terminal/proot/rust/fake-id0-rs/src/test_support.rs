@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::{errno, Abi, Config, Host, ModifiedNode, Reg, RegVersion, Stat, StatLayout, Tracee};
+use crate::{Abi, Config, Host, ModifiedNode, Reg, RegVersion, Stat, StatLayout, Tracee, errno};
 
 /// A tracee whose register banks, memory and state are plain fields.
 pub struct FakeTracee {
@@ -169,11 +169,11 @@ impl Tracee for FakeTracee {
 
     fn read_data(&mut self, src: u64, size: usize) -> Result<Vec<u8>, i32> {
         // The nearest region starting at or before src must cover it.
-        if let Some((start, data)) = self.memory.range(..=src).next_back() {
-            if src + size as u64 <= start + data.len() as u64 {
-                let offset = (src - start) as usize;
-                return Ok(data[offset..offset + size].to_vec());
-            }
+        if let Some((start, data)) = self.memory.range(..=src).next_back()
+            && src + size as u64 <= start + data.len() as u64
+        {
+            let offset = (src - start) as usize;
+            return Ok(data[offset..offset + size].to_vec());
         }
         Err(-errno::EFAULT)
     }
@@ -382,11 +382,7 @@ impl Host for FakeHost {
         let existed = self.modes.remove(path).is_some()
             | self.files.remove(path).is_some()
             | self.dirs.remove(path).is_some();
-        if existed {
-            0
-        } else {
-            -1
-        }
+        if existed { 0 } else { -1 }
     }
 
     fn rename(&mut self, old: &[u8], new: &[u8]) -> i32 {
@@ -400,11 +396,7 @@ impl Host for FakeHost {
             self.files.insert(new.to_vec(), file);
             moved = true;
         }
-        if moved {
-            0
-        } else {
-            -1
-        }
+        if moved { 0 } else { -1 }
     }
 
     fn read_dir(&mut self, path: &[u8]) -> Result<Vec<Vec<u8>>, i32> {

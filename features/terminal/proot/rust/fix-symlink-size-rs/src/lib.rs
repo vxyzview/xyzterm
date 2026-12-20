@@ -512,11 +512,7 @@ pub fn is_16bit_id_syscall(sysnum: i32, abi2: bool, only_32bit: bool) -> bool {
         Some(sysnum_rs::sysnum::Sysnum::getresuid | sysnum_rs::sysnum::Sysnum::getresgid) => {}
         _ => return false,
     }
-    if only_32bit {
-        true
-    } else {
-        abi2
-    }
+    if only_32bit { true } else { abi2 }
 }
 
 /// `POKE_MEM_ID()`: what `handle_getresuid_exit_end()` and
@@ -1686,12 +1682,11 @@ pub fn openat_to_dup(
     // dup() shares the open file description, so it keeps the existing
     // access mode: a regular file reopened with another mode must go to the
     // kernel (a reduced-access handle, typically).
-    if let Some(existing_flags) = fdinfo_flags {
-        if (existing_flags & O_ACCMODE as u32) != (requested_flags as u32 & O_ACCMODE as u32)
-            && stat_is_regular(path)
-        {
-            return None;
-        }
+    if let Some(existing_flags) = fdinfo_flags
+        && (existing_flags & O_ACCMODE as u32) != (requested_flags as u32 & O_ACCMODE as u32)
+        && stat_is_regular(path)
+    {
+        return None;
     }
 
     Some(fd_num)
@@ -2177,7 +2172,7 @@ pub fn deref_fd_link(
                 status,
                 guest_path: guest_path.to_vec(),
                 host_path: None,
-            }
+            };
         }
     };
     // strcpy(link_path, guest_path) happens before; the binding
@@ -2193,7 +2188,7 @@ pub fn deref_fd_link(
                 status,
                 guest_path: guest_path.to_vec(),
                 host_path: None,
-            }
+            };
         }
     };
 
@@ -2997,11 +2992,7 @@ pub fn resolve_proc_fd_path(
         return -1;
     }
     *path = target;
-    if in_guestfs(path) {
-        0
-    } else {
-        1
-    }
+    if in_guestfs(path) { 0 } else { 1 }
 }
 
 /// The `sscanf()` of `resolve_proc_fd_path()`: the pid and descriptor of
@@ -3617,44 +3608,44 @@ pub fn handle_unlink_enter_end(
         return status;
     }
 
-    if let Ok(mode) = tracee.lstat_mode(&orig_path) {
-        if mode & stat_mode::S_IFMT == stat_mode::S_IFDIR {
-            let entries = tracee.read_dir_entries(&orig_path);
-            if let Some(entries) = entries {
-                // The two callbacks need the tracee in turn: answer them the
-                // way remove_orphaned_meta_files() calls them.
-                let mut answers: Vec<bool> = Vec::new();
-                for entry in &entries {
-                    if entry == b"." || entry == b".." {
-                        // The C skips them.
-                        continue;
-                    }
-                    if !entry.starts_with(META_TAG.as_bytes()) {
-                        // The C's `goto end`: nothing is removed.
-                        break;
-                    }
-                    if entry.len() > META_TAG.len() {
-                        let mut entry_path = orig_path.clone();
-                        entry_path.push(b'/');
-                        entry_path.extend_from_slice(&entry[META_TAG.len()..]);
-                        answers.push(match tracee.lstat_mode(&entry_path) {
-                            Ok(_) => true,
-                            // errno != ENOENT
-                            Err(status) => status != -2,
-                        });
-                    }
+    if let Ok(mode) = tracee.lstat_mode(&orig_path)
+        && mode & stat_mode::S_IFMT == stat_mode::S_IFDIR
+    {
+        let entries = tracee.read_dir_entries(&orig_path);
+        if let Some(entries) = entries {
+            // The two callbacks need the tracee in turn: answer them the
+            // way remove_orphaned_meta_files() calls them.
+            let mut answers: Vec<bool> = Vec::new();
+            for entry in &entries {
+                if entry == b"." || entry == b".." {
+                    // The C skips them.
+                    continue;
                 }
-                let mut answer = answers.into_iter();
-                let mut file_exists = |_entry_path: &[u8]| answer.next().unwrap_or(true);
-                let mut to_unlink: Vec<Vec<u8>> = Vec::new();
-                let mut unlink = |path: &[u8]| {
-                    to_unlink.push(path.to_vec());
-                    0
-                };
-                remove_orphaned_meta_files(&orig_path, &entries, &mut file_exists, &mut unlink);
-                for path in to_unlink {
-                    tracee.unlink(&path);
+                if !entry.starts_with(META_TAG.as_bytes()) {
+                    // The C's `goto end`: nothing is removed.
+                    break;
                 }
+                if entry.len() > META_TAG.len() {
+                    let mut entry_path = orig_path.clone();
+                    entry_path.push(b'/');
+                    entry_path.extend_from_slice(&entry[META_TAG.len()..]);
+                    answers.push(match tracee.lstat_mode(&entry_path) {
+                        Ok(_) => true,
+                        // errno != ENOENT
+                        Err(status) => status != -2,
+                    });
+                }
+            }
+            let mut answer = answers.into_iter();
+            let mut file_exists = |_entry_path: &[u8]| answer.next().unwrap_or(true);
+            let mut to_unlink: Vec<Vec<u8>> = Vec::new();
+            let mut unlink = |path: &[u8]| {
+                to_unlink.push(path.to_vec());
+                0
+            };
+            remove_orphaned_meta_files(&orig_path, &entries, &mut file_exists, &mut unlink);
+            for path in to_unlink {
+                tracee.unlink(&path);
             }
         }
     }
@@ -6943,16 +6934,16 @@ pub fn dispatch_sigsys(sysnum: Sysnum, args: &[u64; 3], config: &mut FakeId) -> 
             set_resxid(real, effective, saved, IdKind::Group, config)
         }
         Sysnum::setfsuid | Sysnum::setfsuid32 => {
-            return SigsysAction::Answered(set_fsxid(id, config) as u64)
+            return SigsysAction::Answered(set_fsxid(id, config) as u64);
         }
         Sysnum::setfsgid | Sysnum::setfsgid32 => {
-            return SigsysAction::Answered(set_fsgid(id, config) as u64)
+            return SigsysAction::Answered(set_fsgid(id, config) as u64);
         }
         Sysnum::chroot => {
             return SigsysAction::EmulatedChroot {
                 address: args[0],
                 permitted: config.euid == 0,
-            }
+            };
         }
         _ => return SigsysAction::NotHandled,
     };

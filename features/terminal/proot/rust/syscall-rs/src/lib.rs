@@ -597,7 +597,7 @@ where
             return UnlinkedPath {
                 status,
                 ..UnlinkedPath::default()
-            }
+            };
         }
     };
 
@@ -620,7 +620,7 @@ where
                 status,
                 host_path: Vec::new(),
                 guest_path: Vec::new(),
-            }
+            };
         }
     };
 

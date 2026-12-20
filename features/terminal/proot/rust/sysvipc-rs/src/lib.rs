@@ -796,7 +796,7 @@ pub fn wake_pending_shmat<H: VipcHost + crate::shm::ShmHost>(host: &mut H) {
 
 #[cfg(test)]
 mod tests {
-    use super::test_support::{fake_host, FakeHost};
+    use super::test_support::{FakeHost, fake_host};
     use super::*;
 
     #[test]
@@ -1375,7 +1375,7 @@ mod tests {
 
     #[test]
     fn the_shmat_chain_of_the_shared_memory() {
-        use crate::shm::{shmat, shmat_chain, HelperRequestOp};
+        use crate::shm::{HelperRequestOp, shmat, shmat_chain};
         let mut host = fake_host();
         host.helper_address = Some([b'/'; crate::shm::SHMHELPER_SOCKET_LEN]);
         let mut config = Config::default();
@@ -1595,9 +1595,11 @@ mod tests {
         assert!(sysnums.contains(&Sysnum::semtimedop));
         assert!(sysnums.contains(&Sysnum::shmctl));
         assert_eq!(sysnums.len(), 12);
-        assert!(filtered_sysnums()
-            .iter()
-            .all(|(_, filter_exit)| !filter_exit));
+        assert!(
+            filtered_sysnums()
+                .iter()
+                .all(|(_, filter_exit)| !filter_exit)
+        );
     }
 
     #[test]

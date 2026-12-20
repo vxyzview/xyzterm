@@ -2,7 +2,7 @@
 //! netlink audit socket detection, and the permission error override at the
 //! exit stage.
 
-use crate::{as_int, errno, pr, Config, RegVersion, Tracee, SYSARG_1, SYSARG_2, SYSARG_RESULT};
+use crate::{Config, RegVersion, SYSARG_1, SYSARG_2, SYSARG_RESULT, Tracee, as_int, errno, pr};
 
 /// `SYS_SOCKET` (`linux/net.h`): the socketcall(2) number of socket(2).
 pub const SYS_SOCKET: u64 = 1;
@@ -87,8 +87,8 @@ pub fn handle_socket_exit_end(tracee: &mut dyn Tracee, config: &Config) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::FakeTracee;
     use crate::SYSARG_3;
+    use crate::test_support::FakeTracee;
 
     fn audit_socket(tracee: &mut FakeTracee) {
         tracee.sysnum_original = pr::socket;

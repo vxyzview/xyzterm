@@ -4,7 +4,7 @@
 
 #![forbid(unsafe_code)]
 
-use chain_rs::{has_chained_syscalls, register_chained_syscall, Tracee as ChainState};
+use chain_rs::{Tracee as ChainState, has_chained_syscalls, register_chained_syscall};
 use sysnum_rs::sysnum::Sysnum;
 
 /// The prefix of the hidden names (HIDDEN_PREFIX, ".proot").

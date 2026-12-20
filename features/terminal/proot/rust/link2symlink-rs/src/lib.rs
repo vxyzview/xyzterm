@@ -758,19 +758,13 @@ pub fn find_moved_intermediate(link: &[u8], intermediate: &[u8]) -> Option<Vec<u
             return None;
         }
 
-        if candidate != intermediate {
-            if let Ok(metadata) = std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(&candidate))
-            {
-                if metadata.file_type().is_symlink() {
-                    if let Ok(content) = read_link(&candidate) {
-                        if is_final_name_of(&content, intermediate)
-                            || is_final_name_of(&content, &candidate)
-                        {
-                            return Some(candidate);
-                        }
-                    }
-                }
-            }
+        if candidate != intermediate
+            && let Ok(metadata) = std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(&candidate))
+            && metadata.file_type().is_symlink()
+            && let Ok(content) = read_link(&candidate)
+            && (is_final_name_of(&content, intermediate) || is_final_name_of(&content, &candidate))
+        {
+            return Some(candidate);
         }
 
         if directory.is_empty() {
@@ -1762,12 +1756,11 @@ pub fn rewrite_getdents<H: GetdentsHost>(
             if path.len() < 4096 {
                 if host.is_internal_file(&path, dtype) {
                     left_out = true;
-                } else if dtype == DT_LNK {
-                    if let Ok(found) = host.faked_hard_link_type(&path) {
-                        if found != DT_LNK {
-                            new_type = Some(found);
-                        }
-                    }
+                } else if dtype == DT_LNK
+                    && let Ok(found) = host.faked_hard_link_type(&path)
+                    && found != DT_LNK
+                {
+                    new_type = Some(found);
                 }
             }
         }
@@ -2071,11 +2064,9 @@ pub fn translated_path(
 
     let mut path = translated_path.to_vec();
     let mut dereferenced_link = None;
-    if may_be_symlink {
-        if let Ok(final_path) = resolve_faked_hard_link(translated_path, lost) {
-            dereferenced_link = Some(translated_path.to_vec());
-            path = final_path;
-        }
+    if may_be_symlink && let Ok(final_path) = resolve_faked_hard_link(translated_path, lost) {
+        dereferenced_link = Some(translated_path.to_vec());
+        path = final_path;
     }
 
     Translated {
@@ -3656,13 +3647,11 @@ pub fn get_chain(
     symlink_checked: bool,
     lost: &mut LostIntermediates,
 ) -> Result<Vec<u8>, i32> {
-    if !symlink_checked {
-        if let Ok(intermediate) = read_faked_hard_link(path, lost) {
-            if is_intermediate_of(path, &intermediate) {
-                return Ok(path.to_vec());
-            }
-            return Ok(intermediate);
+    if !symlink_checked && let Ok(intermediate) = read_faked_hard_link(path, lost) {
+        if is_intermediate_of(path, &intermediate) {
+            return Ok(path.to_vec());
         }
+        return Ok(intermediate);
     }
 
     if !is_final_file(path, lost) {

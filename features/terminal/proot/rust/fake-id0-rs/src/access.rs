@@ -4,7 +4,7 @@
 use crate::helper_functions::{
     check_dir_perms, get_fd_path, get_meta_path, get_permissions, read_sysarg_path,
 };
-use crate::{as_int, errno, Config, Host, Reg, RegVersion, Tracee};
+use crate::{Config, Host, Reg, RegVersion, Tracee, as_int, errno};
 
 /// `F_OK` (`unistd.h`).
 pub const F_OK: i32 = 0;

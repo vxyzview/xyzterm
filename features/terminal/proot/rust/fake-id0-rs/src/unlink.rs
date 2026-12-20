@@ -3,9 +3,9 @@
 
 use crate::chmod::stat_mode::{S_IFDIR, S_IFMT};
 use crate::helper_functions::{
-    check_dir_perms, get_fd_path, get_meta_path, path_exists, read_sysarg_path, META_TAG,
+    META_TAG, check_dir_perms, get_fd_path, get_meta_path, path_exists, read_sysarg_path,
 };
-use crate::{errno, Config, Host, Reg, RegVersion, Tracee, PATH_MAX};
+use crate::{Config, Host, PATH_MAX, Reg, RegVersion, Tracee, errno};
 
 /// `remove_orphaned_meta_files(path)`: delete the meta files in the directory
 /// at `path` if nothing else is there and none of their files exists, so that
@@ -119,8 +119,8 @@ pub fn handle_unlink_enter_end(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{FakeHost, FakeTracee};
     use crate::SYSARG_1;
+    use crate::test_support::{FakeHost, FakeTracee};
 
     fn config() -> Config {
         Config {
@@ -152,9 +152,10 @@ mod tests {
             ),
             0
         );
-        assert!(host
-            .unlinked
-            .contains(&b"/guest/.proot-meta-file.file".to_vec()));
+        assert!(
+            host.unlinked
+                .contains(&b"/guest/.proot-meta-file.file".to_vec())
+        );
     }
 
     #[test]
@@ -239,9 +240,10 @@ mod tests {
             ),
             0
         );
-        assert!(host
-            .unlinked
-            .contains(&b"/guest/dir/.proot-meta-file.a".to_vec()));
+        assert!(
+            host.unlinked
+                .contains(&b"/guest/dir/.proot-meta-file.a".to_vec())
+        );
     }
 
     #[test]

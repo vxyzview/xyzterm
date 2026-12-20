@@ -336,11 +336,7 @@ pub fn remove_temp_directory2(path: &Path) -> Result<CleanReport, i32> {
         return Err(-1);
     }
 
-    if result == 0 {
-        Ok(report)
-    } else {
-        Err(-1)
-    }
+    if result == 0 { Ok(report) } else { Err(-1) }
 }
 
 /// Port of `remove_temp_directory(path)` (a talloc destructor): always

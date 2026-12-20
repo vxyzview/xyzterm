@@ -2,9 +2,9 @@
 //! against the meta file.
 
 use crate::helper_functions::{
-    get_fd_path, get_meta_path, get_permissions, read_meta_file, read_sysarg_path, AT_FDCWD,
+    AT_FDCWD, get_fd_path, get_meta_path, get_permissions, read_meta_file, read_sysarg_path,
 };
-use crate::{as_int, errno, Config, Host, Reg, RegVersion, Tracee};
+use crate::{Config, Host, Reg, RegVersion, Tracee, as_int, errno};
 
 /// `UTIME_NOW` (`sys/stat.h`).
 pub const UTIME_NOW: i64 = (1 << 30) - 1;
@@ -57,10 +57,11 @@ pub fn handle_utimensat_enter_end(
         let bytes = tracee
             .read_data(times_address, 2 * SIZEOF_TIMESPEC)
             .unwrap_or_else(|_| vec![0; 2 * SIZEOF_TIMESPEC]);
-        if let Some([atime, mtime]) = Timespec::from_times(&bytes) {
-            if atime.tv_nsec != UTIME_NOW && mtime.tv_nsec != UTIME_NOW {
-                return 0;
-            }
+        if let Some([atime, mtime]) = Timespec::from_times(&bytes)
+            && atime.tv_nsec != UTIME_NOW
+            && mtime.tv_nsec != UTIME_NOW
+        {
+            return 0;
         }
     }
 

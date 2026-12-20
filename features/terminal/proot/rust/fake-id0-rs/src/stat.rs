@@ -3,11 +3,11 @@
 
 use crate::chmod::stat_mode::S_IFMT;
 use crate::helper_functions::{
-    get_fd_path, get_meta_path, path_exists, read_meta_file, read_sysarg_path, AT_FDCWD,
+    AT_FDCWD, get_fd_path, get_meta_path, path_exists, read_meta_file, read_sysarg_path,
 };
 use crate::{
-    as_int, peek_uint32, poke_uint32, pr, Config, Host, Reg, RegVersion, Tracee, PATH_MAX,
-    SYSARG_RESULT,
+    Config, Host, PATH_MAX, Reg, RegVersion, SYSARG_RESULT, Tracee, as_int, peek_uint32,
+    poke_uint32, pr,
 };
 use crate::{SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_4};
 
@@ -170,36 +170,35 @@ pub fn handle_stat_exit_end(
 
     // If the meta file exists, read the data from it and replace the
     // relevant data in the stat structure.
-    if let Ok(meta_path) = get_meta_path(&path) {
-        if path_exists(host, &meta_path) == 0 {
-            let (mode, uid, gid) = read_meta_file(host, &meta_path, config);
-            let layout = tracee.stat_layout();
+    if let Ok(meta_path) = get_meta_path(&path)
+        && path_exists(host, &meta_path) == 0
+    {
+        let (mode, uid, gid) = read_meta_file(host, &meta_path, config);
+        let layout = tracee.stat_layout();
 
-            // Get the file type and sticky/set-id bits of the original file
-            // and add them to the mode found in the meta file. The C's
-            // read_data() failure leaves it with garbage; here it is
-            // skipped.
-            if let Ok(mut stat_bytes) = tracee.read_data(address, layout.sizeof_stat) {
-                let mode_offset = layout.mode as usize;
-                let uid_offset = layout.uid as usize;
-                let gid_offset = layout.gid as usize;
-                if mode_offset + 4 > stat_bytes.len()
-                    || uid_offset + 4 > stat_bytes.len()
-                    || gid_offset + 4 > stat_bytes.len()
-                {
-                    return 0;
-                }
-                let original = u32::from_ne_bytes(
-                    stat_bytes[mode_offset..mode_offset + 4].try_into().unwrap(),
-                );
-                let new_mode = mode | ((original & S_IFMT) | (original & 0o7000));
-                stat_bytes[mode_offset..mode_offset + 4].copy_from_slice(&new_mode.to_ne_bytes());
-                stat_bytes[uid_offset..uid_offset + 4].copy_from_slice(&uid.to_ne_bytes());
-                stat_bytes[gid_offset..gid_offset + 4].copy_from_slice(&gid.to_ne_bytes());
-                let _ = tracee.write_data(address, &stat_bytes);
+        // Get the file type and sticky/set-id bits of the original file
+        // and add them to the mode found in the meta file. The C's
+        // read_data() failure leaves it with garbage; here it is
+        // skipped.
+        if let Ok(mut stat_bytes) = tracee.read_data(address, layout.sizeof_stat) {
+            let mode_offset = layout.mode as usize;
+            let uid_offset = layout.uid as usize;
+            let gid_offset = layout.gid as usize;
+            if mode_offset + 4 > stat_bytes.len()
+                || uid_offset + 4 > stat_bytes.len()
+                || gid_offset + 4 > stat_bytes.len()
+            {
+                return 0;
             }
-            return 0;
+            let original =
+                u32::from_ne_bytes(stat_bytes[mode_offset..mode_offset + 4].try_into().unwrap());
+            let new_mode = mode | ((original & S_IFMT) | (original & 0o7000));
+            stat_bytes[mode_offset..mode_offset + 4].copy_from_slice(&new_mode.to_ne_bytes());
+            stat_bytes[uid_offset..uid_offset + 4].copy_from_slice(&uid.to_ne_bytes());
+            stat_bytes[gid_offset..gid_offset + 4].copy_from_slice(&gid.to_ne_bytes());
+            let _ = tracee.write_data(address, &stat_bytes);
         }
+        return 0;
     }
 
     override_stat_owner(tracee, host, config, address);
@@ -237,24 +236,24 @@ pub fn fake_id0_handle_statx_syscall(
     userland: bool,
 ) -> i32 {
     // Report what the meta file says, as stat(2) does (#ifdef USERLAND).
-    if userland && tracee.belongs_to_guestfs(&state.host_path) {
-        if let Ok(meta_path) = get_meta_path(&state.host_path) {
-            if path_exists(host, &meta_path) == 0 {
-                let (mode, uid, gid) = read_meta_file(host, &meta_path, config);
-                if state.statx_buf.stx_mask & statx_mask::MODE != 0 {
-                    state.statx_buf.stx_mode =
-                        (mode as u16) | (state.statx_buf.stx_mode & (S_IFMT as u16 | 0o7000));
-                }
-                if state.statx_buf.stx_mask & statx_mask::UID != 0 {
-                    state.statx_buf.stx_uid = uid;
-                }
-                if state.statx_buf.stx_mask & statx_mask::GID != 0 {
-                    state.statx_buf.stx_gid = gid;
-                }
-                state.updated_stats = true;
-                return 0;
-            }
+    if userland
+        && tracee.belongs_to_guestfs(&state.host_path)
+        && let Ok(meta_path) = get_meta_path(&state.host_path)
+        && path_exists(host, &meta_path) == 0
+    {
+        let (mode, uid, gid) = read_meta_file(host, &meta_path, config);
+        if state.statx_buf.stx_mask & statx_mask::MODE != 0 {
+            state.statx_buf.stx_mode =
+                (mode as u16) | (state.statx_buf.stx_mode & (S_IFMT as u16 | 0o7000));
         }
+        if state.statx_buf.stx_mask & statx_mask::UID != 0 {
+            state.statx_buf.stx_uid = uid;
+        }
+        if state.statx_buf.stx_mask & statx_mask::GID != 0 {
+            state.statx_buf.stx_gid = gid;
+        }
+        state.updated_stats = true;
+        return 0;
     }
 
     if state.statx_buf.stx_mask & statx_mask::UID != 0 && state.statx_buf.stx_uid == host.getuid() {
@@ -272,8 +271,8 @@ pub fn fake_id0_handle_statx_syscall(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{FakeHost, FakeTracee};
     use crate::StatLayout;
+    use crate::test_support::{FakeHost, FakeTracee};
 
     /// The stat buffer of the tests: mode at 16, uid at 24, gid at 28.
     fn layout() -> StatLayout {

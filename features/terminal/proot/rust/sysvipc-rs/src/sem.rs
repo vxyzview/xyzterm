@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use crate::{
-    ipc_object_id, lookup_ipc_object, Config, ForEach, Semaphore, Sembuf, VipcHost, WaitReason,
+    Config, ForEach, Semaphore, Sembuf, VipcHost, WaitReason, ipc_object_id, lookup_ipc_object,
 };
 
 /// `SYSVIPC_MAX_SEMS`.

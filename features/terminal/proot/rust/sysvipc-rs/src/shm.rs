@@ -8,7 +8,7 @@
 #![forbid(unsafe_code)]
 
 use crate::{
-    ipc_object_id, lookup_ipc_object, ChainStateKind, Config, ForEach, SharedMem, ShmidDs, VipcHost,
+    ChainStateKind, Config, ForEach, SharedMem, ShmidDs, VipcHost, ipc_object_id, lookup_ipc_object,
 };
 
 /// `SYSVIPC_MAX_SHM_SIZE`.
@@ -176,11 +176,7 @@ pub const CMSG_HDR_SIZE: usize = 16;
 /// The C `sizeof(struct cmsghdr)` for the tracee's ABI: 12 on 32-bit, where
 /// `cmsg_len` is 4 bytes too.
 pub fn cmsg_hdr_size(is_32: bool) -> usize {
-    if is_32 {
-        12
-    } else {
-        CMSG_HDR_SIZE
-    }
+    if is_32 { 12 } else { CMSG_HDR_SIZE }
 }
 
 /// The `struct cmsghdr` at the start of `bytes`, read with the tracee's ABI

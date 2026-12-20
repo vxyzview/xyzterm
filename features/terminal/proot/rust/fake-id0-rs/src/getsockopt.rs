@@ -1,8 +1,8 @@
 //! Port of `extension/fake_id0/getsockopt.c`: report the peer credentials of
 //! a socket with the fake ids of the peer's fake_id0 config.
 
-use crate::socket::{get_socket_syscall_args, SYS_GETSOCKOPT};
-use crate::{pr, Host, RegVersion, Tracee, SYSARG_RESULT};
+use crate::socket::{SYS_GETSOCKOPT, get_socket_syscall_args};
+use crate::{Host, RegVersion, SYSARG_RESULT, Tracee, pr};
 
 /// `SOL_SOCKET` (`sys/socket.h`).
 pub const SOL_SOCKET: u64 = 1;

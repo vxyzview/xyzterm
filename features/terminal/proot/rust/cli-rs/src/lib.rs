@@ -781,11 +781,13 @@ mod tests {
             parse_config(&mut config, &cli(), &argv),
             ParseOutcome::Error
         );
-        assert!(config
-            .last_note()
-            .unwrap()
-            .message
-            .contains("must be separated by '='"));
+        assert!(
+            config
+                .last_note()
+                .unwrap()
+                .message
+                .contains("must be separated by '='")
+        );
     }
 
     #[test]
@@ -796,11 +798,13 @@ mod tests {
             parse_config(&mut config, &cli(), &argv),
             ParseOutcome::Error
         );
-        assert!(config
-            .last_note()
-            .unwrap()
-            .message
-            .contains("missing value"));
+        assert!(
+            config
+                .last_note()
+                .unwrap()
+                .message
+                .contains("missing value")
+        );
     }
 
     #[test]
@@ -811,11 +815,13 @@ mod tests {
             parse_config(&mut config, &cli(), &argv),
             ParseOutcome::Error
         );
-        assert!(config
-            .last_note()
-            .unwrap()
-            .message
-            .contains("unknown option"));
+        assert!(
+            config
+                .last_note()
+                .unwrap()
+                .message
+                .contains("unknown option")
+        );
     }
 
     #[test]
@@ -826,11 +832,13 @@ mod tests {
             parse_config(&mut config, &cli(), &argv),
             ParseOutcome::Error
         );
-        assert!(config
-            .last_note()
-            .unwrap()
-            .message
-            .contains("expects no value"));
+        assert!(
+            config
+                .last_note()
+                .unwrap()
+                .message
+                .contains("expects no value")
+        );
     }
 
     #[test]
@@ -890,11 +898,13 @@ mod tests {
         assert_eq!(parse_integer_option(&mut config, "3", "-v"), Some(3));
         assert_eq!(parse_integer_option(&mut config, "  -2x", "-v"), Some(-2));
         assert_eq!(parse_integer_option(&mut config, "x", "-v"), None);
-        assert!(config
-            .last_note()
-            .unwrap()
-            .message
-            .contains("expects an integer"));
+        assert!(
+            config
+                .last_note()
+                .unwrap()
+                .message
+                .contains("expects an integer")
+        );
     }
 
     #[test]

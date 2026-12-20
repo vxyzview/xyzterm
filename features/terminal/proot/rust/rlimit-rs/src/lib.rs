@@ -39,7 +39,7 @@ pub trait StackLimit {
     /// `prlimit64(0, RLIMIT_STACK, new, old)`: with `new_limit` set, sets
     /// PRoot's limit; with it unset, reads it into `old`.  -errno on error.
     fn prlimit64(&mut self, new_limit: Option<RLimit>, old: Option<&mut RLimit>)
-        -> Result<(), i32>;
+    -> Result<(), i32>;
 
     /// A `VERBOSE(tracee, 1, ...)` notice.
     fn verbose(&self, message: &str);

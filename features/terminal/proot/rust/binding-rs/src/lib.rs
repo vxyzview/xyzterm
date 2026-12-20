@@ -17,10 +17,10 @@
 
 pub mod keep_bound_file;
 
+use path_rs::port::Comparison;
 use path_rs::port::compare_paths2;
 use path_rs::port::join_paths_bytes;
 use path_rs::port::realpath2;
-use path_rs::port::Comparison;
 use path_string_rs::belongs_to_guestfs;
 use path_string_rs::substitute_path_prefix;
 
@@ -479,9 +479,9 @@ impl Bindings {
     /// binding stays first, as `copy_bindings()` relies on.
     pub fn insort_binding(&mut self, side: Side, index: usize) {
         let mut previous: Option<usize> = None; // position in the list
-                                                // The C starts `next` at the first element, not at the head, so the
-                                                // "deepest container" update below never fires for a non-empty list:
-                                                // a binding contained by any other is inserted at the head.
+        // The C starts `next` at the first element, not at the head, so the
+        // "deepest container" update below never fires for a non-empty list:
+        // a binding contained by any other is inserted at the head.
         let mut next: Option<usize> = if self.list(side).is_empty() {
             None
         } else {
@@ -951,10 +951,11 @@ mod tests {
         assert_eq!(copy.len(Side::Host), 3);
         // The host-only one is not in the guest list of the copy either.
         assert_eq!(copy.len(Side::Guest), 2);
-        assert!(copy
-            .entries(Side::Guest)
-            .iter()
-            .all(|b| b.host.path != b"/proc"));
+        assert!(
+            copy.entries(Side::Guest)
+                .iter()
+                .all(|b| b.host.path != b"/proc")
+        );
 
         // Of the bindings of the same host path, the first inserted stays
         // first, so get_binding() picks the same one as in `from`.
@@ -1116,14 +1117,18 @@ mod tests {
         let mut old = Bindings::new();
         old.insort_binding3(b"/", b"/");
         old.insort_binding3(b"/home/ced", b"/opt/ced");
-        assert!(bindings
-            .add_induced_bindings(usr, &old, |_| Ok(0), |_| {})
-            .is_empty());
+        assert!(
+            bindings
+                .add_induced_bindings(usr, &old, |_| Ok(0), |_| {})
+                .is_empty()
+        );
 
         // A host path that can't be detranslated stops everything.
-        assert!(bindings
-            .add_induced_bindings(usr, &old, |_| Err(-1), |_| {})
-            .is_empty());
+        assert!(
+            bindings
+                .add_induced_bindings(usr, &old, |_| Err(-1), |_| {})
+                .is_empty()
+        );
     }
 
     #[test]
@@ -1464,12 +1469,16 @@ mod tests {
 
         // A symmetric binding of an existing host path, sorted by length:
         // "/" last.
-        assert!(bindings
-            .new_binding(b"/", None, || unreachable!(), true)
-            .is_ok());
-        assert!(bindings
-            .new_binding(b"/etc", None, || unreachable!(), false)
-            .is_ok());
+        assert!(
+            bindings
+                .new_binding(b"/", None, || unreachable!(), true)
+                .is_ok()
+        );
+        assert!(
+            bindings
+                .new_binding(b"/etc", None, || unreachable!(), false)
+                .is_ok()
+        );
         let paths: Vec<&[u8]> = paths(&bindings, Side::Pending);
         assert_eq!(paths, [b"/etc".as_slice(), b"/".as_slice()]);
 

@@ -6,7 +6,7 @@ use crate::helper_functions::{
     check_dir_perms, get_fd_path, get_meta_path, path_exists, read_meta_file, read_sysarg_path,
     resolve_proc_fd_path, write_meta_file,
 };
-use crate::{errno, Config, Host, Reg, RegVersion, Tracee, IGNORE_SYSARG};
+use crate::{Config, Host, IGNORE_SYSARG, Reg, RegVersion, Tracee, errno};
 
 /// `ACL_ACCESS_XATTR` (`chmod.c`): the extended attribute a POSIX ACL is set
 /// through.
@@ -146,21 +146,20 @@ pub fn handle_chmod_exit_end(
         return 0;
     };
 
-    if peek_result(tracee, RegVersion::Current) == 0 {
-        if let Ok(meta_path) = get_meta_path(&pending_path) {
-            if path_exists(host, &meta_path) == 0 {
-                let (_, owner, group) = read_meta_file(host, &meta_path, config);
-                status = write_meta_file(
-                    host,
-                    &meta_path,
-                    config.pending_mode,
-                    owner,
-                    group,
-                    false,
-                    config,
-                );
-            }
-        }
+    if peek_result(tracee, RegVersion::Current) == 0
+        && let Ok(meta_path) = get_meta_path(&pending_path)
+        && path_exists(host, &meta_path) == 0
+    {
+        let (_, owner, group) = read_meta_file(host, &meta_path, config);
+        status = write_meta_file(
+            host,
+            &meta_path,
+            config.pending_mode,
+            owner,
+            group,
+            false,
+            config,
+        );
     }
 
     status

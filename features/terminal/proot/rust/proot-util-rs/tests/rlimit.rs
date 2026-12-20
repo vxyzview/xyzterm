@@ -3,7 +3,7 @@
 //! PRoot follows it.
 
 use proot_util_rs::{
-    stack_limit_increase, tracee_stack_limit, Rlimit64, RLIMIT_STACK, RLIM_INFINITY,
+    RLIM_INFINITY, RLIMIT_STACK, Rlimit64, stack_limit_increase, tracee_stack_limit,
 };
 
 fn rlimit(cur: u64, max: u64) -> Rlimit64 {

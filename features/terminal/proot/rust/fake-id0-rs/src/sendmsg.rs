@@ -1,7 +1,7 @@
 //! Port of `extension/fake_id0/sendmsg.c`: rewrite the SCM_CREDENTIALS
 //! control messages of a sendmsg(2) with the uid and gid PRoot really has.
 
-use crate::{errno, pr, Host, RegVersion, Tracee, SYSARG_1, SYSARG_2};
+use crate::{Host, RegVersion, SYSARG_1, SYSARG_2, Tracee, errno, pr};
 
 /// `MAX_CONTROLLEN`: the largest control buffer that is rewritten.
 pub const MAX_CONTROLLEN: usize = 1024;
@@ -256,8 +256,8 @@ pub fn handle_sendmsg_enter_end(tracee: &mut dyn Tracee, host: &mut dyn Host, sy
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{FakeHost, FakeTracee};
     use crate::SYSARG_3;
+    use crate::test_support::{FakeHost, FakeTracee};
 
     /// A control buffer with one SCM_CREDENTIALS message: len, level, type,
     /// then a ucred (pid, uid, gid).
@@ -488,10 +488,12 @@ mod tests {
             handle_sendmsg_enter_end(&mut tracee, &mut host, pr::sendmsg),
             0
         );
-        assert!(tracee
-            .written
-            .iter()
-            .any(|(address, _)| *address == 0x10000));
+        assert!(
+            tracee
+                .written
+                .iter()
+                .any(|(address, _)| *address == 0x10000)
+        );
     }
 
     #[test]

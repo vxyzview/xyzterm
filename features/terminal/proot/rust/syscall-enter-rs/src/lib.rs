@@ -841,13 +841,12 @@ fn simple_case<H: EnterHost>(host: &mut H, sysnum: i32) -> SimpleCaseResult {
     }
     if matches!(sysnum, Sysnum::clone3) {
         let args_addr = host.peek(false, Reg::Arg1);
-        if args_addr != 0 {
-            if let Ok(flags) = host.peek_word(args_addr) {
-                if flags & CLONE_NS_MASK != 0 {
-                    host.note_clone_namespaces(flags & CLONE_NEWNS != 0, flags & CLONE_NEWNET != 0);
-                    let _ = host.poke_word(args_addr, flags & !CLONE_NS_MASK);
-                }
-            }
+        if args_addr != 0
+            && let Ok(flags) = host.peek_word(args_addr)
+            && flags & CLONE_NS_MASK != 0
+        {
+            host.note_clone_namespaces(flags & CLONE_NEWNS != 0, flags & CLONE_NEWNET != 0);
+            let _ = host.poke_word(args_addr, flags & !CLONE_NS_MASK);
         }
         host.force_fork_sysexit();
         return Some((0, None));

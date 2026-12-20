@@ -6,7 +6,7 @@ use crate::helper_functions::{
     check_dir_perms, get_fd_path, get_meta_path, get_permissions, path_exists, read_sysarg_path,
     write_meta_file,
 };
-use crate::{errno, Config, Host, Reg, RegVersion, Tracee, IGNORE_SYSARG};
+use crate::{Config, Host, IGNORE_SYSARG, Reg, RegVersion, Tracee, errno};
 
 /// `O_ACCMODE` (`fcntl.h`).
 pub const O_ACCMODE: u64 = 0o3;

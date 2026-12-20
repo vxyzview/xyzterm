@@ -366,11 +366,7 @@ pub trait Tracee {
 
     /// `sizeof_word(tracee)`: the tracee's word size.
     fn sizeof_word(&self) -> usize {
-        if self.is_32on64_mode() {
-            4
-        } else {
-            8
-        }
+        if self.is_32on64_mode() { 4 } else { 8 }
     }
 
     /// `offsetof_stat_uid(tracee)`, `offsetof_stat_gid(tracee)` and the rest

@@ -491,10 +491,10 @@ fn move_and_symlink<T: SyscallTracee>(
     // The intermediate of a first link is created in the l2s directory: open
     // it first, as the C's l2s_* operations do (a configured directory that
     // can't be opened is the error they return).
-    if state.l2s_configured() {
-        if let Err(status) = state.open_l2s_dir() {
-            return status;
-        }
+    if state.l2s_configured()
+        && let Err(status) = state.open_l2s_dir()
+    {
+        return status;
     }
     let l2s = state.l2s_directory.as_ref();
     let moved = match crate::move_and_symlink_path(&original, &link_target, l2s, &mut state.lost) {
@@ -701,18 +701,16 @@ fn forget_removed<T: SyscallTracee>(tracee: &mut T, config: &mut Config, state: 
     let removed = config.removed_link.clone();
 
     let in_l2s = state.path_is_in_l2s(&removed.removed_intermediate);
-    if in_l2s {
-        if let Err(status) = state.open_l2s_dir() {
-            config.removed_link = RemovedLink::default();
-            tracee.verbose(
-                1,
-                &format!(
-                    "link2symlink: can't decrement the link count of \"{}\", status={status}",
-                    String::from_utf8_lossy(&removed.removed_link)
-                ),
-            );
-            return;
-        }
+    if in_l2s && let Err(status) = state.open_l2s_dir() {
+        config.removed_link = RemovedLink::default();
+        tracee.verbose(
+            1,
+            &format!(
+                "link2symlink: can't decrement the link count of \"{}\", status={status}",
+                String::from_utf8_lossy(&removed.removed_link)
+            ),
+        );
+        return;
     }
     let l2s = if in_l2s {
         state.l2s_directory.as_ref()

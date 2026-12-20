@@ -6,7 +6,7 @@
 //! [`TraceeRegs`] is the [`SyscallRegs`] of `syscall-rs` for a real tracee:
 //! it wraps reg-rs' [`reg_rs::Tracee`] and its [`reg_rs::RegisterIo`].
 
-use crate::{translate_syscall, Reg, SyscallHost, SyscallRegs, TraceeState};
+use crate::{Reg, SyscallHost, SyscallRegs, TraceeState, translate_syscall};
 use reg_rs::{Reg as BankReg, RegVersion, RegisterIo, Tracee, Word};
 
 /// Maps a syscall-rs register to the reg-rs one: the same names.

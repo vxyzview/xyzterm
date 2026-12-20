@@ -1552,9 +1552,11 @@ mod tests {
                 .count(),
             1
         );
-        assert!(sysnums
-            .iter()
-            .any(|sysnum| sysnum.value == sysnum_rs::sysnum::Sysnum::futex as i32));
+        assert!(
+            sysnums
+                .iter()
+                .any(|sysnum| sysnum.value == sysnum_rs::sysnum::Sysnum::futex as i32)
+        );
         assert!(values.contains(&(sysnum_rs::sysnum::Sysnum::execve as i32)));
         assert!(values.contains(&(sysnum_rs::sysnum::Sysnum::uname as i32)));
 
@@ -1576,9 +1578,11 @@ mod tests {
 
         // Forced mode: futex is left alone.
         let forced = config(0, kernel_version(2, 6, 30));
-        assert!(!new_filtered_sysnums(&forced)
-            .iter()
-            .any(|sysnum| sysnum.value == sysnum_rs::sysnum::Sysnum::futex as i32));
+        assert!(
+            !new_filtered_sysnums(&forced)
+                .iter()
+                .any(|sysnum| sysnum.value == sysnum_rs::sysnum::Sysnum::futex as i32)
+        );
     }
 
     #[test]

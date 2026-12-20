@@ -13,23 +13,23 @@ use crate::chmod::{
 use crate::chown::{handle_chown_enter_end, handle_chown_enter_end_without_userland};
 use crate::exec::handle_exec_enter_end;
 use crate::getsockopt::{handle_getsockopt_exit_end, is_peercred_getsockopt};
-use crate::helper_functions::{get_meta_path, path_exists, read_sysarg_path, AT_FDCWD};
+use crate::helper_functions::{AT_FDCWD, get_meta_path, path_exists, read_sysarg_path};
 use crate::link::handle_link_enter_end;
 use crate::mk::handle_mk_enter_end;
-use crate::open::{handle_open_enter_end, O_ACCMODE, O_PATH};
+use crate::open::{O_ACCMODE, O_PATH, handle_open_enter_end};
 use crate::rename::{handle_rename_enter_end, handle_rename_exit_end};
 use crate::sendmsg::handle_sendmsg_enter_end;
-use crate::socket::{handle_socket_exit_end, is_audit_socket, SYS_GETSOCKOPT, SYS_SOCKET};
+use crate::socket::{SYS_GETSOCKOPT, SYS_SOCKET, handle_socket_exit_end, is_audit_socket};
 use crate::stat::{
-    fake_id0_handle_statx_syscall, handle_stat_enter_end, handle_stat_exit_end,
-    handle_stat_exit_end_without_userland, override_stat_owner, StatxState,
+    StatxState, fake_id0_handle_statx_syscall, handle_stat_enter_end, handle_stat_exit_end,
+    handle_stat_exit_end_without_userland, override_stat_owner,
 };
 use crate::symlink::handle_symlink_enter_end;
 use crate::unlink::handle_unlink_enter_end;
 use crate::utimensat::handle_utimensat_enter_end;
 use crate::{
-    as_int, errno, poke_uint16, poke_uint32, pr, Abi, Config, Host, ModifiedNode, Reg, RegVersion,
-    Tracee, IGNORE_SYSARG, PATH_MAX, SYSARG_1, SYSARG_2, SYSARG_3, SYSARG_4, SYSARG_RESULT,
+    Abi, Config, Host, IGNORE_SYSARG, ModifiedNode, PATH_MAX, Reg, RegVersion, SYSARG_1, SYSARG_2,
+    SYSARG_3, SYSARG_4, SYSARG_RESULT, Tracee, as_int, errno, poke_uint16, poke_uint32, pr,
 };
 
 /// `PR_SET_KEEPCAPS` (`linux/prctl.h`).
@@ -1114,14 +1114,13 @@ fn openat_to_dup(tracee: &mut dyn Tracee, host: &mut dyn Host, config: &Config) 
     // access mode: reopening a regular file with another mode is how
     // programs derive a reduced-access handle, let the kernel do it.
     let requested_flags = tracee.peek_reg(RegVersion::Current, SYSARG_3);
-    if let Some(existing) = existing_flags {
-        if (existing & O_ACCMODE as u32) != (requested_flags as u32 & O_ACCMODE as u32)
-            && host
-                .stat(&path)
-                .is_ok_and(|stat| (stat.mode & stat_mode::S_IFMT) == stat_mode::S_IFREG)
-        {
-            return 0;
-        }
+    if let Some(existing) = existing_flags
+        && (existing & O_ACCMODE as u32) != (requested_flags as u32 & O_ACCMODE as u32)
+        && host
+            .stat(&path)
+            .is_ok_and(|stat| (stat.mode & stat_mode::S_IFMT) == stat_mode::S_IFREG)
+    {
+        return 0;
     }
 
     tracee.set_sysnum(pr::dup);
@@ -1566,10 +1565,10 @@ pub fn fake_id0_callback(
             };
             // Force permissions if the tracee was supposed to have the
             // capability.
-            if config.euid == 0 {
-                if let Some(node) = override_permissions(tracee, host, path, access) {
-                    tracee.add_modified_node(node);
-                }
+            if config.euid == 0
+                && let Some(node) = override_permissions(tracee, host, path, access)
+            {
+                tracee.add_modified_node(node);
             }
             0
         }
@@ -1689,7 +1688,7 @@ pub fn fake_id0_callback(
 mod tests {
     use super::*;
     use crate::test_support::{FakeHost, FakeTracee};
-    use crate::{poke_uint32, Stat, StatLayout, SYSARG_RESULT};
+    use crate::{SYSARG_RESULT, Stat, StatLayout, poke_uint32};
 
     fn config() -> Config {
         // As INITIALIZATION fills it: the file system ids follow the others.

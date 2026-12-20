@@ -1,6 +1,6 @@
 //! Tests of keep_bound_file().
 
-use binding_rs::keep_bound_file::{get_tmpfs, hold_tmpfs, keep_bound_file, KeepHost, Tmpfs};
+use binding_rs::keep_bound_file::{KeepHost, Tmpfs, get_tmpfs, hold_tmpfs, keep_bound_file};
 use binding_rs::{Bindings, Side};
 
 #[derive(Default)]

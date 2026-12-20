@@ -209,10 +209,10 @@ pub fn nl_build_addr(
 
     off = nl_add_attr(buf, off, max, IFA_ADDRESS, addr);
     off = nl_add_attr(buf, off, max, IFA_LOCAL, addr);
-    if family == AF_INET {
-        if let Some(label) = label {
-            off = nl_add_attr(buf, off, max, IFA_LABEL, &cstring(label));
-        }
+    if family == AF_INET
+        && let Some(label) = label
+    {
+        off = nl_add_attr(buf, off, max, IFA_LABEL, &cstring(label));
     }
 
     let len = off - start;
@@ -949,11 +949,7 @@ pub fn fake_netlink_datagram_len(reply: &[u8]) -> usize {
     // No terminator in sight (a plain ack, or a truncated dump): the whole
     // remainder is one datagram.  Reaching it at off == 0 means the
     // terminator is what's left, and it goes out on its own.
-    if off == 0 || off > len {
-        len
-    } else {
-        off
-    }
+    if off == 0 || off > len { len } else { off }
 }
 
 /// The pending reply of a fake netlink socket, as the C `NetlinkSocket`'s
@@ -2136,7 +2132,7 @@ mod tests {
         assert!(!sent.is_empty());
         assert_eq!(u16::from_ne_bytes(sent[4..6].try_into().unwrap()), 26); // RTM_GETROUTE
         assert_eq!(u32::from_ne_bytes(out[8..12].try_into().unwrap()), 3); // rewritten seq
-                                                                           // The relayed route, then the appended NLMSG_DONE.
+        // The relayed route, then the appended NLMSG_DONE.
         let done = u16::from_ne_bytes(
             out[nlmsg_align(route.len()) + 4..nlmsg_align(route.len()) + 6]
                 .try_into()

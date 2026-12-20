@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use chain_rs::{register_chained_syscall, Tracee as ChainState};
+use chain_rs::{Tracee as ChainState, register_chained_syscall};
 use sysnum_rs::sysnum::Sysnum;
 
 /// The path memfd_create is emulated with.
@@ -394,11 +394,7 @@ mod tests {
     }
     impl AttemptMemfd for Probe {
         fn attempt_memfd_create(&mut self, _name: &str, _flags: u64) -> Result<i32, i32> {
-            if self.supported {
-                Ok(7)
-            } else {
-                Err(-38)
-            }
+            if self.supported { Ok(7) } else { Err(-38) }
         }
         fn close(&mut self, fd: i32) {
             self.closed.push(fd);

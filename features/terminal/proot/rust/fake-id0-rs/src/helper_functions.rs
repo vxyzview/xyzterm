@@ -4,8 +4,8 @@
 //! handlers share.
 
 use crate::{
-    as_int, c_string, errno, peek_uint32, Config, Host, Reg, RegVersion, Tracee, PATH_MAX,
-    SYSARG_RESULT,
+    Config, Host, PATH_MAX, Reg, RegVersion, SYSARG_RESULT, Tracee, as_int, c_string, errno,
+    peek_uint32,
 };
 
 /// `META_TAG` (`helper_functions.h`): the meta file of `<dir>/<name>` is
@@ -58,11 +58,7 @@ pub fn otod(n: i32) -> i32 {
 /// `path_exists(path)`: `access(2)`'s answer, 0 when the path exists and -1
 /// otherwise.
 pub fn path_exists(host: &mut dyn Host, path: &[u8]) -> i32 {
-    if host.path_exists(path) {
-        0
-    } else {
-        -1
-    }
+    if host.path_exists(path) { 0 } else { -1 }
 }
 
 /// `get_host_uid()`: the real uid of PRoot, which owns the files the tracees

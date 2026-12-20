@@ -1,6 +1,6 @@
 //! Tests of the enter stage skeleton.
 
-use syscall_enter_rs::{forgets_closed_fd_paths, translate_syscall_enter, EnterEvent, EnterHost};
+use syscall_enter_rs::{EnterEvent, EnterHost, forgets_closed_fd_paths, translate_syscall_enter};
 use syscall_rs::{Reg, SyscallRegs};
 
 /// The registers of a fake tracee, the CURRENT bank only.
@@ -382,11 +382,7 @@ fn an_error_start_notification_skips_the_translation() {
         }
         fn notify_extensions(&mut self, event: EnterEvent, status: i32) -> i32 {
             self.0.notify_extensions(event, status);
-            if event == EnterEvent::Start {
-                -5
-            } else {
-                0
-            }
+            if event == EnterEvent::Start { -5 } else { 0 }
         }
         fn get_sysarg_path(&mut self, reg: Reg) -> Result<Vec<u8>, i32> {
             self.0.get_sysarg_path(reg)
@@ -498,11 +494,7 @@ fn a_positive_start_notification_returns_zero() {
         }
         fn notify_extensions(&mut self, event: EnterEvent, status: i32) -> i32 {
             self.0.notify_extensions(event, status);
-            if event == EnterEvent::Start {
-                1
-            } else {
-                0
-            }
+            if event == EnterEvent::Start { 1 } else { 0 }
         }
         fn get_sysarg_path(&mut self, reg: Reg) -> Result<Vec<u8>, i32> {
             self.0.get_sysarg_path(reg)
@@ -845,7 +837,7 @@ fn inotify_add_watch_is_translated_relative_to_the_cwd() {
 #[test]
 fn the_android_termios_requests_are_rewritten() {
     use syscall_enter_rs::{
-        android_termios_request, TCGETS, TCGETS2, TCSETS, TCSETS2, TCSETSF2, TCSETSW, TCSETSW2,
+        TCGETS, TCGETS2, TCSETS, TCSETS2, TCSETSF2, TCSETSW, TCSETSW2, android_termios_request,
     };
     // TCSETS with TCSAFLUSH is TCSETS with TCSANOW.
     assert_eq!(android_termios_request(TCSETS + 2), TCSETS);

@@ -187,11 +187,7 @@ impl RegisterIo for LiveRegisterIo {
 pub fn kill(pid: i32, signal: i32) -> i32 {
     // SAFETY: kill(2) with plain integers.
     let result = unsafe { libc::kill(pid, signal) };
-    if result < 0 {
-        -libc_errno()
-    } else {
-        0
-    }
+    if result < 0 { -libc_errno() } else { 0 }
 }
 
 /// `waitpid(-1, &status, __WALL)`: the event loop's wait, returning
@@ -216,11 +212,7 @@ pub fn ptrace_setoptions(pid: i32, options: u64) -> i32 {
         std::ptr::null_mut(),
         options as usize as *mut c_void,
     );
-    if result < 0 {
-        -libc_errno()
-    } else {
-        0
-    }
+    if result < 0 { -libc_errno() } else { 0 }
 }
 
 /// The `(how, signal)` restart of a tracee: the C's `ptrace(how, pid, NULL,

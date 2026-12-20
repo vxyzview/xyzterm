@@ -13,8 +13,8 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    parse_integer_option, print_version, Argument, Cli, Config, ExtensionRequest, Extensions,
-    Option, Severity, Status,
+    Argument, Cli, Config, ExtensionRequest, Extensions, Option, Severity, Status,
+    parse_integer_option, print_version,
 };
 use extension_rs::ExtensionEvent;
 use path_canon_rs::Host;
@@ -557,8 +557,7 @@ pub fn handle_option_link2symlink(
 pub const ASHMEM_OPTION: ProotOption = ProotOption {
     class: CLASS_EXTENSION,
     handler: handle_option_ashmem_memfd,
-    description:
-        "Emulate memfd_create support through ashmem and simulate fstat.st_size for ashmem",
+    description: "Emulate memfd_create support through ashmem and simulate fstat.st_size for ashmem",
     detail: "",
     arguments: ARGUMENTS_ASHMEM_MEMFD,
 };
@@ -1493,9 +1492,11 @@ mod tests {
         // The C's new_binding() fails, so the option does.
         assert_eq!(handle_option_r(&mut state, Some("/nonexistent")), -1);
         assert_eq!(state.config.notes.len(), 1);
-        assert!(state.config.notes[0]
-            .message
-            .contains("can't sanitize binding \"/nonexistent\""));
+        assert!(
+            state.config.notes[0]
+                .message
+                .contains("can't sanitize binding \"/nonexistent\"")
+        );
         assert!(state.config.user_bindings.is_empty());
         assert_eq!(state.config.rootfs, None);
 
@@ -1651,10 +1652,12 @@ mod tests {
     fn the_su_alias_is_root() {
         let mut state = new_state();
         handle_option_S(&mut state, Some("/guest"));
-        assert!(state
-            .config
-            .extensions
-            .contains(&ExtensionRequest::FakeId0("0:0".to_string())));
+        assert!(
+            state
+                .config
+                .extensions
+                .contains(&ExtensionRequest::FakeId0("0:0".to_string()))
+        );
         assert_eq!(state.config.user_bindings[1].0, "/etc/host.conf");
     }
 
@@ -1900,11 +1903,13 @@ mod extension_tests {
         handle_option_S(&mut state, Some("/guest"));
         // -0 (then -r) inside -S: one fake_id0, no duplicate warning.
         assert_eq!(state.extensions.len(), 1);
-        assert!(!state
-            .config
-            .notes
-            .iter()
-            .any(|note| note.message.contains("already specified")));
+        assert!(
+            !state
+                .config
+                .notes
+                .iter()
+                .any(|note| note.message.contains("already specified"))
+        );
     }
 
     #[test]
@@ -2085,10 +2090,10 @@ pub fn startup(
     hooks.set_tracee_pid(tracee, hooks.getpid());
 
     // Set verboseness from env variable, may be overridden by option.
-    if let Some(verbose_env) = environment.get(VERBOSE_ENV) {
-        if let Ok(level) = verbose_env.trim().parse::<i32>() {
-            hooks.set_verbose(tracee, level);
-        }
+    if let Some(verbose_env) = environment.get(VERBOSE_ENV)
+        && let Ok(level) = verbose_env.trim().parse::<i32>()
+    {
+        hooks.set_verbose(tracee, level);
     }
 
     // Pre-configure the first tracee.
