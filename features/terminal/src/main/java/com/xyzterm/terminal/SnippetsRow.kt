@@ -51,8 +51,13 @@ fun SnippetsRow() {
                     val command = SnippetStore.expand(snippet.command, cwd, clipboard)
                     // One tap runs it: auto-enter only when the expanded values
                     // cannot change what the shell parses (otherwise the user
-                    // reviews the line and presses Enter).
-                    val enter = if (SnippetStore.isSafeToAutoRun(cwd, clipboard)) "\n" else ""
+                    // reviews the line and presses Enter). A referenced value
+                    // that is missing expands to nothing, which can turn
+                    // "rm -rf $CWD/*" into "rm -rf /*": never auto-run then.
+                    val valuesKnown =
+                        (!snippet.command.contains("\$CWD") || cwd != null) &&
+                            (!snippet.command.contains("\$CLIP") || clipboard != null)
+                    val enter = if (valuesKnown && SnippetStore.isSafeToAutoRun(cwd, clipboard)) "\n" else ""
                     session.write(command + enter)
                     // Jump back to the live line so the effect is visible.
                     view.setTopRow(0)

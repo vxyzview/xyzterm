@@ -34,6 +34,26 @@ class SnippetStoreTest {
     }
 
     @Test
+    fun `control characters in values cannot inject a command`() {
+        assertEquals("echo ab", SnippetStore.expand("echo \$CLIP", "/", "a\nb", date))
+        assertEquals("echo /homex", SnippetStore.expand("echo \$CWD", "/home\nx", null, date))
+    }
+
+    @Test
+    fun `a clipboard containing the date marker is not rewritten`() {
+        val previous = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        try {
+            assertEquals(
+                "echo \$DATE # 2023-11-14 22:13",
+                SnippetStore.expand("echo \$CLIP # \$DATE", "/", "\$DATE", date),
+            )
+        } finally {
+            TimeZone.setDefault(previous)
+        }
+    }
+
+    @Test
     fun `only plain expanded values are auto-run`() {
         assertTrue(SnippetStore.isSafeToAutoRun("/home/user/project", "ls"))
         // Anything the shell parses stops the auto-enter: the user reviews first.

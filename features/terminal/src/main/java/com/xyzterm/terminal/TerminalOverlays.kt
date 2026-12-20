@@ -57,8 +57,10 @@ import androidx.compose.ui.unit.dp
 import com.xyzterm.activities.terminal.Terminal
 import com.xyzterm.resources.strings
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Deterministic accent per session name, so one shell keeps its color in the strip and the drawer. */
 @Composable
@@ -93,7 +95,7 @@ internal fun SessionTabStrip(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(sessions, key = { it }) { sessionId ->
+        items(sessions, key = { "session:$it" }) { sessionId ->
             val selected = sessionId == current
             FilterChip(
                 selected = selected,
@@ -178,26 +180,20 @@ internal fun CommandPaletteSheet(
  * Rows (external coordinates) containing [query], oldest first. External row 0 is the first visible screen line;
  * transcript lines above it are negative, matching [com.termux.view.TerminalView.setTopRow].
  *
- * Searches line by line instead of splitting and lowercasing the whole transcript at once: a large scrollback would
- * otherwise keep every line and its lowercase copy alive for the duration of the search.
+ * [text] is the transcript and [active] its active rows, so the scan runs off the UI thread on a snapshot.
  */
 internal fun findScrollbackMatches(
-    emulator: com.termux.terminal.TerminalEmulator,
+    text: String,
+    active: Int,
     query: String,
 ): List<Int> {
-    val screen = emulator.getScreen()
-    val active = screen.getActiveTranscriptRows()
     val needle = query.lowercase()
-    val rows = mutableListOf<Int>()
-    var lineIndex = 0
-    screen.getTranscriptText().lineSequence().forEach { line ->
-        val row = lineIndex - active
-        if (row != rows.lastOrNull() && line.lowercase().contains(needle)) {
-            rows.add(row)
+    return text
+        .lineSequence()
+        .mapIndexedNotNull { lineIndex, line ->
+            if (line.contains(needle, ignoreCase = true)) lineIndex - active else null
         }
-        lineIndex++
-    }
-    return rows
+        .toList()
 }
 
 /** Search bar for the scrollback; jumps the view to each matching row. */
@@ -219,13 +215,16 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
     LaunchedEffect(query) {
         // Debounce: the transcript can be megabytes and this recomputes per keystroke.
         delay(150)
-        val emulator = terminalView.get()?.mEmulator
-        matches =
-            if (emulator == null || query.length < 2) {
-                emptyList()
-            } else {
-                findScrollbackMatches(emulator, query)
-            }
+        val screen = terminalView.get()?.mEmulator?.getScreen()
+        if (screen == null || query.length < 2) {
+            matches = emptyList()
+        } else {
+            // Snapshot on the UI thread, scan off it: the search is O(scrollback)
+            // and used to run on main.
+            val text = screen.getTranscriptText()
+            val active = screen.getActiveTranscriptRows()
+            matches = withContext(Dispatchers.Default) { findScrollbackMatches(text, active, query) }
+        }
         index = 0
     }
 

@@ -36,6 +36,10 @@ object MkSession {
         return "${base.take(200)}_${id.hashCode().toUInt().toString(36)}"
     }
 
+    /** POSIX single-quoted words, joined for one `sh -c` string. */
+    internal fun sandboxCommandLine(vararg parts: String): String =
+        parts.joinToString(" ") { part -> "'" + part.replace("'", "'\\''") + "'" }
+
     /** Everything the [TerminalSession] constructor needs, assembled off the main thread. */
     private class Prepared(
         val workingDir: String,
@@ -126,7 +130,9 @@ object MkSession {
                 args = command.args
                 command.exe
             } else {
-                args = mutableListOf(sandboxSH.absolutePath, command.exe, *command.args).toTypedArray<String>()
+                // One pre-quoted string: after `sh -c <string>`, further operands become $0, $1…
+                // of sh itself, not arguments of sandbox.sh, which then starts an interactive shell.
+                args = arrayOf(sandboxCommandLine(sandboxSH.absolutePath, command.exe, *command.args))
 
                 "/system/bin/sh"
             }

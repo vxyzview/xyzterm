@@ -53,6 +53,12 @@ object PathUtils {
                         }
 
                         isDownloadsDocument(it) -> {
+                            // The document's real location first: the display
+                            // name alone can name a different file (a backup
+                            // in Download/sub/ vs one in Download/).
+                            getDataColumn(context, it, null, null)?.let { path ->
+                                return path
+                            }
                             val fileName = getFilePath(context, it)
                             if (fileName != null) {
                                 return "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$fileName"

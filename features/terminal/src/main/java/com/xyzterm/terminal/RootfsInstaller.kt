@@ -263,7 +263,11 @@ object RootfsInstaller {
      */
     internal fun ensureBindMountPoints(root: File, mounts: List<String> = listOf("/sdcard", "/storage")) {
         mounts.forEach { mount ->
-            if (File(mount).exists()) root.child(mount.trimStart('/')).mkdirs()
+            if (!File(mount).exists()) return@forEach
+            val target = root.child(mount.trimStart('/'))
+            // A guest-planted symlink must not redirect the mkdir outside.
+            if (target.hasParentOutside(root)) return@forEach
+            target.mkdirs()
         }
     }
 

@@ -114,8 +114,11 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                 coerced.forEach { (key, value) -> Preference.put(key, value) }
                                 // Device-bound values were never in the archive; keep this
                                 // device's own ones instead of letting clearData() wipe them.
+                                // Entries the settings schema doesn't know (saved sessions,
+                                // update-check state) are not restorable from a backup, so
+                                // clearing them would silently lose them: keep them too.
                                 snapshot
-                                    .filterKeys { it in DEVICE_BOUND_SETTINGS }
+                                    .filterKeys { it in DEVICE_BOUND_SETTINGS || it !in types }
                                     .forEach { (key, value) -> if (value != null) Preference.put(key, value) }
                                 // Feature toggles are not CachedPreferences, so clearData()
                                 // does not update them; without this they stay stale until

@@ -5,7 +5,6 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.security.SecureRandom
 import javax.crypto.Cipher
-import javax.crypto.CipherInputStream
 import javax.crypto.CipherOutputStream
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -67,7 +66,18 @@ internal object BackupCrypto {
                 Cipher.getInstance("AES/GCM/NoPadding").apply {
                     init(Cipher.DECRYPT_MODE, key(passphrase, salt, iterations), GCMParameterSpec(TAG_BITS, iv))
                 }
-            CipherInputStream(input, cipher).use { decrypted -> target.outputStream().use { decrypted.copyTo(it) } }
+            // Not CipherInputStream: it swallows the AEAD tag failure, so a
+            // wrong passphrase would look like a truncated archive. doFinal()
+            // throws on a wrong key or a damaged file.
+            target.outputStream().use { out ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    cipher.update(buffer, 0, read)?.let { out.write(it) }
+                }
+                out.write(cipher.doFinal())
+            }
         }
     }
 

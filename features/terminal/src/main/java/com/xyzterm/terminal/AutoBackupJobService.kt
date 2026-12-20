@@ -19,11 +19,9 @@ import kotlinx.coroutines.launch
 class AutoBackupJobService : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
         DefaultScope.launch(Dispatchers.IO) {
-            // Swapping the rootfs or tar-ing a live tree produces torn backups.
-            if (SessionService.instance?.hasActiveWork() == true) {
-                if (params != null) jobFinished(params, true)
-                return@launch
-            }
+            // While sessions run, autoBackup() takes a home-only backup
+            // instead: it must not be skipped forever just because the
+            // terminal is open.
             val ok = runCatching { TerminalBackup.autoBackup() }.getOrDefault(false)
             if (params != null) jobFinished(params, !ok)
         }
