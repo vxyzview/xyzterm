@@ -47,12 +47,6 @@ Write new and changed code the way a current, well-maintained project would, at 
 - **Use plain `git add` and `git push`.** No `--force` and no `git add -f`: ignored files stay ignored and pushed history stays intact.
 - **Check before you commit.** Review `git status` and the staged diff to confirm that every staged `.md` file is on the list above, that no skill or plugin file or folder is included and that no secret (keystore, `.env` file, API key) is staged.
 
-## Build & CI
-
-- **Never build locally.** The user builds on GitHub Actions, so run no build task (`./gradlew` build, assemble, bundle, install, or any other task whose purpose is to compile or package the project). Everything else is allowed locally: test, debug and run whatever helps you verify your work, including a test run that compiles along the way.
-- **Use CI for what you can't run here.** Test, debug or check on GitHub Actions anything that needs a build or an environment you don't have: push or dispatch a workflow, watch the run, read its logs, fix the cause (never skip or weaken a check to get green) and repeat until it is green. Leave release, publish and deploy workflows to the user.
-- **Code changes must compile on CI.** A passing local test doesn't prove the build passes: apply *Verify before you use* to every import, signature and type before you push, then confirm on the CI run.
-
 ## Language
 
 - **Reply in the user's language.** Match the language of the user's message, whichever language this file is written in.
