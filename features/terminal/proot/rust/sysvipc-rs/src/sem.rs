@@ -368,7 +368,7 @@ pub fn semctl<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
             let mut namespace = config.ipc_namespace.borrow_mut();
             let semaphore = &mut namespace.semaphores[semaphore_index];
             semaphore.valid = false;
-            semaphore.generation += 1;
+            semaphore.generation = semaphore.generation.wrapping_add(1);
             semaphore.sems.clear();
             0
         }

@@ -378,7 +378,7 @@ pub fn msgctl<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
             let mut namespace = config.ipc_namespace.borrow_mut();
             let queue = &mut namespace.queues[queue_index];
             queue.valid = false;
-            queue.generation += 1;
+            queue.generation = queue.generation.wrapping_add(1);
             queue.items = Default::default();
             0
         }
