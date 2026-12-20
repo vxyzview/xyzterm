@@ -139,6 +139,28 @@ impl SysvipcState {
         }
         self.configs.insert(child, child_config);
     }
+
+    /// The C's `SysVIpcProcess` destructor: a dying tracee releases its
+    /// mappings, and the last mapping of a shared memory completes its
+    /// pending IPC_RMID. A thread shares its process state with its process,
+    /// so the teardown only happens for its last holder.
+    pub fn forget(&mut self, pid: i32) {
+        let Some(mut config) = self.configs.remove(&pid) else {
+            return;
+        };
+        // A thread shares its process state with its process: only the last
+        // tracee holding it runs the destructor.
+        if self
+            .configs
+            .values()
+            .any(|other| Rc::ptr_eq(&other.process, &config.process))
+        {
+            return;
+        }
+        let helper = &mut self.helper;
+        let mut send = |request: &HelperRequest| helper.send_helper_request(request, &mut []);
+        sysvipc_rs::shm::remove_mappings_from_process_with(&mut config, &mut send);
+    }
 }
 
 /// The `--shm-helper` process, as the C keeps it in the statics of
@@ -728,5 +750,65 @@ mod tests {
         let child = &state.configs[&12];
         assert!(!Rc::ptr_eq(&child.process, &state.configs[&10].process));
         assert_eq!(child.process.borrow().pgid, 12);
+    }
+
+    /// The C's process destructor: a dying tracee releases its mappings (so
+    /// a shm's attached count can drop), and a thread only releases the
+    /// process state with its last holder.
+    #[test]
+    fn a_freed_tracee_releases_its_shm_mappings() {
+        let mut state = SysvipcState::default();
+        let namespace = Rc::new(std::cell::RefCell::new(sysvipc_rs::Namespace::default()));
+        {
+            let mut namespace = namespace.borrow_mut();
+            namespace.shms.push(sysvipc_rs::SharedMem {
+                valid: true,
+                fd: -1,
+                mappings: vec![0, 1],
+                ..sysvipc_rs::SharedMem::default()
+            });
+            namespace.mappings.push(sysvipc_rs::SharedMemMap {
+                shm_index: 0,
+                process: 10,
+                ..sysvipc_rs::SharedMemMap::default()
+            });
+            namespace.mappings.push(sysvipc_rs::SharedMemMap {
+                shm_index: 0,
+                process: 11,
+                ..sysvipc_rs::SharedMemMap::default()
+            });
+        }
+        let process = Rc::new(std::cell::RefCell::new(sysvipc_rs::Process {
+            pgid: 10,
+            mapped_shms: vec![0, 1],
+        }));
+        state.configs.insert(
+            10,
+            Config {
+                ipc_namespace: Rc::clone(&namespace),
+                process: Rc::clone(&process),
+                ..Config::default()
+            },
+        );
+        // A thread of it shares the process state.
+        state.configs.insert(
+            11,
+            Config {
+                ipc_namespace: Rc::clone(&namespace),
+                process: Rc::clone(&process),
+                ..Config::default()
+            },
+        );
+
+        // The thread goes: the process state (and its mappings) stay.
+        state.forget(11);
+        assert_eq!(namespace.borrow().shms[0].mappings.len(), 2);
+        assert_eq!(process.borrow().mapped_shms, vec![0, 1]);
+
+        // The last holder goes: every mapping is unlinked.
+        state.forget(10);
+        assert!(namespace.borrow().shms[0].mappings.is_empty());
+        assert!(process.borrow().mapped_shms.is_empty());
+        assert!(state.configs.is_empty());
     }
 }

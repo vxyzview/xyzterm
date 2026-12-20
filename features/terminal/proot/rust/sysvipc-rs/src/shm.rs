@@ -284,6 +284,13 @@ pub fn shmget<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
 /// Port of `sysvipc_do_rmid()`: close the backing file and free the slot,
 /// only used when `shm_use_libandroid` is false and no mapping is left.
 pub fn do_rmid<H: ShmHost>(host: &mut H, shm_index: usize, config: &Config) {
+    let mut send = |request: &HelperRequest| host.send_helper_request(request, &mut []);
+    do_rmid_with(shm_index, config, &mut send);
+}
+
+/// [`do_rmid`] with the helper requests sent by `send`, for a caller without
+/// a full [`ShmHost`] (the process teardown).
+pub fn do_rmid_with(shm_index: usize, config: &Config, send: &mut dyn FnMut(&HelperRequest)) {
     let shm = {
         let namespace = config.ipc_namespace.borrow();
         namespace.shms[shm_index].clone()
@@ -296,7 +303,7 @@ pub fn do_rmid<H: ShmHost>(host: &mut H, shm_index: usize, config: &Config) {
         size: 0,
         key: 0,
     };
-    host.send_helper_request(&request, &mut []);
+    send(&request);
 
     let mut namespace = config.ipc_namespace.borrow_mut();
     let shm = &mut namespace.shms[shm_index];
@@ -310,6 +317,17 @@ pub fn do_rmid<H: ShmHost>(host: &mut H, shm_index: usize, config: &Config) {
 /// lists and,
 /// when it was the last one, complete a pending IPC_RMID.
 pub fn memmap_destructor<H: ShmHost>(host: &mut H, mapping: usize, config: &Config) {
+    let mut send = |request: &HelperRequest| host.send_helper_request(request, &mut []);
+    memmap_destructor_with(mapping, config, &mut send);
+}
+
+/// [`memmap_destructor`] with the helper requests sent by `send`, for a
+/// caller without a full [`ShmHost`] (the process teardown).
+pub fn memmap_destructor_with(
+    mapping: usize,
+    config: &Config,
+    send: &mut dyn FnMut(&HelperRequest),
+) {
     let (shm_index, shm_use_libandroid) = {
         let mut namespace = config.ipc_namespace.borrow_mut();
         let mapped = namespace.mappings[mapping].clone();
@@ -328,7 +346,7 @@ pub fn memmap_destructor<H: ShmHost>(host: &mut H, mapping: usize, config: &Conf
     if !shm_use_libandroid {
         let rmid_pending = config.ipc_namespace.borrow().shms[shm_index].rmid_pending;
         if rmid_pending {
-            do_rmid(host, shm_index, config);
+            do_rmid_with(shm_index, config, send);
         }
     } else {
         let shm = {
@@ -341,7 +359,7 @@ pub fn memmap_destructor<H: ShmHost>(host: &mut H, mapping: usize, config: &Conf
             size: 0,
             key: 0,
         };
-        host.send_helper_request(&request, &mut []);
+        send(&request);
         if shm.rmid_pending {
             let request = HelperRequest {
                 op: HelperRequestOp::LibandroidShmctlRmid,
@@ -349,7 +367,7 @@ pub fn memmap_destructor<H: ShmHost>(host: &mut H, mapping: usize, config: &Conf
                 size: 0,
                 key: shm.key as u64,
             };
-            host.send_helper_request(&request, &mut []);
+            send(&request);
         }
         let mut namespace = config.ipc_namespace.borrow_mut();
         let shm = &mut namespace.shms[shm_index];
@@ -925,6 +943,19 @@ pub fn remove_mappings_from_process<H: ShmHost>(host: &mut H, config: &mut Confi
     let mappings: Vec<usize> = config.process.borrow().mapped_shms.clone();
     for mapping in mappings {
         host.free_mapping(mapping);
+    }
+    config.process.borrow_mut().mapped_shms.clear();
+}
+
+/// [`remove_mappings_from_process`] with the helper requests sent by `send`,
+/// for a caller without a full [`ShmHost`] (the process teardown).
+pub fn remove_mappings_from_process_with(
+    config: &mut Config,
+    send: &mut dyn FnMut(&HelperRequest),
+) {
+    let mappings: Vec<usize> = config.process.borrow().mapped_shms.clone();
+    for mapping in mappings {
+        memmap_destructor_with(mapping, config, send);
     }
     config.process.borrow_mut().mapped_shms.clear();
 }

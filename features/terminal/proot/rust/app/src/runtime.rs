@@ -784,7 +784,7 @@ impl EventRuntime for Runtime {
         self.extension_flags.remove(&pid);
         self.kompat_configs.remove(&pid);
         self.ashmem.remove(&pid);
-        self.sysvipc.configs.remove(&pid);
+        self.sysvipc.forget(pid);
         self.seccomp_rewrite.remove(&pid);
         self.chains.remove(&pid);
         self.link2symlink.forget(pid);
