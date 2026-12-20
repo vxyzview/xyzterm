@@ -787,10 +787,10 @@ impl DetranslateHost for FsHost<'_> {
         let target = path_proc_rs::readlink_proc2(self.pid as u32, referrer, Some(&known))?;
         match target {
             Some(target) => {
-                // The C target is NUL-terminated and its length counts it.
-                let length = target.len() as isize;
+                // path_proc returns a NUL-terminated target; the C returns
+                // strlen(), which never counts it.
                 *proc_path = target.into_iter().filter(|&byte| byte != 0).collect();
-                Ok(length)
+                Ok(proc_path.len() as isize)
             }
             None => Ok(0),
         }

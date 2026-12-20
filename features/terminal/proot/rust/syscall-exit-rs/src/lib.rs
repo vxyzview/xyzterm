@@ -445,11 +445,13 @@ where
     }
 
     // The kernel does NOT put the NULL terminating byte for readlink(2).
+    // It is NOT added here either: every translation step treats the buffer
+    // as a C string, whose length excludes the terminator. It is restored
+    // only when the result is written back below.
     let mut referee = vec![0u8; old_size];
     if let Err(status) = tracee.read_data(output, &mut referee) {
         return ExitAction::UpdateResult(status);
     }
-    referee.push(0);
 
     let mut referer = match tracee.read_path(input) {
         Ok(path) => path,
@@ -499,7 +501,6 @@ where
         if let Some(full) = readlink(&referer, &mut full_path) {
             if full > 0 {
                 referee = full_path;
-                referee.push(0);
             }
         }
     }
@@ -517,7 +518,7 @@ where
         referee = proc_fd.host_path.clone_or(&referee);
     }
 
-    let status = match detranslate_path(tracee, &mut referee, Some(&referer)) {
+    let mut status = match detranslate_path(tracee, &mut referee, Some(&referer)) {
         // The C breaks out with the negative status; treating it as 0 would
         // resize the buffer to a huge length below.
         Ok(status) if status < 0 => return ExitAction::UpdateResult(status),
@@ -527,42 +528,39 @@ where
 
     // The original path doesn't require any transformation, ie. it is a
     // symmetric binding.
-    let status = if status == 0 {
+    if status == 0 {
         // ... unless its content was substituted just above, in which case
         // the tracee has to be told about it.
         if !proc_fd.substituted {
             return ExitAction::Done;
         }
-        (referee
+        status = (referee
             .iter()
             .position(|&byte| byte == 0)
             .unwrap_or(referee.len())
-            + 1) as i32
-    } else {
-        // detranslate_path returns the C length (the NUL included) but
-        // leaves the path without it: restore the C's NUL-terminated buffer
-        // so the writes below read what the length promises.
-        if referee.len() < status as usize {
-            referee.resize(status as usize, 0);
-        }
-        status
-    };
+            + 1) as i32;
+    }
+
+    // `status` counts the terminating NUL, as the C buffer always holds one:
+    // make sure the slice written below can include it.
+    if referee.len() < status as usize {
+        referee.resize(status as usize, 0);
+    }
 
     // Overwrite the path. The output buffer may be initialized with zeros,
     // but it was updated with the kernel result, then with the
     // detranslated one, which may be shorter: add a NULL byte when possible.
-    let new_size;
-    if (status as usize) < max_size {
-        new_size = status - 1;
+    let new_size = if (status as usize) < max_size {
         if let Err(status) = tracee.write_data(output, &referee[..status as usize]) {
             return ExitAction::UpdateResult(status);
         }
+        status - 1
     } else {
-        new_size = max_size as i32;
         if let Err(status) = tracee.write_data(output, &referee[..max_size]) {
             return ExitAction::UpdateResult(status);
         }
-    }
+        max_size as i32
+    };
 
     ExitAction::UpdateResult(new_size)
 }
@@ -1306,9 +1304,10 @@ mod tests {
             |_, _| None,
             |_, _| Err(-9),
             |_tracee, path, referer| {
-                assert_eq!(path.as_slice(), b"\0");
+                assert_eq!(path.as_slice(), b"");
                 assert_eq!(referer, Some(b"/x".as_slice()));
-                // The status counts a NUL the port's path doesn't hold.
+                // The status counts a NUL the port's path doesn't hold; the
+                // write pads it back.
                 Ok(2)
             },
             |_, _| Ok(()),
@@ -1341,8 +1340,8 @@ mod tests {
                 Ok(b"/some/target".to_vec())
             },
             |_tracee, path, referer| {
-                // The kernel's result, still NUL-terminated.
-                assert_eq!(path.as_slice(), b"/x\0");
+                // The kernel's result, without the NUL the C buffer holds.
+                assert_eq!(path.as_slice(), b"/x");
                 assert_eq!(referer, Some(b"/some/target".as_slice()));
                 // The C length includes the NUL; the path left does not.
                 *path = b"y".to_vec();
@@ -1377,7 +1376,7 @@ mod tests {
             },
             |_, _| Err(-9),
             |_tracee, path, _| {
-                assert_eq!(path.as_slice(), b"/host/data/some-long-name\0");
+                assert_eq!(path.as_slice(), b"/host/data/some-long-name");
                 Ok(0)
             },
             |_, _| Ok(()),
@@ -1449,7 +1448,7 @@ mod tests {
             },
             |_tracee, path, referer| {
                 assert_eq!(referer, Some(b"/proc/123/fd/3".as_slice()));
-                assert_eq!(path.as_slice(), b"/host/data/file\0");
+                assert_eq!(path.as_slice(), b"/host/data/file");
                 Ok(0)
             },
             no_proc_fd_extension,
