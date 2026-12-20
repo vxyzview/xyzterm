@@ -1331,7 +1331,15 @@ impl EnterStage<'_> {
                 self.request_sysexit();
                 0
             }
-            Ok((None, _)) => 0,
+            Ok((None, count)) => {
+                // The C always hands the kernel the count it really
+                // translated: after a translation error it must not still
+                // cover the untranslated messages.
+                if count != vlen as usize {
+                    self.regs.poke(Reg::Arg3, count as u64);
+                }
+                0
+            }
             Err(status) => status,
         }
     }
