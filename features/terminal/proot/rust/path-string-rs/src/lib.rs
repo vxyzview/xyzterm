@@ -1969,7 +1969,7 @@ pub fn which<H: WhichHost>(
                     String::from_utf8_lossy(command)
                 ),
             ));
-            return Err((-20, notes)); // -EACCES
+            return Err((-13, notes)); // -EACCES
         }
 
         if is_explicit && mode & S_IXUSR == 0 {
@@ -1978,7 +1978,7 @@ pub fn which<H: WhichHost>(
                 Origin::User,
                 format!("'{}' is not executable", String::from_utf8_lossy(command)),
             ));
-            return Err((-20, notes)); // -EACCES
+            return Err((-13, notes)); // -EACCES
         }
 
         // Don't dereference the final component to preserve argv0 in case it
@@ -2150,11 +2150,11 @@ mod which_tests {
         );
 
         let (status, notes) = which(&mut host, None, b"/bin/dir").unwrap_err();
-        assert_eq!(status, -20);
+        assert_eq!(status, -13);
         assert!(notes[0].message.contains("is not a regular file"));
 
         let (status, notes) = which(&mut host, None, b"/bin/data").unwrap_err();
-        assert_eq!(status, -20);
+        assert_eq!(status, -13);
         assert!(notes[0].message.contains("is not executable"));
     }
 

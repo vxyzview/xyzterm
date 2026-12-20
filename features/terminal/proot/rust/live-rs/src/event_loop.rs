@@ -234,7 +234,13 @@ impl<R: EventRuntime> LiveEventLoop<R> {
     /// The register cache of a tracee, created on first use.
     pub fn regs_of(&mut self, pid: i32) -> &mut RegTracee {
         let arch = self.arch.unwrap_or(Arch::X86_64);
-        let inherited = self.inherited_aarch32(pid);
+        // Only a new cache needs the parent's ABI; computing it reads
+        // /proc/<pid>/status when the parent is not registered yet.
+        let inherited = if self.regs.contains_key(&pid) {
+            false
+        } else {
+            self.inherited_aarch32(pid)
+        };
         self.regs.entry(pid).or_insert_with(|| {
             let mut regs = RegTracee::new(arch);
             regs.is_aarch32 = inherited;
@@ -903,20 +909,21 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
         // single Tracee).
         // A forked child starts without an exe (its parent's is inherited
         // by attach_child()); the root tracee has the launched one.
-        let parent = self
-            .tracees
-            .get_tracee(None, pid, false)
-            .and_then(|tracee| tracee.parent)
-            .or_else(|| read_ppid(pid));
         let new_state = !self.states.contains_key(&pid);
-        if new_state && parent.is_some() {
-            let parent = parent.unwrap_or(-1);
-            // The child's first stop can come before the fork event is
-            // reported (a vfork child even execs before it), so give it its
-            // copy of the parent's state right away; attach_child() later
-            // finds it already there. The clone flags are not known here:
-            // the extensions that need them inherit at the fork event.
-            self.runtime.child_attached(pid, parent, None);
+        if new_state {
+            let parent = self
+                .tracees
+                .get_tracee(None, pid, false)
+                .and_then(|tracee| tracee.parent)
+                .or_else(|| read_ppid(pid));
+            if let Some(parent) = parent {
+                // The child's first stop can come before the fork event is
+                // reported (a vfork child even execs before it), so give it its
+                // copy of the parent's state right away; attach_child() later
+                // finds it already there. The clone flags are not known here:
+                // the extensions that need them inherit at the fork event.
+                self.runtime.child_attached(pid, parent, None);
+            }
         }
         let exe_is_null = self
             .tracees
@@ -924,8 +931,14 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
             .map(|tracee| tracee.parent.is_some())
             .unwrap_or(false);
         // A fork copies tracee->is_aarch32 (the C's attach_child()), which the
-        // ABI of the child reads until its next execve.
-        let inherited = self.inherited_aarch32(pid);
+        // ABI of the child reads until its next execve. Only a new register
+        // cache needs it: this reads /proc/<pid>/status when the parent is not
+        // registered yet, so it must not run on every stop.
+        let inherited = if self.regs.contains_key(&pid) {
+            false
+        } else {
+            self.inherited_aarch32(pid)
+        };
         let state = self.states.entry(pid).or_insert_with(|| {
             let mut state = TraceeState::new(vpid);
             state.event.exe_is_null = exe_is_null;

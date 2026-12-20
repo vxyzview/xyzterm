@@ -734,7 +734,7 @@ impl ExitTracee for ExitStage<'_> {
     }
 
     fn covered_cwd(&self) -> Option<&[u8]> {
-        None
+        self.fs.covered_cwd.as_deref()
     }
 
     fn translate_path(&mut self, user_path: &[u8], deref_final: bool) -> Result<Vec<u8>, i32> {

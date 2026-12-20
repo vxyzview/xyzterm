@@ -821,7 +821,10 @@ mod tests {
             let path =
                 std::env::temp_dir().join(format!("guest-fs-{}-{unique}", std::process::id()));
             std::fs::create_dir_all(&path).unwrap();
-            TempTree(path)
+            // GuestFs canonicalizes its binding hosts, so the expected paths
+            // must be canonical too: on Android TMPDIR is /data/user/0/...,
+            // a link to /data/data/..., and the raw path never matched.
+            TempTree(std::fs::canonicalize(&path).unwrap())
         }
 
         fn dir(&self, relative: &str) -> PathBuf {

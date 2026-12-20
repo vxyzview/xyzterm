@@ -711,14 +711,17 @@ pub fn translate_path_guest<H: Host>(
         // Without the final "/" or "/." canonicalize() keeps to tell a
         // directory is expected.
         if guest_path {
-            let chopped = path_string_rs::chop_finality(&result);
+            // Only the guest copy loses the finality: the host path keeps
+            // the trailing "/" or "/.", so the kernel still reports ENOTDIR
+            // (or EISDIR for a creation) as the C does.
+            let guest = path_string_rs::chop_finality(&result);
             // Final binding substitution to convert "result" into a host
             // path, since canonicalize() works from the guest point of view.
-            let mut host_result = chopped.clone();
+            let mut host_result = result;
             host.substitute_binding(&mut host_result)?;
             let mut translated = Translated {
                 host_path: host_result,
-                guest_path: chopped,
+                guest_path: guest,
             };
             notify_translated(host, &mut translated)?;
             return Ok(translated);
