@@ -142,6 +142,9 @@ class FileWrapper(var file: File) : FileObject {
         withContext(Dispatchers.IO) {
             // A sibling of the file, not a child of it.
             val newFile = file.parentFile?.childSafe(string) ?: return@withContext false
+            // rename(2) replaces the destination: never destroy a file that is
+            // already there (the SAF wrapper checks too).
+            if (newFile.exists()) return@withContext false
             val ok = file.renameTo(newFile)
             if (ok) this@FileWrapper.file = newFile
             ok
