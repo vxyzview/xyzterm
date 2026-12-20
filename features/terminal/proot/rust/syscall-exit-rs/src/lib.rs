@@ -418,8 +418,9 @@ where
     D: FnMut(&mut T, &mut Vec<u8>, Option<&[u8]>) -> Result<i32, i32>,
     N: FnMut(&mut T, &mut ProcFd) -> Result<(), i32>,
 {
-    // Error reported by the kernel.
-    if result < 0 {
+    // Error reported by the kernel. As in the C, the test is on the int
+    // cast: a 32-bit bank zero-extends a negative result.
+    if result as i32 < 0 {
         return ExitAction::Done;
     }
     let old_size = result as usize;
@@ -771,8 +772,8 @@ pub fn translate_syscall_exit<H: ExitHost>(tracee: &mut H) {
                     && tracee.regs().peek(true, ExitReg::Arg2) == 0
                 {
                     ExitAction::Done
-                } else if tracee.syscall_result() < 0 {
-                    // Error reported by the kernel.
+                } else if tracee.syscall_result() as i32 < 0 {
+                    // Error reported by the kernel (int cast, as the C).
                     ExitAction::Done
                 } else {
                     let sock_addr = tracee.regs().peek(true, ExitReg::Arg2);

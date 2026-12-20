@@ -659,7 +659,8 @@ pub fn callback<H: VipcHost + Handlers + ShmChain>(
                 if config.chain_state == ChainStateKind::MsgrcvRetry {
                     status = host.msgrcv_retry(config);
                 }
-                host.poke_reg(0, status as u32 as u64);
+                // Poke the int sign-extended, as the C does into a word_t.
+                host.poke_reg(0, status as i64 as u64);
                 host.set_sysnum(Sysnum::void as i32);
                 config.wait_state = WaitState::NotWaiting;
                 CallbackResult::Restarted
@@ -699,7 +700,8 @@ pub fn callback<H: VipcHost + Handlers + ShmChain>(
                     if config.chain_state == ChainStateKind::MsgrcvRetry {
                         status = host.msgrcv_retry(config);
                     }
-                    host.poke_reg(0, status as u32 as u64);
+                    // Poke the int sign-extended, as the C does into a word_t.
+                    host.poke_reg(0, status as i64 as u64);
                     CallbackResult::Restarted
                 }
                 _ => unreachable!("Bad wait_state on SYSCALL_EXIT_START"),

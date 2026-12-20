@@ -204,11 +204,12 @@ pub struct RequestOutcome {
     pub set_options: Option<u64>,
 }
 
-/// `-EPERM`, `-ESRCH`, `-EIO`, `-ENOTSUP` as the platform defines them.
+/// `-EPERM`, `-ESRCH`, `-EIO`, `-ENOMEM`, `-ENOTSUP` as the platform defines them.
 pub const EPERM: i32 = 1;
 pub const ESRCH: i32 = 3;
 pub const EIO: i32 = 5;
 pub const EINVAL: i32 = 22;
+pub const ENOMEM: i32 = 12;
 pub const ENOTSUP: i32 = 95;
 
 /// What the request switch needs from the rest of PRoot.
@@ -730,7 +731,12 @@ pub fn translate_ptrace_exit_request(
                 }
                 Ok(word) => word,
             };
-            let mut local = vec![0u8; remote_iovec_len as usize];
+            let mut local = Vec::new();
+            if local.try_reserve_exact(remote_iovec_len as usize).is_err() {
+                outcome.error = Some(-ENOMEM);
+                return outcome;
+            }
+            local.resize(remote_iovec_len as usize, 0);
             match hooks.ptrace_getregset(pid, request.address, &mut local) {
                 Err(errno) => {
                     outcome.error = Some(errno);
@@ -766,7 +772,12 @@ pub fn translate_ptrace_exit_request(
                 }
                 Ok(word) => word,
             };
-            let mut local = vec![0u8; remote_iovec_len as usize];
+            let mut local = Vec::new();
+            if local.try_reserve_exact(remote_iovec_len as usize).is_err() {
+                outcome.error = Some(-ENOMEM);
+                return outcome;
+            }
+            local.resize(remote_iovec_len as usize, 0);
             if let Err(errno) = hooks.read_data(remote_iovec_base, &mut local) {
                 outcome.error = Some(errno);
                 return outcome;

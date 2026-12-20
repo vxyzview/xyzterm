@@ -903,6 +903,16 @@ pub fn utsname_bytes(utsname: &Utsname) -> Vec<u8> {
     bytes
 }
 
+/// `strncpy`-like truncation to at most `max` bytes, cut on a UTF-8 boundary
+/// (a byte slice of a `str` would panic inside a multi-byte character).
+fn truncate_utf8(string: &str, max: usize) -> &str {
+    let mut end = max.min(string.len());
+    while !string.is_char_boundary(end) {
+        end -= 1;
+    }
+    &string[..end]
+}
+
 /// `parse_utsname(config, string)`: fill `config.utsname` and `config.hwcap`
 /// from `string`, the `-k` argument, and compute the virtual release.
 ///
@@ -937,8 +947,7 @@ pub fn parse_utsname(
             end = start + found;
             let raw = &string[start..end];
             // strncpy: at most sizeof(field) - 1 bytes.
-            let length = usize::min(raw.len(), UTSNAME_LENGTH - 1);
-            *field = &raw[..length];
+            *field = truncate_utf8(raw, UTSNAME_LENGTH - 1);
         }
         config.utsname = Utsname {
             sysname: fields[0].to_string(),
@@ -965,8 +974,7 @@ pub fn parse_utsname(
         }
     } else {
         config.utsname = uname.clone();
-        let length = usize::min(string.len(), UTSNAME_LENGTH - 1);
-        config.utsname.release = string[..length].to_string();
+        config.utsname.release = truncate_utf8(string, UTSNAME_LENGTH - 1).to_string();
         config.hwcap = u64::MAX;
     }
 

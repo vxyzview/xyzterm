@@ -104,9 +104,21 @@ class FileManager(private val activity: ComponentActivity) {
                     }
 
             DefaultScope.launch(Dispatchers.IO) {
+                val parent = parentFile
                 try {
                     val fileName = getFileName(activity.contentResolver, sourceUri)
-                    val destinationFile = parentFile?.createChild(true, fileName)
+                    // Never truncate an existing file: pick the next free name,
+                    // as the SAF wrappers do on a name clash.
+                    var name = fileName
+                    var index = 1
+                    val dot = fileName.lastIndexOf('.')
+                    val base = if (dot > 0) fileName.substring(0, dot) else fileName
+                    val extension = if (dot > 0) fileName.substring(dot) else ""
+                    while (parent?.hasChild(name) == true) {
+                        name = "$base ($index)$extension"
+                        index++
+                    }
+                    val destinationFile = parent?.createChild(true, name)
 
                     destinationFile?.let { file ->
                         copyUriData(activity.contentResolver, sourceUri, file.toUri())

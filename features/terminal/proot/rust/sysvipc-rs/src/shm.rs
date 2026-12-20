@@ -862,32 +862,32 @@ pub fn shmctl<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
     }
 }
 
-/// `sizeof(struct SysVIpcShmidDs)` on 64-bit glibc: `ipc_perm` (8 fields of
-/// 4 bytes + padding to 8 + 2 longs of 8) = 64, then 6 words + 2 ints + 2
-/// words + 2 words.
+/// `sizeof(struct SysVIpcShmidDs)` on 64-bit glibc: `ipc_perm` (6 ints, seq
+/// as a short, then 2 longs) = 48, then `shm_segsz`, 3 times, 2 ints and 3
+/// words.
 pub const SHMID_DS_SIZE: usize = 112;
 
 /// The C layout of `struct SysVIpcShmidDs`, as the tracee receives it.
 pub fn shmid_ds_bytes(stats: &ShmidDs) -> Vec<u8> {
     // struct ipc_perm { key_t key; uid_t uid; gid_t gid; uid_t cuid;
-    //                   gid_t cgid; mode_t mode; unsigned long seq;
-    //                   unsigned long __pad2; }
+    //                   gid_t cgid; mode_t mode; unsigned short seq;
+    //                   unsigned short __pad2; unsigned long __unused1;
+    //                   unsigned long __unused2; }  // 48 bytes
     let mut bytes = vec![0u8; SHMID_DS_SIZE];
     let mut put =
         |offset: usize, value: &[u8]| bytes[offset..offset + value.len()].copy_from_slice(value);
-    put(16, &stats.shm_perm_uid.to_ne_bytes()); // perm.uid
-    put(20, &stats.shm_perm_gid.to_ne_bytes()); // perm.gid
-    put(24, &stats.shm_perm_cuid.to_ne_bytes()); // perm.cuid
-    put(28, &stats.shm_perm_cgid.to_ne_bytes()); // perm.cgid
-    put(32, &stats.shm_perm_mode.to_ne_bytes()); // perm.mode
-                                                 // shm_segsz at 56 (after two padding words of ipc_perm)
-    put(56, &stats.shm_segsz.to_ne_bytes());
-    put(64, &stats.shm_atime.to_ne_bytes());
-    put(72, &stats.shm_dtime.to_ne_bytes());
-    put(80, &stats.shm_ctime.to_ne_bytes());
-    put(88, &stats.shm_cpid.to_ne_bytes());
-    put(92, &stats.shm_lpid.to_ne_bytes());
-    put(96, &stats.shm_nattch.to_ne_bytes());
+    put(4, &stats.shm_perm_uid.to_ne_bytes()); // perm.uid
+    put(8, &stats.shm_perm_gid.to_ne_bytes()); // perm.gid
+    put(12, &stats.shm_perm_cuid.to_ne_bytes()); // perm.cuid
+    put(16, &stats.shm_perm_cgid.to_ne_bytes()); // perm.cgid
+    put(20, &stats.shm_perm_mode.to_ne_bytes()); // perm.mode
+    put(48, &stats.shm_segsz.to_ne_bytes());
+    put(56, &stats.shm_atime.to_ne_bytes());
+    put(64, &stats.shm_dtime.to_ne_bytes());
+    put(72, &stats.shm_ctime.to_ne_bytes());
+    put(80, &stats.shm_cpid.to_ne_bytes());
+    put(84, &stats.shm_lpid.to_ne_bytes());
+    put(88, &stats.shm_nattch.to_ne_bytes());
     bytes
 }
 

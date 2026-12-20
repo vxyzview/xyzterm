@@ -539,7 +539,8 @@ pub fn handle_tracee_event(
             // SIGTRAP (falling through into SIGTRAP | 0x80).
             s if s == signal::SIGTRAP => {
                 // Only the first bare SIGTRAP is the tracing loop's: the
-                // others carry TRACE*FORK/CLONE/EXEC information.
+                // others carry TRACE*FORK/CLONE/EXEC information and are
+                // delivered as-is (the C breaks out of the switch).
                 if !take_deliver_sigtrap() {
                     set_deliver_sigtrap();
                     // Try to enable seccomp mode 2...
@@ -559,37 +560,37 @@ pub fn handle_tracee_event(
                         let supported = context.kernel_supports_ptrace_event_seccomp();
                         SECCOMP_PTRACE_EVENT_SUPPORTED.store(supported, Ordering::Relaxed);
                     }
-                }
-                signal = 0;
-                // This tracee got signaled then freed during the sysenter
-                // stage but the kernel reports the sysexit stage: discard
-                // this spurious event.
-                if tracee.exe_is_null {
-                    tracee.restart_how = ptrace::PTRACE_CONT;
-                    return 0;
-                }
-                match tracee.seccomp {
-                    SeccompState::Enabled => {
-                        if tracee.is_in_sysenter() {
-                            // Ensure the sysexit stage will be hit.
-                            tracee.restart_how = ptrace::PTRACE_SYSCALL;
-                            tracee.sysexit_pending = true;
-                        } else {
-                            // The next sysenter is notified by seccomp.
-                            tracee.restart_how = ptrace::PTRACE_CONT;
-                            tracee.sysexit_pending = false;
+                    signal = 0;
+                    // This tracee got signaled then freed during the sysenter
+                    // stage but the kernel reports the sysexit stage: discard
+                    // this spurious event.
+                    if tracee.exe_is_null {
+                        tracee.restart_how = ptrace::PTRACE_CONT;
+                        return 0;
+                    }
+                    match tracee.seccomp {
+                        SeccompState::Enabled => {
+                            if tracee.is_in_sysenter() {
+                                // Ensure the sysexit stage will be hit.
+                                tracee.restart_how = ptrace::PTRACE_SYSCALL;
+                                tracee.sysexit_pending = true;
+                            } else {
+                                // The next sysenter is notified by seccomp.
+                                tracee.restart_how = ptrace::PTRACE_CONT;
+                                tracee.sysexit_pending = false;
+                            }
+                            handle_syscall_stop(tracee, context, &mut signal);
                         }
-                        handle_syscall_stop(tracee, context, &mut signal);
-                    }
-                    SeccompState::Disabled => {
-                        handle_syscall_stop(tracee, context, &mut signal);
-                    }
-                    SeccompState::Disabling => {
-                        // Seccomp was disabled by the previous syscall, but
-                        // its sysenter stage was already handled.
-                        tracee.seccomp = SeccompState::Disabled;
-                        if tracee.is_in_sysenter() {
-                            tracee.status = 1;
+                        SeccompState::Disabled => {
+                            handle_syscall_stop(tracee, context, &mut signal);
+                        }
+                        SeccompState::Disabling => {
+                            // Seccomp was disabled by the previous syscall, but
+                            // its sysenter stage was already handled.
+                            tracee.seccomp = SeccompState::Disabled;
+                            if tracee.is_in_sysenter() {
+                                tracee.status = 1;
+                            }
                         }
                     }
                 }

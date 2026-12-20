@@ -242,14 +242,22 @@ class DocumentProvider : DocumentsProvider() {
         val mimeType = getMimeType(file)
         if (mimeType.startsWith("image/")) flags = flags or DocumentsContract.Document.FLAG_SUPPORTS_THUMBNAIL
 
+        val columns = result.columnNames
         val row = result.newRow()
-        row.add(DocumentsContract.Document.COLUMN_DOCUMENT_ID, docId)
-        row.add(DocumentsContract.Document.COLUMN_DISPLAY_NAME, displayName)
-        row.add(DocumentsContract.Document.COLUMN_SIZE, file.length())
-        row.add(DocumentsContract.Document.COLUMN_MIME_TYPE, mimeType)
-        row.add(DocumentsContract.Document.COLUMN_LAST_MODIFIED, file.lastModified())
-        row.add(DocumentsContract.Document.COLUMN_FLAGS, flags)
-        row.add(DocumentsContract.Document.COLUMN_ICON, R.mipmap.ic_launcher)
+        val values =
+            listOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID to docId,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME to displayName,
+                DocumentsContract.Document.COLUMN_SIZE to file.length(),
+                DocumentsContract.Document.COLUMN_MIME_TYPE to mimeType,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED to file.lastModified(),
+                DocumentsContract.Document.COLUMN_FLAGS to flags,
+                DocumentsContract.Document.COLUMN_ICON to R.mipmap.ic_launcher,
+            )
+        for ((name, value) in values) {
+            // MatrixCursor rejects a column outside the caller's projection.
+            if (name in columns) row.add(name, value)
+        }
     }
 
     @Throws(FileNotFoundException::class)

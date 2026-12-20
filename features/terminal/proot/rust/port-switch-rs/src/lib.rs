@@ -240,8 +240,7 @@ pub fn handle_sysenter_end<T: PortTracee>(tracee: &mut T, sysnum: i32) -> i32 {
             let call = tracee.peek_reg(true, SYSARG_1) as i32;
             let args_addr = tracee.peek_reg(true, SYSARG_2);
             let mut args = [0i64; 6];
-            {
-                let bytes = tracee.read_data(args_addr, 48).unwrap_or_default();
+            if let Ok(bytes) = tracee.read_data(args_addr, 48) {
                 for (index, arg) in args.iter_mut().enumerate() {
                     let chunk = &bytes[index * 8..index * 8 + 8];
                     *arg = i64::from_ne_bytes(chunk.try_into().unwrap());

@@ -266,7 +266,7 @@ pub fn repair_chain_link(
     }
 
     let moved = if is_intermediate_of(path, target) {
-        find_moved_final(target, target)
+        find_moved_final(path, target)
     } else if lost.contains(target) {
         None
     } else {

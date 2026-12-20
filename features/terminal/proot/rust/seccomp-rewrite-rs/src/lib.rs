@@ -927,6 +927,7 @@ fn emulate(
                     actime: i64::from_ne_bytes(data[0..8].try_into().unwrap()),
                     modtime: i64::from_ne_bytes(data[8..16].try_into().unwrap()),
                 };
+                // The 32 bytes of timespecs do not fit the 16-byte utimbuf.
                 let timens = [
                     Timespec {
                         tv_sec: times.actime,
@@ -942,11 +943,19 @@ fn emulate(
                     bytes[i * 16..i * 16 + 8].copy_from_slice(&timespec.tv_sec.to_ne_bytes());
                     bytes[i * 16 + 8..i * 16 + 16].copy_from_slice(&timespec.tv_nsec.to_ne_bytes());
                 }
-                let ret = context.write_data(context.peek_reg(Reg::Arg2), &bytes);
+                // The C's set_sysarg_data(): the timespecs go in a new block of
+                // tracee memory, and SYSARG_2 is repointed to it.
+                let address = context.alloc_mem(bytes.len());
+                if address == 0 {
+                    set_result_after_seccomp(context, (-errno::EFAULT as i64) as u64);
+                    return;
+                }
+                let ret = context.write_data(address, &bytes);
                 if ret < 0 {
                     set_result_after_seccomp(context, ret as i64 as u64);
                     return;
                 }
+                context.poke_reg(Reg::Arg2, address);
             }
             context.poke_reg(Reg::Arg4, 0);
             let arg2 = context.peek_reg(Reg::Arg2);

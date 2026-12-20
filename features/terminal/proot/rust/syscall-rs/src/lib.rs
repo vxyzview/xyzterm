@@ -36,7 +36,7 @@ pub const PR_VOID: i32 = -1;
 
 /// `PR_brk`: the syscall whose first argument is zeroed when a syscall can't
 /// be avoided, so that it only queries the break value.
-pub const PR_BRK: i32 = 45;
+pub const PR_BRK: i32 = sysnum_rs::sysnum::Sysnum::brk as i32;
 
 /// `PTRACE_SYSCALL`, the restart mode that stops at the syscall exit: the
 /// kernel's request number, from the one place that defines it.
@@ -860,6 +860,10 @@ where
             regs.set_sysnum(PR_VOID);
             regs.poke(Reg::Result, status as i64 as u64);
             tracee.set_status(status);
+            // ARM EABI: the error is restored at the exit stage, so make
+            // sure that stage is reached (syscall.c).
+            #[cfg(target_arch = "arm")]
+            tracee.set_restart_how(PTRACE_SYSCALL);
         } else {
             tracee.set_status(1);
 

@@ -231,11 +231,7 @@ class SessionService : Service() {
         }
 
         fun terminateSession(id: SessionId) {
-            sessions[id]?.apply {
-                if (emulator != null) {
-                    sessions[id]?.finishIfRunning()
-                }
-            }
+            sessions[id]?.finishIfRunning()
             sessions.remove(id)
             sessionList.remove(id)
             sessionWorkDirs.remove(id)

@@ -509,12 +509,9 @@ fn move_and_symlink<T: SyscallTracee>(
         }
     }
 
-    // The C voids the syscall once the extension made the link itself; an
-    // ordinary symbolic link is copied without voiding it (its kernel
-    // link(2) then fails on the name just created, as in the C).
-    if moved.intermediate.is_empty() {
-        return 0;
-    }
+    // The C voids the syscall once the extension made the link itself, in
+    // both branches: the ordinary symbolic link copy returns from
+    // link_symbolic_link() after its own poke and PR_void.
     tracee.poke_reg(Reg::Result, 0);
     tracee.set_sysnum_void();
     0

@@ -79,13 +79,15 @@ class NetWrapper(private val url: URL) : FileObject {
     }
 
     override suspend fun exists(): Boolean {
-        return try {
-            openConnection().run {
-                connect()
-                responseCode in 200..299
+        return withContext(Dispatchers.IO) {
+            try {
+                openConnection().run {
+                    connect()
+                    responseCode in 200..299
+                }
+            } catch (e: Exception) {
+                false
             }
-        } catch (e: Exception) {
-            false
         }
     }
 
@@ -116,7 +118,9 @@ class NetWrapper(private val url: URL) : FileObject {
     override fun getAbsolutePath(): String = url.toString()
 
     override suspend fun length(): Long {
-        return runCatching { openConnection().contentLengthLong }.getOrDefault(0L)
+        return withContext(Dispatchers.IO) {
+            runCatching { openConnection().contentLengthLong }.getOrDefault(0L)
+        }
     }
 
     override suspend fun delete(): Boolean = false

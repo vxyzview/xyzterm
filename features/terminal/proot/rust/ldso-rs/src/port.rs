@@ -373,8 +373,9 @@ pub fn rebuild_host_ldso_paths(
     initial_ldso_paths: Option<&[u8]>,
 ) -> i32 {
     let mut elf_header = elf_rs::elf::ElfHeader::default();
-    let Ok(mut file) = elf_rs::port::open_elf(host_path, &mut elf_header) else {
-        return 0;
+    let mut file = match elf_rs::port::open_elf(host_path, &mut elf_header) {
+        Ok(file) => file,
+        Err(status) => return status,
     };
 
     let mut rpaths = None;

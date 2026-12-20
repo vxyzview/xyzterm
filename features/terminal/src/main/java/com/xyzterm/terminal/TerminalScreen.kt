@@ -440,9 +440,12 @@ private fun ColumnScope.TerminalView(
                     // Legacy behavior
                     val fontFile = sandboxDir().child("etc/font.ttf")
                     if (fontFile.exists()) {
+                        // A non-font etc/font.ttf (the guest can write it) makes
+                        // createFromFile throw: fall back to the default font.
                         setTypeface(
                             FontCache.getTypeface(context, fontFile.absolutePath, false)
-                                ?: Typeface.createFromFile(fontFile),
+                                ?: runCatching { Typeface.createFromFile(fontFile) }.getOrNull()
+                                ?: FontCache.getTypeface(context, DEFAULT_TERMINAL_FONT_PATH, true),
                         )
                     } else {
                         val fontPath = Settings.terminal_font_path
