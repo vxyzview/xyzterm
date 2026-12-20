@@ -144,14 +144,11 @@ fn mkdtemp(template: &str) -> std::io::Result<PathBuf> {
     for attempt in 0..100 {
         let candidate = PathBuf::from(format!("{prefix}{:06x}", random_suffix(attempt)));
         debug_assert!(!candidate.to_string_lossy().ends_with("XXXXXX"));
-        match std::fs::create_dir(&candidate) {
-            Ok(()) => {
-                // mkdtemp() makes it 0700 whatever the umask; create_dir()
-                // only asks for 0777.
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&candidate, std::fs::Permissions::from_mode(0o700))?;
-                return Ok(candidate);
-            }
+        // mkdtemp() creates it 0700 whatever the umask, atomically: a
+        // create-then-chmod would leave it 0777 & ~umask for a moment.
+        use std::os::unix::fs::DirBuilderExt;
+        match std::fs::DirBuilder::new().mode(0o700).create(&candidate) {
+            Ok(()) => return Ok(candidate),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
         }
@@ -167,17 +164,16 @@ fn mkstemp(template: &str) -> std::io::Result<(PathBuf, std::fs::File)> {
     for attempt in 0..100 {
         let candidate = PathBuf::from(format!("{prefix}{:06x}", random_suffix(attempt)));
         debug_assert!(!candidate.to_string_lossy().ends_with("XXXXXX"));
+        // mkstemp() opens it 0600 whatever the umask, atomically.
+        use std::os::unix::fs::OpenOptionsExt;
         match std::fs::OpenOptions::new()
             .read(true)
             .write(true)
             .create_new(true)
+            .mode(0o600)
             .open(&candidate)
         {
-            Ok(file) => {
-                use std::os::unix::fs::PermissionsExt;
-                file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-                return Ok((candidate, file));
-            }
+            Ok(file) => return Ok((candidate, file)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
         }

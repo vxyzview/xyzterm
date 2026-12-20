@@ -33,8 +33,9 @@ pub const SIGCHLD: u64 = 17;
 /// `SYS_SENDMMSG`: the socketcall(2) sub-call number.
 pub const SYS_SENDMMSG: u64 = 20;
 
-/// `PTRACE_SYSCALL`: the `restart_how` of a restarted syscall.
-pub const PTRACE_SYSCALL: u32 = 1;
+/// `PTRACE_SYSCALL`: the `restart_how` of a restarted syscall (`ptrace.h`:
+/// 24 on every supported ABI, the same value as `ptrace-rs`'s SYSCALL).
+pub const PTRACE_SYSCALL: u32 = 24;
 
 /// `errno` values used by seccomp.c.
 pub mod errno {

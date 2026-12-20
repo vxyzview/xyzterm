@@ -52,12 +52,12 @@ pub mod request {
     pub const SEIZE: u64 = 0x4206;
     pub const INTERRUPT: u64 = 0x4207;
     pub const LISTEN: u64 = 0x4208;
-    pub const SET_SYSCALL: u64 = 0x420e;
+    pub const SET_SYSCALL: u64 = 23;
     pub const GET_THREAD_AREA: u64 = 25;
     pub const SET_THREAD_AREA: u64 = 26;
-    pub const GETVFPREGS: u64 = 0x400d;
+    pub const GETVFPREGS: u64 = 27;
     pub const SINGLEBLOCK: u64 = 33;
-    pub const ARCH_PRCTL: u64 = 0x420f;
+    pub const ARCH_PRCTL: u64 = 30;
 }
 
 /// `stringify_ptrace()`: the name the C prints for a request.
@@ -861,10 +861,10 @@ pub fn untag_pointer(address: u64) -> u64 {
 }
 
 /// `ARCH_GET_GS`, `ARCH_GET_FS`, `ARCH_SET_GS`, `ARCH_SET_FS`.
-pub const ARCH_GET_GS: u64 = 0x1001;
-pub const ARCH_GET_FS: u64 = 0x1002;
-pub const ARCH_SET_GS: u64 = 0x1001 | 0x2000;
-pub const ARCH_SET_FS: u64 = 0x1002 | 0x2000;
+pub const ARCH_SET_GS: u64 = 0x1001;
+pub const ARCH_SET_FS: u64 = 0x1002;
+pub const ARCH_GET_FS: u64 = 0x1003;
+pub const ARCH_GET_GS: u64 = 0x1004;
 
 /// `sizeof(siginfo_t)` (x86_64) and `sizeof(struct user_desc)`.
 pub const SIGINFO_SIZE: usize = 128;

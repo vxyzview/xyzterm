@@ -400,7 +400,11 @@ impl StartupHooks for Runtime {
         let paths = state.environment.get("PATH").map(str::to_owned);
         match fs.which(tracee, paths.as_deref(), exe) {
             Ok(path) => {
-                state.config.initial_exe = Some(path);
+                state.config.initial_exe = Some(path.clone());
+                // launch_process() execs the resolved command (the C's
+                // tracee->exe), not argv[0]: a bare command name must not
+                // depend on the host PATH.
+                self.exe = Some(path);
                 0
             }
             Err(_) => {
@@ -413,11 +417,18 @@ impl StartupHooks for Runtime {
     fn launch_process(&mut self, tracee: i32, argv: &[String]) -> (i32, bool) {
         // execvp(tracee->exe, argv[0] != NULL ? argv : default_argv): with
         // no command, tracee->exe is the default shell of initialize_exe()
-        // and the shell's argv[0] is "-sh".
+        // and the shell's argv[0] is "-sh". self.exe is the path which()
+        // resolved; argv[0] is only the fallback when it could not be.
         let (exe, argv) = if argv.is_empty() {
-            ("/bin/sh".to_string(), vec!["-sh".to_string()])
+            (
+                self.exe.clone().unwrap_or_else(|| "/bin/sh".to_string()),
+                vec!["-sh".to_string()],
+            )
         } else {
-            (argv[0].clone(), argv.to_vec())
+            (
+                self.exe.clone().unwrap_or_else(|| argv[0].clone()),
+                argv.to_vec(),
+            )
         };
         self.exe = Some(exe.clone());
         let Ok(exe) = CString::new(exe) else {
@@ -1105,7 +1116,11 @@ mod tests {
     fn a_foreign_program_runs_through_the_qemu_runner() {
         use std::os::unix::fs::PermissionsExt;
 
-        let dir = std::env::temp_dir().join(format!("proot-qemu-{}", std::process::id()));
+        // Canonical, like the path which() resolves through the bindings: on
+        // Android temp_dir() is /data/user/0/..., a link to /data/data/...
+        let dir = std::fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!("proot-qemu-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 

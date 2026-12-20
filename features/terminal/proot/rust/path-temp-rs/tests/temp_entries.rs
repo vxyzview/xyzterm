@@ -6,7 +6,11 @@ use std::os::unix::fs::MetadataExt;
 #[test]
 fn the_c_profile_is_kept() {
     // One test: PROOT_TMP_DIR is process-wide.
-    let base = std::env::temp_dir().join(format!("tcreate-replay-{}", std::process::id()));
+    // Canonical like the crate's PROOT_TMP_DIR handling: on Android temp_dir()
+    // is /data/user/0/..., a link to /data/data/...
+    let base = std::fs::canonicalize(std::env::temp_dir())
+        .unwrap()
+        .join(format!("tcreate-replay-{}", std::process::id()));
     std::fs::create_dir_all(&base).unwrap();
     // SAFETY: the one test of this binary, so no other thread reads the
     // environment while it changes.

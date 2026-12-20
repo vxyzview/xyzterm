@@ -834,7 +834,7 @@ where
 
         // Translate the syscall only if it was actually requested by the
         // tracee, it is not a syscall chained by PRoot.
-        let status = if !chain_has_syscalls(host.chain()) {
+        let status = if !chain_is_allocated(host.chain()) {
             regs.save_current(true);
             let pid = host.pid();
             let status = host.translate_syscall_enter(pid, tracee, regs);
@@ -909,7 +909,7 @@ where
         // Translate the syscall only if it was actually requested by the
         // tracee, it is not a syscall chained by PRoot.
         let chain = host.chain();
-        if !chain_has_syscalls(chain)
+        if !chain_is_allocated(chain)
             || chain.sysnum_workaround_state == SysnumWorkaroundState::ProcessReplacedCall
         {
             chain.sysnum_workaround_state = SysnumWorkaroundState::Inactive;
@@ -930,12 +930,12 @@ where
         tracee.set_status(0);
 
         // Insert the next chained syscall, if any.
-        if chain_has_syscalls(host.chain()) {
+        if chain_is_allocated(host.chain()) {
             host.chain_next_syscall(tracee, regs);
         }
     }
 
-    let override_sysnum = is_enter_stage && !chain_has_syscalls(host.chain());
+    let override_sysnum = is_enter_stage && !chain_is_allocated(host.chain());
     sync_restore_flags(regs, tracee);
     let mut push_regs_status = host_push_specific(regs, host, override_sysnum);
 
@@ -1016,13 +1016,11 @@ fn sync_restore_flags(regs: &mut dyn SyscallRegs, tracee: &mut dyn TraceeState) 
     );
 }
 
-/// `has_chained_syscalls(tracee)`, for the chain alone: whether syscalls are
-/// still to come.
-fn chain_has_syscalls(chain: &Chain) -> bool {
-    chain
-        .syscalls
-        .as_ref()
-        .is_some_and(|syscalls| !syscalls.is_empty())
+/// `tracee->chain.syscalls != NULL`: the C tests the list's allocation, not
+/// whether it still holds syscalls. An emptied list is finalized at the next
+/// exit stop, which applies the forced result and frees it.
+fn chain_is_allocated(chain: &Chain) -> bool {
+    chain.syscalls.is_some()
 }
 
 /// `push_specific_regs(regs, tracee, override_sysnum)`: pushes the registers,

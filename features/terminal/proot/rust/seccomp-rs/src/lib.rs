@@ -356,9 +356,18 @@ pub fn merge_filtered_sysnums(sysnums: &mut Vec<FilteredSysnum>, new_sysnums: &[
 pub const PR_NB_SYSNUM: usize = 2048;
 
 /// `filtered_flags[PR_NB_SYSNUM]`, see [`remember_filtered_sysnums`].
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct FilteredFlags {
     flags: Vec<u64>,
+}
+
+impl Default for FilteredFlags {
+    /// A full table: the C's static array is always `PR_NB_SYSNUM` words,
+    /// and [`filtered_sysnum_flags`] indexes it after only a sysnum bound
+    /// check (an empty table would panic on the first seccomp stop).
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl FilteredFlags {

@@ -743,7 +743,9 @@ pub fn translate_syscall_exit<H: ExitHost>(tracee: &mut H) {
                 }
             }
             "setrlimit" | "prlimit64" => {
-                if tracee.syscall_result() < 0 {
+                // The C casts the result to int: a 32-on-64 guest's bank
+                // zero-extends -EPERM into a positive i64.
+                if (tracee.syscall_result() as i32) < 0 {
                     ExitAction::Done
                 } else {
                     let status = tracee.setrlimit_exit(sysnum.name() == "prlimit64");
