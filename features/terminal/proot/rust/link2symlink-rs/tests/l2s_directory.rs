@@ -15,7 +15,10 @@ fn the_c_answers_are_kept() {
     std::fs::create_dir_all(l2s.join("sub")).unwrap();
     let target = root.join("target");
     std::fs::write(&target, b"").unwrap();
-    std::env::set_var("PROOT_L2S_DIR", &l2s);
+    // SAFETY: no other test of this binary reads or writes the variable.
+    unsafe {
+        std::env::set_var("PROOT_L2S_DIR", &l2s);
+    }
 
     let dir = link2symlink_rs::L2sDirectory::open().unwrap().unwrap();
     let in_l2s = |name: &str| {
@@ -81,6 +84,9 @@ fn the_c_answers_are_kept() {
     assert_eq!(listing(&l2s), vec!["sub"]);
     assert_eq!(listing(&plain), vec![".l2s.a0001.8", ".l2s.a0002.9"]);
 
-    std::env::remove_var("PROOT_L2S_DIR");
+    // SAFETY: as above.
+    unsafe {
+        std::env::remove_var("PROOT_L2S_DIR");
+    }
     std::fs::remove_dir_all(&root).unwrap();
 }

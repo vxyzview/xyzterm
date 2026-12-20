@@ -123,7 +123,7 @@ pub fn probe_f2fs_bug_with(
         Err(_) => {
             return ProbeOutcome::Diagnostics(vec![
                 "Unable to create temp directory for f2fs bug probe".to_string(),
-            ])
+            ]);
         }
     };
 
@@ -149,7 +149,7 @@ fn probe_in(tmp: &Path, open: &mut dyn FnMut(&Path, OpenMode) -> Result<(), i32>
     // Create first file.
     if open(&file1, OpenMode::Exclusive).is_err() {
         return ProbeOutcome::Diagnostics(vec![
-            "Unable to create first file for f2fs bug probe".to_string()
+            "Unable to create first file for f2fs bug probe".to_string(),
         ]);
     }
 
@@ -396,19 +396,27 @@ mod tests {
 
     #[test]
     fn the_workaround_reads_the_environment() {
-        // The variable is process-wide; this is the only test that sets it
-        // (edition 2021: set_var is safe).
-        std::env::set_var("PROOT_F2FS_WORKAROUND", "0");
+        // The variable is process-wide; this is the only test that sets it.
+        // SAFETY: no other test reads or writes it, and every read below
+        // happens after the matching write.
+        unsafe {
+            std::env::set_var("PROOT_F2FS_WORKAROUND", "0");
+        }
         let (workaround, outcome) = F2fsWorkaround::detect(&temp_base());
         assert!(!workaround.is_enabled());
         assert!(outcome.is_none());
-        std::env::remove_var("PROOT_F2FS_WORKAROUND");
-
-        std::env::set_var("PROOT_F2FS_WORKAROUND", "1");
+        // SAFETY: as above.
+        unsafe {
+            std::env::remove_var("PROOT_F2FS_WORKAROUND");
+            std::env::set_var("PROOT_F2FS_WORKAROUND", "1");
+        }
         let (workaround, outcome) = F2fsWorkaround::detect(&temp_base());
         assert!(workaround.is_enabled());
         assert!(outcome.is_none());
-        std::env::remove_var("PROOT_F2FS_WORKAROUND");
+        // SAFETY: as above.
+        unsafe {
+            std::env::remove_var("PROOT_F2FS_WORKAROUND");
+        }
 
         let (workaround, outcome) = F2fsWorkaround::detect(&temp_base());
         assert!(!workaround.is_enabled());

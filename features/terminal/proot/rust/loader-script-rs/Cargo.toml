@@ -1,7 +1,7 @@
 [package]
 name = "loader-script-rs"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 license = "GPL-2.0-or-later"
 publish = false
 description = "Rust port of proot's load script format (loader/script.h, read by loader/loader.c)"

@@ -80,11 +80,7 @@ impl FdCache {
 
         for entry in self.entries.iter().flatten() {
             let rank = if entry.pid == pid {
-                if entry.fd == fd {
-                    0
-                } else {
-                    1
-                }
+                if entry.fd == fd { 0 } else { 1 }
             } else if entry.fd == fd {
                 2
             } else {
@@ -592,7 +588,7 @@ pub fn prepare_rename(
                     Rename::Busy
                 } else {
                     Rename::Continue
-                }
+                };
             }
         },
         None => match get_chain(new_path, true, lost) {
@@ -602,7 +598,7 @@ pub fn prepare_rename(
                     Rename::Busy
                 } else {
                     Rename::Continue
-                }
+                };
             }
         },
     };
@@ -2898,7 +2894,11 @@ mod move_and_symlink_tests {
         let l2s_path = dir.join("l2s");
         std::fs::create_dir(sl(&l2s_path)).unwrap();
         let previous = std::env::var_os("PROOT_L2S_DIR");
-        std::env::set_var("PROOT_L2S_DIR", sl(&l2s_path));
+        // SAFETY: the test that reads it (this one) is the only user, and it
+        // reads after the write.
+        unsafe {
+            std::env::set_var("PROOT_L2S_DIR", sl(&l2s_path));
+        }
         let l2s = L2sDirectory::open().unwrap().unwrap();
 
         let original = dir.join("file");
@@ -2911,9 +2911,12 @@ mod move_and_symlink_tests {
         assert_eq!(std::fs::read(sl(&moved.final_path)).unwrap(), b"content");
 
         drop(l2s);
-        match previous {
-            Some(value) => std::env::set_var("PROOT_L2S_DIR", value),
-            None => std::env::remove_var("PROOT_L2S_DIR"),
+        // SAFETY: as above.
+        unsafe {
+            match previous {
+                Some(value) => std::env::set_var("PROOT_L2S_DIR", value),
+                None => std::env::remove_var("PROOT_L2S_DIR"),
+            }
         }
     }
 }

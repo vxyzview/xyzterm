@@ -2,8 +2,8 @@
 //! error paths with an injected `open(2)`.
 
 use f2fs_bug_rs::{
-    basename, dirname, probe_f2fs_bug, probe_f2fs_bug_with,
-    should_skip_file_access_due_to_f2fs_bug, F2fsWorkaround, OpenMode, ProbeOutcome, TempDirectory,
+    F2fsWorkaround, OpenMode, ProbeOutcome, TempDirectory, basename, dirname, probe_f2fs_bug,
+    probe_f2fs_bug_with, should_skip_file_access_due_to_f2fs_bug,
 };
 use std::path::{Path, PathBuf};
 
@@ -100,11 +100,7 @@ fn the_second_file_failure_reports_case_insensitivity() {
     let mut count = 0;
     let mut open = |_: &Path, _: OpenMode| -> Result<(), i32> {
         count += 1;
-        if count == 2 {
-            Err(17)
-        } else {
-            Ok(())
-        } // EEXIST
+        if count == 2 { Err(17) } else { Ok(()) } // EEXIST
     };
     let outcome = probe_f2fs_bug_with(base.path(), &mut open);
     let ProbeOutcome::Diagnostics(messages) = outcome else {
@@ -120,11 +116,7 @@ fn an_unexpected_third_file_errno_is_reported() {
     let mut count = 0;
     let mut open = |_: &Path, _: OpenMode| -> Result<(), i32> {
         count += 1;
-        if count == 3 {
-            Err(13)
-        } else {
-            Ok(())
-        } // EACCES
+        if count == 3 { Err(13) } else { Ok(()) } // EACCES
     };
     let outcome = probe_f2fs_bug_with(base.path(), &mut open);
     assert_eq!(
@@ -209,9 +201,15 @@ fn the_workaround_skips_only_unlisted_names() {
     ));
 
     // PROOT_F2FS_WORKAROUND=1 forces it on, without a probe.
-    std::env::set_var("PROOT_F2FS_WORKAROUND", "1");
+    // SAFETY: no other test of this binary reads or writes the variable.
+    unsafe {
+        std::env::set_var("PROOT_F2FS_WORKAROUND", "1");
+    }
     let (enabled, outcome) = F2fsWorkaround::detect(base.path());
-    std::env::remove_var("PROOT_F2FS_WORKAROUND");
+    // SAFETY: as above.
+    unsafe {
+        std::env::remove_var("PROOT_F2FS_WORKAROUND");
+    }
     assert!(enabled.is_enabled());
     assert_eq!(outcome, None);
     // A listed name is passed to the kernel.

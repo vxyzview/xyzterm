@@ -1,7 +1,7 @@
 [package]
 name = "shebang-rs"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 license = "GPL-2.0-or-later"
 description = "Rust port of `execve/shebang.c`, expanding a script's shebang in argv"
 

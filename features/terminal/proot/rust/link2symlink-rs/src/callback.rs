@@ -13,12 +13,12 @@ use reg_rs::{Reg, RegVersion};
 use sysnum_rs::sysnum::Sysnum;
 
 use crate::{
-    get_faked_hard_link_type, get_link_count, handle_rmdir_exit as link2symlink_rmdir_exit,
-    is_final_file, is_l2s_file, prepare_rename, read_chain_link, read_intermediate,
+    FdCache, FinalHostPath, GetdentsHost, KeepInternalFile, L2sDirectory, LinkatFromProcFd,
+    LostIntermediates, PREFIX, RemoveHost, RemovedLink, Rename, get_faked_hard_link_type,
+    get_link_count, handle_rmdir_exit as link2symlink_rmdir_exit, is_final_file, is_l2s_file,
+    prepare_rename, read_chain_link, read_intermediate,
     readlink_proc_pid_fd as readlink_proc_pid_fd_host, remember_dereferenced_link,
-    remember_removed_link, rewrite_getdents, FdCache, FinalHostPath, GetdentsHost,
-    KeepInternalFile, L2sDirectory, LinkatFromProcFd, LostIntermediates, RemoveHost, RemovedLink,
-    Rename, PREFIX,
+    remember_removed_link, rewrite_getdents,
 };
 
 /// The configuration of this extension, attached to each tracee (the C's
