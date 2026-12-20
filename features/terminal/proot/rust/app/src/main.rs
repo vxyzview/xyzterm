@@ -1,6 +1,7 @@
 mod ashmem_ctx;
 mod chain_bridge;
 mod cli;
+mod crash;
 mod enter_stage;
 mod exec_state;
 mod exit_stage;
@@ -23,6 +24,9 @@ mod units;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    // A device crash leaves only this line on stderr, which the app keeps.
+    crash::install();
+
     let Some(argv) = launch::argv() else {
         return launch::refuse();
     };

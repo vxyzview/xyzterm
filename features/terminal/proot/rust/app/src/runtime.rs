@@ -139,6 +139,9 @@ pub struct Runtime {
     /// traced with, remembered before the tracee installs it (the C's
     /// static table, moved to the event loop once it runs).
     filtered_flags: seccomp_rs::FilteredFlags,
+    /// The last syscall handled for each tracee, by pid: reported when it
+    /// dies of a signal, on a phone where nothing else is readable.
+    last_syscall: std::collections::HashMap<i32, i32>,
 }
 
 impl Default for Runtime {
@@ -165,6 +168,7 @@ impl Default for Runtime {
             exe: None,
             chains: std::collections::HashMap::new(),
             filtered_flags: seccomp_rs::FilteredFlags::new(),
+            last_syscall: std::collections::HashMap::new(),
         }
     }
 }
@@ -787,6 +791,7 @@ impl EventRuntime for Runtime {
         self.sysvipc.forget(pid);
         self.seccomp_rewrite.remove(&pid);
         self.chains.remove(&pid);
+        self.last_syscall.remove(&pid);
         self.link2symlink.forget(pid);
         self.netlink.free(pid);
         // The tracee's bindings are gone: what only they held goes too.
@@ -856,6 +861,7 @@ impl EventRuntime for Runtime {
         tracee: &mut dyn syscall_rs::TraceeState,
         regs: syscall_rs::regs::TraceeRegs<'_>,
     ) -> i32 {
+        self.last_syscall.insert(pid, regs.original_sysnum());
         // The C keeps the handler's state on the tracee; here it is kept per
         // pid and written back to the tracee's own fields before returning.
         let mut state = self.seccomp_rewrite.remove(&pid).unwrap_or_default();
@@ -938,6 +944,16 @@ impl EventRuntime for Runtime {
         }
     }
 
+    fn describe_last_syscall(&mut self, pid: i32) -> String {
+        let Some(&sysnum) = self.last_syscall.get(&pid) else {
+            return String::new();
+        };
+        match sysnum_rs::sysnum::Sysnum::from_number(sysnum) {
+            Some(sysnum) => format!(" (last syscall: {})", sysnum.name()),
+            None => format!(" (last syscall: {sysnum})"),
+        }
+    }
+
     fn take_child_requests(&mut self) -> Vec<live_rs::event_context::ChildRequest> {
         // The sysvipc stages queue the wakes of other tracees here.
         std::mem::take(&mut self.sysvipc.requests)
@@ -993,6 +1009,9 @@ impl SyscallHost for Runtime {
         tracee: &mut dyn syscall_rs::TraceeState,
         regs: &mut dyn syscall_rs::SyscallRegs,
     ) -> i32 {
+        // What the death report names, should this tracee die before its
+        // next traced syscall.
+        self.last_syscall.insert(pid, regs.original_sysnum());
         // The bindings of every tracee are cloned before the current
         // name-space is taken out mutably: keep_bound_file() walks them all,
         // as the C's tracee list.

@@ -489,6 +489,11 @@ pub trait EventContext {
     /// `VERBOSE(tracee, level, message)`: the C prints an INFO note only when
     /// `tracee->verbose >= level`.
     fn note_verbose(&mut self, level: i32, message: &str);
+    /// A short "(last syscall: ...)" suffix for the death report of the
+    /// tracee being handled, empty when nothing is known.
+    fn describe_last_syscall(&mut self) -> String {
+        String::new()
+    }
 }
 
 /// `seccomp_after_ptrace_enter = getenv("PROOT_ASSUME_NEW_SECCOMP") != NULL`,
@@ -530,6 +535,22 @@ pub fn handle_tracee_event(
         context.check_architecture();
         if tracee.vpid == 1 && !context.were_all_tracees_killed() {
             LAST_EXIT_STATUS.store(128 + wtermsig(tracee_status), Ordering::Relaxed);
+        }
+        // The exit code is 128+signal: name the signal on stderr (the app
+        // captures it), so it is told apart from PRoot itself crashing,
+        // which the app's crash handler reports instead. The last syscall
+        // the runtime handled for it narrows down where it died.
+        if tracee.vpid == 1 {
+            let last = context.describe_last_syscall();
+            context.note_verbose(
+                0,
+                &format!(
+                    "vpid {}: terminated by signal {}{}",
+                    tracee.vpid,
+                    wtermsig(tracee_status),
+                    last
+                ),
+            );
         }
         context.terminate_tracee();
     } else if wifstopped(tracee_status) {

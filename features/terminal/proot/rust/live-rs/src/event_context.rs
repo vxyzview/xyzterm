@@ -58,6 +58,10 @@ pub trait EventRuntime: SyscallHost {
     fn note(&mut self, pid: i32, message: &str);
     /// `VERBOSE(tracee, level, message)`: informational, gated on the verbosity level.
     fn note_verbose(&mut self, _pid: i32, _level: i32, _message: &str) {}
+    /// A short "(last syscall: ...)" suffix for the death report of @pid.
+    fn describe_last_syscall(&mut self, _pid: i32) -> String {
+        String::new()
+    }
     /// `restart_original_syscall(ptracer)`: append the ptracer's original
     /// syscall to its chain, so the `chain_next_syscall()` that follows
     /// restarts it (the C's `ptrace/wait.c` `update_wait_status()`).
@@ -672,6 +676,10 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
 
     fn note_verbose(&mut self, level: i32, message: &str) {
         self.runtime.note_verbose(self.pid, level, message);
+    }
+
+    fn describe_last_syscall(&mut self) -> String {
+        self.runtime.describe_last_syscall(self.pid)
     }
 }
 
