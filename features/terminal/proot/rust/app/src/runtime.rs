@@ -524,7 +524,7 @@ impl StartupHooks for Runtime {
 }
 
 impl EventRuntime for Runtime {
-    fn restart_original_syscall(&mut self, mut regs: syscall_rs::regs::TraceeRegs<'_>) {
+    fn restart_original_syscall(&mut self, regs: syscall_rs::regs::TraceeRegs<'_>) {
         // restart_original_syscall(ptracer): chain the ORIGINAL syscall and its
         // original arguments (syscall/chain.c).
         let sysnum = regs.original_sysnum();

@@ -266,6 +266,16 @@ impl FdPaths {
         }
     }
 
+    /// A copy of the table, for a caller that needs it while a host borrows
+    /// the live one (the app's `FsHost` owns a `RefMut` of it).
+    pub fn snapshot(&self) -> FdPaths {
+        FdPaths {
+            entries: self.entries.clone(),
+            next: self.next,
+            count: self.count,
+        }
+    }
+
     /// The entries in use, as the C's `fd_paths_count`.
     pub fn count(&self) -> usize {
         self.count

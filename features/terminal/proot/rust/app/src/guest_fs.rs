@@ -299,6 +299,18 @@ impl GuestFs {
             .remember(&host, pid, fd, guest_path);
     }
 
+    /// `get_fd_guest_path(tracee, fd, path)`: the guest path of what the
+    /// descriptor is open on.
+    pub fn fd_guest_path(&mut self, pid: i32, fd: i32) -> Result<Vec<u8>, i32> {
+        let root = self.root();
+        // The host borrows the live table; recall() reads a snapshot.
+        let fd_paths = self.fd_paths.borrow().snapshot();
+        let mut host = self.host(pid);
+        let mut guest_path = Vec::new();
+        path_string_rs::get_fd_guest_path(&mut host, &fd_paths, &root, pid, fd, &mut guest_path)?;
+        Ok(guest_path)
+    }
+
     /// `insort_binding3(tracee, ...)`: add a binding while running (the
     /// socket translation makes symlinks it has to expose).
     pub fn insort_binding3(&mut self, host_path: &[u8], guest_path: &[u8]) -> bool {

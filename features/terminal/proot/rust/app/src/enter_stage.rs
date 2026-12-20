@@ -925,6 +925,70 @@ impl EnterHost for EnterStage<'_> {
         }
     }
 
+    fn note_auxv_open(&mut self, path: &[u8]) {
+        // The C: only once the guest program runs, and only for its own auxv,
+        // so the read result can be patched at exit (AT_EXECFN).
+        if self.exec.execfn_addr != 0 && path == b"/proc/self/auxv" {
+            self.request_sysexit();
+        }
+    }
+
+    fn resolve_openat2_in_root(&mut self, flags: u64, resolve: u64) -> i32 {
+        const RESOLVE_IN_ROOT: u64 = 0x10;
+        const RESOLVE_NO_MAGICLINKS: u64 = 0x02;
+        const AT_FDCWD: i32 = -100;
+        if resolve & RESOLVE_IN_ROOT == 0 {
+            return 0;
+        }
+        let user_path = match self.get_sysarg_path(Reg::Arg2) {
+            Ok(path) => path,
+            Err(status) => return status,
+        };
+        // Let the kernel reject an empty path.
+        if user_path.is_empty() {
+            return 0;
+        }
+        let dir_fd = self.regs.peek(false, Reg::Arg1) as i32;
+        let root = if dir_fd == AT_FDCWD {
+            self.fs.cwd.clone()
+        } else {
+            match self.fs.fd_guest_path(self.pid, dir_fd) {
+                Ok(path) => path,
+                Err(status) => return status,
+            }
+        };
+        let root = String::from_utf8_lossy(&root).into_owned();
+        let user_path = String::from_utf8_lossy(&user_path).into_owned();
+        let mut guest_path = String::new();
+        let status = {
+            let mut host = self.fs.host(self.pid);
+            path_canon_rs::canonicalize_in_root(
+                &mut host,
+                &root,
+                &user_path,
+                path_string_rs::open_derefs_final(flags),
+                &mut guest_path,
+            )
+        };
+        // As the kernel, RESOLVE_NO_MAGICLINKS is checked first.
+        let status = match status {
+            Err(-18) if resolve & RESOLVE_NO_MAGICLINKS != 0 => Err(-40), // EXDEV -> ELOOP
+            other => other,
+        };
+        if let Err(status) = status {
+            return status;
+        }
+        match EnterHost::set_sysarg_path(self, guest_path.as_bytes(), Reg::Arg2) {
+            Ok(()) => 0,
+            Err(status) => status,
+        }
+    }
+
+    fn no_new_privs(&self) -> bool {
+        // The guest's own request, recorded at the exit of PR_SET_NO_NEW_PRIVS.
+        self.exec.no_new_privs
+    }
+
     fn apply_emulated_unshare(&mut self) -> i32 {
         // As for the kernel, a new mount or user name-space implies a
         // file-system name-space of its own.
