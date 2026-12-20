@@ -239,26 +239,30 @@ fn add(vectors: *mut *mut CElfAuxVector, r#type: Word, value: Word) -> c_int {
     if list.last().map(|vector| vector.r#type) != Some(port::AT_NULL) {
         return -22; // -EINVAL
     }
-    let length = list.len();
     port::add_elf_aux_vector(&mut list, r#type, value);
-    // Grow in place is not possible for a raw block: allocate a new one and
-    // free the old, as talloc_realloc would keep the address, so the caller's
-    // pointer is updated.
-    let mut block = Vec::with_capacity(8 + list.len() * std::mem::size_of::<CElfAuxVector>());
-    block.extend_from_slice(&(list.len() as u64).to_ne_bytes());
-    for vector in &list {
-        block.extend_from_slice(&vector.r#type.to_ne_bytes());
-        block.extend_from_slice(&vector.value.to_ne_bytes());
+    let size = 8 + list.len() * std::mem::size_of::<CElfAuxVector>();
+    let layout = std::alloc::Layout::from_size_align(size, std::mem::align_of::<CElfAuxVector>())
+        .expect("the block layout is valid");
+    // Grow in place is not possible for a raw block: allocate a new one with
+    // the layout free_elf_aux_vectors() deallocates with, and free the old.
+    // SAFETY: the layout is non-zero sized and valid; the block is filled below.
+    let new = unsafe { std::alloc::alloc(layout) };
+    if new.is_null() {
+        return -12; // -ENOMEM
     }
-    let _ = length;
-    let block = block.into_boxed_slice();
-    let old = BlockPointer::from_vectors(pointer);
-    let new = Box::into_raw(block);
-    // SAFETY: `old` is the block `pointer` came from; it is replaced.
+    // SAFETY: just allocated, `size` bytes, written through a byte slice.
+    let block = unsafe { std::slice::from_raw_parts_mut(new, size) };
+    block[..8].copy_from_slice(&(list.len() as u64).to_ne_bytes());
+    let mut offset = 8;
+    for vector in &list {
+        block[offset..offset + 8].copy_from_slice(&vector.r#type.to_ne_bytes());
+        block[offset + 8..offset + 16].copy_from_slice(&vector.value.to_ne_bytes());
+        offset += std::mem::size_of::<CElfAuxVector>();
+    }
+    // SAFETY: `pointer` is the block being replaced; it is freed once.
     unsafe {
         free_elf_aux_vectors(pointer);
-        let _ = old;
-        *vectors = (new as *mut u8).add(8) as *mut CElfAuxVector;
+        *vectors = new.add(8) as *mut CElfAuxVector;
     }
     0
 }

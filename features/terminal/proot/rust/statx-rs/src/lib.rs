@@ -489,6 +489,11 @@ pub fn sizeof_statx() -> usize {
 
 /// Decode a `struct statx` from guest memory (`data.len() >= sizeof_statx()`).
 pub fn decode_statx(data: &[u8]) -> Statx {
+    // The unsafe copy below needs the full struct: a short slice would read
+    // past its end, and this is a safe function.
+    let Some(data) = data.get(..std::mem::size_of::<RawStatx>()) else {
+        return Statx::default();
+    };
     let mut raw = std::mem::MaybeUninit::<RawStatx>::zeroed();
     // SAFETY: RawStatx is plain old data, and the caller checked the length.
     unsafe {
