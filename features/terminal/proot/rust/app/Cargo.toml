@@ -14,6 +14,7 @@ clap = "4"
 aoxp-rs = { path = "../aoxp-rs" }
 ashmem-memfd-rs = { path = "../ashmem-memfd-rs" }
 seccomp-rewrite-rs = { path = "../seccomp-rewrite-rs" }
+seccomp-rs = { path = "../seccomp-rs" }
 sysvipc-rs = { path = "../sysvipc-rs" }
 auxv-rs = { path = "../auxv-rs" }
 binding-rs = { path = "../binding-rs" }

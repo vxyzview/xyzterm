@@ -2277,6 +2277,48 @@ fn sl_path(path: &[u8]) -> &std::path::Path {
     std::path::Path::new(std::ffi::OsStr::from_bytes(path))
 }
 
+/// A filtered syscall: the syscall and whether it also stops at its exit
+/// (`FilteredSysnum`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FilteredSysnum {
+    /// The syscall.
+    pub value: i32,
+    /// `FILTER_SYSEXIT`.
+    pub filter_sysexit: bool,
+}
+
+/// The syscalls handled by the extension (`filtered_sysnums[]`): every one of
+/// them also needs its exit stage.
+pub fn filtered_sysnums() -> Vec<FilteredSysnum> {
+    use sysnum_rs::sysnum::Sysnum;
+    [
+        Sysnum::link,
+        Sysnum::linkat,
+        Sysnum::unlink,
+        Sysnum::unlinkat,
+        Sysnum::fstat,
+        Sysnum::fstat64,
+        Sysnum::fstatat64,
+        Sysnum::lstat,
+        Sysnum::lstat64,
+        Sysnum::newfstatat,
+        Sysnum::stat,
+        Sysnum::stat64,
+        Sysnum::rename,
+        Sysnum::renameat,
+        Sysnum::renameat2,
+        Sysnum::getdents,
+        Sysnum::getdents64,
+        Sysnum::rmdir,
+    ]
+    .into_iter()
+    .map(|value| FilteredSysnum {
+        value: value as i32,
+        filter_sysexit: true,
+    })
+    .collect()
+}
+
 #[cfg(test)]
 mod remove_internal_files_tests {
     use super::*;

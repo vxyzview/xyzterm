@@ -3718,6 +3718,29 @@ pub fn handle_exec_enter_end(tracee: &mut dyn FakeId0Tracee, filename_sysarg: u3
     0
 }
 
+/// A filtered syscall: the syscall and whether it also stops at its exit
+/// (`FilteredSysnum`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FilteredSysnum {
+    /// The syscall.
+    pub value: i32,
+    /// `FILTER_SYSEXIT`.
+    pub filter_sysexit: bool,
+}
+
+/// The syscalls handled by the extension (`filtered_sysnums[]`): the size of
+/// a link's stat is corrected at the lstat(2) exit.
+pub fn filtered_sysnums() -> Vec<FilteredSysnum> {
+    use sysnum_rs::sysnum::Sysnum;
+    [Sysnum::lstat, Sysnum::lstat64]
+        .into_iter()
+        .map(|value| FilteredSysnum {
+            value: value as i32,
+            filter_sysexit: true,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

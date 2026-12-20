@@ -27,6 +27,7 @@ use extension_rs::ExtensionRegistry;
 use live_rs::event_context::EventRuntime;
 use live_rs::event_loop::LiveEventLoop;
 use reg_rs::Arch;
+use seccomp_rs::SeccompInstaller;
 use syscall_rs::{ExtensionEvent, SyscallHost, SyscallRegs};
 use tracee_registry_rs::Tracees;
 
@@ -42,6 +43,27 @@ pub struct ExtensionFlags {
     pub port_switch: bool,
     /// -l, `link2symlink_callback`.
     pub link2symlink: bool,
+}
+
+/// `SECCOMP_ARCHS` of the host this binary runs on (`arch.h`).
+pub fn seccomp_archs() -> Vec<seccomp_rs::SeccompArch> {
+    if cfg!(target_arch = "aarch64") {
+        seccomp_rs::seccomp_archs_aarch64()
+    } else if cfg!(target_arch = "arm") {
+        seccomp_rs::seccomp_archs_arm()
+    } else {
+        seccomp_rs::seccomp_archs_x86_64()
+    }
+}
+
+/// `detranslate_sysnum(get_abi(...), sysnum)` of the filter builder: the
+/// architecture-specific number of a PRoot syscall for one ABI.
+struct SysnumTranslator;
+
+impl seccomp_rs::SysnumTranslator for SysnumTranslator {
+    fn detranslate_sysnum(&self, abi: i32, sysnum: i32) -> u64 {
+        sysnum_rs::port::detranslate_sysnum(abi, sysnum) as u64
+    }
 }
 
 /// The architecture of the host this binary runs on.
@@ -112,6 +134,10 @@ pub struct Runtime {
     exe: Option<String>,
     /// `tracee->chain`, the chained syscalls.
     chain: Chain,
+    /// `filtered_flags`: the flags of the seccomp filter each syscall is
+    /// traced with, remembered before the tracee installs it (the C's
+    /// static table, moved to the event loop once it runs).
+    filtered_flags: seccomp_rs::FilteredFlags,
 }
 
 impl Default for Runtime {
@@ -137,6 +163,7 @@ impl Default for Runtime {
             netlink: crate::netlink_ctx::NetlinkState::default(),
             exe: None,
             chain: Chain::default(),
+            filtered_flags: seccomp_rs::FilteredFlags::new(),
         }
     }
 }
@@ -178,6 +205,72 @@ impl Runtime {
             fs.values()
                 .any(|tracee| tracee.bindings.borrow().has_binding_in(path))
         });
+    }
+
+    /// The syscalls the extensions of @tracee filter (`extension->
+    /// filtered_sysnums` of `enable_syscall_filtering()`), as the seccomp
+    /// list entries.
+    fn extension_filtered_sysnums(&self, tracee: i32) -> Vec<seccomp_rs::FilteredSysnum> {
+        let mut sysnums: Vec<seccomp_rs::FilteredSysnum> = Vec::new();
+        let mut push = |value: i32, filter_sysexit: bool| {
+            sysnums.push(seccomp_rs::FilteredSysnum {
+                value,
+                flags: if filter_sysexit {
+                    seccomp_rs::FILTER_SYSEXIT
+                } else {
+                    0
+                },
+            });
+        };
+
+        // USERLAND is not defined for the app build: see extension_ctx.rs.
+        if self.fake_id0.contains_key(&tracee) {
+            for filtered in fake_id0_rs::fake_id0::filtered_sysnums(false) {
+                push(filtered.value, filtered.filter_sysexit);
+            }
+        }
+        let flags = self
+            .extension_flags
+            .get(&tracee)
+            .copied()
+            .unwrap_or_default();
+        if flags.hidden_files {
+            for filtered in hidden_files_rs::filtered_sysnums() {
+                push(filtered.value, filtered.filter_sysexit);
+            }
+        }
+        if flags.fix_symlink_size {
+            for filtered in fix_symlink_size_rs::filtered_sysnums() {
+                push(filtered.value, filtered.filter_sysexit);
+            }
+        }
+        if flags.port_switch {
+            for filtered in port_switch_rs::filtered_sysnums() {
+                push(filtered.value, filtered.filter_sysexit);
+            }
+        }
+        if flags.link2symlink {
+            for filtered in link2symlink_rs::filtered_sysnums() {
+                push(filtered.value, filtered.filter_sysexit);
+            }
+        }
+        if let Some(Some(config)) = self.kompat_configs.get(&tracee) {
+            for filtered in kompat_rs::new_filtered_sysnums(config) {
+                push(filtered.value, filtered.filter_sysexit);
+            }
+        }
+        if self.ashmem.contains_key(&tracee) {
+            for (value, filter_sysexit) in ashmem_memfd_rs::filtered_sysnums() {
+                push(value, filter_sysexit);
+            }
+        }
+        if self.sysvipc.configs.contains_key(&tracee) {
+            for (value, filter_sysexit) in sysvipc_rs::filtered_sysnums() {
+                push(value as i32, filter_sysexit);
+            }
+        }
+
+        sysnums
     }
 }
 
@@ -452,10 +545,42 @@ impl StartupHooks for Runtime {
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| TOOL.to_string());
+        // remember_filtered_sysnums(tracee): the flags the event loop reads
+        // at each seccomp stop, from the same lists the child's filter is
+        // built from.
+        let proot_sysnums = seccomp_rs::proot_filtered_sysnums();
+        let extension_sysnums = self.extension_filtered_sysnums(tracee);
+        self.filtered_flags = seccomp_rs::FilteredFlags::new();
+        seccomp_rs::remember_filtered_sysnums(
+            &mut self.filtered_flags,
+            &proot_sysnums,
+            &[&extension_sysnums],
+        );
+        // The child installs this filter (enable_syscall_filtering): build it
+        // here so that it only calls prctl(2) itself.
+        let seccomp_program = if std::env::var_os("PROOT_NO_SECCOMP").is_none() {
+            let mut filtered_sysnums = Vec::new();
+            seccomp_rs::merge_filtered_sysnums(&mut filtered_sysnums, &proot_sysnums);
+            seccomp_rs::merge_filtered_sysnums(&mut filtered_sysnums, &extension_sysnums);
+            seccomp_rs::build_filter(&SysnumTranslator, &filtered_sysnums, &seccomp_archs()).ok()
+        } else {
+            None
+        };
         match live_rs::launch_process(
             &exe,
             &args,
-            || {},
+            move || {
+                // enable_syscall_filtering(tracee), once ptraceable: the
+                // tracee asks the kernel to stop it only on the syscalls
+                // PRoot and its extensions handle. The C ignores a failure.
+                if let Some(program) = &seccomp_program {
+                    let mut installer = live_rs::LiveSeccompInstaller;
+                    // set_seccomp_filters(): no filter without no_new_privs.
+                    if installer.set_no_new_privs().is_ok() {
+                        let _ = installer.set_seccomp_filter(program);
+                    }
+                }
+            },
             |errno| {
                 // The child of the C's main(): the help, then the fatal line.
                 execve_help(&exe_for_help, -errno);
@@ -514,6 +639,7 @@ impl StartupHooks for Runtime {
         let mut live = LiveEventLoop::new(self.arch);
         live.tracees = std::mem::take(&mut self.tracees);
         live.extensions = std::mem::take(&mut self.extensions);
+        live.filtered_flags = std::mem::take(&mut self.filtered_flags);
         live.runtime = std::mem::take(self);
         event_rs::port::event_loop_with(&mut live)
     }

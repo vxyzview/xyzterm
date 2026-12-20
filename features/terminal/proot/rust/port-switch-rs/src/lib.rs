@@ -315,6 +315,35 @@ fn read_sockaddr<T: PortTracee>(tracee: &mut T, addr: u64) -> Vec<u8> {
         .unwrap_or_default()
 }
 
+/// A filtered syscall: the syscall and whether it also stops at its exit
+/// (`FilteredSysnum`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FilteredSysnum {
+    /// The syscall.
+    pub value: i32,
+    /// `FILTER_SYSEXIT`.
+    pub filter_sysexit: bool,
+}
+
+/// The syscalls handled by the extension (`filtered_sysnums[]`): the port is
+/// switched at the enter stage and the arguments put back at the exit one.
+pub fn filtered_sysnums() -> Vec<FilteredSysnum> {
+    use sysnum_rs::sysnum::Sysnum;
+    [
+        Sysnum::bind,
+        Sysnum::connect,
+        Sysnum::socketcall,
+        Sysnum::sendto,
+        Sysnum::recvfrom,
+    ]
+    .into_iter()
+    .map(|value| FilteredSysnum {
+        value: value as i32,
+        filter_sysexit: true,
+    })
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

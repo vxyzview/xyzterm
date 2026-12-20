@@ -16,7 +16,19 @@ use std::collections::BTreeMap;
 
 /// `SYSCALL_AVOIDER`: the syscall number `detranslate_sysnum()` returns for
 /// an unmapped syscall, which the filter must never trace.
-pub const SYSCALL_AVOIDER: u64 = u64::MAX;
+///
+/// It is the host architecture's value from arch.h, as `sysnum-rs` defines
+/// it: -1 on AArch64, 222 (tuxcall) on ARM EABI, -2 elsewhere. Comparing
+/// against a hardcoded `u64::MAX` would only work on AArch64.
+#[cfg_attr(
+    target_pointer_width = "64",
+    expect(
+        trivial_numeric_casts,
+        clippy::unnecessary_cast,
+        reason = "c_ulong is u32 on 32-bit targets, u64 here"
+    )
+)]
+pub const SYSCALL_AVOIDER: u64 = sysnum_rs::port::SYSCALL_AVOIDER as u64;
 
 /// `PR_void`: the terminator of a `FilteredSysnum` list.
 pub const PR_VOID: i32 = 0;
@@ -154,6 +166,15 @@ pub fn seccomp_archs_aarch64() -> Vec<SeccompArch> {
             abis: vec![ABI_2],
         },
     ]
+}
+
+/// `SECCOMP_ARCHS` (`arch.h`) for a 32-bit ARM host: ARM with the default
+/// ABI only.
+pub fn seccomp_archs_arm() -> Vec<SeccompArch> {
+    vec![SeccompArch {
+        value: AUDIT_ARCH_ARM,
+        abis: vec![ABI_DEFAULT],
+    }]
 }
 
 /// `-ENOMEM`.
@@ -962,6 +983,11 @@ mod tests {
         let aarch64 = seccomp_archs_aarch64();
         assert_eq!(aarch64[0].value, AUDIT_ARCH_AARCH64);
         assert_eq!(aarch64[1].value, AUDIT_ARCH_ARM);
+
+        let arm = seccomp_archs_arm();
+        assert_eq!(arm.len(), 1);
+        assert_eq!(arm[0].value, AUDIT_ARCH_ARM);
+        assert_eq!(arm[0].abis, vec![ABI_DEFAULT]);
     }
 
     #[test]
@@ -1095,6 +1121,31 @@ mod tests {
             if *flags == FILTER_SYSEXIT {
                 assert!(PROOT_SYSNUMS_FILTER_SYSEXIT.contains(name), "{name}");
             }
+        }
+    }
+
+    #[test]
+    fn the_proot_sysnums_build_a_filter() {
+        // The real translation: its avoider is the host architecture's, not
+        // always u64::MAX (x86_64 answers -2 for an unmapped syscall).
+        struct RealTranslator;
+        impl SysnumTranslator for RealTranslator {
+            #[cfg_attr(
+                target_pointer_width = "64",
+                allow(trivial_numeric_casts, clippy::unnecessary_cast)
+            )]
+            fn detranslate_sysnum(&self, abi: i32, sysnum: i32) -> u64 {
+                sysnum_rs::port::detranslate_sysnum(abi, sysnum) as u64
+            }
+        }
+        let sysnums = proot_filtered_sysnums();
+        for archs in [
+            seccomp_archs_x86_64(),
+            seccomp_archs_aarch64(),
+            seccomp_archs_arm(),
+        ] {
+            let program = build_filter(&RealTranslator, &sysnums, &archs).unwrap();
+            assert!(!program.filter.is_empty());
         }
     }
 

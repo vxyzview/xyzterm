@@ -411,6 +411,7 @@ dependencies = [
  "reg-rs",
  "rlimit-rs",
  "seccomp-rewrite-rs",
+ "seccomp-rs",
  "shebang-rs",
  "socket-rs",
  "statx-rs",

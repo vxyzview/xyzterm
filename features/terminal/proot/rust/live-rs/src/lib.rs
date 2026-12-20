@@ -252,6 +252,80 @@ pub fn get_event_msg(pid: i32) -> Result<u64, i32> {
     }
 }
 
+/// `struct sock_filter` of the kernel's program (`linux/filter.h`), laid out
+/// as `seccomp_rs::SockFilter` is.
+#[repr(C)]
+struct SockFilter {
+    code: u16,
+    jt: u8,
+    jf: u8,
+    k: u32,
+}
+
+/// `struct sock_fprog` (`linux/filter.h`).
+#[repr(C)]
+struct SockFprog {
+    len: u16,
+    filter: *mut SockFilter,
+}
+
+/// `PR_SET_SECCOMP` (`linux/prctl.h`).
+const PR_SET_SECCOMP: i32 = 22;
+/// `SECCOMP_MODE_FILTER` (`linux/seccomp.h`), as prctl(2)'s variadic
+/// argument type (a word).
+const SECCOMP_MODE_FILTER: libc::c_ulong = 2;
+
+/// The `prctl(2)` calls that install the seccomp filter:
+/// [`seccomp_rs::SeccompInstaller`] over the real kernel, run by the tracee
+/// itself before it execs (the C's `set_seccomp_filters()`).
+#[derive(Default)]
+pub struct LiveSeccompInstaller;
+
+impl seccomp_rs::SeccompInstaller for LiveSeccompInstaller {
+    fn set_no_new_privs(&mut self) -> Result<(), i32> {
+        // SAFETY: prctl(2) with plain integers.
+        let status = unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
+        if status < 0 {
+            Err(libc_errno())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn set_seccomp_filter(&mut self, program: &seccomp_rs::SockFprog) -> Result<(), i32> {
+        let mut filter: Vec<SockFilter> = program
+            .filter
+            .iter()
+            .map(|statement| SockFilter {
+                code: statement.code,
+                jt: statement.jt,
+                jf: statement.jf,
+                k: statement.k,
+            })
+            .collect();
+        let mut fprog = SockFprog {
+            len: filter.len() as u16,
+            filter: filter.as_mut_ptr(),
+        };
+        // SAFETY: a live program of `len` statements, which the kernel only
+        // reads; prctl(2) takes the pointer as its third argument.
+        let status = unsafe {
+            libc::prctl(
+                PR_SET_SECCOMP,
+                SECCOMP_MODE_FILTER,
+                &mut fprog as *mut SockFprog,
+                0,
+                0,
+            )
+        };
+        if status < 0 {
+            Err(libc_errno())
+        } else {
+            Ok(())
+        }
+    }
+}
+
 /// `is_still_traced(pid)`: `waitid(P_PID, pid, ..., WEXITED | WSTOPPED |
 /// WNOHANG | WNOWAIT | __WALL)` leaves no child behind, so PRoot is still
 /// this process's tracer.
