@@ -178,8 +178,8 @@ internal fun CommandPaletteSheet(
  * Rows (external coordinates) containing [query], oldest first. External row 0 is the first visible screen line;
  * transcript lines above it are negative, matching [com.termux.view.TerminalView.setTopRow].
  *
- * Searches line by line instead of splitting and lowercasing the whole transcript at once: a large scrollback
- * would otherwise keep every line and its lowercase copy alive for the duration of the search.
+ * Searches line by line instead of splitting and lowercasing the whole transcript at once: a large scrollback would
+ * otherwise keep every line and its lowercase copy alive for the duration of the search.
  */
 internal fun findScrollbackMatches(
     emulator: com.termux.terminal.TerminalEmulator,
