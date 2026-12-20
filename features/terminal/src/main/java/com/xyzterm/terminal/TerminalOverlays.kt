@@ -187,11 +187,10 @@ internal fun findScrollbackMatches(
     active: Int,
     query: String,
 ): List<Int> {
-    val needle = query.lowercase()
     return text
         .lineSequence()
         .mapIndexedNotNull { lineIndex, line ->
-            if (line.contains(needle, ignoreCase = true)) lineIndex - active else null
+            if (line.contains(query, ignoreCase = true)) lineIndex - active else null
         }
         .toList()
 }

@@ -233,12 +233,17 @@ object TerminalBackup {
         val dir = backupDir()
         dir.mkdirs()
         // Live sessions keep the sandbox busy for days, so a full backup would
-        // never run: back up home and settings only while they are.
-        val light = SessionService.instance?.hasActiveWork() == true
+        // never run: back up home and settings only while they are (and in
+        // light mode, as configured). The name and pruning follow the archive
+        // that is really written, not just the session state.
+        val activeSessions = SessionService.instance?.hasActiveWork() == true
+        val light = activeSessions || Settings.backup_mode == "light"
         // tar writes a .part and encryption writes a second full copy, so peak
-        // usage is roughly three archives. Refuse before creating a truncated one.
+        // usage is roughly three archives. Refuse before creating a truncated
+        // one; a full archive is no yardstick for a light one.
         val typicalArchive =
-            dir.listFiles { f -> isArchiveName(f.name) }?.maxOfOrNull { it.length() } ?: (100L * 1024 * 1024)
+            dir.listFiles { f -> isArchiveName(f.name) && isLightName(f.name) == light }?.maxOfOrNull { it.length() }
+                ?: if (light) (10L * 1024 * 1024) else (100L * 1024 * 1024)
         if (dir.usableSpace < typicalArchive * 3) return false
         val suffix = (if (light) ".light" else "") + if (phrase == null) ".tar.gz" else ".tar.gz.enc"
         // Keep the timestamp so pruning still keeps the newest KEEP archives;

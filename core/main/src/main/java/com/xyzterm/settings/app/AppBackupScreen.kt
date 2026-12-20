@@ -109,6 +109,10 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                 // wiping everything and reporting success.
                                 require(coerced.isNotEmpty()) { "no known settings in the file" }
 
+                                // Fresh snapshot: reading the file above takes time,
+                                // and a session terminated meanwhile must not come
+                                // back from an older one.
+                                val beforeWipe = Preference.getAll()
                                 Preference.clearData()
                                 wiped = true
                                 coerced.forEach { (key, value) -> Preference.put(key, value) }
@@ -117,7 +121,7 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                 // Entries the settings schema doesn't know (saved sessions,
                                 // update-check state) are not restorable from a backup, so
                                 // clearing them would silently lose them: keep them too.
-                                snapshot
+                                beforeWipe
                                     .filterKeys { it in DEVICE_BOUND_SETTINGS || it !in types }
                                     .forEach { (key, value) -> if (value != null) Preference.put(key, value) }
                                 // Feature toggles are not CachedPreferences, so clearData()
