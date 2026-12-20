@@ -3407,8 +3407,9 @@ fn handler_check_dir_perms(
         // get_dir_path("/") is "/": stop at the root instead of walking in
         // place forever (rel_path can be empty).
         let parent = get_dir_path(&shorten_path);
-        let is_last =
-            shorten_path == rel_path || rel_path.len() >= shorten_path.len() || parent == shorten_path;
+        let is_last = shorten_path == rel_path
+            || rel_path.len() >= shorten_path.len()
+            || parent == shorten_path;
         if !is_last {
             shorten_path = parent;
             in_guestfs = tracee.belongs_to_guestfs(&shorten_path);
