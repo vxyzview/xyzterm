@@ -1476,13 +1476,12 @@ impl execve_enter_rs::InterpHooks for LoadInfoHooks<'_> {
         self.has_qemu
     }
 
-    fn translate_path(&mut self, user_path: &str) -> Result<String, i32> {
-        GuestFileSystem {
+    fn translate_and_check_exec(&mut self, user_path: &str) -> Result<String, i32> {
+        let mut fs = GuestFileSystem {
             fs: self.fs,
             pid: self.pid,
-        }
-        .translate(user_path.as_bytes())
-        .map(|host| String::from_utf8_lossy(&host).into_owned())
+        };
+        execve_enter_rs::translate_and_check_exec(&mut fs, user_path)
     }
 }
 
