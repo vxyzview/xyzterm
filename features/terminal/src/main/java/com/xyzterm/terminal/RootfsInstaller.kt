@@ -261,7 +261,7 @@ object RootfsInstaller {
      * port does not implement it yet, so a binding whose target is absent from the rootfs is invisible to the guest. A
      * Debian tree has no /sdcard or /storage, which hid the phone's storage from the shell.
      */
-    internal fun ensureBindMountPoints(root: File, mounts: List<String> = listOf("/sdcard", "/storage")) {
+    internal fun ensureBindMountPoints(root: File, mounts: List<String> = listOf("/sdcard")) {
         mounts.forEach { mount ->
             if (!File(mount).exists()) return@forEach
             val target = root.child(mount.trimStart('/'))

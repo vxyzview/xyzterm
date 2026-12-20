@@ -78,8 +78,9 @@ private fun buildSystemBindings(): List<Binding> {
 
     with(list) {
         bind(sandboxHomeDir().absolutePath, "/home")
+        // One storage entry in the guest, as the old proot: /sdcard. /storage
+        // exposed every volume and a second route to the same files.
         bind("/sdcard")
-        bind("/storage")
         // Sandbox mode deliberately does not expose raw /data: the guest reaches
         // its own files through the app-private dir binding below, while other
         // apps' private dirs (and /data/adb on rooted devices) stay invisible.
