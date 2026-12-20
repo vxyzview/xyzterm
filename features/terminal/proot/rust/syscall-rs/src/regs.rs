@@ -212,7 +212,10 @@ mod tests {
         assert_eq!(regs.peek(false, Reg::Num), avoider);
         // MODIFIED is saved from CURRENT by save_current(false).
         regs.save_current(false);
-        assert_eq!(regs.tracee.peek_reg(RegVersion::Modified, BankReg::Num), avoider);
+        assert_eq!(
+            regs.tracee.peek_reg(RegVersion::Modified, BankReg::Num),
+            avoider
+        );
 
         regs.push_specific(true).unwrap();
     }
