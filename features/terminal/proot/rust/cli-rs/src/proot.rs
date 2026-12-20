@@ -1518,7 +1518,8 @@ mod tests {
             ..FakeFs::default()
         };
         let mut state = ProotState::new("proot", Environment::default(), Box::new(fs));
-        assert_eq!(handle_option_b(&mut state, Some("/gone:/x")), -1);
+        // The C warns but carries on: the status is ignored.
+        assert_eq!(handle_option_b(&mut state, Some("/gone:/x")), 0);
         assert_eq!(state.config.notes.len(), 1);
     }
 

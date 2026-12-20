@@ -509,6 +509,7 @@ pub fn decode_statx(data: &[u8]) -> Statx {
             stx_ino: raw.stx_ino,
             stx_size: raw.stx_size,
             stx_blocks: raw.stx_blocks,
+            stx_attributes_mask: raw.stx_attributes_mask,
             stx_atime: StatxTimestamp {
                 tv_sec: raw.stx_atime.tv_sec,
                 tv_nsec: raw.stx_atime.tv_nsec,
