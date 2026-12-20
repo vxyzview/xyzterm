@@ -382,13 +382,14 @@ where
         return ExitAction::UpdateResult(0);
     }
 
-    // Update the virtual current working directory.
-    let cwd =
-        match path_string_rs::substitute_path_prefix(&cwd, old_length, &new_path[..new_length]) {
-            Ok(cwd) => cwd,
-            Err(status) => return ExitAction::UpdateResult(status),
-        };
-    tracee.set_cwd(&cwd);
+    // Update the virtual current working directory. The C ignores
+    // substitute_path_prefix()'s error (-ENAMETOOLONG): the cwd then simply
+    // stays unchanged.
+    if let Ok(cwd) =
+        path_string_rs::substitute_path_prefix(&cwd, old_length, &new_path[..new_length])
+    {
+        tracee.set_cwd(&cwd);
+    }
 
     ExitAction::UpdateResult(0)
 }

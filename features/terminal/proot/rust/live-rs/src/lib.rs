@@ -312,7 +312,8 @@ pub fn peek_word(pid: i32, address: u64) -> Result<u64, i32> {
     if word == -1 {
         let errno = libc_errno();
         if errno != 0 {
-            return Err(errno);
+            // The RemoteMemory contract (and the C's convention) is -errno.
+            return Err(-errno);
         }
     }
     Ok(word as u64)
@@ -328,7 +329,7 @@ pub fn poke_word(pid: i32, address: u64, value: u64) -> Result<(), i32> {
         value as usize as *mut c_void,
     );
     if result < 0 {
-        Err(libc_errno())
+        Err(-libc_errno())
     } else {
         Ok(())
     }
