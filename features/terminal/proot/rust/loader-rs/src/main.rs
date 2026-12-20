@@ -346,8 +346,10 @@ pub unsafe extern "C" fn _start(cursor: Word) -> ! {
                     }
                 }
 
-                // SAFETY: AT_EXECFN points at the executable's name string.
-                let name = unsafe { basename(at_execfn) };
+                // SAFETY: start.at_execfn points at the executable's name
+                // string of the saved start-up state (the auxv AT_EXECFN may
+                // be scratched, so the C uses the saved copy too).
+                let name = unsafe { basename(start.at_execfn) };
                 syscall(nr::PRCTL, [PR_SET_NAME, name, 0, 0, 0, 0]);
 
                 if traced {
