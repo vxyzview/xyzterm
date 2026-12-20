@@ -257,9 +257,9 @@ object RootfsInstaller {
     }
 
     /**
-     * proot's C creates the missing target of a binding inside the guest rootfs (`build_glue()`, path/glue.c); the
-     * Rust port does not implement it yet, so a binding whose target is absent from the rootfs is invisible to the
-     * guest. A Debian tree has no /sdcard or /storage, which hid the phone's storage from the shell.
+     * proot's C creates the missing target of a binding inside the guest rootfs (`build_glue()`, path/glue.c); the Rust
+     * port does not implement it yet, so a binding whose target is absent from the rootfs is invisible to the guest. A
+     * Debian tree has no /sdcard or /storage, which hid the phone's storage from the shell.
      */
     internal fun ensureBindMountPoints(root: File, mounts: List<String> = listOf("/sdcard", "/storage")) {
         mounts.forEach { mount ->
