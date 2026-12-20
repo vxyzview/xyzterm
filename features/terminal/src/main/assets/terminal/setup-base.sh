@@ -18,9 +18,11 @@ echo "Finishing first-time Debian setup (runs once)..."
 [ -e /usr/bin/awk ] || ln -s mawk /usr/bin/awk
 
 # Some builds shipped maintainer scripts without the exec bit; debconf needs it.
-for script in /var/lib/dpkg/info/*.{config,preinst,postinst,prerm,postrm}; do
-    [ -f "$script" ] && chmod +x "$script"
-done
+# One batched chmod instead of one exec per script: under proot every exec is
+# expensive and there are hundreds of them.
+find /var/lib/dpkg/info -maxdepth 1 -type f \
+    \( -name '*.config' -o -name '*.preinst' -o -name '*.postinst' -o -name '*.prerm' -o -name '*.postrm' \) \
+    -exec chmod +x {} +
 
 # proot cannot really drop privileges, so apt downloads as root.
 mkdir -p /etc/apt/apt.conf.d /etc/tmpfiles.d
@@ -53,7 +55,10 @@ ln -sf /dev/null /etc/tmpfiles.d/journal-nocow.conf
     dpkg --force-depends --configure base-passwd
     dpkg --force-depends --configure base-files
 } >/dev/null 2>&1
-if dpkg --configure -a >"$LOG" 2>&1; then
+# Stream dpkg's "Setting up ..." lines so the session shows progress while it
+# runs, and keep the full log for the failure summary below.
+dpkg --configure -a 2>&1 | tee "$LOG"
+if [ "${PIPESTATUS[0]}" -eq 0 ]; then
     touch "$MARK"
     echo "Setup complete."
 else

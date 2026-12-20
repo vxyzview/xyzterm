@@ -29,7 +29,9 @@ fi
 # Skip the `ln` exec when the link already points at the right zone: execs are
 # the expensive part under proot, and this runs on every session start.
 if [ -n "${TZ:-}" ] && [ -e "/usr/share/zoneinfo/$TZ" ]; then
-    if [ "$(cat /etc/timezone 2>/dev/null)" != "$TZ" ]; then
+    current_tz=
+    [ -r /etc/timezone ] && current_tz=$(< /etc/timezone)
+    if [ "$current_tz" != "$TZ" ]; then
         echo "$TZ" > /etc/timezone
         # Keep tzdata's debconf answer in step too, or the next apt upgrade
         # asks for a city interactively (setup-base only preseeded the first run).
@@ -56,26 +58,26 @@ if [[ -f ~/.bashrc ]]; then
     source ~/.bashrc
 fi
 
-# Show debian@xyz instead of user@host; custom prompts without \u@\h are kept.
-# /etc/bash.bashrc normally sets PS1, but an unconfigured rootfs may not have
-# one yet: give the substitutions below something to rewrite.
-[ -n "${PS1:-}" ] || PS1='\u@\h:\w\$ '
-PS1="${PS1//'\u@\h'/debian@xyz}"
-# A not-yet-configured rootfs has no /etc/passwd entry for the current uid
-# ("I have no name!") and \h is the kernel hostname ("localhost"), so replace
-# whatever is left of them too: the identity is always debian@xyz.
-PS1="${PS1//'\u'/debian}"
-PS1="${PS1//'\h'/xyz}"
-PS1="${PS1//'\H'/xyz}"
-
-# Starship prompt (installed in the rootfs) with the bundled compact config:
-# single line, ASCII only, so missing Nerd Font glyphs cannot leave gaps.
-# A user's own config ($STARSHIP_CONFIG or ~/.config/starship.toml) wins.
-if command -v starship >/dev/null 2>&1; then
-    if [ -z "${STARSHIP_CONFIG:-}" ] && [ ! -f "$HOME/.config/starship.toml" ]; then
-        export STARSHIP_CONFIG="$LOCAL/bin/starship.toml"
-    fi
+# Prompt: debian@xyz:<dir>> with the name in bold green, the directory in blue
+# and ">" green on success / red on failure - the same look as the bundled
+# starship config, drawn purely in bash. Starship is a multi-MB binary that
+# would run on every prompt; under proot that is the dominant per-command lag,
+# so it is only started when the user brings their own config
+# ($STARSHIP_CONFIG or ~/.config/starship.toml).
+if command -v starship >/dev/null 2>&1 &&
+    { [ -n "${STARSHIP_CONFIG:-}" ] || [ -f "$HOME/.config/starship.toml" ]; }; then
     eval "$(starship init bash)"
+else
+    # Both PS1 values stay literal: assembling one from variables leaves a
+    # stray \001 marker in the prompt output.
+    xyz_prompt() {
+        if [ $? -eq 0 ]; then
+            PS1='\[\e[1;32m\]debian@xyz\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\[\e[1;32m\]>\[\e[0m\] '
+        else
+            PS1='\[\e[1;32m\]debian@xyz\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\[\e[1;31m\]>\[\e[0m\] '
+        fi
+    }
+    PROMPT_COMMAND=xyz_prompt
 fi
 
 alias ls='ls --color=auto'
