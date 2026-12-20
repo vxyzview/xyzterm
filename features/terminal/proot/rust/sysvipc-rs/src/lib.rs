@@ -374,6 +374,9 @@ pub trait VipcHost {
     fn write_file(&mut self, path: &[u8], content: &[u8]) -> bool;
     /// `sysconf(_SC_PAGESIZE)`.
     fn page_size(&mut self) -> u64;
+    /// The tracee's word size (`sizeof_word(tracee)`): `sizeof(long)` of the
+    /// guest, 4 on a 32-bit ABI.
+    fn sizeof_word(&mut self) -> usize;
     /// `syscall(__NR_tkill, pid, SIGSTOP)` + `tracee->sigstop = SIGSTOP_IGNORED`
     /// of [`wake_tracee`]'s ppoll case.
     fn stop_tracee(&mut self);
@@ -1278,6 +1281,9 @@ mod tests {
             }
             fn page_size(&mut self) -> u64 {
                 self.inner.page_size()
+            }
+            fn sizeof_word(&mut self) -> usize {
+                self.inner.sizeof_word()
             }
             fn stop_tracee(&mut self) {
                 self.inner.stop_tracee()

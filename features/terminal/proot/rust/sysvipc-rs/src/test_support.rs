@@ -21,6 +21,7 @@ pub struct FakeHost {
     pub tracee: chain_rs::Tracee,
     pub temp_files: Vec<(String, String)>,
     pub page_size: u64,
+    pub word_size: usize,
     pub stopped: u32,
     pub child_is_thread: bool,
     pub removed_mappings: u32,
@@ -57,6 +58,7 @@ pub fn fake_host() -> FakeHost {
         tracee: chain_rs::Tracee::new(0),
         temp_files: Vec::new(),
         page_size: 4096,
+        word_size: 8,
         stopped: 0,
         child_is_thread: false,
         removed_mappings: 0,
@@ -136,6 +138,9 @@ impl VipcHost for FakeHost {
     }
     fn page_size(&mut self) -> u64 {
         self.page_size
+    }
+    fn sizeof_word(&mut self) -> usize {
+        self.word_size
     }
     fn stop_tracee(&mut self) {
         self.stopped += 1;

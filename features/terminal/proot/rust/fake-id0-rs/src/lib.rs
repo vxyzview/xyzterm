@@ -424,22 +424,14 @@ pub struct StatLayout {
 }
 
 impl StatLayout {
-    /// The host's 64-bit `struct stat` layout.
-    #[cfg(target_arch = "aarch64")]
+    /// The host's `struct stat` layout: the C's `sizeof(struct stat)` and
+    /// `offsetof(struct stat, ...)`, whatever the host's ABI is (bionic's
+    /// on Android, glibc's elsewhere, 32-bit on an armeabi-v7a build).
     pub const HOST_64: StatLayout = StatLayout {
-        sizeof_stat: 128,
-        mode: 16,
-        uid: 24,
-        gid: 28,
-    };
-
-    /// The host's 64-bit `struct stat` layout.
-    #[cfg(not(target_arch = "aarch64"))]
-    pub const HOST_64: StatLayout = StatLayout {
-        sizeof_stat: 144,
-        mode: 24,
-        uid: 28,
-        gid: 32,
+        sizeof_stat: std::mem::size_of::<libc::stat>(),
+        mode: std::mem::offset_of!(libc::stat, st_mode) as i64,
+        uid: std::mem::offset_of!(libc::stat, st_uid) as i64,
+        gid: std::mem::offset_of!(libc::stat, st_gid) as i64,
     };
 
     /// `offsetof_stat_uid()`/`offsetof_stat_gid()`: the 32-bit ABI's offsets

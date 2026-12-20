@@ -90,13 +90,16 @@ pub fn msg_deliver<H: VipcHost>(
         msgsz = msg.mtext.len();
     }
 
-    if let Err(status) = host.write_data(recipient.msgrcv_msgp, &msg.mtype.to_ne_bytes()) {
+    let word = host.sizeof_word();
+    let mtype = if word == 4 {
+        (msg.mtype as i32).to_ne_bytes().to_vec()
+    } else {
+        msg.mtype.to_ne_bytes().to_vec()
+    };
+    if let Err(status) = host.write_data(recipient.msgrcv_msgp, &mtype) {
         return status;
     }
-    // The C's sizeof(long) is the guest's word size; the port keeps the
-    // host's (8) as the tracee crate does.
-    let word = std::mem::size_of::<u64>() as u64;
-    if let Err(status) = host.write_data(recipient.msgrcv_msgp + word, &msg.mtext[..msgsz]) {
+    if let Err(status) = host.write_data(recipient.msgrcv_msgp + word as u64, &msg.mtext[..msgsz]) {
         return status;
     }
     queue.stats.msg_lrpid = host.pid();
@@ -173,17 +176,23 @@ pub fn msgsnd<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
     if msgsz > MAX_MSG_SIZE {
         return -22; // -EINVAL
     }
+    // The message type is a long: a word of the guest, not of the host.
+    let word = host.sizeof_word();
     let mut mtype_bytes = [0u8; std::mem::size_of::<u64>()];
-    if let Err(status) = host.read_data(&mut mtype_bytes, msgp) {
+    if let Err(status) = host.read_data(&mut mtype_bytes[..word], msgp) {
         return status;
     }
-    let mtype = i64::from_ne_bytes(mtype_bytes);
+    let mtype = if word == 4 {
+        i64::from(i32::from_ne_bytes(mtype_bytes[..4].try_into().unwrap()))
+    } else {
+        i64::from_ne_bytes(mtype_bytes)
+    };
     if mtype < 1 {
         return -22;
     }
 
     let mut mtext = vec![0u8; msgsz];
-    if let Err(status) = host.read_data(&mut mtext, msgp + std::mem::size_of::<u64>() as u64) {
+    if let Err(status) = host.read_data(&mut mtext, msgp + word as u64) {
         return status;
     }
     let item = MsgQueueItem { mtype, mtext };
@@ -391,5 +400,41 @@ pub fn msgctl<H: VipcHost>(host: &mut H, config: &mut Config) -> i32 {
             }
         }
         _ => -22,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::fake_host;
+
+    /// The message type is a long of the *guest*: one word, then the text.
+    /// A 32-bit tracee gets 4 bytes, not the host's 8.
+    #[test]
+    fn the_message_type_is_a_guest_word() {
+        for word_size in [8usize, 4] {
+            let mut host = fake_host();
+            host.word_size = word_size;
+            let mut config = Config {
+                msgrcv_msgp: 0x1000,
+                msgrcv_msgsz: 16,
+                ..Config::default()
+            };
+            let mut queue = MsgQueue::default();
+            let msg = MsgQueueItem {
+                mtype: 2,
+                mtext: b"hi".to_vec(),
+            };
+
+            assert_eq!(msg_deliver(&mut host, &mut config, &mut queue, &msg, 0), 2);
+
+            let expected_type = if word_size == 4 {
+                2i32.to_ne_bytes().to_vec()
+            } else {
+                2i64.to_ne_bytes().to_vec()
+            };
+            assert_eq!(host.written[0], (0x1000, expected_type));
+            assert_eq!(host.written[1], (0x1000 + word_size as u64, b"hi".to_vec()));
+        }
     }
 }

@@ -474,6 +474,10 @@ impl VipcHost for SysvipcStage<'_> {
         if size > 0 { size as u64 } else { 4096 }
     }
 
+    fn sizeof_word(&mut self) -> usize {
+        self.regs.sizeof_word()
+    }
+
     fn stop_tracee(&mut self) {
         // The tracee the C's wake just visited: the live loop performs the
         // SIGSTOP and sets its sigstop flag.

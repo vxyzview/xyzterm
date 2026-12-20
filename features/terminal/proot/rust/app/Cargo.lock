@@ -192,6 +192,9 @@ version = "0.1.0"
 [[package]]
 name = "fake-id0-rs"
 version = "0.1.0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "fix-symlink-size-rs"

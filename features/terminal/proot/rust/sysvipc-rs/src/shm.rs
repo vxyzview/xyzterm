@@ -169,8 +169,37 @@ pub const SOL_SOCKET: i32 = 1;
 /// `SCM_RIGHTS`.
 pub const SCM_RIGHTS: i32 = 1;
 
-/// The C `sizeof(struct cmsghdr)` on 64-bit.
+/// The C `sizeof(struct cmsghdr)` on 64-bit: `cmsg_len` is a `size_t`, then
+/// the two `int`s.
 pub const CMSG_HDR_SIZE: usize = 16;
+
+/// The C `sizeof(struct cmsghdr)` for the tracee's ABI: 12 on 32-bit, where
+/// `cmsg_len` is 4 bytes too.
+pub fn cmsg_hdr_size(is_32: bool) -> usize {
+    if is_32 {
+        12
+    } else {
+        CMSG_HDR_SIZE
+    }
+}
+
+/// The `struct cmsghdr` at the start of `bytes`, read with the tracee's ABI
+/// (`read_cmsg_hdr()` of the C's `read_data` into `struct cmsghdr`).
+pub fn read_cmsg_hdr(is_32: bool, bytes: &[u8]) -> CmsgHdr {
+    if is_32 {
+        CmsgHdr {
+            cmsg_len: u32::from_ne_bytes(bytes[0..4].try_into().unwrap()) as u64,
+            cmsg_level: i32::from_ne_bytes(bytes[4..8].try_into().unwrap()),
+            cmsg_type: i32::from_ne_bytes(bytes[8..12].try_into().unwrap()),
+        }
+    } else {
+        CmsgHdr {
+            cmsg_len: u64::from_ne_bytes(bytes[0..8].try_into().unwrap()),
+            cmsg_level: i32::from_ne_bytes(bytes[8..12].try_into().unwrap()),
+            cmsg_type: i32::from_ne_bytes(bytes[12..16].try_into().unwrap()),
+        }
+    }
+}
 
 /// What the shared memory handlers need from the tracee, the helper and the
 /// host, beyond [`VipcHost`].
@@ -644,28 +673,22 @@ pub fn shmat_chain<H: ShmHost>(host: &mut H, config: &mut Config) -> i32 {
                 Ok(pointers) => pointers,
                 Err(_) => return fail_close_socket(host, config),
             };
+            let cmsg_size = cmsg_hdr_size(is_32);
             let mut cmsg_bytes = [0u8; CMSG_HDR_SIZE];
             if host
-                .read_data(&mut cmsg_bytes, pointers.cmsg_control_ptr)
+                .read_data(&mut cmsg_bytes[..cmsg_size], pointers.cmsg_control_ptr)
                 .is_err()
             {
                 return fail_close_socket(host, config);
             }
-            let cmsg = CmsgHdr {
-                cmsg_len: u64::from_ne_bytes(cmsg_bytes[0..8].try_into().unwrap()),
-                cmsg_level: i32::from_ne_bytes(cmsg_bytes[8..12].try_into().unwrap()),
-                cmsg_type: i32::from_ne_bytes(cmsg_bytes[12..16].try_into().unwrap()),
-            };
+            let cmsg = read_cmsg_hdr(is_32, &cmsg_bytes);
             let _ = cmsg.cmsg_len;
             if cmsg.cmsg_level != SOL_SOCKET || cmsg.cmsg_type != SCM_RIGHTS {
                 return fail_close_socket(host, config);
             }
             let mut fd_bytes = [0u8; 4];
             if host
-                .read_data(
-                    &mut fd_bytes,
-                    pointers.cmsg_control_ptr + CMSG_HDR_SIZE as u64,
-                )
+                .read_data(&mut fd_bytes, pointers.cmsg_control_ptr + cmsg_size as u64)
                 .is_err()
             {
                 return fail_close_socket(host, config);
@@ -1018,6 +1041,35 @@ pub fn namespace_destructor(namespace: &mut crate::Namespace) {
 #[cfg(test)]
 mod helper_tests {
     use super::*;
+
+    /// The tracee's `struct cmsghdr` is read with its own ABI: the length is
+    /// a word, so the level and type move with it.
+    #[test]
+    fn the_cmsg_header_is_read_in_the_tracees_abi() {
+        // 64-bit: size_t len, int level, int type, then the data.
+        let mut bytes = [0u8; CMSG_HDR_SIZE];
+        bytes[0..8].copy_from_slice(&20u64.to_ne_bytes());
+        bytes[8..12].copy_from_slice(&SOL_SOCKET.to_ne_bytes());
+        bytes[12..16].copy_from_slice(&SCM_RIGHTS.to_ne_bytes());
+        assert_eq!(cmsg_hdr_size(false), 16);
+        let cmsg = read_cmsg_hdr(false, &bytes);
+        assert_eq!(
+            (cmsg.cmsg_len, cmsg.cmsg_level, cmsg.cmsg_type),
+            (20, SOL_SOCKET, SCM_RIGHTS)
+        );
+
+        // 32-bit: the length is 4 bytes, so everything shifts by 4.
+        let mut bytes = [0u8; CMSG_HDR_SIZE];
+        bytes[0..4].copy_from_slice(&20u32.to_ne_bytes());
+        bytes[4..8].copy_from_slice(&SOL_SOCKET.to_ne_bytes());
+        bytes[8..12].copy_from_slice(&SCM_RIGHTS.to_ne_bytes());
+        assert_eq!(cmsg_hdr_size(true), 12);
+        let cmsg = read_cmsg_hdr(true, &bytes);
+        assert_eq!(
+            (cmsg.cmsg_len, cmsg.cmsg_level, cmsg.cmsg_type),
+            (20, SOL_SOCKET, SCM_RIGHTS)
+        );
+    }
 
     fn request(op: HelperRequestOp) -> HelperRequest {
         HelperRequest {

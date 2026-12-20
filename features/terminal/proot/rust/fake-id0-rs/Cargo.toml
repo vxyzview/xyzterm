@@ -7,3 +7,6 @@ description = "Rust port of proot's fake_id0 extension (emulated root ids and me
 
 [lib]
 crate-type = ["rlib"]
+
+[dependencies]
+libc = "0.2"
