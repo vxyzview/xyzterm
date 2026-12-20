@@ -73,7 +73,8 @@ fun terminalChecks(): SnapshotStateList<Check> {
                     }
                         .getOrNull()
                         ?.let {
-                            printLog("Guest seccomp: ${it.output.lineSequence().firstOrNull() ?: "unknown"}")
+                            val seccomp = it.output.lineSequence().firstOrNull { line -> line.isNotBlank() }
+                            printLog("Guest seccomp: ${seccomp ?: "unknown"}")
                             // An empty answer means sh/grep never ran; the proot error is on stderr.
                             if (it.output.isBlank() && it.error.isNotBlank()) printLog("stderr: ${it.error}")
                         }

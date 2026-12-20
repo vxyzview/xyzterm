@@ -57,7 +57,9 @@ object Settings {
     var wake_lock_active by CachedPreference("wake_lock_active", false, commitImmediately = true)
     var donated by CachedPreference("donated", false)
     var sandbox by CachedPreference("sandbox", true)
-    var seccomp_mode by CachedPreference("seccomp_mode", "unspecified")
+    // Seccomp is off unless asked for: the ptrace fallback works on every
+    // device, the seccomp fast path is the one a device can break on.
+    var seccomp_mode by CachedPreference("seccomp_mode", "no")
     var ssh_profiles by CachedPreference("ssh_profiles", "[]")
     var bell_vibration by CachedPreference("bell_vibration", true)
     var custom_bindings by CachedPreference("custom_bindings", "[]")
