@@ -1,0 +1,99 @@
+package com.xyzterm.terminal
+
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.Semaphore
+import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.ZipInputStream
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** The byte-budget unit of one in-flight file: one MiB. */
+internal const val PERMIT_BYTES = 1 shl 20
+
+/** A file the rootfs install has to put on disk. */
+internal class RootfsWrite(
+    val target: File,
+    val data: ByteArray,
+    /** The mode to apply, or 0 to keep the created one. */
+    val mode: Int,
+    /** The [PERMIT_BYTES] budget units held while it is queued or written. */
+    val permits: Int,
+)
+
+/** What [copyRootfsEntries] did: the bytes produced, and the first error if any. */
+internal class RootfsCopyResult(val copied: Long, val error: Throwable?)
+
+/**
+ * Copies the files [produce] yields to disk through [writers] concurrent writers. The source is sequential (a zip
+ * stream), the writes are not: overlapping them hides each file's open/write/close latency. [budgetMiB] bounds the
+ * bytes in flight, so a large file cannot pile up on a low-end device.
+ *
+ * A failed write is recorded and the remaining entries are still consumed, so the producer never blocks; the caller
+ * abandons the install on the returned error.
+ */
+internal suspend fun copyRootfsEntries(
+    writers: Int,
+    budgetMiB: Int,
+    chmod: (File, Int) -> Unit,
+    onCopied: suspend (Long) -> Unit = {},
+    produce: suspend (emit: suspend (RootfsWrite) -> Unit) -> Unit,
+): RootfsCopyResult = coroutineScope {
+    val budget = Semaphore(budgetMiB)
+    val writes = Channel<RootfsWrite>(capacity = writers)
+    val failure = AtomicReference<Throwable?>(null)
+    val workers =
+        List(writers) {
+            launch(Dispatchers.IO) {
+                for (task in writes) {
+                    try {
+                        task.target.outputStream().use { out -> out.write(task.data) }
+                        if (task.mode != 0) chmod(task.target, task.mode)
+                    } catch (e: Exception) {
+                        failure.compareAndSet(null, e)
+                    } finally {
+                        budget.release(task.permits)
+                    }
+                }
+            }
+        }
+    var copied = 0L
+    var producerError: Throwable? = null
+    try {
+        produce { task ->
+            budget.acquire(task.permits)
+            try {
+                writes.send(task)
+            } catch (e: Throwable) {
+                budget.release(task.permits)
+                throw e
+            }
+            copied += task.data.size
+            onCopied(copied)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        producerError = t
+    } finally {
+        writes.close()
+        withContext(NonCancellable) { workers.forEach { it.join() } }
+    }
+    RootfsCopyResult(copied, failure.get() ?: producerError)
+}
+
+/** The bytes of the current zip entry, read in [buffer] chunks. */
+internal fun ZipInputStream.readEntryData(buffer: ByteArray): ByteArray {
+    val out = ByteArrayOutputStream()
+    var read = read(buffer)
+    while (read != -1) {
+        out.write(buffer, 0, read)
+        read = read(buffer)
+    }
+    return out.toByteArray()
+}

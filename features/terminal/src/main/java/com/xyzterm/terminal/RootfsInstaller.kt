@@ -7,7 +7,6 @@ import android.system.Os
 import com.xyzterm.file.child
 import com.xyzterm.file.deleteSafely
 import java.io.File
-import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.zip.ZipInputStream
@@ -139,54 +138,61 @@ object RootfsInstaller {
         } catch (e: Exception) {}
 
         // Files first: a malicious symlink must never redirect a later write outside the rootfs.
-        var copied = 0L
+        // The zip stream is sequential, the writes are not: a small pool of writers overlaps each
+        // file's open/write/close latency, with a byte budget so memory stays bounded.
         var lastEmit = 0L
         var lastParent: String? = null
         // One buffer for all entries: copyTo allocated 64 KB per file, ~7k times.
         val copyBuffer = ByteArray(64 * 1024)
-        context.assets.open(zipName).use { raw ->
-            ZipInputStream(raw.buffered()).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    val name = entry.name
-                    if (!isSafeEntryPath(name)) {
-                        zip.closeEntry()
-                        entry = zip.nextEntry
-                        continue
-                    }
-                    val target = File(root, name)
-                    // Entries walk in tree order, so parents repeat consecutively; only mkdir on change
-                    // (and count bytes as they are read instead of stat-ing every finished file).
-                    val parent = target.parentFile
-                    if (parent != null && parent.absolutePath != lastParent) {
-                        parent.mkdirs()
-                        lastParent = parent.absolutePath
-                    }
-                    FileOutputStream(target).use { out ->
-                        var read = zip.read(copyBuffer)
-                        while (read != -1) {
-                            out.write(copyBuffer, 0, read)
-                            copied += read
-                            read = zip.read(copyBuffer)
-                        }
-                    }
-                    modes[name]?.let { mode ->
-                        if (mode != 0) {
-                            try {
-                                Os.chmod(target.absolutePath, mode)
-                            } catch (e: Exception) {}
-                        }
-                    }
+        val copy =
+            copyRootfsEntries(
+                writers = 2,
+                budgetMiB = 32,
+                chmod = { file, mode ->
+                    try {
+                        Os.chmod(file.absolutePath, mode)
+                    } catch (e: Exception) {}
+                },
+                onCopied = { copied ->
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastEmit >= 250L) {
                         lastEmit = now
                         onProgress(copied, manifest.bytes)
                     }
-                    zip.closeEntry()
-                    entry = zip.nextEntry
+                },
+            ) { emit ->
+                context.assets.open(zipName).use { raw ->
+                    ZipInputStream(raw.buffered()).use { zip ->
+                        var entry = zip.nextEntry
+                        while (entry != null) {
+                            val name = entry.name
+                            if (isSafeEntryPath(name)) {
+                                val target = File(root, name)
+                                // Entries walk in tree order, so parents repeat consecutively; only
+                                // mkdir on change.
+                                val parent = target.parentFile
+                                if (parent != null && parent.absolutePath != lastParent) {
+                                    parent.mkdirs()
+                                    lastParent = parent.absolutePath
+                                }
+                                val data = zip.readEntryData(copyBuffer)
+                                emit(
+                                    RootfsWrite(
+                                        target = target,
+                                        data = data,
+                                        mode = modes[name] ?: 0,
+                                        permits = (data.size + PERMIT_BYTES - 1) / PERMIT_BYTES,
+                                    ),
+                                )
+                            }
+                            zip.closeEntry()
+                            entry = zip.nextEntry
+                        }
+                    }
                 }
             }
-        }
+        // Every writer finished before the links below are made.
+        copy.error?.let { throw it }
 
         onProgress(manifest.bytes, manifest.bytes)
         manifest.entries
