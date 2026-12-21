@@ -831,6 +831,9 @@ impl EventRuntime for Runtime {
         if let Some(chain) = self.chains.remove(&from) {
             self.chains.insert(to, chain);
         }
+        if let Some(sysnum) = self.last_syscall.remove(&from) {
+            self.last_syscall.insert(to, sysnum);
+        }
         self.link2symlink.rename(from, to);
         // The thread that execve'd becomes the process the leader was; the
         // leader's own table is freed with it.
@@ -946,9 +949,18 @@ impl EventRuntime for Runtime {
 
     fn report_tracee_exit(&mut self, pid: i32, vpid: u64, pc: u64, sysnum: i32, exit_status: i32) {
         // A plain exit has no signal to report; a death by a signal is what
-        // the app's exit code 128+N hides.
+        // the app's exit code 128+N hides. Only the crash-like ones are
+        // worth a line: an interrupted or killed command is normal.
         let terminating_signal = exit_status & 0x7f;
-        if terminating_signal == 0 || terminating_signal == 0x7f {
+        if !matches!(
+            terminating_signal,
+            libc::SIGSEGV
+                | libc::SIGBUS
+                | libc::SIGILL
+                | libc::SIGSYS
+                | libc::SIGABRT
+                | libc::SIGTRAP
+        ) {
             return;
         }
         let name = sysnum_rs::sysnum::Sysnum::from_number(sysnum)
