@@ -632,14 +632,15 @@ impl Tracee {
             || (self.restore_original_regs && self.restore_original_regs_after_seccomp_event)
     }
 
-    /// The syscall number to write on arm64, where it has its own regset:
-    /// `Some(current)` when `including_sysnum` and CURRENT differs from
-    /// ORIGINAL (the C writes it through `NT_ARM_SYSTEM_CALL` before the
-    /// other registers).  Never on the other architectures, where it is a
-    /// field of the main register file.
+    /// The syscall number to write through the architecture's dedicated
+    /// mechanism, when the kernel does not take it from the pushed register
+    /// file: arm64's `NT_ARM_SYSTEM_CALL` regset and ARM EABI's
+    /// `PTRACE_SET_SYSCALL`. Returns `Some(current)` when `including_sysnum`
+    /// and CURRENT differs from ORIGINAL (the C's condition), on those two
+    /// architectures only.
     pub fn sysnum_regset(&self, including_sysnum: bool) -> Option<Word> {
         let current = self.bank(RegVersion::Current);
-        if current.arch != Arch::Arm64 {
+        if !matches!(current.arch, Arch::Arm64 | Arch::ArmEabi) {
             return None;
         }
         let current_sysnum = current.peek_reg(Reg::Num);
@@ -999,7 +1000,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sysnum_regset_is_arm64_only_and_only_when_overridden() {
+    fn the_sysnum_regset_is_arm_only_and_only_when_overridden() {
         // x86_64: the syscall number is part of the main register file.
         let mut tracee = Tracee::new(Arch::X86_64);
         tracee.poke_reg(Reg::Num, 7);
@@ -1015,6 +1016,13 @@ mod tests {
         // Same as ORIGINAL: nothing to write.
         tracee.save_current_regs(RegVersion::Original);
         assert_eq!(tracee.sysnum_regset(true), None);
+
+        // ARM EABI: PTRACE_SET_SYSCALL, same condition.
+        let mut tracee = Tracee::new(Arch::ArmEabi);
+        tracee.save_current_regs(RegVersion::Original);
+        tracee.poke_reg(Reg::Num, 7);
+        assert_eq!(tracee.sysnum_regset(true), Some(7));
+        assert_eq!(tracee.sysnum_regset(false), None);
     }
 
     #[test]

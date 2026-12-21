@@ -134,21 +134,35 @@ impl RegisterIo for LiveRegisterIo {
         tracee.restore_regs();
         let bank = tracee.bank(RegVersion::Current);
 
-        // On arm64 the syscall number has its own regset: it is written first.
+        // On arm64 and ARM EABI the syscall number has its own mechanism: it
+        // is written first (the C's push_specific_regs).
         if let Some(sysnum) = tracee.sysnum_regset(including_sysnum) {
-            let mut value = sysnum as libc::c_int;
-            let mut iov = libc::iovec {
-                iov_base: &mut value as *mut libc::c_int as *mut c_void,
-                iov_len: std::mem::size_of::<libc::c_int>(),
+            let result = match self.arch {
+                Arch::Arm64 => {
+                    let mut value = sysnum as libc::c_int;
+                    let mut iov = libc::iovec {
+                        iov_base: &mut value as *mut libc::c_int as *mut c_void,
+                        iov_len: std::mem::size_of::<libc::c_int>(),
+                    };
+                    // PTRACE_SETREGSET with NT_ARM_SYSTEM_CALL (0x404).
+                    const NT_ARM_SYSTEM_CALL: i32 = 0x404;
+                    ptrace(
+                        SETREGSET as u32,
+                        self.tracee.pid,
+                        NT_ARM_SYSTEM_CALL as *mut c_void,
+                        &mut iov as *mut libc::iovec as *mut c_void,
+                    )
+                }
+                // On ARM, a special ptrace request is required to change the
+                // syscall number effectively during a ptrace-stop.
+                Arch::ArmEabi => ptrace(
+                    ptrace_rs::request::SET_SYSCALL as u32,
+                    self.tracee.pid,
+                    std::ptr::null_mut(),
+                    sysnum as *mut c_void,
+                ),
+                _ => 0,
             };
-            // PTRACE_SETREGSET with NT_ARM_SYSTEM_CALL (0x404).
-            const NT_ARM_SYSTEM_CALL: i32 = 0x404;
-            let result = ptrace(
-                SETREGSET as u32,
-                self.tracee.pid,
-                NT_ARM_SYSTEM_CALL as *mut c_void,
-                &mut iov as *mut libc::iovec as *mut c_void,
-            );
             if result < 0 {
                 return Err(libc_errno());
             }

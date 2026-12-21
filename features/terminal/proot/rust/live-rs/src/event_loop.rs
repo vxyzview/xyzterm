@@ -892,19 +892,14 @@ impl<R: EventRuntime> EventLoopHooks for LiveEventLoop<R> {
         let regs = self.regs_of(pid);
         // The C returns before touching the kernel unless a fork-like syscall
         // of the child was rewritten after a seccomp event (reg.c:414): this
-        // runs at every stop, and the fetch below cost one PTRACE_GETREGS each.
-        if !regs.restore_regs_at_first_stop && !regs.restore_original_regs_after_seccomp_event {
+        // runs at every stop, and a fetch below costs one PTRACE_GETREGS.
+        if !regs.restore_regs_at_first_stop {
             return;
         }
-        // The kernel side of the restore, as in `restore_child_regs_after_seccomp()`.
+        // The kernel side of the restore, as in `restore_child_regs_after_seccomp()`:
+        // the child gets its parent's pre-rewrite sysnum and arguments back.
         let mut io = LiveRegisterIo::new(LiveTracee { pid }, arch);
-        if let Err(errno) = io.fetch_regs(regs) {
-            let _ = errno;
-            return;
-        }
-        if regs.restore_original_regs_after_seccomp_event {
-            let _ = io.push_specific_regs(regs, true);
-        }
+        let _ = regs.restore_child_regs_after_seccomp(&mut io);
     }
 
     fn notify_extensions_new_status(&mut self, pid: i32, tracee_status: i32) -> bool {
