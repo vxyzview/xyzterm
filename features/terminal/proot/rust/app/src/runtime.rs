@@ -862,9 +862,22 @@ impl EventRuntime for Runtime {
         _extensions: &mut ExtensionRegistry,
         pid: i32,
         tracee: &mut dyn syscall_rs::TraceeState,
-        regs: syscall_rs::regs::TraceeRegs<'_>,
+        #[allow(unused_mut)] mut regs: syscall_rs::regs::TraceeRegs<'_>,
     ) -> i32 {
         self.last_syscall.insert(pid, regs.original_sysnum());
+        // ARM/ARM64: SYSARG_RESULT aliases SYSARG_1 (x0), so a synthesized
+        // sysexit's result poke clobbered the blocked syscall's first argument
+        // (a path pointer, or the rgid of setresgid). Restore it from the entry
+        // snapshot before the emulation reads it, as tracee/seccomp.c does; the
+        // sysnum guard keeps a stale ORIGINAL from leaking in. Gated to the ARM
+        // builds like the C: elsewhere rax/rdi do not alias and an extension's
+        // deliberate argument rewrite must not be undone.
+        #[cfg(any(target_arch = "arm", target_arch = "aarch64"))]
+        if tracee.restore_sysarg1_after_sigsys() && regs.original_sysnum() == regs.current_sysnum() {
+            let original = regs.peek(true, syscall_rs::Reg::Arg1);
+            regs.poke(syscall_rs::Reg::Arg1, original);
+        }
+        tracee.set_restore_sysarg1_after_sigsys(false);
         // The C keeps the handler's state on the tracee; here it is kept per
         // pid and written back to the tracee's own fields before returning.
         let mut state = self.seccomp_rewrite.remove(&pid).unwrap_or_default();
