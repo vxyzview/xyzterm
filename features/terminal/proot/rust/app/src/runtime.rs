@@ -873,7 +873,8 @@ impl EventRuntime for Runtime {
         // builds like the C: elsewhere rax/rdi do not alias and an extension's
         // deliberate argument rewrite must not be undone.
         #[cfg(any(target_arch = "arm", target_arch = "aarch64"))]
-        if tracee.restore_sysarg1_after_sigsys() && regs.original_sysnum() == regs.current_sysnum() {
+        if tracee.restore_sysarg1_after_sigsys() && regs.original_sysnum() == regs.current_sysnum()
+        {
             let original = regs.peek(true, syscall_rs::Reg::Arg1);
             regs.poke(syscall_rs::Reg::Arg1, original);
         }
