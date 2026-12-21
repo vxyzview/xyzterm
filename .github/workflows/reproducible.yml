@@ -44,11 +44,10 @@ jobs:
 
       - name: Detect NDK Version
         run: |
-          # The build files minify the ndkVersion assignment; read the version
-          # string straight out of the native module configs instead.
-          NDK_VERSION=$(grep -rhoE '"[0-9]+\.[0-9]+\.[0-9]+"' features/terminal/link2symlink/build.gradle.kts | tr -d '"' | head -n1)
+          # Read the version straight from the module that pins it (the old
+          # native module is gone, so the grep used to fall through to the fallback).
+          NDK_VERSION=$(grep -oP 'ndkVersion = "\K[^"]+' app/build.gradle.kts | head -n1)
           [ -n "$NDK_VERSION" ] || NDK_VERSION=30.0.16248370
-          echo "Detected NDK version: $NDK_VERSION"
           echo "Detected NDK version: $NDK_VERSION"
           echo "NDK_VERSION=$NDK_VERSION" >> $GITHUB_ENV
 
