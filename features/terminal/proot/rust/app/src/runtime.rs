@@ -944,6 +944,43 @@ impl EventRuntime for Runtime {
         }
     }
 
+    fn report_tracee_exit(&mut self, pid: i32, vpid: u64, pc: u64, sysnum: i32, exit_status: i32) {
+        // A plain exit has no signal to report; a death by a signal is what
+        // the app's exit code 128+N hides.
+        let terminating_signal = exit_status & 0x7f;
+        if terminating_signal == 0 || terminating_signal == 0x7f {
+            return;
+        }
+        let name = sysnum_rs::sysnum::Sysnum::from_number(sysnum)
+            .map(|sysnum| sysnum.name())
+            .unwrap_or("?");
+        // The region of the guest's address space the program counter is
+        // in, so the crashing library is named without the binary.
+        let region = std::fs::read_to_string(format!("/proc/{pid}/maps"))
+            .ok()
+            .and_then(|maps| {
+                maps.lines().find_map(|line| {
+                    let mut fields = line.split_whitespace();
+                    let (start, end) = fields.next()?.split_once('-')?;
+                    let start = u64::from_str_radix(start, 16).ok()?;
+                    let end = u64::from_str_radix(end, 16).ok()?;
+                    if !(start..end).contains(&pc) {
+                        return None;
+                    }
+                    let path = line.split_whitespace().last().unwrap_or("?");
+                    Some(format!("{path}+0x{:x}", pc - start))
+                })
+            })
+            .unwrap_or_else(|| "?".to_string());
+        self.note_here(
+            Severity::Info,
+            Origin::Internal,
+            &format!(
+                "vpid {vpid} exiting with signal {terminating_signal} at pc 0x{pc:x} ({region}), in {name}"
+            ),
+        );
+    }
+
     fn describe_last_syscall(&mut self, pid: i32) -> String {
         let Some(&sysnum) = self.last_syscall.get(&pid) else {
             return String::new();

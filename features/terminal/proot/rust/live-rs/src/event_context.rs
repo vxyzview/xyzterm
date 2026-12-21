@@ -62,6 +62,18 @@ pub trait EventRuntime: SyscallHost {
     fn describe_last_syscall(&mut self, _pid: i32) -> String {
         String::new()
     }
+    /// The tracee is at its `PTRACE_EVENT_EXIT` stop: @pc is its program
+    /// counter, @sysnum the syscall it was in and @exit_status what it is
+    /// about to exit with (a wait status).
+    fn report_tracee_exit(
+        &mut self,
+        _pid: i32,
+        _vpid: u64,
+        _pc: u64,
+        _sysnum: i32,
+        _exit_status: i32,
+    ) {
+    }
     /// `restart_original_syscall(ptracer)`: append the ptracer's original
     /// syscall to its chain, so the `chain_next_syscall()` that follows
     /// restarts it (the C's `ptrace/wait.c` `update_wait_status()`).
@@ -680,6 +692,26 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
 
     fn describe_last_syscall(&mut self) -> String {
         self.runtime.describe_last_syscall(self.pid)
+    }
+
+    fn report_tracee_exit(&mut self, tracee: &mut EventTracee) {
+        let mut io = LiveRegisterIo::new(LiveTracee { pid: self.pid }, self.arch);
+        let mut fetched = tracee.regs_fetched_at_stop;
+        if syscall_rs::regs::fetch_regs_if_needed(self.regs, &mut io, &mut fetched).is_err() {
+            return;
+        }
+        tracee.regs_fetched_at_stop = false;
+        let pc = self.regs.peek_reg(RegVersion::Current, Reg::InstrPointer);
+        let sysnum = syscall_rs::regs::translate_bank_sysnum(
+            self.regs.abi() as i32,
+            self.regs.peek_reg(RegVersion::Current, Reg::Num),
+        );
+        // PTRACE_GETEVENTMSG at the exit event carries the wait status.
+        let exit_status = crate::get_event_msg(self.pid)
+            .map(|message| message as i32)
+            .unwrap_or(0);
+        self.runtime
+            .report_tracee_exit(self.pid, tracee.vpid, pc, sysnum, exit_status);
     }
 }
 

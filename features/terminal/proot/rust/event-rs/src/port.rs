@@ -494,6 +494,9 @@ pub trait EventContext {
     fn describe_last_syscall(&mut self) -> String {
         String::new()
     }
+    /// The tracee is at its `PTRACE_EVENT_EXIT` stop: it still exists, so its
+    /// registers and exit status can be read and reported.
+    fn report_tracee_exit(&mut self, _tracee: &mut EventTracee) {}
 }
 
 /// `seccomp_after_ptrace_enter = getenv("PROOT_ASSUME_NEW_SECCOMP") != NULL`,
@@ -736,13 +739,21 @@ pub fn handle_tracee_event(
                 context.new_child(0);
             }
             s if s == signal::SIGTRAP + (ptrace::EVENT_VFORK_DONE << 8)
-                || s == signal::SIGTRAP + (ptrace::EVENT_EXEC << 8)
-                || s == signal::SIGTRAP + (ptrace::EVENT_EXIT << 8) =>
+                || s == signal::SIGTRAP + (ptrace::EVENT_EXEC << 8) =>
             {
                 signal = 0;
                 if tracee.last_restart_how != 0 {
                     tracee.restart_how = tracee.last_restart_how;
                 }
+            }
+            s if s == signal::SIGTRAP + (ptrace::EVENT_EXIT << 8) => {
+                signal = 0;
+                if tracee.last_restart_how != 0 {
+                    tracee.restart_how = tracee.last_restart_how;
+                }
+                // The tracee still exists here: its registers and the reason
+                // it exits can still be read (a phone has no other record).
+                context.report_tracee_exit(tracee);
             }
             s if s == signal::SIGSTOP => {
                 // Stop this tracee until the fork/clone notification.
