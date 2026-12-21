@@ -165,7 +165,7 @@ internal fun unsafeArchiveReason(members: List<TarMember>): String? {
             return "backup contains unsafe member names"
         }
         val name = normalizeMemberName(member.name)
-        if (hasLinkAncestor(name, symlinks)) return "backup writes through a link"
+        if (name in symlinks || hasLinkAncestor(name, symlinks)) return "backup writes through a link"
         if (member.type == '1') {
             val target = member.linkName ?: return "backup contains unsafe hard links"
             // A hard link is created through the host path: it must not be absolute, escape,

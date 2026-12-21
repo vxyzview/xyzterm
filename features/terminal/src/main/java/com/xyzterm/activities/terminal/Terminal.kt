@@ -194,6 +194,8 @@ class Terminal : AppCompatActivity() {
                     binder.createSession(command.id, TerminalBackEnd(), this@Terminal)
                 }
                 changeSession(command.id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // A full disk or a broken rootfs must show an error, not kill the app.
                 toast(e.message ?: strings.error.getString())
@@ -314,6 +316,8 @@ class Terminal : AppCompatActivity() {
                 val info = binder.createSession(sessionId, TerminalBackEnd(), this@Terminal)
                 this@Terminal.changeSession(info.id)
                 setIntent(intent)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 toast(e.message ?: strings.error.getString())
             }
@@ -389,6 +393,8 @@ class Terminal : AppCompatActivity() {
                         this@Terminal.changeSession(name)
                         // Covers a session whose emulator was already set; onEmulatorSet covers a cold one.
                         flushPendingPrefill()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         toast(e.message ?: strings.error.getString())
                     }

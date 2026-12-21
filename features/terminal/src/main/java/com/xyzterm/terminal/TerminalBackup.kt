@@ -159,6 +159,17 @@ object TerminalBackup {
     private suspend fun createUnlocked(targetFile: File, forceLight: Boolean): Boolean =
         withContext(Dispatchers.IO) {
             sandboxHomeDir().mkdirs()
+            // A killed run leaves .part/.tmp files and backup-meta dirs that nothing else prunes.
+            // Old ones only, and under the mutex: a concurrent run's files are fresh or live.
+            val staleBefore = System.currentTimeMillis() - 60 * 60 * 1000L
+            backupDir()
+                .listFiles { f -> f.name.endsWith(".part") || f.name.endsWith(".tmp") }
+                ?.filter { it.lastModified() < staleBefore }
+                ?.forEach { it.delete() }
+            localDir()
+                .listFiles { f -> f.name.startsWith("backup-meta-") }
+                ?.filter { it.lastModified() < staleBefore }
+                ?.forEach { it.deleteSafely() }
             // Stage settings and keybindings inside the tar's working directory so
             // the archive is self-contained and concurrent backups cannot collide.
             val metaDir = localDir().child("backup-meta-${UUID.randomUUID()}")
@@ -232,16 +243,6 @@ object TerminalBackup {
             }
         val dir = backupDir()
         dir.mkdirs()
-        // A killed run leaves .part/.tmp files and backup-meta dirs that nothing else prunes;
-        // old ones only - a concurrent run's files are fresh.
-        val staleBefore = System.currentTimeMillis() - 60 * 60 * 1000L
-        dir.listFiles { f -> f.name.endsWith(".part") || f.name.endsWith(".tmp") }
-            ?.filter { it.lastModified() < staleBefore }
-            ?.forEach { it.delete() }
-        localDir()
-            .listFiles { f -> f.name.startsWith("backup-meta-") }
-            ?.filter { it.lastModified() < staleBefore }
-            ?.forEach { it.deleteSafely() }
         // Live sessions keep the sandbox busy for days, so a full backup would
         // never run: back up home and settings only while they are (and in
         // light mode, as configured). The name and pruning follow the archive

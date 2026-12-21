@@ -99,6 +99,18 @@ class TarArchiveTest {
                 )!!,
             ),
         )
+        // Overwriting the link itself: extractors that do not unlink first write to its target.
+        assertEquals(
+            "backup writes through a link",
+            unsafeArchiveReason(
+                members(
+                    tar(
+                        entry("a", type = '2', link = "/target"),
+                        entry("a"),
+                    ),
+                )!!,
+            ),
+        )
     }
 
     @Test
