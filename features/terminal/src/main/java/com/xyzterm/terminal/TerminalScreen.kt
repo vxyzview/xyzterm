@@ -531,14 +531,15 @@ private suspend fun TerminalView.attachOrCreateSession(
     client: TerminalBackEnd,
     terminalActivity: Terminal,
 ) {
+    val pending = pendingCommand
     val session =
-        if (pendingCommand != null) {
+        if (pending != null) {
             val binder = terminalActivity.sessionBinder?.get() ?: return // service unbound mid-recreate
             val service = binder.getService()
             // Cold-start shells must not consume the launcher command before its
             // own session exists.
             service.awaitRestored()
-            val commandId = pendingCommand?.id ?: return
+            val commandId = pending.id
             service.currentSession.value = commandId
             binder.getSession(commandId) ?: binder.createSession(commandId, client, terminalActivity).session
         } else {
@@ -562,6 +563,10 @@ private suspend fun TerminalView.attachOrCreateSession(
                     binder.createSession(current, client, terminalActivity).session
                 }
         }
+
+    // Resolved: attached to an existing session or created one. Clear it so a later
+    // view creation (rotation, tab switch) cannot run the command again.
+    if (pendingCommand === pending) pendingCommand = null
 
     if (session != null) {
         session.updateTerminalSessionClient(client)

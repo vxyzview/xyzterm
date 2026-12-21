@@ -91,9 +91,10 @@ object MkSession {
         cwd: String?,
         consumePendingCommand: Boolean,
     ): Prepared {
-        // Snapshot the one-shot launcher command. A cold-start restore spawns saved
-        // shells with consumePendingCommand=false so none of them can steal it.
-        val command = if (consumePendingCommand) pendingCommand else null
+        // Snapshot the one-shot launcher command, but only for the session it names: a
+        // cold-start restore spawns saved shells with consumePendingCommand=false, and a
+        // "+" session must not steal an SSH command waiting for its own session.
+        val command = if (consumePendingCommand && pendingCommand?.id == sessionId) pendingCommand else null
         val workingDir = cwd ?: getPwd(context, command?.workingDir)
 
         val tmpDir = localDir().child("tmp").childSafe(nameSafe(sessionId))

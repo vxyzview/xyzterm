@@ -218,11 +218,12 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
         if (screen == null || query.length < 2) {
             matches = emptyList()
         } else {
-            // Snapshot on the UI thread, scan off it: the search is O(scrollback)
-            // and used to run on main.
-            val text = screen.getTranscriptText()
-            val active = screen.getActiveTranscriptRows()
-            matches = withContext(Dispatchers.Default) { findScrollbackMatches(text, active, query) }
+            // Snapshot and scan off the UI thread: both are O(scrollback) and used to run on main.
+            val (text, active) =
+                withContext(Dispatchers.Default) {
+                    screen.getTranscriptText() to screen.getActiveTranscriptRows()
+                }
+            matches = findScrollbackMatches(text, active, query)
         }
         index = 0
     }

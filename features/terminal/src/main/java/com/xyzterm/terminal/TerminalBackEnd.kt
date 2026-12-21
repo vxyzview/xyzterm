@@ -93,6 +93,33 @@ private fun guestCwd(hostPath: String): String {
 }
 
 /**
+ * The guest's working directory, given the pid of the process the terminal spawned (proot). proot never chdirs itself -
+ * the guest shell and its foreground program are its descendants - so follow the single-child chain down and read that
+ * process's cwd. A fork (background jobs) is ambiguous: stop and use the last unambiguous process.
+ */
+internal fun guestProcessCwd(
+    startPid: Int,
+    childrenOf: (Int) -> List<Int>,
+    cwdOf: (Int) -> String?,
+    maxDepth: Int = 8,
+): String? {
+    var pid = startPid
+    repeat(maxDepth) {
+        val child = childrenOf(pid).singleOrNull() ?: return cwdOf(pid)
+        pid = child
+    }
+    return cwdOf(pid)
+}
+
+/** Direct children of [pid] from /proc (same uid, so readable); empty when the process is gone. */
+private fun childPids(pid: Int): List<Int> = runCatching {
+    File("/proc/$pid/task/$pid/children").readText().trim().split(' ').filter { it.isNotEmpty() }.map { it.toInt() }
+}
+    .getOrDefault(emptyList())
+
+private fun procCwd(pid: Int): String? = runCatching { File("/proc/$pid/cwd").canonicalPath }.getOrNull()
+
+/**
  * Pastes [text] into [emulator], asking first when it holds more than one line: a multi-line paste can run commands the
  * user never read. Shared by every paste path (clipboard callback, Ctrl+Shift+V, the command palette).
  */
@@ -149,7 +176,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
         lastCwdPollAt = now
         ioScope.launch {
             try {
-                val cwd = session.getCwd()?.let { guestCwd(it) } ?: return@launch
+                val cwd = guestProcessCwd(session.pid, ::childPids, ::procCwd)?.let { guestCwd(it) } ?: return@launch
                 withContext(Dispatchers.Main) { TerminalLiveState.cwds[session] = cwd }
             } catch (_: Exception) {
                 // The shell may have exited between the poll and the read; the stale value is fine.

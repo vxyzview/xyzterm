@@ -232,6 +232,16 @@ object TerminalBackup {
             }
         val dir = backupDir()
         dir.mkdirs()
+        // A killed run leaves .part/.tmp files and backup-meta dirs that nothing else prunes;
+        // old ones only - a concurrent run's files are fresh.
+        val staleBefore = System.currentTimeMillis() - 60 * 60 * 1000L
+        dir.listFiles { f -> f.name.endsWith(".part") || f.name.endsWith(".tmp") }
+            ?.filter { it.lastModified() < staleBefore }
+            ?.forEach { it.delete() }
+        localDir()
+            .listFiles { f -> f.name.startsWith("backup-meta-") }
+            ?.filter { it.lastModified() < staleBefore }
+            ?.forEach { it.deleteSafely() }
         // Live sessions keep the sandbox busy for days, so a full backup would
         // never run: back up home and settings only while they are (and in
         // light mode, as configured). The name and pruning follow the archive
@@ -267,8 +277,7 @@ object TerminalBackup {
             if (phrase == null) {
                 partial.renameTo(target)
             } else {
-                // encrypt() writes the named target itself; no rename needed.
-                runCatching { BackupCrypto.encrypt(partial, target, phrase) }.isSuccess
+                encryptToTarget(partial, target, phrase)
             }
         if (!finished) {
             partial.delete()
@@ -279,6 +288,25 @@ object TerminalBackup {
         prune(dir, light)
         copyToSafFolder(target)
         return true
+    }
+
+    /**
+     * Encrypts [partial] into [target] through a temp name: a run killed mid-encryption must not leave a truncated
+     * archive under the final name, which pruning would count as the newest and keep.
+     */
+    internal fun encryptToTarget(
+        partial: File,
+        target: File,
+        passphrase: String,
+        encrypt: (File, File, String) -> Unit = { from, to, phrase -> BackupCrypto.encrypt(from, to, phrase) },
+    ): Boolean {
+        val encrypted = File(target.parentFile, "${target.name}.tmp")
+        return runCatching {
+                encrypt(partial, encrypted, passphrase)
+                encrypted.renameTo(target)
+            }
+            .getOrDefault(false)
+            .also { if (!it) encrypted.delete() }
     }
 
     /** `.light.` marks a home-only archive, so pruning one kind never deletes the other. */
@@ -304,9 +332,20 @@ object TerminalBackup {
         runCatching {
             tree.findFile(archive.name)?.delete()
             val document = tree.createFile("application/gzip", archive.name) ?: error("cannot create SAF document")
-            val output = context.contentResolver.openOutputStream(document.uri) ?: error("cannot open SAF output")
-            output.use { archive.inputStream().use { input -> input.copyTo(it) } }
-            check(document.length() == archive.length()) { "SAF copy size mismatch" }
+            var complete = false
+            try {
+                val output = context.contentResolver.openOutputStream(document.uri) ?: error("cannot open SAF output")
+                output.use { archive.inputStream().use { input -> input.copyTo(it) } }
+                check(document.length() == archive.length()) { "SAF copy size mismatch" }
+                complete = true
+            } finally {
+                // A partial document under the final name would later be restored as if complete.
+                if (!complete) runCatching { document.delete() }
+            }
+        }
+            .onFailure { Log.w("TerminalBackup", "SAF mirror failed: ${it.message}") }
+        // Prune outside the copy: one failed copy must not stop old mirrors from being pruned.
+        runCatching {
             val light = isLightName(archive.name)
             tree
                 .listFiles()
@@ -315,7 +354,7 @@ object TerminalBackup {
                 .drop(KEEP)
                 .forEach { it.delete() }
         }
-            .onFailure { Log.w("TerminalBackup", "SAF mirror failed: ${it.message}") }
+            .onFailure { Log.w("TerminalBackup", "SAF prune failed: ${it.message}") }
     }
 
     /**
@@ -335,10 +374,15 @@ object TerminalBackup {
 
     private suspend fun restoreUnlocked(archive: File): String? =
         withContext(Dispatchers.IO) {
-            val staging = getTempDir().child("terminal-restore-staging")
+            // Unique per restore: a fixed name let a failed cleanup mix two archives.
+            val staging = getTempDir().child("terminal-restore-staging-${UUID.randomUUID()}")
+            // Failed runs can leave read-only trees behind; only old ones are removed.
+            val staleBefore = System.currentTimeMillis() - 60 * 60 * 1000L
+            getTempDir()
+                .listFiles { f -> f.name.startsWith("terminal-restore-staging") }
+                ?.filter { it.lastModified() < staleBefore }
+                ?.forEach { it.deleteSafely() }
             try {
-                // deleteSafely: a previous run may have left extracted links here.
-                staging.deleteSafely()
                 staging.mkdirs()
 
                 // The archive is user-supplied: check it before extracting.
@@ -460,6 +504,8 @@ object TerminalBackup {
                 // A V1 archive is itself a rootfs, so it can legitimately contain both
                 // /sandbox and /home. `bin/bash` at the archive root settles the case.
                 val isRootfsAtRoot = File(staging, "bin/bash").isFile
+                // The trees this restore replaced; only these are deleted on success below.
+                val rollbacks = mutableListOf<File>()
                 when (
                     classifyRestore(
                         topLevelEntries = staging.list()?.toList().orEmpty(),
@@ -474,15 +520,21 @@ object TerminalBackup {
                     RestoreKind.LIGHT -> {
                         // Home, settings and the package manifest are the whole
                         // payload; the installed rootfs stays untouched.
-                        swapDirectory(stagedHome, sandboxHomeDir()).error?.let {
+                        // localDir()/home, not sandboxHomeDir(): that would create the
+                        // target first and defeat swapDirectory's recovery of a .old tree.
+                        val homeSwap = swapDirectory(stagedHome, localDir().child("home"))
+                        homeSwap.error?.let {
                             return@withContext it
                         }
+                        homeSwap.rollback?.let { rollbacks += it }
                     }
                     RestoreKind.V1_ROOTFS -> {
                         // Old archives never contained home; leave the user's home alone.
-                        swapDirectory(staging, sandboxTarget).error?.let {
+                        val sandboxSwap = swapDirectory(staging, sandboxTarget)
+                        sandboxSwap.error?.let {
                             return@withContext it
                         }
+                        sandboxSwap.rollback?.let { rollbacks += it }
                     }
                     RestoreKind.V2_SANDBOX_HOME -> {
                         // A V2 archive is trusted on two directory names: make
@@ -494,7 +546,7 @@ object TerminalBackup {
                         sandboxSwap.error?.let {
                             return@withContext it
                         }
-                        val homeSwap = swapDirectory(stagedHome, sandboxHomeDir())
+                        val homeSwap = swapDirectory(stagedHome, localDir().child("home"))
                         homeSwap.error?.let { error ->
                             // The sandbox was already replaced; put the exact old tree back.
                             val rollback = sandboxSwap.rollback
@@ -503,14 +555,17 @@ object TerminalBackup {
                             }
                             return@withContext error
                         }
+                        sandboxSwap.rollback?.let { rollbacks += it }
+                        homeSwap.rollback?.let { rollbacks += it }
                     }
                 }
 
                 // Every swap succeeded, so the restored tree is authoritative. Old
                 // copies stay in place on any error to keep a rollback possible.
                 // deleteSafely: the old trees may link outside the sandbox.
-                oldBackups(sandboxTarget).forEach { it.deleteSafely() }
-                oldBackups(sandboxHomeDir()).forEach { it.deleteSafely() }
+                // Only this restore's rollbacks: an older .old may be the last copy
+                // left by a failed restore and is not ours to delete.
+                rollbacks.forEach { it.deleteSafely() }
 
                 // Newer archives carry a settings/keybindings snapshot. Older ones simply
                 // skip this step, so restoring them stays backwards compatible.
@@ -577,112 +632,13 @@ object TerminalBackup {
     }
 
     /**
-     * Why [archive] must not be extracted, or null when it is safe. The archive is user-supplied, so member names must
+     * Why [archive] must not be extracted, or null when it is safe. The archive is user-supplied: member names must
      * stay inside the extraction root, and no member may be written through a link extracted before it (tar follows
-     * links in archive order).
-     *
-     * shortcut: a member name containing a newline can split a listing line and hide a link; upgrade when tar grows a
-     * NUL-separated listing.
+     * links in archive order). Read from the tar headers themselves: a text listing is ambiguous for names that contain
+     * " -> ".
      */
     private fun validateArchive(archive: File): String? {
-        val names = tarMemberNames(tarListing(archive, "-tzf") ?: return "could not read the backup")
-        val verbose = tarListing(archive, "-tvzf") ?: return "could not read the backup"
-
-        return unsafeArchiveReason(names, tarLinks(verbose, names))
+        val members = readTarMembers(archive) ?: return "could not read the backup"
+        return unsafeArchiveReason(members)
     }
-
-    /** Runs `tar <listing> archive` and returns its stdout, or null on failure. */
-    private fun tarListing(archive: File, listing: String): String? {
-        val process =
-            try {
-                ProcessBuilder("tar", listing, archive.absolutePath).start()
-            } catch (e: Exception) {
-                return null
-            }
-        val output = StringBuilder()
-        val drain = Thread {
-            try {
-                process.inputStream.bufferedReader().useLines { lines ->
-                    lines.forEach { output.append(it).append('\n') }
-                }
-            } catch (e: Exception) {}
-        }
-        // An undrained stderr pipe can fill and block tar forever.
-        val errors = Thread {
-            try {
-                process.errorStream.bufferedReader().useLines { lines -> lines.forEach {} }
-            } catch (e: Exception) {}
-        }
-        drain.start()
-        errors.start()
-        val finished = process.waitFor(TAR_TIMEOUT_MINUTES, TimeUnit.MINUTES)
-        if (!finished) process.destroyForcibly()
-        drain.join(5_000)
-        errors.join(5_000)
-        return if (finished && process.exitValue() == 0) output.toString() else null
-    }
-}
-
-/** One link member of a tar listing. */
-internal data class TarLink(val name: String, val target: String, val hard: Boolean)
-
-/**
- * Member names from `tar -t`: one per line. Toybox appends `" -> target"` to link lines (GNU does not), so the arrow
- * and what follows it are not part of the name.
- */
-internal fun tarMemberNames(listing: String): List<String> =
-    listing.lineSequence().filter { it.isNotEmpty() }.map { it.substringBefore(" -> ") }.toList()
-
-/**
- * Why this archive listing must not be extracted, or null when it is safe. Member names must stay inside the extraction
- * root, and no member may be written through a link extracted before it (tar follows links in archive order).
- */
-internal fun unsafeArchiveReason(names: List<String>, links: List<TarLink>): String? {
-    names.forEach { name ->
-        if (name.startsWith("/") || name.split('/').any { it == ".." }) {
-            return "backup contains unsafe member names"
-        }
-    }
-
-    val linkNames = links.map { it.name.trimEnd('/') }.toSet()
-    links.forEach { link ->
-        if (link.hard) {
-            val target = link.target.trimEnd('/')
-            // A hard link is created through the host path: it must not be
-            // absolute, escape, or resolve through a link.
-            if (
-                link.target.startsWith("/") ||
-                    link.target.split('/').any { it == ".." } ||
-                    linkNames.any { target == it || target.startsWith("$it/") }
-            ) {
-                return "backup contains unsafe hard links"
-            }
-        }
-        val prefix = link.name.trimEnd('/') + "/"
-        if (names.any { it.startsWith(prefix) }) {
-            return "backup writes through a link"
-        }
-    }
-    return null
-}
-
-/**
- * The link members of a `tar -tv` listing, matched against the exact member names from `tar -t` so the date field's
- * format (and spaces in names) cannot matter.
- */
-internal fun tarLinks(verboseListing: String, names: List<String>): List<TarLink> {
-    val byLongest = names.sortedByDescending { it.length }
-    return verboseListing
-        .lineSequence()
-        .mapNotNull { line ->
-            val mode = line.substringBefore(' ')
-            if (mode.isEmpty() || (mode[0] != 'l' && mode[0] != 'h')) return@mapNotNull null
-            val hard = mode[0] == 'h'
-            val separator = if (hard) " link to " else " -> "
-            val name = byLongest.firstOrNull { line.contains("$it$separator") } ?: return@mapNotNull null
-            val target = line.substringAfter("$name$separator")
-            if (target.isEmpty()) return@mapNotNull null
-            TarLink(name, target, hard)
-        }
-        .toList()
 }

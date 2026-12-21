@@ -45,6 +45,10 @@ internal suspend fun copyRootfsEntries(
     produce: suspend (emit: suspend (RootfsWrite) -> Unit) -> Unit,
 ): RootfsCopyResult = coroutineScope {
     val budget = Semaphore(budgetMiB)
+    // A single entry can be bigger than the whole budget: it is already fully
+    // buffered, so the budget only limits how many are queued. Clamping is what
+    // keeps acquire() from waiting forever for permits that cannot exist.
+    fun granted(task: RootfsWrite): Int = minOf(task.permits, budgetMiB)
     val writes = Channel<RootfsWrite>(capacity = writers)
     val failure = AtomicReference<Throwable?>(null)
     val workers =
@@ -57,7 +61,7 @@ internal suspend fun copyRootfsEntries(
                     } catch (e: Exception) {
                         failure.compareAndSet(null, e)
                     } finally {
-                        budget.release(task.permits)
+                        budget.release(granted(task))
                     }
                 }
             }
@@ -66,11 +70,11 @@ internal suspend fun copyRootfsEntries(
     var producerError: Throwable? = null
     try {
         produce { task ->
-            budget.acquire(task.permits)
+            budget.acquire(granted(task))
             try {
                 writes.send(task)
             } catch (e: Throwable) {
-                budget.release(task.permits)
+                budget.release(granted(task))
                 throw e
             }
             copied += task.data.size

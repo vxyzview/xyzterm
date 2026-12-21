@@ -29,6 +29,23 @@ class SshProfilesTest {
     }
 
     @Test
+    fun `one entry with a missing field keeps the usable entry`() {
+        val decoded =
+            decodeSshProfiles(
+                """[{"name":"old","user":"root","host":"h"},{"name":"ok","user":"u","host":"h2","port":"22"}]""",
+            )
+        // A missing port defaults to 22; a missing host would make the entry unusable and skip it.
+        assertEquals(listOf("old", "ok"), decoded.map { it.name })
+        assertEquals("22", decoded.first().port)
+    }
+
+    @Test
+    fun `a non-object entry does not drop the others`() {
+        val decoded = decodeSshProfiles("""[1,null,{"name":"ok","user":"u","host":"h","port":"22"}]""")
+        assertEquals(listOf("ok"), decoded.map { it.name })
+    }
+
+    @Test
     fun `args omit the default port and keep custom ones`() {
         assertEquals(listOf("root@h"), sshArgs(SshProfile("", "root", "h", "22")))
         assertEquals(listOf("-p", "2222", "root@h"), sshArgs(SshProfile("", "root", "h", "2222")))

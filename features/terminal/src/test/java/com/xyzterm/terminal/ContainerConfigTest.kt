@@ -47,6 +47,67 @@ class ContainerConfigTest {
     }
 
     @Test
+    fun healsTheBindTargetsAfterARestore() {
+        val root = tempRoot()
+        try {
+            // A restore replaces the sandbox with an archive that excludes the bound host dirs;
+            // without these the Rust proot silently drops the bindings.
+            RootfsInstaller.ensureContainerConfig(root)
+            assertTrue(File(root, "dev").isDirectory)
+            assertTrue(File(root, "proc").isDirectory)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun skipsBindTargetsWhoseHostPathIsMissing() {
+        val root = tempRoot()
+        try {
+            RootfsInstaller.ensureBindMountPoints(root, listOf("/nonexistent-xyzterm-mount"))
+            assertFalse(File(root, "nonexistent-xyzterm-mount").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aPlantedSymlinkIsNotFollowedForABindTarget() {
+        val root = tempRoot()
+        val hostMount = Files.createTempDirectory("host").toFile().resolve("binds/evil").apply { mkdirs() }
+        val outside = Files.createTempDirectory("outside").toFile()
+        try {
+            // The guest plants a link where the mount's parent should be; mkdirs must not run through it.
+            val target = File(root, hostMount.absolutePath.trimStart('/'))
+            target.parentFile!!.parentFile!!.mkdirs()
+            Files.createSymbolicLink(target.parentFile!!.toPath(), outside.toPath())
+            RootfsInstaller.ensureBindMountPoints(root, listOf(hostMount.absolutePath))
+            assertFalse(File(outside, "evil").exists())
+        } finally {
+            root.deleteRecursively()
+            outside.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aDanglingPasswdSymlinkIsNotWrittenThrough() {
+        val root = tempRoot()
+        val outside = Files.createTempDirectory("outside").toFile()
+        try {
+            File(root, "usr/share/base-passwd").mkdirs()
+            File(root, "usr/share/base-passwd/passwd.master").writeText("root:x:0:0:root:/root:/bin/bash\n")
+            File(root, "usr/share/base-passwd/group.master").writeText("root:x:0:\n")
+            File(root, "etc").mkdirs()
+            Files.createSymbolicLink(File(root, "etc/passwd").toPath(), File(outside, "passwd").toPath())
+            RootfsInstaller.ensureContainerConfig(root)
+            assertFalse(File(outside, "passwd").exists())
+        } finally {
+            root.deleteRecursively()
+            outside.deleteRecursively()
+        }
+    }
+
+    @Test
     fun seedsBaseUsersOnlyWhenMissing() {
         val root = tempRoot()
         try {

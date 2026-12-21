@@ -194,6 +194,9 @@ class Terminal : AppCompatActivity() {
                     binder.createSession(command.id, TerminalBackEnd(), this@Terminal)
                 }
                 changeSession(command.id)
+            } catch (e: Exception) {
+                // A full disk or a broken rootfs must show an error, not kill the app.
+                toast(e.message ?: strings.error.getString())
             } finally {
                 // Never leave it behind for a later view creation to run.
                 if (pendingCommand === command) pendingCommand = null
@@ -307,9 +310,13 @@ class Terminal : AppCompatActivity() {
         }
 
         lifecycleScope.launch(Dispatchers.Main) {
-            val info = binder.createSession(sessionId, TerminalBackEnd(), this@Terminal)
-            this@Terminal.changeSession(info.id)
-            setIntent(intent)
+            try {
+                val info = binder.createSession(sessionId, TerminalBackEnd(), this@Terminal)
+                this@Terminal.changeSession(info.id)
+                setIntent(intent)
+            } catch (e: Exception) {
+                toast(e.message ?: strings.error.getString())
+            }
         }
     }
 
@@ -371,16 +378,20 @@ class Terminal : AppCompatActivity() {
                     )
                 }
                 lifecycleScope.launch(Dispatchers.Main) {
-                    if (name !in binder.getService().sessionList) {
-                        if (!hasSessionRoom()) {
-                            toast(strings.session_limit_reached)
-                            return@launch
+                    try {
+                        if (name !in binder.getService().sessionList) {
+                            if (!hasSessionRoom()) {
+                                toast(strings.session_limit_reached)
+                                return@launch
+                            }
+                            binder.createSession(name, TerminalBackEnd(), this@Terminal)
                         }
-                        binder.createSession(name, TerminalBackEnd(), this@Terminal)
+                        this@Terminal.changeSession(name)
+                        // Covers a session whose emulator was already set; onEmulatorSet covers a cold one.
+                        flushPendingPrefill()
+                    } catch (e: Exception) {
+                        toast(e.message ?: strings.error.getString())
                     }
-                    this@Terminal.changeSession(name)
-                    // Covers a session whose emulator was already set; onEmulatorSet covers a cold one.
-                    flushPendingPrefill()
                 }
             }
         // Prefilled text is never executed automatically; no "run" host exists.

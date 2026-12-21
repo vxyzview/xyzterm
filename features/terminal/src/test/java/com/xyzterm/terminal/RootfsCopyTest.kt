@@ -36,6 +36,16 @@ class RootfsCopyTest {
     }
 
     @Test
+    fun `an entry larger than the budget does not deadlock`() = runBlocking {
+        val dir = tempDir()
+        val big = RootfsWrite(File(dir, "big"), ByteArray(100) { 7 }, 0, 99)
+        val result =
+            kotlinx.coroutines.withTimeout(5_000) { copyRootfsEntries(1, 4, chmod = { _, _ -> }) { emit -> emit(big) } }
+        assertNull(result.error)
+        assertEquals(100L, result.copied)
+    }
+
+    @Test
     fun `a write failure is reported and does not block the producer`() = runBlocking {
         val dir = tempDir()
         val bad = File(dir, "missing/dir/file")

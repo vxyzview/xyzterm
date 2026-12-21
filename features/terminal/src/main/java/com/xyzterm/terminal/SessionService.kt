@@ -105,8 +105,19 @@ class SessionService : Service() {
             // Deep-link and in-app callers can both ask for the same id; reuse a
             // session that was already published instead of spawning a second
             // shell. The maps are only touched on Main.
-            val existing = withContext(Dispatchers.Main.immediate) { sessions[id] }
-            if (existing != null) {
+            val existing =
+                withContext(Dispatchers.Main.immediate) {
+                    sessions[id]?.also { session ->
+                        if (!session.isRunning) {
+                            // A finished shell stays listed until the user closes it:
+                            // drop it so this id gets a live session again instead of a corpse.
+                            sessions.remove(id)
+                            sessionWorkDirs.remove(id)
+                            sessionList.remove(id)
+                        }
+                    }
+                }
+            if (existing != null && existing.isRunning) {
                 return SessionInfo(id, sessionWorkDirs[id].orEmpty(), existing)
             }
             // No SessionInfo can be returned for an unusable id — fail before

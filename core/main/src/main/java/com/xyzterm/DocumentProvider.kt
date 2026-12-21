@@ -25,6 +25,17 @@ import java.util.Collections
 import java.util.LinkedList
 import java.util.Locale
 
+/**
+ * True when [candidate] is [root] itself or a descendant of it, after resolving links. The separator boundary keeps a
+ * sibling prefix (homeXYZ) out; anything unreadable answers false (fail closed).
+ */
+internal fun isContained(root: File, candidate: File): Boolean = runCatching {
+    val rootPath = root.canonicalPath
+    val candidatePath = candidate.canonicalPath
+    candidatePath == rootPath || candidatePath.startsWith("$rootPath${File.separator}")
+}
+    .getOrDefault(false)
+
 class DocumentProvider : DocumentsProvider() {
     override fun queryRoots(projection: Array<String>?): Cursor {
         val result = MatrixCursor(projection ?: DEFAULT_ROOT_PROJECTION)
@@ -116,7 +127,7 @@ class DocumentProvider : DocumentsProvider() {
         }
         // ponytail: re-verify containment after building the target — a crafted
         // combined name could still escape; mirror getFileForDocId's check.
-        if (!newFile.canonicalPath.startsWith("${sandboxHomeDir().canonicalPath}${File.separator}")) {
+        if (!isContained(sandboxHomeDir(), newFile)) {
             throw FileNotFoundException("Invalid display name: $displayName")
         }
         try {
@@ -196,14 +207,16 @@ class DocumentProvider : DocumentsProvider() {
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
         if (!Settings.expose_home_dir) return false
         return runCatching {
-                val home = sandboxHomeDir().canonicalPath
-                fun inHome(path: String) = path == home || path.startsWith("$home${File.separator}")
-                val parent = File(parentDocumentId).canonicalPath
-                val child = File(documentId).canonicalPath
+                val home = sandboxHomeDir()
+                val parent = File(parentDocumentId)
+                val child = File(documentId)
                 // ponytail: canonical containment, not naive string prefix (a name like
                 // "homeX" would have matched the old prefix check), and never outside home:
                 // ids are forgeable paths, so probing /data or symlink targets must answer false.
-                inHome(parent) && inHome(child) && child != parent && child.startsWith("$parent${File.separator}")
+                isContained(home, parent) &&
+                    isContained(home, child) &&
+                    child.canonicalPath != parent.canonicalPath &&
+                    isContained(parent, child)
             }
             .getOrDefault(false)
     }
@@ -370,11 +383,10 @@ class DocumentProvider : DocumentsProvider() {
             // ponytail: the doc id is just an absolute path; contain it to the home
             // root so a privileged caller (or an app-built id from untrusted input)
             // cannot read/write/rename/delete outside sandboxHomeDir.
-            val home = sandboxHomeDir().canonicalPath
+            val home = sandboxHomeDir()
             // ponytail: allow the home root itself but contain every descendant by a
             // separator boundary, so a sibling prefix (homeXYZ) can't pass as inside.
-            val contained = f.canonicalPath == home || f.canonicalPath.startsWith("$home${File.separator}")
-            if (!contained) {
+            if (!isContained(home, f)) {
                 throw FileNotFoundException(f.absolutePath + " outside home")
             }
             return f

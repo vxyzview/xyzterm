@@ -107,6 +107,27 @@ private fun buildSystemBindings(): List<Binding> {
     return list.toList()
 }
 
+/**
+ * Guest directory targets of [getDefaultBindings]: the Rust proot has no glue to create a missing bind target, so they
+ * must exist in the rootfs before a spawn. File bindings are left out on purpose - their parents come with these
+ * directories. /data is always healed: in sandbox mode it is never bound, so the directory stays empty and exposes
+ * nothing.
+ */
+internal fun guestDirectoryMounts(): List<String> =
+    listOf(
+        "/sdcard",
+        "/dev",
+        "/proc",
+        "/sys",
+        "/system",
+        "/system_ext",
+        "/vendor",
+        "/product",
+        "/odm",
+        "/apex",
+        "/data",
+    )
+
 fun getDefaultBindings(): List<Binding> {
     val list = systemBindings().toMutableList()
 

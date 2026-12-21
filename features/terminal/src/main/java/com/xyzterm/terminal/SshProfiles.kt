@@ -1,6 +1,7 @@
 package com.xyzterm.terminal
 
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 
 /** A saved SSH destination; [port] is a string so an empty field round-trips as "default". */
 data class SshProfile(
@@ -49,11 +50,15 @@ internal fun isValidSshProfile(profile: SshProfile): Boolean =
 
 /** Decodes the stored JSON; malformed entries are skipped instead of failing the whole list. */
 internal fun decodeSshProfiles(json: String): List<SshProfile> = runCatching {
-    gson
-        .fromJson(json, Array<SshProfile>::class.java)
-        ?.filter { isValidSshProfile(it) }
-        ?.map { it.copy(port = it.port.ifBlank { "22" }) }
-        .orEmpty()
+    JsonParser.parseString(json).asJsonArray.mapNotNull { element ->
+        runCatching { gson.fromJson(element, SshProfile::class.java) }
+            .getOrNull()
+            // Gson bypasses Kotlin's null checks: a missing field is null even for a non-null type.
+            ?.let { p ->
+                SshProfile(p.name.orEmpty(), p.user.orEmpty(), p.host.orEmpty(), p.port.orEmpty().ifBlank { "22" })
+            }
+            ?.takeIf { isValidSshProfile(it) }
+    }
 }
     .getOrDefault(emptyList())
 

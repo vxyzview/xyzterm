@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.os.Trace
 import android.system.Os
+import com.xyzterm.exec.guestDirectoryMounts
 import com.xyzterm.file.child
 import com.xyzterm.file.deleteSafely
 import java.io.File
@@ -115,8 +116,12 @@ object RootfsInstaller {
             return
         }
         // deleteSafely: a partially installed rootfs may hold links out; never
-        // delete their targets.
-        if (root.exists()) root.deleteSafely()
+        // delete their targets. A marker means this tree was fully installed once: heal it in
+        // place (the copy below overwrites every manifest file) instead of destroying apt state
+        // and user config.
+        if (shouldReplaceRootfs(root, marker)) {
+            if (root.exists()) root.deleteSafely()
+        }
         root.mkdirs()
 
         val modes = manifest.entries.filter { isSafeEntryPath(it.path) }.associate { it.path to it.mode }
@@ -210,6 +215,12 @@ object RootfsInstaller {
         marker.createNewFile()
     }
 
+    /**
+     * Whether an incomplete install replaces the existing tree. A marker means this tree was fully installed once, so
+     * it is healed in place instead of deleted: the zip copy overwrites every manifest file.
+     */
+    internal fun shouldReplaceRootfs(root: File, marker: File): Boolean = root.exists() && !marker.exists()
+
     internal fun isInstallComplete(root: File, manifest: RootfsManifest): Boolean {
         // Only existence matters here. Comparing byte length used to wipe a working
         // rootfs when a user edited a config file and the marker was missing.
@@ -256,7 +267,9 @@ object RootfsInstaller {
             ensureWritableTmp(root)
             ensureBaseUsers(root)
             refreshResolvConf(root)
-            ensureBindMountPoints(root)
+            // The full bind list, not just /sdcard: a restore replaces the sandbox with an archive
+            // that excludes the bound host directories.
+            ensureBindMountPoints(root, guestDirectoryMounts())
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -286,6 +299,9 @@ object RootfsInstaller {
     private fun ensureBaseUsers(root: File) {
         listOf("passwd" to "passwd.master", "group" to "group.master").forEach { (target, master) ->
             val file = root.child("etc/$target")
+            // exists() follows the last component: a dangling guest link would pass it
+            // and the copy below would create the file at its target, outside the rootfs.
+            if (Files.isSymbolicLink(file.toPath())) return@forEach
             if (file.exists()) return@forEach
             val source = root.child("usr/share/base-passwd/$master")
             if (!source.isFile) return@forEach

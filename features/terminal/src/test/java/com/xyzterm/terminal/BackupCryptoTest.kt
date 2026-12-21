@@ -55,4 +55,92 @@ class BackupCryptoTest {
         assertArrayEquals(payload, restored.readBytes())
         dir.deleteRecursively()
     }
+
+    @Test
+    fun a_wrong_passphrase_fails_instead_of_returning_partial_plaintext() {
+        val dir =
+            File.createTempFile("backup-wrong-pass-", "").apply {
+                delete()
+                mkdirs()
+            }
+        try {
+            val plain = File(dir, "plain.tar.gz").apply { writeBytes(byteArrayOf(1, 2, 3, 4, 5)) }
+            val encrypted = File(dir, "backup.tar.gz.enc")
+            BackupCrypto.encrypt(plain, encrypted, "right")
+            // The GCM tag check must fail loudly: a CipherInputStream would return the garbage
+            // as if it were the archive.
+            val restored = File(dir, "restored.tar.gz")
+            try {
+                BackupCrypto.decrypt(encrypted, restored, "wrong")
+                throw AssertionError("a wrong passphrase must throw")
+            } catch (expected: javax.crypto.AEADBadTagException) {}
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun a_truncated_backup_fails() {
+        val dir =
+            File.createTempFile("backup-truncated-", "").apply {
+                delete()
+                mkdirs()
+            }
+        try {
+            val plain = File(dir, "plain.tar.gz").apply { writeBytes(ByteArray(4096) { it.toByte() }) }
+            val encrypted = File(dir, "backup.tar.gz.enc")
+            BackupCrypto.encrypt(plain, encrypted, "phrase")
+            val cut =
+                File(dir, "cut.tar.gz.enc").apply {
+                    writeBytes(encrypted.readBytes().copyOf(encrypted.length().toInt() - 8))
+                }
+            try {
+                BackupCrypto.decrypt(cut, File(dir, "restored"), "phrase")
+                throw AssertionError("a truncated backup must throw")
+            } catch (expected: javax.crypto.AEADBadTagException) {}
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun an_interrupted_encryption_leaves_no_archive_under_the_final_name() {
+        val dir =
+            File.createTempFile("backup-interrupted-", "").apply {
+                delete()
+                mkdirs()
+            }
+        try {
+            val partial = File(dir, "a.part").apply { writeText("half") }
+            val target = File(dir, "terminal-backup-x.tar.gz.enc")
+            val ok =
+                TerminalBackup.encryptToTarget(partial, target, "phrase") { _, to, _ ->
+                    to.writeText("truncated")
+                    throw IllegalStateException("killed")
+                }
+            assertTrue(!ok)
+            assertTrue(!target.exists())
+            assertTrue(dir.listFiles().orEmpty().none { it.name.endsWith(".tmp") })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun a_completed_encryption_lands_under_the_final_name() {
+        val dir =
+            File.createTempFile("backup-completed-", "").apply {
+                delete()
+                mkdirs()
+            }
+        try {
+            val plain = File(dir, "a.tar.gz").apply { writeBytes(byteArrayOf(7, 8, 9)) }
+            val target = File(dir, "terminal-backup-y.tar.gz.enc")
+            assertTrue(TerminalBackup.encryptToTarget(plain, target, "phrase"))
+            assertTrue(target.isFile)
+            assertTrue(BackupCrypto.isEncrypted(target))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

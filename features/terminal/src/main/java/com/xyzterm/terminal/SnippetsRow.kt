@@ -57,7 +57,10 @@ fun SnippetsRow() {
                     val valuesKnown =
                         (!snippet.command.contains("\$CWD") || cwd != null) &&
                             (!snippet.command.contains("\$CLIP") || clipboard != null)
-                    val enter = if (valuesKnown && SnippetStore.isSafeToAutoRun(cwd, clipboard)) "\n" else ""
+                    // A cwd of "/" means the live directory was never resolved; expanding there turns
+                    // "rm -rf $CWD/*" into "rm -rf //*", so never auto-run it.
+                    val enter =
+                        if (valuesKnown && cwd != "/" && SnippetStore.isSafeToAutoRun(cwd, clipboard)) "\n" else ""
                     session.write(command + enter)
                     // Jump back to the live line so the effect is visible.
                     view.setTopRow(0)
