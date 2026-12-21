@@ -187,7 +187,11 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
     }
 
     override fun onTextChanged(changedSession: TerminalSession) {
-        terminalView.get()?.onScreenUpdated()
+        val view = terminalView.get()
+        // Output is processed on the main thread for every session, but only the
+        // attached one is on screen: a background session (apt in another tab)
+        // must not force a full redraw of the visible one on every chunk.
+        if (view?.mTermSession === changedSession) view.onScreenUpdated()
         // A plain `cd` does not change the title, so refresh on output too.
         if (Terminal.visibleSession === changedSession) refreshCwd(changedSession)
     }
