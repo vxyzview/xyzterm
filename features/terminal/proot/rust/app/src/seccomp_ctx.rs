@@ -96,8 +96,32 @@ impl SeccompStage<'_, '_> {
     }
 
     /// The extension's SIGSYS_OCC answer as the common handler's status:
-    /// ashmem answers first, then the registry (the C walks one list).
+    /// fake_id0 first (attached by -0), then the runtime's own extensions (the
+    /// C walks one list).
     fn notify_extension_sigsys(&mut self) -> ExtensionStatus {
+        // fake_id0 emulates the setuid family and chroot when the outer policy
+        // traps them; its status is the C's extension status.
+        let status = {
+            let mut context = crate::extension_ctx::StageContext {
+                regs: &mut self.regs,
+                tracee: self.tracee,
+                fs: self.fs,
+                exec: Some(self.exec),
+                configs: self.fake_id0,
+                current_config: None,
+                pid: self.pid,
+                arch: None,
+                verbose: self.verbose,
+            };
+            crate::extension_ctx::dispatch(extension_rs::ExtensionEvent::SigsysOcc, &mut context)
+        };
+        match status {
+            s if s < 0 => return ExtensionStatus::Error(s),
+            1 => return ExtensionStatus::Handled,
+            2 => return ExtensionStatus::HandledWithResult,
+            _ => {}
+        }
+
         if let Some(mut state) = self.ashmem.remove(&self.pid) {
             let status = crate::ashmem_ctx::AshmemStage::run(
                 &mut self.regs,

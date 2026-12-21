@@ -482,6 +482,13 @@ pub trait EventContext {
     fn siginfo_si_syscall(&self) -> i32;
     /// `handle_seccomp_event(tracee)`: the signal to deliver.
     fn handle_seccomp_event(&mut self, tracee: &mut EventTracee) -> i32;
+    /// `tracee->chain.syscalls != NULL`: whether a chained syscall is
+    /// pending. The live loop answers from the chain the runtime keeps (the
+    /// C field); the event tracee's own flag is the default for the
+    /// recorded tests.
+    fn has_chained_syscalls(&mut self, tracee: &EventTracee) -> bool {
+        tracee.chained_syscalls
+    }
     /// `SYS_SECCOMP`.
     fn sys_seccomp(&self) -> i32;
     /// Note a message (the C's `note`), for the recorded tests.
@@ -518,7 +525,7 @@ pub fn handle_tracee_event(
     context: &mut dyn EventContext,
 ) -> i32 {
     let sysexit_necessary = tracee.sysexit_pending
-        || tracee.chained_syscalls
+        || context.has_chained_syscalls(tracee)
         || tracee.restore_original_regs_after_seccomp_event;
     if tracee.restart_how == 0 {
         if tracee.seccomp == SeccompState::Enabled && !sysexit_necessary {
@@ -801,7 +808,9 @@ pub fn handle_tracee_event(
             }
             _ => {
                 // Deliver as-is, unless chaining syscalls.
-                if tracee.chained_syscalls || tracee.restore_original_regs_after_seccomp_event {
+                if context.has_chained_syscalls(tracee)
+                    || tracee.restore_original_regs_after_seccomp_event
+                {
                     tracee.suppressed_signal = signal;
                     signal = 0;
                 }
@@ -1350,7 +1359,7 @@ fn handle_syscall_stop(tracee: &mut EventTracee, context: &mut dyn EventContext,
 
     // Redeliver the signal suppressed during a syscall chain.
     if tracee.suppressed_signal != 0
-        && !tracee.chained_syscalls
+        && !context.has_chained_syscalls(tracee)
         && !tracee.restore_original_regs_after_seccomp_event
     {
         *signal = tracee.suppressed_signal;

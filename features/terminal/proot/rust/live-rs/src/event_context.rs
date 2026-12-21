@@ -657,6 +657,12 @@ impl<R: EventRuntime> EventContext for LiveEventContext<'_, R> {
             .unwrap_or(0)
     }
 
+    fn has_chained_syscalls(&mut self, _tracee: &EventTracee) -> bool {
+        // The chain lives in the runtime here (`tracee->chain` in the C): the
+        // C tests the list pointer, which is set even when it is empty.
+        self.runtime.chain(self.pid).syscalls.is_some()
+    }
+
     fn handle_seccomp_event(&mut self, tracee: &mut EventTracee) -> i32 {
         let mut io = LiveRegisterIo::new(LiveTracee { pid: self.pid }, self.arch);
         let mut fetched = tracee.regs_fetched_at_stop;
@@ -835,6 +841,34 @@ mod tests {
             ptrace_requests,
             runtime,
         }
+    }
+
+    #[test]
+    fn a_chained_syscall_is_seen_by_the_event_logic() {
+        use syscall_rs::SyscallHost;
+
+        let mut runtime = RecordingRuntime::default();
+        let mut regs = RegTracee::new(Arch::Arm64);
+        let mut extensions = ExtensionRegistry::new();
+        let mut tracees = Tracees::default();
+        let filtered = FilteredFlags::new();
+        let mut child_requests = Vec::new();
+        let mut ptrace_requests = Vec::new();
+        let mut ctx = context(
+            &mut runtime,
+            &mut regs,
+            &mut extensions,
+            &mut tracees,
+            &filtered,
+            &mut child_requests,
+            &mut ptrace_requests,
+        );
+        let event_tracee = EventTracee::new(1);
+        // The event tracee's own flag is stale (the chain lives in the
+        // runtime): the runtime's chain is what the C's pointer test reads.
+        assert!(!ctx.has_chained_syscalls(&event_tracee));
+        ctx.runtime.chain(21).syscalls = Some(std::collections::VecDeque::new());
+        assert!(ctx.has_chained_syscalls(&event_tracee));
     }
 
     #[test]
