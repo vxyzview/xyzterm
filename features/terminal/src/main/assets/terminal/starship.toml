@@ -3,7 +3,7 @@
 #   render as gaps or double-width boxes.
 # - No blank line before the prompt (add_newline), which reads as stray space.
 add_newline = false
-format = """[debian@xyz](bold green):[$directory](bold blue)$character"""
+format = """[xyz@localhost](bold green):[$directory](bold blue)$character"""
 
 [character]
 success_symbol = "[>](bold green)"
