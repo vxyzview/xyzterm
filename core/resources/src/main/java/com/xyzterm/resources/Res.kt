@@ -6,6 +6,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.DelicateCoroutinesApi
 
 typealias drawables = R.drawable
+
 typealias strings = R.string
 
 @OptIn(DelicateCoroutinesApi::class)
