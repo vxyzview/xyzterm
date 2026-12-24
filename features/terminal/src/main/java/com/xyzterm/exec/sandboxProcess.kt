@@ -190,7 +190,7 @@ suspend fun sandboxProcess(
         // Heal the guest config (tmp mode, stale DNS) before every spawn, not only on install.
         RootfsInstaller.ensureContainerConfig(root)
 
-        val bindings = getDefaultBindings()
+        val bindings = getDefaultBindings().filter { !excludeMounts.contains(it.outside) }
 
         // tawcroot argv: [-s] -r ROOTFS [-b SRC:DST[:ro]]... -- CMD [ARGS...]
         // -s makes tawcroot a session leader; fake root, hardlink emulation,
@@ -201,16 +201,20 @@ suspend fun sandboxProcess(
                 add("-s")
                 add("-r")
                 add(root.absolutePath)
-                bindings.attachTo(this, excludeMounts)
+                bindings.attachTo(this)
                 add("--")
-                // tawcroot execs CMD directly without a PATH lookup. The guest
-                // shell resolves a bare name against the guest PATH and `exec`
-                // replaces itself, so argv and the exit status are the command's own.
-                add("/bin/sh")
-                add("-c")
-                add("exec \"\$@\"")
-                add("sh")
-                addAll(command)
+                if (command.isEmpty()) {
+                    add("/bin/sh")
+                } else {
+                    // tawcroot execs CMD directly without a PATH lookup. The guest
+                    // shell resolves a bare name against the guest PATH and `exec`
+                    // replaces itself, so argv and the exit status are the command's own.
+                    add("/bin/sh")
+                    add("-c")
+                    add("exec \"\$@\"")
+                    add("sh")
+                    addAll(command)
+                }
             }
 
         if (FeatureRegistry.isEnabled("debug_mode")) {

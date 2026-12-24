@@ -148,6 +148,7 @@ object TerminalBackup {
             "--exclude=tawcroot/lock",
             "--exclude=tawcroot/intent",
             "--exclude=tawcroot/intent.new",
+            "--exclude=tawcroot/version.new",
             "--exclude=tawcroot/tmp",
             "--exclude=tawcroot/work",
         )
@@ -354,7 +355,11 @@ object TerminalBackup {
                 complete = true
             } finally {
                 // A partial document under the final name would later be restored as if complete.
-                if (!complete) runCatching { document.delete() }
+                if (!complete) {
+                    try {
+                        document.delete()
+                    } catch (_: Exception) {}
+                }
             }
         }
             .onFailure { Log.w("TerminalBackup", "SAF mirror failed: ${it.message}") }

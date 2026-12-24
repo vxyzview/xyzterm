@@ -48,7 +48,7 @@
     <string name="custom_binds_empty">No custom binds. Added folders appear inside the Debian filesystem.</string>
     <string name="bind_host_path">Host path (e.g. /storage/emulated/0/Download)</string>
     <string name="bind_guest_path">Guest path — optional, defaults to the host path</string>
-    <string name="bind_invalid_host">Host path must be absolute and must exist on the device</string>
+    <string name="bind_invalid_host">Host path must be absolute, exist on the device, and be a directory</string>
     <string name="bind_invalid_guest">Guest path must be absolute and must not be /</string>
     <string name="bind_duplicate">This folder is already bound</string>
     <string name="bind_duplicate_target">This guest path is already bound</string>

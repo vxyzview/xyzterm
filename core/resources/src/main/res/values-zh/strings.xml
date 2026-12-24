@@ -241,7 +241,7 @@
     <string name="bind_guest_path">访客路径（可选，默认与宿主路径相同）</string>
     <string name="bind_host_path">宿主路径（例如 /storage/emulated/0/Download）</string>
     <string name="bind_invalid_guest">访客路径必须是绝对路径且不能为 /</string>
-    <string name="bind_invalid_host">宿主路径必须是绝对路径且在设备上存在</string>
+    <string name="bind_invalid_host">宿主路径必须是绝对路径、在设备上存在，且是目录</string>
     <string name="bind_warning">绑定可写。访客进程以伪 root 运行，可以修改这些文件。</string>
     <string name="collapse">折叠</string>
     <string name="custom_binds">自定义绑定</string>
