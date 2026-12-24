@@ -211,7 +211,7 @@ object TerminalBackup {
                         // tawcroot's hardlink store holds the data for every
                         // `tawcroot:link:<token>` symlink in the rootfs, so it
                         // must travel with the sandbox or hardlinked files break.
-                        val store = tawcrootStoreDir(sandboxDir())
+                        val store = tawcrootStoreDir(localDir().child("sandbox"))
                         val storeSource = if (store.exists()) "tawcroot" else null
                         listOfNotNull("sandbox", "home", storeSource, metaDir.name).toTypedArray()
                     }

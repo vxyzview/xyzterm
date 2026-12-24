@@ -261,8 +261,9 @@ fun TerminalDataSettings(navController: NavController) {
                                     // would wipe their targets.
                                     localBinDir().deleteSafely()
                                     localLibDir().deleteSafely()
-                                    sandboxDir().deleteSafely()
-                                    tawcrootStoreDir(sandboxDir()).deleteSafely()
+                                    val root = sandboxDir()
+                                    root.deleteSafely()
+                                    tawcrootStoreDir(root).deleteSafely()
                                     localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").delete()
                                 } catch (e: Exception) {}
                                 resetTerminalFiles()
