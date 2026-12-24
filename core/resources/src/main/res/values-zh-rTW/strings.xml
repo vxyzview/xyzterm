@@ -85,7 +85,6 @@
 <string name="uninstall_terminal_warning">要永久解除安裝 Debian 嗎？此操作將無法復原。</string>
     <string name="uninstall">解除安裝</string>
     <string name="uninstall_terminal">解除安裝終端機</string>
-<string name="seccomp_desc">修正部分裝置上功能未實作的錯誤</string>
 <string name="type">類型</string>
     <string name="name">名稱</string>
 <string name="debug_options">除錯選項</string>

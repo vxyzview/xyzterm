@@ -10,10 +10,13 @@ mkdir -p "$LOCAL/tmp" 2>/dev/null
 TMPDIR="$LOCAL/tmp"
 export TMPDIR
 
-# Build proot arguments as an argv array, not a string: custom bind paths may
+TAWCROOT="${TAWCROOT:-$NATIVE_LIB_DIR/libtawcroot.so}"
+
+# Build tawcroot arguments as an argv array, not a string: custom bind paths may
 # contain spaces, and unquoted expansion would split them into broken args.
 # /system/bin/sh is mksh, which supports `set -A name -- ...`.
-set -A ARGS -- --kill-on-exit -w /
+# -s makes tawcroot a session leader; -r names the rootfs.
+set -A ARGS -- -s -r "$LOCAL/sandbox"
 
 # Resolve symlinks only when the path (or one of its parents) really is one.
 # `$(realpath ...)` forks a process per mount on every session start; the
@@ -32,23 +35,28 @@ resolve_mnt() {
   fi
 }
 
+# tawcroot only accepts directory bind sources, and its bind spec is always
+# SRC:DST. File binds (/dev/urandom, individual /linkerconfig files, ...) are
+# not possible; /linkerconfig is bound as a directory below instead.
 for system_mnt in /apex /odm /product /system /system_ext /vendor \
- /linkerconfig/ld.config.txt \
- /linkerconfig/com.android.art/ld.config.txt \
- /plat_property_contexts /property_contexts; do
+ /linkerconfig; do
 
- if [ -e "$system_mnt" ]; then
+ if [ -d "$system_mnt" ]; then
   resolve_mnt "$system_mnt"
-  set -A ARGS -- "${ARGS[@]}" -b "$RESOLVED"
+  set -A ARGS -- "${ARGS[@]}" -b "$RESOLVED:$RESOLVED"
  fi
 done
 unset system_mnt RESOLVED _rm_link _rm_dir
 
-# Only bind paths that actually exist — proot errors on a missing bind source,
-# and /sdcard (and friends) is absent on some tablets / secondary profiles.
+# Only bind paths that actually exist as directories.
 bind_if_exists() {
-  local src="${1%%:*}"
-  [ -n "$src" ] && [ -e "$src" ] && set -A ARGS -- "${ARGS[@]}" -b "$1"
+  local spec="$1"
+  local src="${spec%%:*}"
+  [ -n "$src" ] && [ -d "$src" ] || return 0
+  case "$spec" in
+    *:*) set -A ARGS -- "${ARGS[@]}" -b "$spec" ;;
+    *) set -A ARGS -- "${ARGS[@]}" -b "$spec:$spec" ;;
+  esac
 }
 
 bind_if_exists /sdcard
@@ -56,44 +64,19 @@ bind_if_exists /dev
 # Respect sandbox mode: raw /data stays invisible to the guest, matching
 # getDefaultBindings() in sandboxProcess.kt. Failsafe mode keeps the binding.
 [ "$SANDBOX" = "true" ] || bind_if_exists /data
-bind_if_exists /dev/urandom:/dev/random
 
 bind_if_exists /proc
-[ -e "$EXT_HOME" ] && set -A ARGS -- "${ARGS[@]}" -b "$EXT_HOME:/home"
-[ -e "$EXT_HOME" ] && set -A ARGS -- "${ARGS[@]}" -b "$EXT_HOME:/root"
+[ -d "$EXT_HOME" ] && set -A ARGS -- "${ARGS[@]}" -b "$EXT_HOME:/home"
+[ -d "$EXT_HOME" ] && set -A ARGS -- "${ARGS[@]}" -b "$EXT_HOME:/root"
 bind_if_exists "$PRIVATE_DIR"
-
-if [ -e "/proc/self/fd" ]; then
-  set -A ARGS -- "${ARGS[@]}" -b /proc/self/fd:/dev/fd
-fi
-
-if [ -e "/proc/self/fd/0" ]; then
-  set -A ARGS -- "${ARGS[@]}" -b /proc/self/fd/0:/dev/stdin
-fi
-
-if [ -e "/proc/self/fd/1" ]; then
-  set -A ARGS -- "${ARGS[@]}" -b /proc/self/fd/1:/dev/stdout
-fi
-
-if [ -e "/proc/self/fd/2" ]; then
-  set -A ARGS -- "${ARGS[@]}" -b /proc/self/fd/2:/dev/stderr
-fi
-
-
 bind_if_exists /sys
 
+# /dev/shm is emulated by tawcroot over memfds (src/shm.c): no host directory
+# is bound there. /tmp inside the rootfs still has to exist and be 1777.
 if [ ! -d "$LOCAL/sandbox/tmp" ]; then
  mkdir -p "$LOCAL/sandbox/tmp"
  chmod 1777 "$LOCAL/sandbox/tmp"
 fi
-
-# The Rust proot has no glue for bindings (path/glue.c): a guest path whose
-# parent directories are missing from the rootfs can't be traversed, the
-# PRIVATE_DIR binding is dropped, and bash then silently ignores --rcfile
-# init. Create the guest path here; the binding shadows it once proot starts.
-[ -n "$PRIVATE_DIR" ] && mkdir -p "$LOCAL/sandbox$PRIVATE_DIR" 2>/dev/null
-
-set -A ARGS -- "${ARGS[@]}" -b "$LOCAL/sandbox/tmp:/dev/shm"
 
 # User-defined binds from the Custom Binds setting (CUSTOM_BINDS env var,
 # newline-separated entries of "outside" or "outside:inside"). Sources that
@@ -104,8 +87,6 @@ while IFS= read -r user_bind || [ -n "$user_bind" ]; do
 done <<__CUSTOM_BINDS__
 $CUSTOM_BINDS
 __CUSTOM_BINDS__
-
-set -A ARGS -- "${ARGS[@]}" -r "$LOCAL/sandbox" -0 --link2symlink --sysvipc -L
 
 # Exec bits only need restoring once; scripts are written a single time by
 # the app (setupAssetFile skips existing files), so they persist across spawns.
@@ -138,14 +119,18 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/s
 # The guest's own /tmp (TMPDIR above was only for this script's mksh).
 export TMPDIR=/tmp TMP_DIR=/tmp
 
+# tawcroot has no -w flag: the process cwd inside the rootfs is the guest's
+# initial working directory. Start at /; init.sh then switches to WKDIR or $HOME.
+cd "$LOCAL/sandbox" || exit 1
+
 if [ "${SHELL_BIN##*/}" = bash ]; then
   if [ $# -gt 0 ]; then
-    exec "$PROOT" "${ARGS[@]}" "$SHELL_BIN" --rcfile "$INIT" -i -c "$*"
+    exec "$TAWCROOT" "${ARGS[@]}" -- "$SHELL_BIN" --rcfile "$INIT" -i -c "$*"
   else
-    exec "$PROOT" "${ARGS[@]}" "$SHELL_BIN" --rcfile "$INIT" -i
+    exec "$TAWCROOT" "${ARGS[@]}" -- "$SHELL_BIN" --rcfile "$INIT" -i
   fi
 elif [ $# -gt 0 ]; then
-  exec "$PROOT" "${ARGS[@]}" "$SHELL_BIN" -c "$*"
+  exec "$TAWCROOT" "${ARGS[@]}" -- "$SHELL_BIN" -c "$*"
 else
-  exec "$PROOT" "${ARGS[@]}" "$SHELL_BIN" -i
+  exec "$TAWCROOT" "${ARGS[@]}" -- "$SHELL_BIN" -i
 fi

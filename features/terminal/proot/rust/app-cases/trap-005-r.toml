@@ -1,4 +1,0 @@
-bin.name = "proot"
-args = ["-r", "日本語", "/bin/true"]
-status.code = 1
-fs.sandbox = true

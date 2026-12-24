@@ -1,4 +1,4 @@
-# Shell mode guard: these helpers are for the proot Debian shell, not Android's.
+# Shell mode guard: these helpers are for the sandboxed Debian shell, not Android's.
 # Set TERMINAL_MODE=android in an Android shell so they stay inactive there.
 : "${TERMINAL_MODE:=debian}"
 

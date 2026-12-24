@@ -1,0 +1,68 @@
+name: tawcroot engine
+
+# Builds the vendored tawcroot engine (features/terminal/tawcroot/engine):
+# once for the host, and once for the Android ABI the app ships (aarch64).
+# The Android link is checked to be a static ET_EXEC, which is what
+# tawcroot's seccomp filter requires.
+
+on:
+  push:
+    paths:
+      - "features/terminal/tawcroot/engine/**"
+      - "features/terminal/tawcroot/build.gradle.kts"
+      - ".github/workflows/tawcroot.yml"
+  pull_request:
+    paths:
+      - "features/terminal/tawcroot/engine/**"
+      - "features/terminal/tawcroot/build.gradle.kts"
+      - ".github/workflows/tawcroot.yml"
+  workflow_dispatch:
+
+jobs:
+  host:
+    name: Build for the host
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The engine links with lld's --image-base; the runner's default GNU ld
+      # does not accept it.
+      - name: Install clang and lld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+
+      - name: Build the host binary
+        run: |
+          make -C features/terminal/tawcroot/engine/tawcroot \
+            ABI=host \
+            CC=clang \
+            ARCH_LDFLAGS="-fuse-ld=lld" \
+            OUT="$RUNNER_TEMP/tawcroot-host" \
+            tawcroot
+          test -x "$RUNNER_TEMP/tawcroot-host/tawcroot"
+          readelf -h "$RUNNER_TEMP/tawcroot-host/tawcroot" | grep -E 'Type:|Entry point'
+
+  android:
+    name: Build for Android (aarch64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Find the NDK
+        run: |
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
+          if [ -z "$ndk" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" >/dev/null
+            ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          fi
+          echo "The NDK at $ndk"
+          echo "NDK=$ndk" >> "$GITHUB_ENV"
+
+      - name: Build the engine for the shipped ABI
+        run: |
+          features/terminal/tawcroot/engine/android-build.sh "$NDK" "$RUNNER_TEMP/jniLibs"
+          find "$RUNNER_TEMP/jniLibs" -type f | sort
+          out="$RUNNER_TEMP/jniLibs/arm64-v8a/libtawcroot.so"
+          test -f "$out"
+          readelf -h "$out" | grep -E 'Type:|Entry point'
+          readelf -h "$out" | grep -q 'Type:.*EXEC'

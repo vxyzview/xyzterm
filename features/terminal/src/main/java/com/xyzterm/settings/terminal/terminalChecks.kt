@@ -16,13 +16,13 @@ import com.xyzterm.terminal.systemDns
 import com.xyzterm.utils.application
 import java.io.File
 
-/** Upper bound for every spawned probe; a hung proot must not wedge the screen. */
+/** Upper bound for every spawned probe; a hung tawcroot must not wedge the screen. */
 const val CHECK_TIMEOUT_SECONDS = 15L
 
 /** These checks are intended for troubleshooting terminal issues */
 @Composable
 fun terminalChecks(): SnapshotStateList<Check> {
-    val checkProot = stringResource(strings.check_proot)
+    val checkTawcroot = stringResource(strings.check_tawcroot)
     val checkSystemShell = stringResource(strings.check_system_shell)
     val checkStoragePermissions = stringResource(strings.check_storage_permissions)
     val checkLinux = stringResource(strings.check_linux)
@@ -32,37 +32,32 @@ fun terminalChecks(): SnapshotStateList<Check> {
     return remember {
         mutableStateListOf(
             Check(
-                label = checkProot,
+                label = checkTawcroot,
                 run = { printLog ->
-                    val libproot = File(application!!.applicationInfo.nativeLibraryDir, "libproot.so")
-                    val prootloader = File(application!!.applicationInfo.nativeLibraryDir, "libloader.so")
-                    val prootloader32 = File(application!!.applicationInfo.nativeLibraryDir, "libloader32.so")
+                    val libtawcroot = File(application!!.applicationInfo.nativeLibraryDir, "libtawcroot.so")
 
-                    printLog("PRoot exists: ${libproot.exists()}")
-                    printLog("PRoot readable: ${libproot.canRead()}")
-                    printLog("PRoot Loader exists: ${prootloader.exists()}")
-                    printLog("32bit PRoot Loader exists: ${prootloader32.exists()}")
+                    printLog("tawcroot exists: ${libtawcroot.exists()}")
+                    printLog("tawcroot readable: ${libtawcroot.canRead()}")
+                    printLog("tawcroot executable: ${libtawcroot.canExecute()}")
                     // An APK/rootfs ABI mismatch makes every exec fail silently, so
-                    // report what each shipped binary actually is.
+                    // report what the shipped binary actually is.
                     printLog("Supported ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
-                    printLog("PRoot ELF: ${elfDescription(libproot)}")
-                    printLog("Loader ELF: ${elfDescription(prootloader)}")
-                    printLog("32bit Loader ELF: ${elfDescription(prootloader32)}")
+                    printLog("tawcroot ELF: ${elfDescription(libtawcroot)}")
 
-                    // Use the same linker-based launch path as real sessions.
+                    // Use the same launch path as real sessions.
                     val result =
                         try {
                             ShellUtils.runSandbox("true", timeoutSeconds = CHECK_TIMEOUT_SECONDS)
                         } catch (e: Exception) {
-                            printLog("Error while running PRoot: ${e.message}")
+                            printLog("Error while running tawcroot: ${e.message}")
                             null
                         }
                     if (result != null) {
                         printLog("Exit code: ${result.exitCode}")
                         if (result.error.isNotBlank()) printLog("stderr: ${result.error}")
                     }
-                    // Seccomp mode 2 = filters active (proot's fast path); mode 0 = full ptrace fallback, which
-                    // makes typing and output noticeably laggier on that device. Diagnostic only, never gating.
+                    // Seccomp mode 2 = filter active, which is what tawcroot's systrap handler installs.
+                    // Diagnostic only, never gating.
                     runCatching {
                         ShellUtils.runSandbox(
                             "sh",
@@ -75,10 +70,10 @@ fun terminalChecks(): SnapshotStateList<Check> {
                         ?.let {
                             val seccomp = it.output.lineSequence().firstOrNull { line -> line.isNotBlank() }
                             printLog("Guest seccomp: ${seccomp ?: "unknown"}")
-                            // An empty answer means sh/grep never ran; the proot error is on stderr.
+                            // An empty answer means sh/grep never ran; the engine error is on stderr.
                             if (it.output.isBlank() && it.error.isNotBlank()) printLog("stderr: ${it.error}")
                         }
-                    libproot.exists() && result?.exitCode == 0 && result.timedOut.not()
+                    libtawcroot.exists() && libtawcroot.canExecute() && result?.exitCode == 0 && result.timedOut.not()
                 },
             ),
             Check(

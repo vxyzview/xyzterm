@@ -11,8 +11,8 @@ class RootfsAssetsTest {
     }
 
     @Test
-    fun armv7_device_selects_arm_asset() {
-        assertEquals(ROOTFS_ARM, rootfsAssetForAbi(arrayOf("armeabi-v7a")))
+    fun armv7_device_selects_nothing() {
+        assertNull(rootfsAssetForAbi(arrayOf("armeabi-v7a")))
     }
 
     @Test
@@ -22,12 +22,7 @@ class RootfsAssetsTest {
 
     @Test
     fun abi_specific_apk_uses_its_bundled_asset() {
-        assertEquals(ROOTFS_ARM, pickRootfsAsset(ROOTFS_ARM, setOf("rootfs-arm.zip", "rootfs-arm.tsv")))
-    }
-
-    @Test
-    fun wrong_abi_apk_falls_back_to_the_bundled_asset() {
-        assertEquals(ROOTFS_ARM64, pickRootfsAsset(ROOTFS_ARM, setOf("rootfs-arm64.zip")))
+        assertEquals(ROOTFS_ARM64, pickRootfsAsset(ROOTFS_ARM64, setOf("rootfs-arm64.zip", "rootfs-arm64.tsv")))
     }
 
     @Test

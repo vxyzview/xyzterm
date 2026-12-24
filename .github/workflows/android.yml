@@ -76,9 +76,6 @@ jobs:
             printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=xyzterm\nstoreFile=/tmp/xyzterm.keystore\n' "$PASS" "$PASS" > /tmp/signing.properties
           fi
 
-      - name: Set up Rust
-        run: rustup target add aarch64-linux-android armv7-linux-androideabi
-
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
@@ -108,7 +105,7 @@ jobs:
 
       - name: Rename APKs with version
         run: |
-          for abi in arm arm64; do
+          for abi in arm64; do
             apk=$(find "app/build/outputs/apk/$abi/release" -name '*.apk' | head -1)
             mv "$apk" "app/xyzterm-${{ env.VERSION }}-$abi.apk"
           done
@@ -147,16 +144,16 @@ jobs:
 
           ### Changed
           - Faster shell: the default prompt no longer runs starship on every command (it still does when you bring your own starship config), and the one-time Debian setup batches its permission fixes and shows dpkg's progress.
-          - Rust proot: LTO release builds, O(1) syscall dispatch and a lazy scrollback search.
+          - Engine: tawcroot (seccomp + SIGSYS in a single process) replaces the Rust proot engine.
+          - Terminal backups now include tawcroot's hardlink store, and uninstalling clears it.
 
           ### Fixed
           - Terminal: the device timezone without prompting, base users seeded before the guest runs, shell scripts surviving updates, a Debian PATH and a guest TMPDIR, starting in $HOME, and bind mount points for external storage.
           - The Amber theme crashing the terminal on apply; notification colors tracking the theme; crash stack traces persisted to `crash.log`.
-          - Rust proot: audit findings across the syscall path, live loop, exit stage, port-switch, sysvipc, auxv, netlink and statx; canonicalized binding hosts; 39-bit-safe ARM64 PIC addresses; the loader now reports why it exits.
 
           ### Requirements and install
-          - Android 8.0+ (`minSdk 26`), `arm64-v8a` or `armeabi-v7a`.
-          - Install `xyzterm-__VERSION__-arm64.apk` (arm64) or `xyzterm-__VERSION__-arm.apk` (armv7). The Debian rootfs is bundled and staged locally on first launch; there is no download.
+          - Android 10+ (`minSdk 29`), `arm64-v8a` only (tawcroot has no 32-bit ARM engine).
+          - Install `xyzterm-__VERSION__-arm64.apk`. The Debian rootfs is bundled and staged locally on first launch; there is no download.
           - Coming from a pre-1.0 build, uninstall it first: its versionCodes repeat.
 
           Licensed under GPL-3.0-or-later. Built from source on GitHub Actions.
@@ -164,11 +161,10 @@ jobs:
           # The heredoc is quoted to keep backticks literal; substitute the real
           # version afterwards so notes never advertise the previous release.
           sed -i "s/__VERSION__/${VERSION}/g" "$NOTES_FILE"
-          printf '\nBuilt from commit `%s`. APKs: `xyzterm-%s-arm.apk` (armv7) and `xyzterm-%s-arm64.apk` (arm64). F-Droid metadata: [fdroid/metadata/com.xyzterm.app.yml](fdroid/metadata/com.xyzterm.app.yml).\n' \
-            "${{ env.COMMIT_HASH }}" "${{ env.VERSION }}" "${{ env.VERSION }}" >> "$NOTES_FILE"
+          printf '\nBuilt from commit `%s`. APK: `xyzterm-%s-arm64.apk` (arm64). F-Droid metadata: [fdroid/metadata/com.xyzterm.app.yml](fdroid/metadata/com.xyzterm.app.yml).\n' \
+            "${{ env.COMMIT_HASH }}" "${{ env.VERSION }}" >> "$NOTES_FILE"
           # shellcheck disable=SC2086
           gh release create "$TAG" \
-            "app/xyzterm-${{ env.VERSION }}-arm.apk" \
             "app/xyzterm-${{ env.VERSION }}-arm64.apk" \
             --title "xyzterm ${{ env.VERSION }}" \
             $PRERELEASE_FLAG \

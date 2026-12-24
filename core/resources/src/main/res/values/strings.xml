@@ -135,10 +135,6 @@
     <string name="uninstall_terminal">Uninstall terminal</string>
     <string name="restore_terminal">Restore terminal backup</string>
     <string name="terminal_backup">Terminal backup</string>
-<string name="seccomp_desc">Fix \"function not implemented\" error on some devices</string>
-    <string name="seccomp_unspecified">Unspecified</string>
-    <string name="seccomp_no_seccomp">No seccomp</string>
-    <string name="seccomp_seccomp">Seccomp</string>
 <string name="type">Type</string>
     <string name="name">Name</string>
 <string name="debug_options">Debug options</string>
@@ -284,7 +280,7 @@
     <string name="collapse">Collapse</string>
     <string name="no_logs">No logs available</string>
     <string name="pending">Pending</string>
-    <string name="check_proot">Check PRoot</string>
+    <string name="check_tawcroot">Check tawcroot</string>
     <string name="check_system_shell">Check system shell</string>
     <string name="check_storage_permissions">Check storage and permissions</string>
     <string name="check_linux">Check Debian Linux</string>

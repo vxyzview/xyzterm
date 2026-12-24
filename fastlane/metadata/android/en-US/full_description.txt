@@ -1,10 +1,10 @@
-xyzterm is a minimal, terminal-only Android app that runs a real proot-based
+xyzterm is a minimal, terminal-only Android app that runs a real tawcroot-based
 Debian Linux environment with a full terminal emulator. Tap the icon and you are
 in a shell — no code editor, no file manager, no git UI, no extensions.
 
 The Debian Linux rootfs is bundled inside the APK and verified and extracted
 locally on first launch: no runtime download, no root, no setup friction.
-Supports arm64 and armv7 (armeabi-v7a) devices.
+Supports arm64 (arm64-v8a) devices on Android 10+.
 
 Getting started
 1. Install xyzterm and open it.
@@ -12,7 +12,7 @@ Getting started
 3. Start typing. You are in a real Debian Linux shell.
 
 Features
-- Real Debian Linux, no root — proot userspace bundled per ABI (arm64, armv7)
+- Real Debian Linux, no root — tawcroot userspace bundled for arm64 (Android 10+)
 - Full terminal emulator — font, size, colors, cursor and extra-keys row
 - Multiple named sessions — add, rename, delete, switch; survive restarts
 - Terminal themes — AMOLED black and Material You dynamic color

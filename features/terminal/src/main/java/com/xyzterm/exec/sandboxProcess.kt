@@ -3,35 +3,28 @@ package com.xyzterm.exec
 import android.annotation.SuppressLint
 import android.util.Log
 import com.xyzterm.feature.FeatureRegistry
-import com.xyzterm.file.child
-import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.localBinDir
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.RootfsInstaller
 import com.xyzterm.utils.application
-import com.xyzterm.utils.getTempDir
 import java.io.File
 import java.io.IOException
 import java.io.OutputStreamWriter
-import kotlin.random.Random
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** App-lifetime scope that reaps per-spawn proot tmp dirs; replaces GlobalScope. */
-private val reaperScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 data class Binding(val outside: String, val inside: String? = null)
 
+/**
+ * Adds one tawcroot `-b SRC:DST` pair. tawcroot opens every bind source as a directory, so missing paths and
+ * non-directories are skipped instead of making the engine exit at startup.
+ */
 private fun MutableList<String>.bind(outside: String, inside: String? = null) {
-    if (File(outside).exists()) {
-        add("-b")
-        add("$outside${if (inside != null){":$inside"}else{""}}")
-    }
+    if (!File(outside).isDirectory) return
+    add("-b")
+    add("$outside:${inside ?: outside}")
 }
 
 fun List<Binding>.attachTo(list: MutableList<String>, excludeMounts: List<String> = listOf<String>()) {
@@ -69,7 +62,7 @@ private val sandboxProcessLock = Any()
 
 private fun buildSystemBindings(): List<Binding> {
     fun MutableList<Binding>.bind(outside: String, inside: String? = null) {
-        if (File(outside).exists()) {
+        if (File(outside).isDirectory) {
             add(Binding(outside, inside))
         }
     }
@@ -78,7 +71,7 @@ private fun buildSystemBindings(): List<Binding> {
 
     with(list) {
         bind(sandboxHomeDir().absolutePath, "/home")
-        // One storage entry in the guest, as the old proot: /sdcard. /storage
+        // One storage entry in the guest: /sdcard. /storage
         // exposed every volume and a second route to the same files.
         bind("/sdcard")
         // Sandbox mode deliberately does not expose raw /data: the guest reaches
@@ -93,25 +86,22 @@ private fun buildSystemBindings(): List<Binding> {
         bind("/proc")
         bind("/system")
         bind("/sys")
-        bind("/dev/urandom", "/dev/random")
         bind("/system_ext")
         bind("/product")
         bind("/odm")
         bind("/apex")
         bind("/vendor")
-        bind("/linkerconfig/ld.config.txt")
-        bind("/linkerconfig/com.android.art/ld.config.txt")
-        bind("/plat_property_contexts", "/property_contexts")
-        bind("${getTempDir().absolutePath}", "/dev/shm")
+        // File binds (the individual /linkerconfig/*.txt files, /property_contexts)
+        // are not supported by tawcroot: every bind source must be a directory.
+        // Binding the whole /linkerconfig directory keeps the files reachable.
+        bind("/linkerconfig")
     }
     return list.toList()
 }
 
 /**
- * Guest directory targets of [getDefaultBindings]: the Rust proot has no glue to create a missing bind target, so they
- * must exist in the rootfs before a spawn. File bindings are left out on purpose - their parents come with these
- * directories. /data is always healed: in sandbox mode it is never bound, so the directory stays empty and exposes
- * nothing.
+ * Guest directory targets of [getDefaultBindings]. tawcroot's bind destinations do not need to exist in the rootfs,
+ * but creating them keeps the guest tree browsable on the host and matches what the guest expects to find.
  */
 internal fun guestDirectoryMounts(): List<String> =
     listOf(
@@ -126,6 +116,7 @@ internal fun guestDirectoryMounts(): List<String> =
         "/odm",
         "/apex",
         "/data",
+        "/linkerconfig",
     )
 
 fun getDefaultBindings(): List<Binding> {
@@ -144,6 +135,49 @@ fun getDefaultBindings(): List<Binding> {
     return list
 }
 
+/**
+ * Maps a guest working directory to its host directory: a bind destination resolves to the bind's source, anything
+ * else to the rootfs tree. Falls back to the rootfs root when the path does not exist or would escape the tree.
+ */
+internal fun guestDirectoryOnHost(
+    root: File,
+    guestPath: String?,
+    bindings: List<Binding>,
+): File {
+    if (guestPath == null || !guestPath.startsWith("/")) return root
+    val guest = guestPath.trimEnd('/').ifEmpty { "/" }
+    val mount =
+        bindings
+            .map { binding ->
+                (binding.inside ?: binding.outside).trimEnd('/').ifEmpty { "/" } to binding.outside
+            }
+            .filter { (target, _) -> target == "/" || guest == target || guest.startsWith("$target/") }
+            .maxByOrNull { (target, _) -> target.length }
+    val base: File
+    val candidate: File
+    if (mount != null) {
+        val (target, source) = mount
+        val suffix =
+            if (target == "/") {
+                guest.trimStart('/')
+            } else {
+                guest.removePrefix(target).trimStart('/')
+            }
+        base = File(source)
+        candidate = if (suffix.isEmpty()) base else File(base, suffix)
+    } else {
+        base = root
+        candidate = File(root, guest.trimStart('/'))
+    }
+    val baseCanonical = runCatching { base.canonicalFile }.getOrNull() ?: return root
+    val candidateCanonical = runCatching { candidate.canonicalFile }.getOrNull() ?: return root
+    if (!candidateCanonical.isDirectory) return root
+    if (candidateCanonical != baseCanonical && !candidateCanonical.path.startsWith("${baseCanonical.path}/")) {
+        return root
+    }
+    return candidateCanonical
+}
+
 suspend fun sandboxProcess(
     excludeMounts: List<String> = listOf(),
     root: File = sandboxDir(),
@@ -156,37 +190,26 @@ suspend fun sandboxProcess(
         // Heal the guest config (tmp mode, stale DNS) before every spawn, not only on install.
         RootfsInstaller.ensureContainerConfig(root)
 
-        val randomInt = Random.nextInt()
-        val tmpDir = getTempDir().child("$randomInt-sandbox")
-        // ponytail: exists()+mkdirs() is a TOCTOU; mkdirs() on its own returns
-        // true if the dir already existed or was created, false only on real failure.
-        if (!tmpDir.mkdirs()) {
-            throw IOException("failed to create proot tmp dir: ${tmpDir.absolutePath}")
-        }
+        val bindings = getDefaultBindings()
 
-        val linker = if (File("/system/bin/linker64").exists()) "/system/bin/linker64" else "/system/bin/linker"
-
+        // tawcroot argv: [-s] -r ROOTFS [-b SRC:DST[:ro]]... -- CMD [ARGS...]
+        // -s makes tawcroot a session leader; fake root, hardlink emulation,
+        // /dev/shm and SysV IPC are built in.
         val args =
             mutableListOf<String>().apply {
-                add("${application!!.applicationInfo.nativeLibraryDir}/libproot.so")
-                add("--kill-on-exit")
-
-                if (workingDir != null) {
-                    add("-w")
-                    add(workingDir)
-                }
-
-                getDefaultBindings().attachTo(this, excludeMounts)
-
-                bind(tmpDir.absolutePath)
-
-                add("-0")
-                add("--link2symlink")
-                add("--sysvipc")
-                add("-L")
-
+                add("${application!!.applicationInfo.nativeLibraryDir}/libtawcroot.so")
+                add("-s")
                 add("-r")
                 add(root.absolutePath)
+                bindings.attachTo(this, excludeMounts)
+                add("--")
+                // tawcroot execs CMD directly without a PATH lookup. The guest
+                // shell resolves a bare name against the guest PATH and `exec`
+                // replaces itself, so argv and the exit status are the command's own.
+                add("/bin/sh")
+                add("-c")
+                add("exec \"\$@\"")
+                add("sh")
                 addAll(command)
             }
 
@@ -194,10 +217,13 @@ suspend fun sandboxProcess(
             Log.i("SANDBOX", args.toList().toString())
         }
 
-        val processBuilder = ProcessBuilder(linker, *args.toTypedArray())
+        val processBuilder = ProcessBuilder(args)
+        // tawcroot has no -w flag: the host cwd inside the rootfs/bind is what
+        // the guest sees as its initial working directory.
+        processBuilder.directory(guestDirectoryOnHost(root, workingDir, bindings))
 
         processBuilder.environment().let { env ->
-            env.putAll(SandboxEnv.build(application!!, tmpDir.absolutePath))
+            env.putAll(SandboxEnv.build(application!!))
 
             env["WKDIR"] = workingDir.orEmpty()
 
@@ -205,25 +231,7 @@ suspend fun sandboxProcess(
                 "/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/sbin:${localBinDir()}:${System.getenv("PATH")}"
         }
 
-        val process =
-            try {
-                processBuilder.start()
-            } catch (e: Exception) {
-                // No process will reap the tmp dir: remove it here.
-                tmpDir.deleteSafely()
-                throw e
-            }
-
-        // The per-invocation PROOT_TMP_DIR binding is never reused; reap it once
-        // the process is gone instead of leaking one temp dir per spawn.
-        reaperScope.launch {
-            try {
-                process.waitFor()
-            } catch (e: Exception) {}
-            tmpDir.deleteSafely()
-        }
-
-        return@withContext process
+        processBuilder.start()
     }
 
 @SuppressLint("SdCardPath")

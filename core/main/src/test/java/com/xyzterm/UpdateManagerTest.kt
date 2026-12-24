@@ -15,17 +15,8 @@ class UpdateManagerTest {
     }
 
     @Test
-    fun armv7_devices_download_the_arm_asset() {
-        assertEquals(
-            "xyzterm-1.0.0-arm.apk",
-            updateApkName("1.0.0", arrayOf("armeabi-v7a")),
-        )
-    }
-
-    @Test
-    fun the_most_preferred_abi_wins() {
-        // SUPPORTED_ABIS is ordered: the first entry is the one the device prefers.
-        assertEquals("xyzterm-1.0.0-arm.apk", updateApkName("1.0.0", arrayOf("armeabi-v7a", "arm64-v8a")))
+    fun armv7_devices_download_nothing() {
+        assertEquals(null, updateApkName("1.0.0", arrayOf("armeabi-v7a")))
     }
 
     @Test

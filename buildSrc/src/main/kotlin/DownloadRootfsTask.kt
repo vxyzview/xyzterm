@@ -8,7 +8,6 @@ import java.nio.file.FileVisitResult
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermission
 import java.nio.file.attribute.PosixFilePermissions
-import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.gradle.api.DefaultTask
@@ -31,9 +30,9 @@ private val TRIMMABLE =
     )
 
 /**
- * Builds a vanilla Debian base rootfs per ABI with the official `debootstrap` tool, fetched from the official
- * Debian mirror, and ships the extracted tree as a zip + manifest so the app never runs tar or proot on first
- * launch.
+ * Builds a vanilla Debian base rootfs for the shipped ABI with the official `debootstrap` tool, fetched from the
+ * official Debian mirror, and ships the extracted tree as a zip + manifest so the app never runs tar or the
+ * sandbox engine on first launch.
  *
  * The suite is a floating alias (`stable`), so every build gets the latest Debian stable. The only extra package is
  * Debian's `starship`, the default shell prompt. *
@@ -53,17 +52,10 @@ abstract class DownloadRootfsTask : DefaultTask() {
 
     @get:Internal abstract val stagingDir: DirectoryProperty
 
-    @get:OutputDirectory abstract val armAssetsDir: DirectoryProperty
-
     @get:OutputDirectory abstract val arm64AssetsDir: DirectoryProperty
 
     @TaskAction
     fun download() {
-        val dirs =
-            mapOf(
-                "arm" to armAssetsDir.get().asFile,
-                "arm64" to arm64AssetsDir.get().asFile,
-            )
         val suite = debianSuite.get()
         val mirror = debianMirror.get().trimEnd('/')
         val workDir = stagingDir.get().asFile
@@ -73,33 +65,17 @@ abstract class DownloadRootfsTask : DefaultTask() {
         val verifyGpg = hasGpgv()
         val sudo = needsSudo()
 
-        // The ABIs are independent bootstraps and this task dominates
-        // build time, so run them in parallel and propagate the first failure.
-        val failure = AtomicReference<Throwable?>(null)
-        val threads =
-            mapOf("arm" to "armhf", "arm64" to "arm64")
-                .map { (abi, debianArch) ->
-                    Thread {
-                            try {
-                                buildAbi(
-                                    abi,
-                                    debianArch,
-                                    debootstrap,
-                                    verifyGpg,
-                                    sudo,
-                                    suite,
-                                    mirror,
-                                    workDir,
-                                    dirs.getValue(abi),
-                                )
-                            } catch (t: Throwable) {
-                                failure.compareAndSet(null, t)
-                            }
-                        }
-                        .apply { start() }
-                }
-        threads.forEach { it.join() }
-        failure.get()?.let { throw it }
+        buildAbi(
+            "arm64",
+            "arm64",
+            debootstrap,
+            verifyGpg,
+            sudo,
+            suite,
+            mirror,
+            workDir,
+            arm64AssetsDir.get().asFile,
+        )
     }
 
     private fun buildAbi(
@@ -124,7 +100,7 @@ abstract class DownloadRootfsTask : DefaultTask() {
                 addAll(listOf("env", "DEBOOTSTRAP_DIR=${debootstrap.second.absolutePath}"))
                 // minbase: only required packages plus apt. The default variant also
                 // ships "important" ones (systemd, udev, iproute2, cron, ...) that do
-                // nothing inside proot and cost ~46 MiB per ABI.
+                // nothing inside the sandbox and cost ~46 MiB per ABI.
                 // Included on top: starship (the prompt), ca-certificates (apt over
                 // HTTPS; standard priority, so no variant ships it) and nano ($EDITOR).
                 addAll(

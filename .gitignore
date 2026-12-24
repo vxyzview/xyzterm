@@ -52,24 +52,9 @@ signing.properties
 
 # Rootfs tarballs are downloaded by the build, never committed
 
-app/src/arm/assets/terminal/rootfs-arm.zip
-app/src/arm/assets/terminal/rootfs-arm.tsv
-app/src/arm/assets/terminal/rootfs-arm.zip.part
-
 app/src/arm64/assets/terminal/rootfs-arm64.zip
 app/src/arm64/assets/terminal/rootfs-arm64.tsv
 app/src/arm64/assets/terminal/rootfs-arm64.zip.part
 
-# Rust proot port build output
-/features/terminal/rust/target/
-
-# rust-anything gate evidence and audit logs (per crate, generated)
-features/terminal/proot/rust/*/.rust-anything/
-
-# Agent-generated port notes (kept on disk, never committed)
-features/terminal/proot/rust/*.md
-features/terminal/proot/plan.md
-
-# The app replay report is generated evidence, not source
-features/terminal/proot/rust/app-cases/replay-report.md
-features/terminal/proot/rust/audit.jsonl
+# tawcroot engine build output
+/features/terminal/tawcroot/engine/build/

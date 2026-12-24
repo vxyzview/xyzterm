@@ -2,7 +2,7 @@
 
 ## Scope
 
-xyzterm is deliberately minimal: a terminal running a proot Debian Linux environment, and nothing else.
+xyzterm is deliberately minimal: a terminal running a tawcroot Debian Linux environment, and nothing else.
 Features that add editors, file managers, or extension marketplaces are out of scope — see the
 [README](/README.md) for the project's design goals.
 
@@ -11,30 +11,20 @@ Features that add editors, file managers, or extension marketplaces are out of s
 Please build the project and test your changes before contributing. You can find further information
 in the [build instructions](/README.md).
 
-## The proot engine (Rust)
+## The tawcroot engine
 
-The sandbox engine under `features/terminal/proot/rust` is plain Rust, split into
-small crates (one per subsystem), each with its own test suite:
-
-```bash
-cd features/terminal/proot/rust/<crate>
-cargo test
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-```
-
-The front door is `rust/app`; its tests launch real guests:
+The sandbox engine is vendored from [wmww/tawc](https://github.com/wmww/tawc) under
+`features/terminal/tawcroot/engine/tawcroot` (`src/`, `include/`, `Makefile`). It is a
+freestanding C program built with the NDK's clang; only the production target is used.
 
 ```bash
-cd features/terminal/proot/rust/app
-cargo test
+# Build the vendored engine exactly as the Android build does (needs the NDK)
+features/terminal/tawcroot/engine/android-build.sh "$ANDROID_NDK_HOME" /tmp/jniLibs
 ```
 
-The CLI is also replayed against recorded invocations, from `features/terminal/proot`:
-
-```bash
-rust-anything app replay . --build rust/app/target/debug/proot
-```
+`features/terminal/tawcroot/build.gradle.kts` wires that script into Gradle and stages
+`arm64-v8a/libtawcroot.so`. tawcroot only supports aarch64 and x86_64 (the app ships
+aarch64). `engine/README.md` records the upstream commit and license.
 
 ## Source code formatting
 

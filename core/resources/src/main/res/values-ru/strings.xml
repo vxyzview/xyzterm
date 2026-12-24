@@ -85,7 +85,6 @@
     <string name="uninstall_terminal_warning">Полностью удалить Debian? Это действие невозможно отменить.</string>
     <string name="uninstall">Удалить</string>
     <string name="uninstall_terminal">Удалить терминал</string>
-<string name="seccomp_desc">Исправит ошибку «функция не реализована» на некоторых устройствах</string>
 <string name="type">Тип</string>
     <string name="name">Имя</string>
 <string name="debug_options">Отладка</string>
@@ -215,7 +214,6 @@
     <string name="see_termux_extra_keys">Терминал использует формат дополнительных ключей Termux</string>
     <string name="scrollback_buffer">Размер буфера прокрутки</string>
     <string name="scrollback_buffer_desc">Количество строк, которые терминал хранит в памяти в качестве истории</string>
-<string name="seccomp_unspecified">Не указано</string>
 <string name="confirm_exit_dialog">Подтвердить закрытие диалога</string>
     <string name="confirm_exit_dialog_desc">Показывать подтверждающий диалог перед закрытием приложения</string>
 <string name="invalid_terminal_extra_keys">Не корректный формат клавиш для терминала. Загружены клавиши по умолчанию.</string>
@@ -225,14 +223,12 @@
     <string name="terminal_health_desc">Запустите диагностику для нахождения проблем в среде терминала</string>
     <string name="no_logs">Логи недоступны</string>
     <string name="pending">В ожидании</string>
-    <string name="check_proot">Проверьте PRoot</string>
+    <string name="check_tawcroot">Проверьте tawcroot</string>
     <string name="check_system_shell">Проверка системного shell</string>
     <string name="check_storage_permissions">Проверка хранилища и разрешений</string>
     <string name="check_linux">Проверка Debian</string>
     <string name="check_network_access">Проверка доступности сети</string>
     <string name="check_abnormalities">Проверьте наличие отклонений от нормы</string>
-<string name="seccomp_no_seccomp">Seccomp не доступен</string>
-    <string name="seccomp_seccomp">Seccomp</string>
     <string name="setup_step">Шаг %1$d из 3</string>
     <string name="setup_terms">Условия</string>
     <string name="setup_permissions">Разрешения</string>

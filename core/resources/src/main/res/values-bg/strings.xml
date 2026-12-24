@@ -85,7 +85,6 @@
 <string name="uninstall_terminal_warning">Да деинсталирате Debian за постоянно? Това действие не може да бъде отменено.</string>
     <string name="uninstall">Деинсталиране</string>
     <string name="uninstall_terminal">Деинсталиране на терминал</string>
-<string name="seccomp_desc">Поправка на грешката \"функция не е внедрена\" на някои устройства</string>
 <string name="type">Тип</string>
     <string name="name">Име</string>
 <string name="debug_options">Опции за отстраняване на грешки</string>

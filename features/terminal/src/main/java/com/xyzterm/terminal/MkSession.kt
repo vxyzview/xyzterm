@@ -7,34 +7,15 @@ import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.xyzterm.exec.SandboxEnv
 import com.xyzterm.exec.pendingCommand
-import com.xyzterm.file.child
-import com.xyzterm.file.childSafe
-import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.settings.Settings
-import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object MkSession {
-
-    /** Sanitize a session id for use as a directory name; fallback instead of throwing. */
-    internal fun nameSafe(id: String): String {
-        val clean = id.replace(Regex("[^A-Za-z0-9_.-]"), "_")
-        val base =
-            when {
-                clean.isEmpty() || clean == "." || clean == ".." -> "session"
-                else -> clean
-            }
-        // Suffix by the raw id so distinct ids that sanitize identically
-        // (e.g. "a/b" vs "a_b") never share — and delete — each other's tmp dir.
-        // clean is ASCII, so the char cap is also a byte cap: the result must stay a valid
-        // file name (255 bytes) even for a 255-byte cwd-derived id.
-        return "${base.take(200)}_${id.hashCode().toUInt().toString(36)}"
-    }
 
     /** POSIX single-quoted words, joined for one `sh -c` string. */
     internal fun sandboxCommandLine(vararg parts: String): String =
@@ -97,20 +78,7 @@ object MkSession {
         val command = if (consumePendingCommand && pendingCommand?.id == sessionId) pendingCommand else null
         val workingDir = cwd ?: getPwd(context, command?.workingDir)
 
-        val tmpDir = localDir().child("tmp").childSafe(nameSafe(sessionId))
-
-        if (tmpDir.exists()) {
-            // deleteSafely: proot/link2symlink leave links in here.
-            tmpDir.deleteSafely()
-        }
-
-        // Ignoring a failure here leaves PROOT_TMP_DIR pointing at a missing dir and every
-        // execve in the session fails; surface it instead.
-        if (!tmpDir.exists() && !tmpDir.mkdirs()) {
-            throw IOException("failed to create session tmp dir: ${tmpDir.absolutePath}")
-        }
-
-        val envMap = SandboxEnv.build(context, tmpDir.absolutePath)
+        val envMap = SandboxEnv.build(context)
         envMap["WKDIR"] = workingDir
         envMap["PATH"] = "${System.getenv("PATH")}:${localBinDir(context).absolutePath}"
 
@@ -118,7 +86,7 @@ object MkSession {
 
         command?.env?.let { env.addAll(it) }
 
-        // Same invariant as one-shot sandbox commands, before the session's proot starts.
+        // Same invariant as one-shot sandbox commands, before the session's tawcroot starts.
         RootfsInstaller.ensureContainerConfig(sandboxDir())
         setupTerminalFiles()
 

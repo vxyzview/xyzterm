@@ -128,7 +128,6 @@
 <string name="manage_terminal_font">Змінити шрифт терміналу</string>
     <string name="confirm_exit_dialog">Підтверджувати вихід</string>
     <string name="confirm_exit_dialog_desc">Просити підтвердження перед закриттям застосунка</string>
-<string name="seccomp_desc">Виправити помилку \"функцію не реалізовано\" на деяких пристроях</string>
 <string name="force_crash_desc">Викинути програмний виняток</string>
     <string name="anr_watchdog">Моніторинг зависань</string>
     <string name="anr_watchdog_desc">Завершити роботу xyzterm, якщо він не відповідає понад 5 секунд</string>
@@ -150,9 +149,6 @@
 <string name="view_repo">Переглянути репозиторій</string>
 <string name="data_loss_risk">Ризик втрати даних</string>
 <string name="drawer">Бічна панель</string>
-<string name="seccomp_unspecified">Не вказано</string>
-    <string name="seccomp_no_seccomp">Вимкнути seccomp</string>
-    <string name="seccomp_seccomp">Увімкнути seccomp</string>
     <string name="advanced">Просунуті функції</string>
     <string name="enable_logcat">Увімкнути logcat</string>
     <string name="failsafe_mode_desc">Запустити термінал у режимі обслуговування</string>
@@ -193,7 +189,7 @@
 <string name="pending">Очікування</string>
 <string name="none_set">Нічого не встановлено</string>
 <string name="check_abnormalities">Перевірка на ненормальності</string>
-    <string name="check_proot">Перевірка PRoot</string>
+    <string name="check_tawcroot">Перевірка tawcroot</string>
     <string name="check_linux">Перевірка Debian</string>
 <string name="cursor_style">Вигляд курсора</string>
 <string name="check_network_access">Перевірити доступ до мережі</string>

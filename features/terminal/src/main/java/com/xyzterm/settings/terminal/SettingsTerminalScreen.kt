@@ -35,6 +35,7 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.SessionService
 import com.xyzterm.terminal.resetTerminalFiles
+import com.xyzterm.terminal.tawcrootStoreDir
 import com.xyzterm.terminal.terminalView
 import com.xyzterm.utils.LoadingPopup
 import com.xyzterm.utils.dialogRes
@@ -108,18 +109,6 @@ fun TerminalAdvancedSettings(navController: NavController) {
                 description = stringResource(strings.failsafe_mode_desc),
                 default = !Settings.sandbox,
                 sideEffect = { Settings.sandbox = !it },
-            )
-
-            PreferenceList(
-                label = "SECCOMP",
-                description = stringResource(strings.seccomp_desc),
-                items =
-                    listOf(
-                        "unspecified" to stringResource(strings.seccomp_unspecified),
-                        "no" to stringResource(strings.seccomp_no_seccomp),
-                    ),
-                selectedItem = Settings.seccomp_mode,
-                onItemSelected = { Settings.seccomp_mode = it },
             )
 
             PreferenceList(
@@ -273,6 +262,7 @@ fun TerminalDataSettings(navController: NavController) {
                                     localBinDir().deleteSafely()
                                     localLibDir().deleteSafely()
                                     sandboxDir().deleteSafely()
+                                    tawcrootStoreDir(sandboxDir()).deleteSafely()
                                     localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").delete()
                                 } catch (e: Exception) {}
                                 resetTerminalFiles()

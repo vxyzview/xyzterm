@@ -1,4 +1,0 @@
-{"scenario": "unset", "value": null, "ok": "/tmp"}
-{"scenario": "dir", "value": "/home/xyzterm", "ok": "/home/xyzterm"}
-{"scenario": "missing", "value": "/nonexistent-dir-xyz", "ok": "/nonexistent-dir-xyz"}
-{"scenario": "empty", "value": "", "ok": ""}

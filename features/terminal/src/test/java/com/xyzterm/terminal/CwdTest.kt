@@ -18,7 +18,7 @@ class CwdTest {
             cwd(
                 start = 10,
                 children = mapOf(10 to listOf(20), 20 to listOf(30)),
-                cwds = mapOf(10 to "/proot", 20 to "/guest", 30 to "/guest/root"),
+                cwds = mapOf(10 to "/engine", 20 to "/guest", 30 to "/guest/root"),
             ),
         )
     }
@@ -31,7 +31,7 @@ class CwdTest {
             cwd(
                 start = 10,
                 children = mapOf(10 to listOf(20), 20 to listOf(30, 31)),
-                cwds = mapOf(10 to "/proot", 20 to "/guest", 30 to "/a", 31 to "/b"),
+                cwds = mapOf(10 to "/engine", 20 to "/guest", 30 to "/a", 31 to "/b"),
             ),
         )
     }

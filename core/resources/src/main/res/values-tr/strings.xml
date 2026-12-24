@@ -85,7 +85,6 @@
 <string name="uninstall_terminal_warning">Debian kalıcı olarak kaldırılsın mı? Bu işlem geri alınamaz.</string>
     <string name="uninstall">Kaldır</string>
     <string name="uninstall_terminal">Terminali kaldır</string>
-<string name="seccomp_desc">Bazı cihazlarda görülen \"function not implemented\" hatasını düzeltir</string>
 <string name="type">Tür</string>
     <string name="name">İsim</string>
 <string name="debug_options">Hata ayıklama seçenekleri</string>
@@ -216,15 +215,12 @@
     <string name="terminal_health_desc">Terminal ortamındaki sorunları belirlemek için tanılama çalıştırın</string>
     <string name="no_logs">Kayıt yok</string>
     <string name="pending">Beklemede</string>
-    <string name="check_proot">PRoot\'u kontrol et</string>
+    <string name="check_tawcroot">tawcroot\'u kontrol et</string>
     <string name="check_system_shell">Sistem kabuğunu kontrol et</string>
     <string name="check_storage_permissions">Depolama ve izinleri kontrol et</string>
     <string name="check_linux">Debian\'yu kontrol et</string>
     <string name="check_network_access">Ağ erişimini kontrol et</string>
     <string name="check_abnormalities">Anormallikleri kontrol et</string>
-<string name="seccomp_unspecified">Belirtilmemiş</string>
-    <string name="seccomp_no_seccomp">Seccomp yok</string>
-    <string name="seccomp_seccomp">Güvenli Hesaplama Modu</string>
 <string name="enable_logcat">Logcat\'i Etkinleştir</string>
     <string name="enable_logcat_desc">Logcat\'i çalıştır ve günlükleri günlükler ekranında yazdır</string>
     <string name="logcat_running">Logcat çalışıyor</string>

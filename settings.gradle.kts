@@ -26,4 +26,4 @@ include(":macrobenchmark")
 
 include(":features:terminal")
 
-include(":features:terminal:proot")
+include(":features:terminal:tawcroot")

@@ -57,9 +57,6 @@ object Settings {
     var wake_lock_active by CachedPreference("wake_lock_active", false, commitImmediately = true)
     var donated by CachedPreference("donated", false)
     var sandbox by CachedPreference("sandbox", true)
-    // "unspecified" leaves seccomp to proot: it uses the fast path when the
-    // kernel supports it. "no" sets PROOT_NO_SECCOMP=1.
-    var seccomp_mode by CachedPreference("seccomp_mode", "unspecified")
     var ssh_profiles by CachedPreference("ssh_profiles", "[]")
     var bell_vibration by CachedPreference("bell_vibration", true)
     var custom_bindings by CachedPreference("custom_bindings", "[]")

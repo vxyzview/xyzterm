@@ -11,7 +11,7 @@ object ShellUtils {
         withContext(Dispatchers.IO) { drain(sandboxProcess(command = command.toList()), timeoutSeconds) }
 
     // ponytail: concurrent stdout/stderr drain; each reader .join() is bounded to the
-    // same timeout as waitFor() so a proot grandchild keeping a pipe fd open past
+    // same timeout as waitFor() so a sandbox grandchild keeping a pipe fd open past
     // destroyForcibly() can't hang the reader thread past the timeout you asked for.
     // Appends are synchronized: join(timeout) can expire with a reader thread still
     // appending, and StringBuilder.toString() racing an append is a torn/crashing read.

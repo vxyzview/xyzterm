@@ -151,7 +151,6 @@
 <string name="timeout">Đã hủy tải xuống do hết thời gian chờ. Vui lòng đảm bảo kết nối internet của bạn ổn định</string>
     <string name="acquire_wakelock">Giữ cho thiết bị không chuyển sang trạng thái ngủ</string>
     <string name="release_wakelock">Cho phép thiết bị chuyển sang trạng thái ngủ</string>
-<string name="seccomp_desc">Sửa lỗi \"function not implemented\" trên một số thiết bị</string>
 <string name="force_crash">Buộc dừng ứng dụng</string>
     <string name="force_crash_desc">Ném ra một ngoại lệ runtime</string>
     <string name="strict_mode">Chế độ nghiêm ngặt</string>

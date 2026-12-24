@@ -51,7 +51,7 @@ class ContainerConfigTest {
         val root = tempRoot()
         try {
             // A restore replaces the sandbox with an archive that excludes the bound host dirs;
-            // without these the Rust proot silently drops the bindings.
+            // without these tawcroot has no guest directory to bind the host tree into.
             RootfsInstaller.ensureContainerConfig(root)
             assertTrue(File(root, "dev").isDirectory)
             assertTrue(File(root, "proc").isDirectory)

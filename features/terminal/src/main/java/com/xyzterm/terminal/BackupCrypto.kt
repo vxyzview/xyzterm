@@ -88,7 +88,7 @@ internal object BackupCrypto {
         return SecretKeySpec(raw, "AES")
     }
 
-    /** InputStream.readNBytes is API 33+; this stays compatible with minSdk 26. */
+    /** InputStream.readNBytes is API 33+; this stays compatible with minSdk 29. */
     private fun readExact(input: InputStream, count: Int): ByteArray? {
         val buffer = ByteArray(count)
         var offset = 0

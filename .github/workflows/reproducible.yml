@@ -76,7 +76,7 @@ jobs:
           # Accept licenses using the new sdkmanager
           yes | /usr/local/lib/android/sdk/cmdline-tools/20.0/bin/sdkmanager --sdk_root=/usr/local/lib/android/sdk --licenses
           
-          # Install the dynamically detected ndk version (Rust links with it)
+          # Install the dynamically detected ndk version (tawcroot is built with it)
           echo "Installing NDK version: $NDK_VERSION"
           /usr/local/lib/android/sdk/cmdline-tools/20.0/bin/sdkmanager --sdk_root=/usr/local/lib/android/sdk \
             "ndk;$NDK_VERSION"
@@ -187,9 +187,6 @@ jobs:
           sudo chmod +x /usr/local/bin/apkdiff
 
 
-
-      - name: Set up Rust
-        run: rustup target add aarch64-linux-android armv7-linux-androideabi
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

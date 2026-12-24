@@ -1,4 +1,4 @@
-xyzterm — a proot Linux shell in your pocket
+xyzterm — a tawcroot Linux shell in your pocket
 Copyright (C) 2026 vxyzview
 
 This program is free software: you can redistribute it and/or modify it under
@@ -15,3 +15,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 Portions of this software are inherited from the Xed-Editor project
 (https://github.com/Xed-Editor/Xed-Editor), also licensed GPL-3.0-or-later.
+
+The sandbox engine includes tawcroot, Copyright (c) 2026 Sophie Winter,
+licensed under the MIT License. The full license text is in
+features/terminal/tawcroot/engine/LICENSE.MIT.

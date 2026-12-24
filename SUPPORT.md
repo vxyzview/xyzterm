@@ -12,14 +12,14 @@
 
 | What | Where |
 | --- | --- |
-| A bug in the app or the proot engine | [Open an issue](https://github.com/vxyzview/xyzterm/issues/new/choose) - the bug template asks for the version, the device and the steps |
+| A bug in the app or the tawcroot engine | [Open an issue](https://github.com/vxyzview/xyzterm/issues/new/choose) - the bug template asks for the version, the device and the steps |
 | A feature you miss | The feature-request template in the same place |
 | A security problem | [Privately](SECURITY.md), never a public issue |
 | A question about the bundled Debian system | The shell's own `man` pages, or Debian's docs - xyzterm ships Debian as it is |
 
 ## What to include
 
-- The xyzterm version (Settings → About) and the ABI (`arm64` or `arm`).
+- The xyzterm version (Settings → About) and the ABI (`arm64-v8a`).
 - The Android version and the device model.
 - What you ran and what happened - a command line, the output, and the
   smallest way to reproduce it.
@@ -28,7 +28,7 @@
 
 ## What is not supported
 
-- Installing on devices whose ABI has no APK (`arm64`, `arm` only).
+- Installing on devices without an arm64-v8a engine (`arm64-v8a` only, Android 10+).
 - Upgrading from an older build without uninstalling first - the versioning
   restarted at 1.0.0, so the `versionCode`s repeat.
 - Rooted-system-specific setups: xyzterm is designed to need no root.

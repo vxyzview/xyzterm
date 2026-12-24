@@ -89,7 +89,6 @@
     <string name="uninstall_terminal">Απεγκατάσταση τερματικού</string>
     <string name="restore_terminal">Επαναφορά αντιγράφου ασφαλείας τερματικού</string>
     <string name="terminal_backup">Αντίγραφο ασφαλείας τερματικού</string>
-<string name="seccomp_desc">Διόρθωση σφάλματος \"η λειτουργία δεν έχει υλοποιηθεί\" σε ορισμένες συσκευές</string>
 <string name="type">Τύπος</string>
     <string name="name">Όνομα</string>
 <string name="debug_options">Επιλογές εντοπισμού σφαλμάτων</string>

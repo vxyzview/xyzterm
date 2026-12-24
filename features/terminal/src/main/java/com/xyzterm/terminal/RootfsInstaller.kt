@@ -52,7 +52,7 @@ internal fun isSafeEntryPath(path: String): Boolean = !path.startsWith("/") && p
 
 /**
  * A link target is safe only if it stays inside the rootfs. Relative targets resolve from the link's own directory;
- * absolute targets are guest paths and resolve from the root (proot re-roots them on the guest side).
+ * absolute targets are guest paths and resolve from the root (tawcroot re-roots them on the guest side).
  */
 internal fun isSafeLinkTarget(linkPath: String, target: String): Boolean {
     val base = if (target.startsWith("/")) "" else File(linkPath).parent.orEmpty()
@@ -71,8 +71,8 @@ internal fun isSafeLinkTarget(linkPath: String, target: String): Boolean {
 }
 
 /**
- * Copies a rootfs that was already unpacked at build time. No tar, no proot, no ptrace overhead on the device — just
- * files, directories and symlinks.
+ * Copies a rootfs that was already unpacked at build time. No tar, no ptrace overhead on the device — just files,
+ * directories and symlinks.
  */
 object RootfsInstaller {
     fun isAvailable(context: Context, asset: RootfsAsset): Boolean {
@@ -119,6 +119,9 @@ object RootfsInstaller {
         // delete their targets. A marker means this tree was fully installed once: heal it in
         // place (the copy below overwrites every manifest file) instead of destroying apt state
         // and user config.
+        // The hardlink store is part of the install: stale tokens must not
+        // survive into a rootfs that is about to be written.
+        tawcrootStoreDir(root).deleteSafely()
         if (shouldReplaceRootfs(root, marker)) {
             if (root.exists()) root.deleteSafely()
         }
@@ -276,9 +279,9 @@ object RootfsInstaller {
     }
 
     /**
-     * proot's C creates the missing target of a binding inside the guest rootfs (`build_glue()`, path/glue.c); the Rust
-     * port does not implement it yet, so a binding whose target is absent from the rootfs is invisible to the guest. A
-     * Debian tree has no /sdcard, which hid the phone's storage from the shell.
+     * Guest directories that the app binds into the sandbox. tawcroot resolves bind destinations by name and does not
+     * require the directory to exist in the rootfs, but creating it keeps the host tree browsable and matches what
+     * the guest expects to find. A Debian tree has no /sdcard, which hid the phone's storage from the shell.
      */
     internal fun ensureBindMountPoints(root: File, mounts: List<String> = listOf("/sdcard")) {
         mounts.forEach { mount ->
@@ -315,7 +318,7 @@ object RootfsInstaller {
         }
     }
 
-    /** /tmp must stay a real 1777 directory: proot's temp files and package managers need it. */
+    /** /tmp must stay a real 1777 directory: package managers need it. */
     private fun ensureWritableTmp(root: File) {
         val tmp = root.child("tmp")
         // A guest-planted symlink must not redirect the chmod to its target on the host.
@@ -360,3 +363,6 @@ object RootfsInstaller {
             )
     }
 }
+
+/** tawcroot keeps its hardlink store next to the rootfs: `<rootfs>/../tawcroot`. */
+internal fun tawcrootStoreDir(root: File): File = File(root.parentFile ?: root, "tawcroot")

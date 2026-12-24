@@ -1,6 +1,6 @@
 #!/bin/bash
 # The build only runs debootstrap's first stage, so packages arrive unpacked and
-# there is no /etc/passwd. Finish the second stage here, once, inside proot.
+# there is no /etc/passwd. Finish the second stage here, once, inside the sandbox.
 export DEBIAN_FRONTEND=noninteractive
 MARK=/var/lib/dpkg/.xyz-configured
 LOG=/var/log/xyz-setup.log
@@ -18,13 +18,13 @@ echo "Finishing first-time Debian setup (runs once)..."
 [ -e /usr/bin/awk ] || ln -s mawk /usr/bin/awk
 
 # Some builds shipped maintainer scripts without the exec bit; debconf needs it.
-# One batched chmod instead of one exec per script: under proot every exec is
+# One batched chmod instead of one exec per script: every exec is
 # expensive and there are hundreds of them.
 find /var/lib/dpkg/info -maxdepth 1 -type f \
     \( -name '*.config' -o -name '*.preinst' -o -name '*.postinst' -o -name '*.prerm' -o -name '*.postrm' \) \
     -exec chmod +x {} +
 
-# proot cannot really drop privileges, so apt downloads as root.
+# the sandbox cannot really drop privileges, so apt downloads as root.
 mkdir -p /etc/apt/apt.conf.d /etc/tmpfiles.d
 echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99xyz-sandbox
 

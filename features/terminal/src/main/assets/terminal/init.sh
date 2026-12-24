@@ -27,7 +27,7 @@ fi
 
 # Follow the device timezone when the app exports one (Debian defaults to UTC).
 # Skip the `ln` exec when the link already points at the right zone: execs are
-# the expensive part under proot, and this runs on every session start.
+# the expensive part inside the sandbox, and this runs on every session start.
 if [ -n "${TZ:-}" ] && [ -e "/usr/share/zoneinfo/$TZ" ]; then
     current_tz=
     [ -r /etc/timezone ] && current_tz=$(< /etc/timezone)
@@ -61,7 +61,7 @@ fi
 # Prompt: xyz@localhost:<dir>> with the name in bold green, the directory in blue
 # and ">" green on success / red on failure - the same look as the bundled
 # starship config, drawn purely in bash. Starship is a multi-MB binary that
-# would run on every prompt; under proot that is the dominant per-command lag,
+# would run on every prompt; inside the sandbox that is the dominant per-command lag,
 # so it is only started when the user brings their own config
 # ($STARSHIP_CONFIG or ~/.config/starship.toml).
 if command -v starship >/dev/null 2>&1 &&
@@ -101,7 +101,7 @@ fi
 
 # Start in the requested directory, else in $HOME. An empty WKDIR (one-shot
 # commands pass none) must be tested for: `cd ""` succeeds without moving, which
-# used to leave the session in / (proot's -w /) instead of $HOME.
+# used to leave the session in / instead of $HOME.
 if [ -n "${WKDIR:-}" ] && [ -d "$WKDIR" ]; then
     cd "$WKDIR" || cd "$HOME"
 else

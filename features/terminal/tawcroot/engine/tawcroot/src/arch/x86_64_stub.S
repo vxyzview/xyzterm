@@ -1,0 +1,159 @@
+/* x86_64 raw syscall stub + program entry.
+ *
+ * The exported symbols and what each one is for:
+ *   tawcroot_raw_syscall      — C-callable wrapper. Shifts SysV args into
+ *                                kernel syscall registers and issues syscall.
+ *   tawcroot_raw_syscall_insn — label sitting EXACTLY on the syscall
+ *                                instruction. Kept symbolic so tests can
+ *                                sanity-check ranges.
+ *   tawcroot_raw_syscall_ret  — label immediately AFTER the syscall. This
+ *                                is what the kernel reports as
+ *                                seccomp_data.instruction_pointer, so the
+ *                                filter's IP allowlist matches against it
+ *                                (low and high 32 bits separately —
+ *                                cBPF is 32-bit, see notes/tawcroot/seccomp-filter.md).
+ *   tawcroot_raw_syscall_off_stack — same syscall site with SP moved
+ *                                off the current (alt)stack, optionally
+ *                                zeroing a byte on the way; see
+ *                                raw_sys.h.
+ *   _start                    — kernel-direct entry. Sets up argc/argv
+ *                                from the initial stack and tail-calls
+ *                                tawcroot_main. No bionic init runs.
+ *
+ * SysV AMD64 ABI args:  rdi rsi rdx rcx r8  r9  + stack
+ * Linux x86_64 syscall: rax rdi rsi rdx r10 r8  r9
+ *                        ↑   ↑   ↑   ↑   ↑   ↑   ↑
+ *                       nr   a   b   c   d   e   f
+ *
+ * tawcroot_raw_syscall(nr, a, b, c, d, e, f) — f is on the stack at 8(%rsp)
+ * because the call's return address is at (%rsp).
+ *
+ * The shift order is chosen so we never clobber a source before its read.
+ */
+
+#include "handoff_nr.h"
+
+	.text
+
+	.global tawcroot_raw_syscall
+	.hidden tawcroot_raw_syscall
+	.type   tawcroot_raw_syscall, @function
+tawcroot_raw_syscall:
+	mov     %rdi, %rax           /* nr  -> rax  (rdi now free)            */
+	mov     %rsi, %rdi           /* a   -> rdi  (rsi now free)            */
+	mov     %rdx, %rsi           /* b   -> rsi  (rdx now free)            */
+	mov     %rcx, %rdx           /* c   -> rdx  (rcx now free, syscall    */
+	                             /*              would clobber it anyway) */
+	mov     %r8,  %r10           /* d   -> r10  (r8 now free)             */
+	mov     %r9,  %r8            /* e   -> r8   (r9 now free)             */
+	mov     8(%rsp), %r9         /* f from caller's stack slot            */
+	.global tawcroot_raw_syscall_insn
+	.hidden tawcroot_raw_syscall_insn
+tawcroot_raw_syscall_insn:
+	syscall
+	.global tawcroot_raw_syscall_ret
+	.hidden tawcroot_raw_syscall_ret
+tawcroot_raw_syscall_ret:
+	ret
+	.size tawcroot_raw_syscall, .-tawcroot_raw_syscall
+
+	/* Handoff trampoline (include/resume.h). The handler points the
+	 * saved PC at tawcroot_handoff_insn with the call's number and
+	 * arguments in the syscall registers and SP below a save block,
+	 * then sigreturns: the call runs here, in guest context, with the
+	 * guest's mask, and the filter allows it by its IP
+	 * (tawcroot_handoff_ret, the second allowlisted address). Restarts
+	 * rewind onto the same instruction. The result then goes to rdi
+	 * and the marker (an unconditionally trapped number, from an IP
+	 * the filter does not allow) traps back into the handler, which
+	 * finishes the call and restores the guest's registers. */
+	.global tawcroot_handoff_insn
+	.hidden tawcroot_handoff_insn
+	.type   tawcroot_handoff_insn, @function
+tawcroot_handoff_insn:
+	syscall
+	.global tawcroot_handoff_ret
+	.hidden tawcroot_handoff_ret
+tawcroot_handoff_ret:
+	mov     %rax, %rdi
+	mov     $TAWC_HANDOFF_MARKER_NR, %eax
+	syscall
+	.global tawcroot_handoff_marker_ret
+	.hidden tawcroot_handoff_marker_ret
+tawcroot_handoff_marker_ret:
+	ud2
+	.size tawcroot_handoff_insn, .-tawcroot_handoff_insn
+
+	/* tawcroot_raw_syscall_off_stack(nr, a, b, release) — see
+	 * raw_sys.h. Reuses the stub's syscall instruction, so the
+	 * filter's single IP allowlist entry covers it. RSP points at a
+	 * .rodata slot holding the continuation, which the stub's `ret`
+	 * pops: the kernel sees an SP off any altstack and nothing is
+	 * written. The `push` is the last stack access, so a `release`
+	 * byte is zeroed after it. */
+	.global tawcroot_raw_syscall_off_stack
+	.hidden tawcroot_raw_syscall_off_stack
+	.type   tawcroot_raw_syscall_off_stack, @function
+tawcroot_raw_syscall_off_stack:
+	push    %rbx
+	mov     %rsp, %rbx
+	mov     %rdi, %rax
+	mov     %rsi, %rdi
+	mov     %rdx, %rsi
+	test    %rcx, %rcx
+	jz      1f
+	movb    $0, (%rcx)
+1:	lea     .Loff_stack_slot(%rip), %rsp
+	jmp     tawcroot_raw_syscall_insn
+.Loff_stack_back:
+	mov     %rbx, %rsp
+	pop     %rbx
+	ret
+	.size tawcroot_raw_syscall_off_stack, .-tawcroot_raw_syscall_off_stack
+
+	.section .rodata
+	.balign 8
+.Loff_stack_slot:
+	.quad   .Loff_stack_back
+	.text
+
+	/* _start receives the kernel's initial stack:
+	 *   [rsp+0]  argc
+	 *   [rsp+8]  argv[0]
+	 *   ...
+	 *   [...]    NULL terminator, then envp, auxv, strings.
+	 *
+	 * We pull argc/argv into rdi/rsi for tawcroot_main(int, char **)
+	 * and align the stack to 16 bytes before the call (SysV requires
+	 * 16-byte alignment at the call site). rbp is zeroed per ABI to
+	 * mark the bottom of the call stack.
+	 */
+	.global _start
+	.hidden _start
+	.type   _start, @function
+_start:
+	xor     %rbp, %rbp
+	mov     (%rsp), %rdi         /* argc                                  */
+	lea     8(%rsp), %rsi        /* argv                                  */
+	and     $-16, %rsp           /* align                                 */
+	call    tawcroot_main
+	/* tawcroot_main never returns; exit_group(0) if it does. */
+	mov     $231, %rax           /* SYS_exit_group                        */
+	xor     %rdi, %rdi
+	syscall
+	hlt
+	.size _start, .-_start
+
+	/* rt_sigaction(SA_RESTORER) trampoline, which x86_64 requires:
+	 * the handler returns here and rt_sigreturn pops the frame.
+	 * rt_sigreturn is never trapped, so it needn't use the stub. */
+	.global tawcroot_sigreturn_trampoline
+	.hidden tawcroot_sigreturn_trampoline
+	.type   tawcroot_sigreturn_trampoline, @function
+tawcroot_sigreturn_trampoline:
+	mov     $15, %rax            /* SYS_rt_sigreturn                       */
+	syscall
+	ud2                           /* unreachable                            */
+	.size tawcroot_sigreturn_trampoline, .-tawcroot_sigreturn_trampoline
+
+	.section .note.GNU-stack,"",@progbits

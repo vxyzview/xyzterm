@@ -99,7 +99,6 @@
 <string name="uninstall_terminal_warning">Odinstalować Debian? Czynności nie da się odwrócić.</string>
     <string name="uninstall">Odinstaluj</string>
     <string name="uninstall_terminal">Odinstaluj terminal</string>
-<string name="seccomp_desc">Napraw błąd \"funkcja nieobsługiwana\", na niektórych urządzeniach</string>
 <string name="developer">Deweloper</string>
     <string name="developer_name">vxyzview</string>
 <string name="build_info">Informacje o wydaniu</string>
@@ -224,15 +223,12 @@
     <string name="terminal_health_desc">Przeprowadź diagnostykę w celu wykrycia problemów ze środowiskiem terminala</string>
     <string name="no_logs">Brak dostępnych logów</string>
     <string name="pending">Oczekujące</string>
-    <string name="check_proot">Sprawdź PRoot</string>
+    <string name="check_tawcroot">Sprawdź tawcroot</string>
     <string name="check_system_shell">Sprawdź powłokę systemu</string>
     <string name="check_storage_permissions">Sprawdź pamięć i uprawnienia</string>
     <string name="check_linux">Sprawdź Debian</string>
     <string name="check_network_access">Sprawdź dostęp do sieci</string>
     <string name="check_abnormalities">Sprawdź, czy nie ma nieprawidłowości</string>
-<string name="seccomp_unspecified">Nieokreślony</string>
-    <string name="seccomp_no_seccomp">Brak Seccomp</string>
-    <string name="seccomp_seccomp">Seccomp</string>
 <string name="enable_logcat">Włącz rejestrowanie logów</string>
     <string name="enable_logcat_desc">Uruchom Logcat i wyświetl dzienniki na ekranie dzienników</string>
 <string name="logcat_running">Logcat działa</string>

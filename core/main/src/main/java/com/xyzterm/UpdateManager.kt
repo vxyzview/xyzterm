@@ -29,16 +29,9 @@ internal val RELEASE_TAG = Regex("""^v?\d+\.\d+\.\d+(?:-[\w.]+)?$""")
 
 /** Matches the per-ABI names produced by android.yml and build-pixeldrain.yml. */
 internal fun updateApkName(version: String, supportedAbis: Array<String>): String? {
-    // First supported ABI wins: SUPPORTED_ABIS is ordered most-preferred first.
-    val abi =
-        supportedAbis.firstNotNullOfOrNull { abi ->
-            when {
-                abi.contains("arm64-v8a") -> "arm64"
-                abi.contains("armeabi") -> "arm"
-                else -> null
-            }
-        } ?: return null
-    return "xyzterm-$version-$abi.apk"
+    // Only arm64-v8a is shipped: tawcroot has no 32-bit ARM engine.
+    if (supportedAbis.none { it.contains("arm64-v8a") }) return null
+    return "xyzterm-$version-arm64.apk"
 }
 
 object UpdateManager {

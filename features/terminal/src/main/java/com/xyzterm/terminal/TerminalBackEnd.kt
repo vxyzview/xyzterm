@@ -75,7 +75,7 @@ object TerminalLiveState {
  * A full scrollback easily exceeds the ~1 MB binder transaction limit, so copy and share hand around a FileProvider URI
  * backed by one cache file instead of a String.
  */
-/** /proc reports the host path; translate the paths proot binds back into guest paths. */
+/** /proc reports the host path; translate tawcroot bind paths back into guest paths. */
 private fun guestCwd(hostPath: String): String {
     val sandboxRoot = localDir().child("sandbox").absolutePath.trimEnd('/')
     if (hostPath == sandboxRoot || hostPath.startsWith("$sandboxRoot/")) {
@@ -93,9 +93,9 @@ private fun guestCwd(hostPath: String): String {
 }
 
 /**
- * The guest's working directory, given the pid of the process the terminal spawned (proot). proot never chdirs itself -
- * the guest shell and its foreground program are its descendants - so follow the single-child chain down and read that
- * process's cwd. A fork (background jobs) is ambiguous: stop and use the last unambiguous process.
+ * The guest's working directory, given the pid of the process the terminal spawned (the tawcroot engine, which
+ * becomes the guest in place). The shell and its foreground program are descendants - follow the single-child chain
+ * down and read that process's cwd. A fork (background jobs) is ambiguous: stop and use the last unambiguous process.
  */
 internal fun guestProcessCwd(
     startPid: Int,

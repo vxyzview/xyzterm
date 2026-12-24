@@ -10,16 +10,15 @@ import java.io.File
 import java.util.TimeZone
 
 /**
- * Single source of truth for the environment handed to proot sessions and one-shot sandbox commands. Previously
+ * Single source of truth for the environment handed to tawcroot sessions and one-shot sandbox commands. Previously
  * MkSession and sandboxProcess each hand-rolled this map and drifted apart over time.
  */
 object SandboxEnv {
-    fun build(context: Context, prootTmpDir: String): MutableMap<String, String> {
+    fun build(context: Context): MutableMap<String, String> {
         val nativeLibDir = context.applicationInfo.nativeLibraryDir
         val env =
             mutableMapOf(
-                "PROOT" to "$nativeLibDir/libproot.so",
-                "PROOT_LOADER" to "$nativeLibDir/libloader.so",
+                "TAWCROOT" to "$nativeLibDir/libtawcroot.so",
                 "NATIVE_LIB_DIR" to nativeLibDir,
                 "LINKER" to
                     if (File("/system/bin/linker64").exists()) {
@@ -71,11 +70,7 @@ object SandboxEnv {
             )
             .forEach { env[it] = System.getenv(it).orEmpty() }
 
-        // proot only reads PROOT_NO_SECCOMP (to disable its seccomp fast path);
-        // there is no flag to force seccomp on, so "yes" was a no-op option.
-        if (Settings.seccomp_mode == "no") env["PROOT_NO_SECCOMP"] = "1"
-
-        // sandbox.sh builds its own proot args and never runs getDefaultBindings(),
+        // sandbox.sh builds its own engine args and never runs getDefaultBindings(),
         // so hand it the user's custom binds here. Newline-separated entries of
         // "outside" or "outside:inside"; the script drops missing sources.
         // sandbox.sh reads these via a <<__CUSTOM_BINDS__ heredoc; a bind
@@ -88,13 +83,6 @@ object SandboxEnv {
                 }
                 .filter { !it.contains(bindDelimiter) }
                 .joinToString("\n")
-
-        val loader32 = "$nativeLibDir/libloader32.so"
-        if (File(loader32).exists()) {
-            env["PROOT_LOADER_32"] = loader32
-        }
-
-        env["PROOT_TMP_DIR"] = prootTmpDir
 
         return env
     }

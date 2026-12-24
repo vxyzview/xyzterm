@@ -88,7 +88,6 @@
     <string name="uninstall_terminal">إلغاء تثبيت الطرفية</string>
     <string name="restore_terminal">استعادة النسخة الإحتياطية للطرفية</string>
     <string name="terminal_backup">نسخ الطرفية احتياطيًا</string>
-<string name="seccomp_desc">إصلاح خطأ \"الوظيفة غير معرفة\" على بعض الأجهزة</string>
 <string name="type">نوع</string>
     <string name="name">إسم</string>
 <string name="force_crash">تعطيل بالقوة</string>
@@ -117,8 +116,6 @@
 <string name="terminal_feature">واجهة الأوامر والعمليات</string>
 <string name="view_app_logs">عرض سجلات التطبيق</string>
 <string name="strict_mode_desc">اكتشاف الوصول إلى القرص أو الشبكة على الخيط الرئيسي</string>
-<string name="seccomp_unspecified">غير محدد</string>
-    <string name="seccomp_no_seccomp">لا يوجد seccomp</string>
 <string name="debug_mode_warn">يؤدي وضع التصحيح إلى تعطيل قيود الأمان، مما قد يتسبب في فقدان البيانات أو مشاكل أخرى في حال إساءة استخدامه. لا تقم بتفعيله إلا إذا كنت على دراية تامة بما تفعله.</string>
     <string name="enable_logcat">تفعيل logcat</string>
     <string name="enable_logcat_desc">تشغيل logcat وطباعة السجلات في صفحة السجلات</string>
@@ -131,7 +128,6 @@
 <string name="change_extra_keys">تعديل المفاتيح الزائدة</string>
     <string name="change_extra_keys_desc">تعديل المفاتيح الزائدة التي تظهر فوق لوحة المفاتيح</string>
 <string name="permissions">صلاحيات</string>
-<string name="seccomp_seccomp">وضع الحسابة الأمنة (seccomp)</string>
 <string name="theme_flipper">مغيير الألوان</string>
     <string name="anr_watchdog">مراقب ANR</string>
 <string name="theme_flipper_desc">تغيير وضع الثيم كل 7 ثوانِ</string>

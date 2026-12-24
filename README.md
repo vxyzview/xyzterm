@@ -5,13 +5,13 @@
 <br />
 
 [![Latest release](https://img.shields.io/badge/release-v1.0.2-D4AB88?style=for-the-badge&labelColor=1A1816)](https://github.com/vxyzview/xyzterm/releases/latest)
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-9CCFD8?style=for-the-badge&labelColor=1A1816)](https://www.android.com/)
-[![proot in Rust](https://img.shields.io/badge/proot-Rust-D4AB88?style=for-the-badge&labelColor=1A1816)](features/terminal/proot/rust)
+[![Android 10+](https://img.shields.io/badge/Android-10%2B-9CCFD8?style=for-the-badge&labelColor=1A1816)](https://www.android.com/)
+[![engine: tawcroot](https://img.shields.io/badge/engine-tawcroot-D4AB88?style=for-the-badge&labelColor=1A1816)](features/terminal/tawcroot/engine/tawcroot)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-D3C4B4?style=for-the-badge&labelColor=1A1816)](https://www.gnu.org/licenses/gpl-3.0.en.html)
 
 [![F-Droid pending](https://img.shields.io/badge/F--Droid-pending-FFB4AB?style=flat-square&labelColor=1A1816)](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/46623)
 [![CI](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml/badge.svg?style=flat-square)](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml)
-[![proot Rust port](https://github.com/vxyzview/xyzterm/actions/workflows/proot-rust.yml/badge.svg?style=flat-square)](https://github.com/vxyzview/xyzterm/actions/workflows/proot-rust.yml)
+[![tawcroot engine](https://github.com/vxyzview/xyzterm/actions/workflows/tawcroot.yml/badge.svg?style=flat-square)](https://github.com/vxyzview/xyzterm/actions/workflows/tawcroot.yml)
 [![Reproducible](https://img.shields.io/badge/builds-reproducible-D4AB88?style=flat-square&labelColor=1A1816)](.github/workflows/reproducible.yml)
 [![No telemetry](https://img.shields.io/badge/telemetry-none-9CCFD8?style=flat-square&labelColor=1A1816)](#privacy)
 
@@ -28,7 +28,7 @@
 <p>
   <a href="#what-is-xyzterm">What it is</a> ·
   <a href="#highlights">Highlights</a> ·
-  <a href="#the-engine-proot-in-rust">The engine</a> ·
+  <a href="#the-engine-tawcroot">The engine</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="#build">Build</a> ·
@@ -40,7 +40,7 @@
 ## What is xyzterm?
 
 **xyzterm** is a minimal, terminal-only Android app that runs a real **Debian Linux**
-environment through **[proot](https://github.com/termux/proot)** - no root, no unlock,
+environment through **[tawcroot](https://github.com/wmww/tawc)** - no root, no unlock,
 no custom ROM - with a full terminal emulator on top.
 
 Tap the icon and you are in a shell. No code editor, no file manager, no extension
@@ -51,9 +51,9 @@ respects your attention as much as your privacy.
 
 | Layer | Built with |
 | --- | --- |
-| The sandbox engine | **proot**, written in **Rust** - the whole native stack, see [the engine](#the-engine-proot-in-rust) |
+| The sandbox engine | **tawcroot**, a freestanding C engine using seccomp + `SIGSYS` - see [the engine](#the-engine-tawcroot) |
 | The app | Kotlin, Jetpack Compose, Material 3 Expressive |
-| The guest system | **Debian**, bundled per ABI and installed on first launch |
+| The guest system | **Debian**, bundled for arm64 and installed on first launch |
 
 ---
 
@@ -63,7 +63,7 @@ respects your attention as much as your privacy.
 
 | | |
 |---|---|
-| **Real Debian Linux, no root** | A proot userspace rootfs per ABI (`arm64`, `arm`), bundled inside the APK and installed on first launch. No privileged binaries, no unlocked bootloader, no warranty voided. |
+| **Real Debian Linux, no root** | A tawcroot userspace rootfs (`arm64`), bundled inside the APK and installed on first launch. No privileged binaries, no unlocked bootloader, no warranty voided. |
 | **Full terminal emulator** | Configurable font, font size, cursor style, scrollback buffer and colors, with in-terminal scrollback search. |
 | **Extra-keys row** | ESC / CTRL / ALT / arrows / TAB / HOME / END / PGUP / PGDN one tap away, fully customizable in [Termux extra-keys JSON format](https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row) with live validation. |
 | **Hardware keyboard, mouse, gamepad** | Ctrl/Alt/Shift pass through, mouse reporting works in TUI apps, controller buttons map to Enter/Esc/Tab/Page keys. Default shortcuts are in [KEYBINDS.md](docs/KEYBINDS.md). |
@@ -102,25 +102,26 @@ respects your attention as much as your privacy.
 ---
 
 <div align="center">
-<h3 id="the-engine-proot-in-rust">The engine: proot, in Rust</h3>
-<p>Debian runs without root because proot makes it so - and proot itself is Rust now.</p>
+<h3 id="the-engine-tawcroot">The engine: tawcroot</h3>
+<p>Debian runs without root because tawcroot makes it so - a single-process, freestanding C engine.</p>
 </div>
 
-[proot](https://github.com/termux/proot) is a userspace <code>chroot</code>: it traces the
-guest's syscalls with <code>ptrace</code>, rewrites their paths through bindings, and fakes
-what Android would not allow. This project carries a complete Rust port of it, under
-[`features/terminal/proot/rust`](features/terminal/proot/rust): the front door, the
-freestanding loader, and every extension (fake ids, hidden files, symlink size, port
-switch, kernel compatibility, hard links, SysV IPC, ashmem, netlink), plus the
-seccomp/SIGSYS handler, the ptrace/wait emulation and the 32-on-64 ABI plumbing.
+[tawcroot](https://github.com/wmww/tawc) is a userspace <code>chroot</code> built on
+seccomp <code>RET_TRAP</code> and an in-process <code>SIGSYS</code> handler (the
+"systrap" technique) instead of <code>ptrace</code>: one process, no tracer round trips.
+It translates paths through bindings, fakes root identity and what Android would not
+allow, emulates hardlinks through a link store, provides <code>/dev/shm</code> over
+memfds, brokers SysV IPC, and loads the guest ELF in-process. The engine is vendored
+under [`features/terminal/tawcroot/engine/tawcroot`](features/terminal/tawcroot/engine/tawcroot)
+from [wmww/tawc](https://github.com/wmww/tawc) (MIT).
 
 | | |
 | --- | --- |
-| **Memory** | Owned values; `unsafe` only at the OS boundary, each block with its `SAFETY:` reason |
-| **Errors** | `Result<T, i32>` carrying the C's own errno - and the same message text |
-| **Tests** | Every crate has its own suite; 823 cases recorded from the original C are replayed byte for byte |
-| **Proof** | Per unit, <code>rust-anything gate</code>: every export covered, every recorded case matching, fmt, clippy, and no <code>unwrap</code>/<code>panic!</code> where the C returns an error |
-| **The whole CLI** | <code>app replay</code>: 24 recorded invocations, byte-exact output, answered entirely by the Rust |
+| **Engine** | <code>libtawcroot.so</code> - a static, non-PIE, freestanding C executable built with the NDK's clang |
+| **Architecture** | `arm64-v8a` (aarch64) only - tawcroot has no 32-bit ARM port |
+| **Platform** | Android 10+ (`minSdk 29`) |
+| **Isolation model** | No real sandboxing beyond Android's app sandbox: a guest running under the same uid can escape the view |
+| **Tests** | The vendored engine builds for both the host and Android in CI (`tawcroot.yml`) |
 
 ---
 
@@ -131,7 +132,7 @@ Everything that can be checked is checked in CI:
 | Check | Workflow |
 | --- | --- |
 | The app builds, the APK is packaged and signed | [`android.yml`](.github/workflows/android.yml) |
-| Every Rust crate: tests, `fmt`, `clippy -D warnings`; the loader path; Android ABI checks; app replay | [`proot-rust.yml`](.github/workflows/proot-rust.yml) |
+| tawcroot builds for the host and for Android (aarch64, static `ET_EXEC` check) | [`tawcroot.yml`](.github/workflows/tawcroot.yml) |
 | Kotlin formatting | [`ktfmt-check.yml`](.github/workflows/ktfmt-check.yml) |
 | The APK rebuilds bit-identically | [`reproducible.yml`](.github/workflows/reproducible.yml) |
 | Pull requests build and test | [`pr-check.yml`](.github/workflows/pr-check.yml) |
@@ -163,7 +164,7 @@ Everything that can be checked is checked in CI:
 
 ## Get started
 
-1. **Install** [v1.0.2 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.0.2) - pick the APK matching your device's ABI - or [build it yourself](#build).
+1. **Install** [v1.0.2 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.0.2) - download the `arm64` APK (Android 10+ only in this engine) - or [build it yourself](#build).
 2. **Open xyzterm** - the bundled Debian rootfs installs automatically on first launch (a one-time local setup, no download).
 3. **You're in a real Debian Linux shell.**
 
@@ -189,10 +190,9 @@ apt-get update && apt-get upgrade   # if that's your thing
 <details open>
 <summary><b>Option 1 - Build locally</b></summary>
 
-Requires JDK 21, the Android SDK (with NDK 30.0.16248370), Rust, and the Rust Android targets:
+Requires JDK 21, the Android SDK (with NDK 30.0.16248370) and `make`:
 
 ```bash
-rustup target add aarch64-linux-android armv7-linux-androideabi
 ./gradlew assembleDebug
 ```
 
@@ -222,7 +222,7 @@ The debug APK ends up at `out/debug/app-debug.apk`.
 | Path | What lives there |
 | --- | --- |
 | `app/` | The Android application: terminal UI, sessions, settings, packaging |
-| `features/terminal/` | The terminal feature - including the Rust proot engine under `features/terminal/proot/rust` |
+| `features/terminal/` | The terminal feature - including the tawcroot engine under `features/terminal/tawcroot` |
 | `core/` | Shared Compose UI, settings and utilities |
 | `docs/` | [Contributing](docs/CONTRIBUTING.md), [keybinds](docs/KEYBINDS.md), assets |
 | `fastlane/`, `fdroid/` | Store metadata |
@@ -255,8 +255,8 @@ If xyzterm is useful to you, consider [buying me a coffee on Ko-fi](https://ko-f
 ## Credits & thanks
 
 - [Xed-Editor](https://github.com/Xed-Editor/Xed-Editor) - xyzterm started as a stripped-down fork; the shared infrastructure (settings, theming) is inherited from it
-- [proot](https://github.com/termux/proot) & [Termux](https://github.com/termux) - userspace rootfs magic and the terminal emulation stack
-- [rust-anything](https://github.com/erkamyaman/rust-anything) - the tooling that drove, recorded and verified the Rust port of proot
+- [tawcroot](https://github.com/wmww/tawc) by Sophie Winter - the rootless chroot engine, vendored under `features/terminal/tawcroot/engine` (MIT)
+- [Termux](https://github.com/termux) - the terminal emulation stack
 - All contributors and translators
 
 ---

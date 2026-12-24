@@ -85,7 +85,6 @@
 <string name="uninstall_terminal_warning">Debian endgültig deinstallieren? Diese Aktion kann nicht rückgängig gemacht werden.</string>
     <string name="uninstall">Deinstallieren</string>
     <string name="uninstall_terminal">Terminal deinstallieren</string>
-<string name="seccomp_desc">Fehler „Funktion nicht implementiert“ auf einigen Geräten beheben</string>
 <string name="type">Typ</string>
     <string name="name">Name</string>
 <string name="debug_options">Debug-Optionen</string>
@@ -216,15 +215,12 @@
     <string name="terminal_health_desc">Diagnosen durchführen, um Probleme mit der Terminalumgebung zu identifizieren</string>
     <string name="no_logs">Keine Logs verfügbar</string>
     <string name="pending">Ausstehend</string>
-    <string name="check_proot">PRoot überprüfen</string>
+    <string name="check_tawcroot">tawcroot überprüfen</string>
     <string name="check_system_shell">System-Shell überprüfen</string>
     <string name="check_storage_permissions">Speicher und Berechtigungen überprüfen</string>
     <string name="check_linux">Debian überprüfen</string>
     <string name="check_network_access">Netzwerkzugriff überprüfen</string>
     <string name="check_abnormalities">Auf Auffälligkeiten überprüfen</string>
-<string name="seccomp_unspecified">Nicht angegeben</string>
-    <string name="seccomp_no_seccomp">Kein Seccomp</string>
-    <string name="seccomp_seccomp">Seccomp</string>
 <string name="enable_logcat">Logcat aktivieren</string>
     <string name="enable_logcat_desc">Logcat ausführen und die Logs im Log-Bildschirm ausgeben</string>
     <string name="logcat_running">Logcat läuft</string>

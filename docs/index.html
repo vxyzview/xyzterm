@@ -5,12 +5,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>xyzterm - a real Debian Linux shell in your pocket</title>
-  <meta name="description" content="A minimal, terminal-only Android app that runs a real Debian Linux environment through proot - no root, no custom ROM, no telemetry. The proot engine is written in Rust.">
+  <meta name="description" content="A minimal, terminal-only Android app that runs a real Debian Linux environment through tawcroot - no root, no custom ROM, no telemetry. The engine is a single-process C implementation.">
   <meta name="theme-color" content="#0A0908">
   <meta name="color-scheme" content="dark">
   <meta property="og:type" content="website">
   <meta property="og:title" content="xyzterm - a real Debian Linux shell in your pocket">
-  <meta property="og:description" content="Terminal-only Android app. Real Debian through proot, no root, no telemetry, proot engine in Rust.">
+  <meta property="og:description" content="Terminal-only Android app. Real Debian through tawcroot, no root, no telemetry, single-process engine.">
   <link rel="icon" href="assets/site/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -79,8 +79,8 @@
           </a>
         </div>
         <ul class="chip-row">
-          <li class="chip"><span class="chip-dot chip-dot-cyan" aria-hidden="true"></span>Android 8.0+</li>
-          <li class="chip"><span class="chip-dot" aria-hidden="true"></span>proot in Rust</li>
+          <li class="chip"><span class="chip-dot chip-dot-cyan" aria-hidden="true"></span>Android 10+</li>
+          <li class="chip"><span class="chip-dot" aria-hidden="true"></span>tawcroot engine</li>
           <li class="chip">GPL-3.0</li>
           <li class="chip chip-tertiary">Zero telemetry</li>
         </ul>
@@ -118,7 +118,7 @@
         </figure>
 
         <span class="float-chip float-chip-a" aria-hidden="true">no root</span>
-        <span class="float-chip float-chip-b" aria-hidden="true">arm64 &middot; arm</span>
+        <span class="float-chip float-chip-b" aria-hidden="true">arm64</span>
       </div>
     </section>
 
@@ -132,7 +132,7 @@
     <section class="section" id="highlights">
       <header class="section-head">
         <h2 class="headline">Small app.<br>Whole Debian.</h2>
-        <p class="section-lede">A terminal emulator, a Debian userland and a Rust sandbox engine, with nothing else in the way. These are the parts you'll actually touch.</p>
+        <p class="section-lede">A terminal emulator, a Debian userland and a single-process sandbox engine, with nothing else in the way. These are the parts you'll actually touch.</p>
       </header>
 
       <div class="bento">
@@ -149,7 +149,7 @@
             <span class="icon-tile tile-tan"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></span>
             <h3>Real Debian, no root</h3>
           </div>
-          <p>A proot userspace rootfs per ABI, bundled in the APK and installed on first launch. No unlocked bootloader, no warranty voided.</p>
+          <p>A tawcroot userspace rootfs (arm64), bundled in the APK and installed on first launch. No unlocked bootloader, no warranty voided.</p>
         </article>
 
         <article class="card card-term card-cyan">
@@ -228,36 +228,33 @@
     <section class="section" id="engine">
       <div class="engine-panel">
         <div class="engine-copy">
-          <h2 class="headline">proot,<br>rewritten in Rust.</h2>
-          <p class="section-lede">Debian runs without root because proot makes it so - and proot itself is Rust now. The whole native stack lives under <code>features/terminal/proot/rust</code>.</p>
+          <h2 class="headline">tawcroot,<br>not ptrace.</h2>
+          <p class="section-lede">Debian runs without root because tawcroot makes it so: seccomp <code>RET_TRAP</code> and an in-process <code>SIGSYS</code> handler - the systrap technique - in a single process, with no tracer round trips. The engine is vendored from <a href="https://github.com/wmww/tawc">wmww/tawc</a> under <code>features/terminal/tawcroot/engine/tawcroot</code> (MIT).</p>
           <ul class="fact-list">
-            <li><span class="fact-num">823</span><span>cases recorded from the original C, replayed byte for byte</span></li>
-            <li><span class="fact-num">24</span><span>CLI invocations answered by the Rust, byte-exact output</span></li>
-            <li><span class="fact-num">0</span><span><code>unwrap</code> or <code>panic!</code> where the C returns an error</span></li>
-            <li><span class="fact-num">all</span><span>exports covered by the gate: tests, fmt, clippy <code>-D warnings</code> per crate</span></li>
+            <li><span class="fact-num">1</span><span>process: path translation, fake root, the ELF loader and the syscall handler all run in the guest itself</span></li>
+            <li><span class="fact-num">arm64</span><span>the shipped ABI (aarch64); Android 10+ (<code>minSdk 29</code>)</span></li>
+            <li><span class="fact-num">MIT</span><span>engine source, vendored from wmww/tawc with its license</span></li>
+            <li><span class="fact-num">0</span><span>ptrace stops per syscall: seccomp traps straight into the handler</span></li>
           </ul>
-          <a class="btn btn-tonal" href="https://github.com/vxyzview/xyzterm/tree/main/features/terminal/proot/rust">
-            Read the Rust port
+          <a class="btn btn-tonal" href="https://github.com/vxyzview/xyzterm/tree/main/features/terminal/tawcroot/engine/tawcroot">
+            Read the engine source
             <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>
           </a>
         </div>
 
-        <figure class="term term-gate" aria-label="Demo: the rust-anything gate output">
+        <figure class="term term-gate" aria-label="Demo: building the tawcroot engine">
           <div class="term-bar">
-            <span class="term-tab">gate</span>
-            <span class="term-path">features/terminal/proot/rust</span>
+            <span class="term-tab">engine</span>
+            <span class="term-path">features/terminal/tawcroot</span>
           </div>
           <div class="term-body">
-            <div class="t-line"><span class="t-path">~$</span> <span class="t-cmd">rust-anything gate</span></div>
-            <div class="t-line t-out"><span class="t-ok">&#10003;</span> every export covered</div>
-            <div class="t-line t-out"><span class="t-ok">&#10003;</span> 823 recorded cases matching</div>
-            <div class="t-line t-out"><span class="t-ok">&#10003;</span> cargo fmt</div>
-            <div class="t-line t-out"><span class="t-ok">&#10003;</span> clippy -D warnings</div>
-            <div class="t-line t-out"><span class="t-ok">&#10003;</span> no unwrap/panic! where C returns an error</div>
-            <div class="t-line t-out"><span class="t-ok">&#10003;</span> loader path &middot; Android ABI checks</div>
-            <div class="t-line t-out"><span class="t-ok">&#10003;</span> app replay: 24 invocations</div>
+            <div class="t-line"><span class="t-path">~$</span> <span class="t-cmd">./gradlew :features:terminal:tawcroot:buildTawcroot</span></div>
+            <div class="t-line t-out"><span class="t-ok">&#10003;</span> NDK clang built libtawcroot.so</div>
+            <div class="t-line t-out"><span class="t-ok">&#10003;</span> aarch64 &middot; static ET_EXEC &middot; non-PIE</div>
+            <div class="t-line t-out"><span class="t-ok">&#10003;</span> /dev/shm over memfds &middot; hardlink store &middot; SysV IPC broker</div>
+            <div class="t-line t-out"><span class="t-ok">&#10003;</span> seccomp RET_TRAP + in-process SIGSYS handler</div>
             <div class="t-rule"></div>
-            <div class="t-line t-ok">gate passed &middot; 24 invocations replayed</div>
+            <div class="t-line t-ok">installed as libtawcroot.so &middot; arm64-v8a</div>
             <div class="t-line"><span class="t-path">~$</span> <span class="t-caret"></span></div>
           </div>
         </figure>

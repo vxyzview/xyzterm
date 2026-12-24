@@ -1,0 +1,297 @@
+/* tawcroot entry point — argv dispatch + parent flow.
+ *
+ * `_start` (arch/<arch>_stub.S) tail-calls into `tawcroot_main`. From here
+ * the production build parses the CLI and dispatches.
+ *
+ * Production CLI (must stay tight — anything reachable here is a
+ * supported surface):
+ *   tawcroot [-s] -r ROOTFS [-b SRC:DST[:ro]]... -- CMD [ARGS...]
+ *     Opens the rootfs, builds the bind table, installs handler and
+ *     filter, then execs CMD inside the view like a guest execve. An
+ *     unrunnable CMD exits 127 (not found) / 126. `-s` starts a new
+ *     session first.
+ *   tawcroot --exec-child <fd>
+ *     The re-exec target of every guest execve (exec_handler.c):
+ *     loads the guest described by the exec_state memfd <fd>.
+ *
+ * Testhost-only diagnostic argv (gated behind TAWCROOT_TESTHOST so
+ * production never exposes it):
+ *   tawcroot-testhost --exec-via-handler [--argv0=NAME] PATH [ARGS...]
+ *     The guest-execve path (exec_state memfd, re-exec into
+ *     --exec-child) called directly, without a seccomp trap. A failed
+ *     exec exits 100 + errno.
+ *
+ * The cleat test runner (`build/tawcroot-host/tests`) execs
+ * `tawcroot-testhost` for these and for handler-layer smoke. See
+ * notes/tawcroot/testing.md "Testing strategy".
+ */
+
+#include <stdint.h>
+
+#include <signal.h>
+#include <sys/prctl.h>
+
+#include "tawcroot.h"
+#include "dispatch.h"
+#include "errno_neg.h"
+#include "exec_handler.h"
+#include "io.h"
+#include "ipc.h"
+#include "loader_exec.h"
+#include "path.h"
+#include "proctitle.h"
+#include "raw_sys.h"
+#include "supervisor.h"
+#include "stack_budget.h"
+
+/* Init-only: runs on tawcroot's own full-size stack, never on a
+ * guest thread's stack. */
+TAWCROOT_FRAME_CAP_EXEMPT
+
+#ifdef TAWCROOT_TESTHOST
+int tawcroot_testhost_main(int argc, char **argv);
+#endif
+
+/* Bind the top-level tawcroot to its launcher (the app's exec
+ * broker): SIGKILL us when it dies, and exit if it already died before
+ * PDEATHSIG was armed. Not for --exec-child: gpgme's posix_spawn
+ * double-fork deliberately reparents the worker to init (the orphan
+ * check would kill it), and a PDEATHSIG armed before the intermediate
+ * exits kills it mid-startup ("missing required signature" in pacman).
+ * App death or force-stop still kills every process of the app uid. */
+static void bind_top_level_to_parent(void)
+{
+	(void)tawc_prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0);
+	if (tawc_getppid() == 1) tawc_exit_group(0);
+}
+
+/* Android apps inherit SIGHUP ignored from zygote, and ignored
+ * dispositions survive exec — so a terminal hangup (or bash passing
+ * one on to its jobs) would reach nothing. Guests expect the default,
+ * as under a desktop login. Top-level only: an `--exec-child` carries
+ * the guest's own choice (`nohup`). */
+static void reset_android_sighup(void)
+{
+	/* Kernel sigaction layout, all zero = SIG_DFL, no flags/mask. */
+	struct { unsigned long handler, flags, restorer, mask; } sa = { 0 };
+	(void)tawc_rt_sigaction(SIGHUP, &sa, NULL, 8);
+}
+
+/* Locate envp by walking past argv's NULL terminator on the kernel-
+ * built initial stack. _start hands us argc/argv but not envp — we
+ * recover it here. argv[argc] is NULL; envp = &argv[argc + 1]. */
+static char **derive_envp(int argc, char **argv)
+{
+	return argv + argc + 1;
+}
+
+/* The kernel's auxv sits just past envp's NULL terminator. */
+static void capture_host_auxv(int argc, char **argv)
+{
+	char **envp = derive_envp(argc, argv);
+	while (*envp) envp++;
+	tawcroot_loader_set_host_auxv(envp + 1);
+}
+
+/* `--exec-child <fd>`: a bare decimal, else -1. Testhost's smoke
+ * child uses `--exec-child --state-fd=<n>`, which must not parse. */
+static long parse_fd(const char *s)
+{
+	if (!s || !*s) return -1;
+	long v = 0;
+	for (const char *p = s; *p; p++) {
+		if (*p < '0' || *p > '9') return -1;
+		v = v * 10 + (*p - '0');
+		if (v > 0x7fffffff) return -1;
+	}
+	return v;
+}
+
+static __attribute__((noreturn)) void usage(int code)
+{
+#ifdef TAWCROOT_TESTHOST
+	tawc_io_str("tawcroot-testhost: usage:\n"
+	            "  tawcroot-testhost                         (foundation smoke)\n"
+	            "  tawcroot-testhost --exec-via-handler [--argv0=NAME] PATH [ARGS...]\n"
+	            "  tawcroot-testhost --exec-child <fd>       (handler re-exec target)\n"
+	            "  tawcroot-testhost -r ROOTFS [-b SRC:DST[:ro]]...\n");
+#else
+	tawc_io_str("tawcroot: usage:\n"
+	            "  tawcroot [-s] -r ROOTFS [-b SRC:DST[:ro]]... -- CMD [ARGS...]\n"
+	            "  tawcroot --exec-child <fd>\n");
+#endif
+	tawc_exit_group(code);
+	__builtin_unreachable();
+}
+
+
+/* The entry shapes sharing `_start`. */
+enum tawcroot_entry {
+	ENTRY_PROD,             /* production: -r ROOTFS [-b ...] -- CMD     */
+	ENTRY_EXEC_CHILD,       /* --exec-child <fd> (same-process re-exec)  */
+	ENTRY_IPC_BROKER,       /* --ipc-broker <fd> (ipc.h)                 */
+#ifdef TAWCROOT_TESTHOST
+	ENTRY_EXEC_VIA_HANDLER, /* --exec-via-handler PATH ARGS (handler dx) */
+	ENTRY_TESTHOST,         /* smoke driver / phase suites               */
+#endif
+	ENTRY_USAGE_ERROR,      /* malformed CLI                             */
+};
+
+static enum tawcroot_entry classify_entry(int argc, char **argv)
+{
+	if (argc < 2) {
+#ifdef TAWCROOT_TESTHOST
+		return ENTRY_TESTHOST;       /* smoke parent — no argv flags */
+#else
+		return ENTRY_USAGE_ERROR;
+#endif
+	}
+
+	if (tawc_streq(argv[1], "--ipc-broker") && argc >= 3 &&
+	    parse_fd(argv[2]) >= 0)
+		return ENTRY_IPC_BROKER;
+
+	if (tawc_streq(argv[1], "--exec-child")) {
+		if (argc >= 3 && parse_fd(argv[2]) >= 0) return ENTRY_EXEC_CHILD;
+#ifdef TAWCROOT_TESTHOST
+		return ENTRY_TESTHOST;
+#else
+		return ENTRY_USAGE_ERROR;
+#endif
+	}
+
+#ifdef TAWCROOT_TESTHOST
+	if (tawc_streq(argv[1], "--exec-via-handler")) return ENTRY_EXEC_VIA_HANDLER;
+	return ENTRY_TESTHOST;
+#else
+	return ENTRY_PROD;
+#endif
+}
+
+#ifndef TAWCROOT_TESTHOST
+__attribute__((noreturn)) static void prod_main(int argc, char **argv)
+{
+	const char *rootfs = 0;
+	const char *bind_specs[TAWCROOT_MAX_BINDS];
+	size_t      n_binds   = 0;
+	int         cmd_start = -1;
+	int         new_session = 0;
+
+	int i = 1;
+	while (i < argc) {
+		if (tawc_streq(argv[i], "--")) { cmd_start = i + 1; break; }
+		if (tawc_streq(argv[i], "-s")) {
+			new_session = 1;
+			i++;
+		} else if (tawc_streq(argv[i], "-r")) {
+			if (i + 1 >= argc) usage(2);
+			rootfs = argv[++i];
+			i++;
+		} else if (tawc_streq(argv[i], "-b")) {
+			if (i + 1 >= argc) usage(2);
+			if (n_binds >= TAWCROOT_MAX_BINDS) {
+				tawc_io_str("tawcroot: too many -b binds\n");
+				tawc_exit_group(2);
+			}
+			bind_specs[n_binds++] = argv[++i];
+			i++;
+		} else {
+			tawc_io_str("tawcroot: unknown option: ");
+			tawc_io_str(argv[i]);
+			tawc_io_str("\n");
+			usage(2);
+		}
+	}
+	if (!rootfs || cmd_start < 0 || cmd_start >= argc) usage(2);
+
+	/* `-s` replaces a `/system/bin/setsid` prefix: toybox 0.8.3-0.8.5
+	 * (Android 11/12) always forks there and the parent exits 0, so the
+	 * launcher loses the guest (and bind_top_level_to_parent then sees
+	 * us orphaned). EPERM (already a session leader) is fine. */
+	if (new_session) (void)tawc_setsid();
+
+	tawcroot_rootfs_init(rootfs, bind_specs, n_binds);
+
+	/* CMD runs like any guest execve: same checks, same loader. */
+	long rc = tawcroot_exec_handler_perform(
+		argv[cmd_start], (const char *const *)(argv + cmd_start),
+		(const char *const *)derive_envp(argc, argv));
+	tawc_io_str("tawcroot: cannot exec ");
+	tawc_io_str(argv[cmd_start]);
+	tawc_io_str(": errno ");
+	tawc_io_dec(-rc);
+	tawc_io_str("\n");
+	/* Shell convention: 127 not found, 126 found but not runnable. */
+	tawc_exit_group(rc == TAWC_ENOENT ? 127 : 126);
+}
+#endif
+
+void tawcroot_main(int argc, char **argv)
+{
+	/* Record the kernel arg region before anything else touches argv;
+	 * the loader rewrites it into the guest's cmdline at jump time. */
+	tawcroot_proctitle_stash(argc, argv);
+
+	enum tawcroot_entry entry = classify_entry(argc, argv);
+
+	/* The broker is reparented on purpose (ipc_client.c spawns it
+	 * through a dying middle child): no parent binding. */
+	if (entry != ENTRY_EXEC_CHILD && entry != ENTRY_IPC_BROKER) {
+		bind_top_level_to_parent();
+		reset_android_sighup();
+	}
+
+	switch (entry) {
+		case ENTRY_USAGE_ERROR:
+			usage(2);
+
+		case ENTRY_EXEC_CHILD:
+			capture_host_auxv(argc, argv);
+			tawcroot_loader_exec_child((int)parse_fd(argv[2]));
+
+		case ENTRY_IPC_BROKER:
+			tawcroot_ipc_broker_main((int)parse_fd(argv[2]));
+
+#ifdef TAWCROOT_TESTHOST
+		case ENTRY_EXEC_VIA_HANDLER: {
+			if (argc < 3) usage(2);
+			capture_host_auxv(argc, argv);
+			/* Testhost-only: `--argv0=NAME PATH ARGS...` execs PATH
+			 * with argv[0] = NAME, so tests can exercise the
+			 * argv[0]-passthrough contract (login-shell "-sh",
+			 * busybox dispatch, exec -a). Rewriting argv[pi] in
+			 * place hands perform() a normally-shaped argv whose
+			 * slot 0 differs from the exec path. */
+			int pi = 2;
+			const char *exec_path = argv[2];
+			if (tawc_starts_with(argv[2], "--argv0=")) {
+				if (argc < 4) usage(2);
+				pi = 3;
+				exec_path = argv[3];
+				argv[3] = argv[2] + (sizeof "--argv0=" - 1);
+			}
+			long rc = tawcroot_exec_handler_perform(
+				exec_path,
+				(const char *const *)(argv + pi),
+				(const char *const *)derive_envp(argc, argv));
+			tawc_exit_group(100 + (int)-rc);
+		}
+
+		case ENTRY_TESTHOST: {
+			capture_host_auxv(argc, argv);
+			int rc = tawcroot_testhost_main(argc, argv);
+			tawc_exit_group(rc);
+		}
+#endif
+
+		case ENTRY_PROD:
+#ifdef TAWCROOT_TESTHOST
+			tawc_exit_group(2);  /* unreachable */
+#else
+			capture_host_auxv(argc, argv);
+			prod_main(argc, argv);
+#endif
+	}
+	/* All cases above are noreturn-equivalent. */
+	__builtin_unreachable();
+}

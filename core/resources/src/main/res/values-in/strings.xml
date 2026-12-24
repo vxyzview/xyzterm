@@ -85,7 +85,6 @@
 <string name="uninstall_terminal_warning">Hapus Debian secara permanen? Tindakan ini tidak dapat dibatalkan.</string>
     <string name="uninstall">Hapus instalasi</string>
     <string name="uninstall_terminal">Hapus instalasi terminal</string>
-<string name="seccomp_desc">Perbaiki kesalahan \"fungsi tidak diimplementasikan\" pada beberapa perangkat</string>
 <string name="type">Tipe</string>
     <string name="name">Nama</string>
 <string name="debug_options">Opsi debug</string>
@@ -212,15 +211,12 @@
     <string name="terminal_health_desc">Lakukan pemeriksaan untuk mengidentifikasi masalah pada lingkungan terminal</string>
     <string name="no_logs">Tidak ada log yang tersedia</string>
     <string name="pending">Tertunda</string>
-    <string name="check_proot">Periksa PRoot</string>
+    <string name="check_tawcroot">Periksa tawcroot</string>
     <string name="check_system_shell">Periksa shell sistem</string>
     <string name="check_storage_permissions">Periksa penyimpanan dan izin</string>
     <string name="check_linux">Periksa Debian</string>
     <string name="check_network_access">Periksa akses jaringan</string>
     <string name="check_abnormalities">Periksa kelainan</string>
-<string name="seccomp_unspecified">Tidak ditentukan</string>
-    <string name="seccomp_no_seccomp">Tanpa seccomp</string>
-    <string name="seccomp_seccomp">Seccomp</string>
 <string name="enable_logcat">Aktifkan Logcat</string>
     <string name="enable_logcat_desc">Jalankan Logcat dan tampilkan log di layar log</string>
     <string name="logcat_running">Logcat sedang berjalan</string>

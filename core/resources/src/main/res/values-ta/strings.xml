@@ -86,7 +86,6 @@
 <string name="uninstall_terminal_warning">உபுண்டுவை நிரந்தரமாக நிறுவல் நீக்கவா? இந்தச் செயலைச் செயல்தவிர்க்க முடியாது.</string>
     <string name="uninstall">நிறுவல் நீக்கவும்</string>
     <string name="uninstall_terminal">முனையத்தை நிறுவல் நீக்கவும்</string>
-<string name="seccomp_desc">சில சாதனங்களில் \"செயல்பாடு செயல்படுத்தப்படவில்லை\" பிழையை சரிசெய்யவும்</string>
 <string name="type">வகை</string>
     <string name="name">பெயர்</string>
 <string name="debug_options">பிழைத்திருத்த விருப்பங்கள்</string>

@@ -4,10 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * User-defined proot bindings persisted in Settings ("custom_bindings").
+ * User-defined tawcroot bindings persisted in Settings ("custom_bindings").
  *
- * Each entry exposes a host folder inside the guest filesystem. proot has no per-binding read-only flag, so every bind
- * is writable from the guest; the settings screen warns about this.
+ * Each entry exposes a host folder inside the guest filesystem. Binds are read-write: tawcroot's read-only flag is
+ * not exposed per binding, so the settings screen warns about this.
  */
 object UserBindings {
     // decode() runs on every session spawn; the persisted string almost never changes between spawns,
@@ -49,7 +49,7 @@ object UserBindings {
                 return@mapNotNull null
             }
             val binding = Binding(outside, inside)
-            // Two binds to one guest target would silently shadow each other in proot.
+            // Two binds to one guest target would silently shadow each other.
             if (seenGuests.add(binding.inside ?: binding.outside)) binding else null
         }
     }
@@ -68,13 +68,13 @@ object UserBindings {
     fun isValid(outside: String, inside: String?): Boolean =
         isValidHostPath(outside) && (inside == null || isValidGuestPath(inside))
 
-    /** Add-time validation: the host folder must exist right now. */
-    fun isValidHostPath(path: String): Boolean = isWellFormedHost(path) && java.io.File(path).exists()
+    /** Add-time validation: the host folder must exist and be a directory (tawcroot binds are directories). */
+    fun isValidHostPath(path: String): Boolean = isWellFormedHost(path) && java.io.File(path).isDirectory
 
     fun isValidGuestPath(path: String): Boolean =
         isWellFormedHost(path) && path.trim('/').isNotEmpty() && path.split('/').none { it == ".." }
 
-    // proot splits "-b source:target" on ':' and sandbox.sh reads newline-separated binds;
+    // tawcroot splits "-b source:target[:ro]" on ':' and sandbox.sh reads newline-separated binds;
     // a path containing either would silently bind the wrong directory.
     internal fun isWellFormedHost(path: String): Boolean =
         path.startsWith("/") && path.length > 1 && ':' !in path && '\\' !in path && path.none { it.isISOControl() }

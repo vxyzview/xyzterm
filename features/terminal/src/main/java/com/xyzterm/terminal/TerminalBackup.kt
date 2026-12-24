@@ -50,7 +50,7 @@ internal fun detectBackupLayout(entries: List<String>): BackupLayout =
 
 /**
  * Links inside backup metadata are read by host-side File APIs, so guest-absolute targets must not be followed there
- * even though proot would contain them.
+ * even though tawcroot would contain them.
  */
 internal fun isUnsafeBackupLink(
     guestPath: String,
@@ -142,6 +142,13 @@ object TerminalBackup {
             "--exclude=sandbox/system_ext",
             "--exclude=sandbox/tmp",
             "--exclude=sandbox/sdcard",
+            // tawcroot's link store is sibling to the rootfs; only the
+            // persistent link objects and version belong in a backup.
+            "--exclude=tawcroot/lock",
+            "--exclude=tawcroot/intent",
+            "--exclude=tawcroot/intent.new",
+            "--exclude=tawcroot/tmp",
+            "--exclude=tawcroot/work",
         )
 
     fun backupDir(): File = localDir().child("backups")
@@ -199,7 +206,12 @@ object TerminalBackup {
                             )
                         arrayOf("home", metaDir.name)
                     } else {
-                        arrayOf("sandbox", "home", metaDir.name)
+                        // tawcroot's hardlink store holds the data for every
+                        // `tawcroot:link:<token>` symlink in the rootfs, so it
+                        // must travel with the sandbox or hardlinked files break.
+                        val store = tawcrootStoreDir(sandboxDir())
+                        val storeSource = if (store.exists()) "tawcroot" else null
+                        listOfNotNull("sandbox", "home", storeSource, metaDir.name).toTypedArray()
                     }
                 val process =
                     ProcessBuilder("tar", "-czf", targetFile.absolutePath, *EXCLUDES, *sources)
@@ -465,7 +477,7 @@ object TerminalBackup {
                 // sandbox or home can still pass that walk because it resolves inside
                 // staging. Reject it at the swap boundary for both V1 and V2 archives.
                 val topLevelLinks =
-                    listOf("sandbox", "home").any { name ->
+                    listOf("sandbox", "home", "tawcroot").any { name ->
                         val entry = File(staging, name)
                         Files.exists(entry.toPath(), LinkOption.NOFOLLOW_LINKS) && !isRealDirectory(entry)
                     }
@@ -474,8 +486,11 @@ object TerminalBackup {
                 }
 
                 val sandboxTarget = localDir().child("sandbox")
+                val storeTarget = tawcrootStoreDir(sandboxTarget)
                 val stagedSandbox = File(staging, "sandbox")
                 val stagedHome = File(staging, "home")
+                val stagedStore = File(staging, "tawcroot")
+                val stagedStoreExists = Files.exists(stagedStore.toPath(), LinkOption.NOFOLLOW_LINKS)
                 val metaDirs =
                     staging
                         .listFiles { file ->
@@ -507,7 +522,7 @@ object TerminalBackup {
                 val isRootfsAtRoot = File(staging, "bin/bash").isFile
                 // The trees this restore replaced; only these are deleted on success below.
                 val rollbacks = mutableListOf<File>()
-                when (
+                val restoreKind =
                     classifyRestore(
                         topLevelEntries = staging.list()?.toList().orEmpty(),
                         isRootfsAtRoot = isRootfsAtRoot,
@@ -516,7 +531,7 @@ object TerminalBackup {
                         sandboxEntryExists = Files.exists(stagedSandbox.toPath(), LinkOption.NOFOLLOW_LINKS),
                         hasPackageManifest = metaDirs.any { File(it, "installed-packages.txt").isFile },
                     )
-                ) {
+                when (restoreKind) {
                     RestoreKind.NOT_A_BACKUP -> return@withContext "not a terminal backup archive"
                     RestoreKind.LIGHT -> {
                         // Home, settings and the package manifest are the whole
@@ -543,23 +558,48 @@ object TerminalBackup {
                         if (!File(stagedSandbox, "bin/bash").isFile) {
                             return@withContext "not a terminal backup archive"
                         }
+                        val storeSwap =
+                            if (stagedStoreExists) {
+                                swapDirectory(stagedStore, storeTarget).also { swap ->
+                                    swap.error?.let {
+                                        return@withContext it
+                                    }
+                                }
+                            } else {
+                                null
+                            }
                         val sandboxSwap = swapDirectory(stagedSandbox, sandboxTarget)
-                        sandboxSwap.error?.let {
-                            return@withContext it
+                        sandboxSwap.error?.let { error ->
+                            storeSwap?.let { swap ->
+                                val old = swap.rollback
+                                if (old != null) restoreRollback(storeTarget, old) else storeTarget.deleteSafely()
+                            }
+                            return@withContext error
                         }
                         val homeSwap = swapDirectory(stagedHome, localDir().child("home"))
                         homeSwap.error?.let { error ->
-                            // The sandbox was already replaced; put the exact old tree back.
+                            // The sandbox was already replaced; put the exact old trees back.
                             val rollback = sandboxSwap.rollback
                             if (rollback != null && !restoreRollback(sandboxTarget, rollback)) {
                                 return@withContext "restore failed; previous sandbox left at ${rollback.name}: $error"
                             }
+                            storeSwap?.let { swap ->
+                                val old = swap.rollback
+                                if (old != null) restoreRollback(storeTarget, old) else storeTarget.deleteSafely()
+                            }
                             return@withContext error
                         }
+                        storeSwap?.rollback?.let { rollbacks += it }
                         sandboxSwap.rollback?.let { rollbacks += it }
                         homeSwap.rollback?.let { rollbacks += it }
                     }
                 }
+                // An archive from before tawcroot (or one without a link store)
+                // replaces the rootfs and home; the old store has no referrers
+                // left in the restored tree. A light restore leaves the rootfs
+                // (and its store) untouched.
+                val restoredStore = restoreKind == RestoreKind.V2_SANDBOX_HOME && stagedStoreExists
+                if (restoreKind != RestoreKind.LIGHT && !restoredStore) storeTarget.deleteSafely()
 
                 // Every swap succeeded, so the restored tree is authoritative. Old
                 // copies stay in place on any error to keep a rollback possible.

@@ -85,7 +85,6 @@
 <string name="uninstall_terminal_warning">Debianを完全にアンインストールしますか？ この操作は元に戻せません。</string>
     <string name="uninstall">アンインストール</string>
     <string name="uninstall_terminal">ターミナルをアンインストール</string>
-<string name="seccomp_desc">一部のデバイスで発生する「関数が実装されていません」エラーを修正する</string>
 <string name="type">種類</string>
     <string name="name">名前</string>
     <string name="size">サイズ</string>

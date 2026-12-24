@@ -88,7 +88,6 @@
     <string name="uninstall_terminal">터미널 제거</string>
     <string name="restore_terminal">터미널 백업 복구</string>
     <string name="terminal_backup">터미널 백업</string>
-<string name="seccomp_desc">몇몇 기기의 \"Function not implemented\" 오류를 해결합니다</string>
 <string name="type">유형</string>
     <string name="name">이름</string>
 <string name="debug_options">디버깅 옵션</string>
@@ -122,9 +121,6 @@
 <string name="debug_mode_warn">디버그 모드는 안전 제한을 비활성화하며, 잘못 사용할 경우, 데이터 손실 또는 다른 문제로 이어질 수 있습니다. 자신이 무엇을 하고 있는지 알 경우에만 활성화하세요.</string>
 <string name="desktop_mode">데스크탑 모드 (실험용)</string>
     <string name="desktop_mode_desc">태블릿이나 데스트탑 크기의 화면에서 앱을 더욱 쉽게 사용할 수 있도록 만들어 줍니다</string>
-<string name="seccomp_unspecified">지정하지 않음</string>
-    <string name="seccomp_no_seccomp">사용 안 함</string>
-    <string name="seccomp_seccomp">사용</string>
     <string name="change_lang_warn">언어를 변경하면 새로운 언어를 즉시 적용하기 위해 화면을 재시작합니다. 이 과정에서 화면이 잠시 깜빡일 수 있으며, 광과민성 증후군이 있는 사람에게 불쾌감을 유발할 수도 있습니다.</string>
 <string name="change_extra_keys">추가 키 편집</string>
     <string name="change_extra_keys_desc">키보드 위에 표시되는 추가 키들을 변경할 수 있습니다</string>

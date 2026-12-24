@@ -32,7 +32,7 @@ object TerminalLauncher {
 }
 
 object SandboxedProcessRegistry {
-    // A delegate function to spawn a sandboxed PRoot process dynamically
+    // A delegate function to spawn a sandboxed tawcroot process dynamically
     var provider:
         (suspend (
             command: List<String>,

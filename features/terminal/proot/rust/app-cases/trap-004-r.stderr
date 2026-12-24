@@ -1,2 +1,0 @@
-proot warning: can't sanitize binding "/nonexistent-root-xyz": No such file or directory
-fatal error: see `proot --help`.

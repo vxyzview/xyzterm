@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "com.xyzterm.app"
-        minSdk = 26
+        minSdk = 29
 
         targetSdk = 37
 
@@ -39,13 +39,9 @@ android {
     }
 
     // One APK per ABI: each ships only its own rootfs instead of both.
+    // tawcroot supports arm64-v8a only (no 32-bit ARM engine).
     flavorDimensions += "abi"
     productFlavors {
-        create("arm") {
-            dimension = "abi"
-            versionCode = BASE_VERSION_CODE
-            ndk { abiFilters += "armeabi-v7a" }
-        }
         create("arm64") {
             dimension = "abi"
             versionCode = BASE_VERSION_CODE + 1
@@ -53,7 +49,6 @@ android {
         }
     }
     sourceSets {
-        getByName("arm") { assets.directories.add("src/arm/assets") }
         getByName("arm64") { assets.directories.add("src/arm64/assets") }
     }
 

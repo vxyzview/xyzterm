@@ -7,7 +7,7 @@ import org.junit.Test
 
 class UserBindingsTest {
     @Test
-    fun proot_separators_are_rejected_in_bind_paths() {
+    fun engine_separators_are_rejected_in_bind_paths() {
         assertTrue(UserBindings.isValidGuestPath("/home/x"))
         assertFalse(UserBindings.isValidGuestPath("/home/a:b"))
         assertFalse(UserBindings.isValidGuestPath("/home/a\nb"))

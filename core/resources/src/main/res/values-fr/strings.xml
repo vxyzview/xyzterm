@@ -85,7 +85,6 @@
 <string name="uninstall_terminal_warning">Désinstaller Debian de manière permanente ? Vous ne pourrez plus revenir en arrière.</string>
     <string name="uninstall">Désinstaller</string>
     <string name="uninstall_terminal">Désinstaller le terminal</string>
-<string name="seccomp_desc">Corriger l’erreur \"function not implemented\" sur certains appareils</string>
 <string name="type">Type</string>
     <string name="name">Nom</string>
 <string name="debug_options">Options de débogage</string>
@@ -220,15 +219,12 @@
     <string name="terminal_health_desc">Lance des diagnostics pour identifier les problèmes avec l\'environnement du terminal</string>
     <string name="no_logs">Pas de journaux disponibles</string>
     <string name="pending">En attente</string>
-    <string name="check_proot">Vérifier PRoot</string>
+    <string name="check_tawcroot">Vérifier tawcroot</string>
     <string name="check_storage_permissions">Vérifier le stockage et les permissions</string>
     <string name="check_linux">Vérifier Debian</string>
     <string name="check_network_access">Vérifier les accès réseau</string>
     <string name="check_abnormalities">Vérifier les anomalies</string>
 <string name="check_system_shell">Vérifier le shell du système</string>
-<string name="seccomp_unspecified">Non précisé</string>
-    <string name="seccomp_no_seccomp">Pas de seccomp</string>
-    <string name="seccomp_seccomp">Seccomp</string>
 <string name="enable_logcat">Activer Logcat</string>
     <string name="enable_logcat_desc">Lance Logcat et affiche le journal dans l\'écran dédié</string>
     <string name="logcat_running">Logcat en cours d\'exécution</string>

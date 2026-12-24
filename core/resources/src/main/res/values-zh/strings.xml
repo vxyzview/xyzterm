@@ -85,7 +85,6 @@
 <string name="uninstall_terminal_warning">确定要卸载 Debian 吗？此操作不可恢复。</string>
     <string name="uninstall">卸载</string>
     <string name="uninstall_terminal">卸载终端</string>
-<string name="seccomp_desc">修复部分设备上方法未实现的错误</string>
 <string name="type">类型</string>
     <string name="name">名称</string>
 <string name="debug_options">调试选项</string>
@@ -214,15 +213,12 @@
     <string name="terminal_health_desc">诊断终端环境是否异常</string>
     <string name="no_logs">无日志</string>
     <string name="pending">检查即将开始</string>
-    <string name="check_proot">检查 PRoot</string>
+    <string name="check_tawcroot">检查 tawcroot</string>
     <string name="check_system_shell">检查系统 shell</string>
     <string name="check_storage_permissions">检查存储和权限</string>
     <string name="check_linux">检查 Debian®</string>
     <string name="check_network_access">检查网络</string>
     <string name="check_abnormalities">检查异常</string>
-<string name="seccomp_unspecified">未指定</string>
-    <string name="seccomp_no_seccomp">无 seccomp</string>
-    <string name="seccomp_seccomp">启用 seccomp</string>
 <string name="enable_logcat">启用 Logcat</string>
     <string name="enable_logcat_desc">运行 Logcat 并输出日志到画面上</string>
     <string name="logcat_running">正在运行 Logcat</string>

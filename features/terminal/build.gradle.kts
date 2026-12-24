@@ -12,7 +12,7 @@ android {
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        minSdk = 26
+        minSdk = 29
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -41,7 +41,6 @@ val downloadRootfs =
         debianSuite.set(DEBIAN_SUITE)
         debianMirror.set(DEBIAN_MIRROR)
         stagingDir.set(layout.buildDirectory.dir("rootfs"))
-        armAssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm/assets/terminal"))
         arm64AssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm64/assets/terminal"))
     }
 
@@ -51,7 +50,7 @@ dependencies {
     implementation(project(":core:main"))
     implementation(project(":core:components"))
     implementation(project(":core:resources"))
-    implementation(project(":features:terminal:proot"))
+    implementation(project(":features:terminal:tawcroot"))
 
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.documentfile)

@@ -1,9 +1,0 @@
-[package]
-name = "syscall-exit-rs"
-version = "0.1.0"
-edition = "2024"
-description = "The getcwd, statfs, pipe, ioctl and readlink exit stages of PRoot's translate_syscall_exit()."
-
-[dependencies]
-path-string-rs = { path = "../path-string-rs" }
-sysnum-rs = { path = "../sysnum-rs" }

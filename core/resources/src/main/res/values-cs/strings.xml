@@ -109,7 +109,6 @@
     <string name="saf_expose_warning">Zpřístupnění domovského adresáře může odhalit citlivé informace škodlivým aplikacím, včetně Git tokenů, hesel, uživatelských jmen a dalších souborů uložených ve vašem domovském adresáři terminálu. Chcete pokračovat?</string>
     <string name="acquire_wakelock">Zabránit uspání zařízení</string>
     <string name="release_wakelock">Povolit uspání zařízení</string>
-<string name="seccomp_desc">Opravit chybu \"function not implemented\" na některých zařízeních</string>
 <string name="debug_options">Ladící možnosti</string>
     <string name="debug_options_desc">Ladící možnosti pro %s</string>
     <string name="strict_mode">Striktní režim</string>
@@ -219,10 +218,7 @@
 <string name="terminal_health_desc">Spustit kontroly pro identifikování problémů v terminálovém prostředí</string>
     <string name="terminal_health">Zdraví terminálu</string>
     <string name="no_logs">Žádné protokoly dostupné</string>
-<string name="seccomp_unspecified">Nevybráno</string>
-    <string name="seccomp_no_seccomp">Žádný seccomp</string>
-    <string name="seccomp_seccomp">Seccomp</string>
-    <string name="check_proot">Zkontrolovat PRoot</string>
+    <string name="check_tawcroot">Zkontrolovat tawcroot</string>
     <string name="check_system_shell">Zkontrolovat shell systému</string>
     <string name="check_storage_permissions">Zkontrolovat úložiště a oprávění</string>
     <string name="check_linux">Zkontrolovat Debian</string>

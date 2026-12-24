@@ -100,7 +100,6 @@
 <string name="acquire_wakelock">Adquirir bloqueo</string>
     <string name="release_wakelock">Soltar bloqueo</string>
 <string name="saf_expose_warning">Exponer el directorio personal puede revelar información confidencial a aplicaciones maliciosas, incluyendo tokens de Git, contraseñas, nombres de usuario y otros archivos almacenados en el directorio personal de tu terminal. ¿Deseas continuar?</string>
-<string name="seccomp_desc">Solucionar el error «función no implementada» en algunos dispositivos</string>
 <string name="debug_options_desc">Opciones de depuración para %s</string>
     <string name="force_crash">Choque forzado</string>
     <string name="force_crash_desc">Lanzar una excepción en tiempo de ejecución</string>
@@ -216,9 +215,6 @@
         <item quantity="many">Hace %d días</item>
         <item quantity="other">Hace %d días</item>
     </plurals>
-<string name="seccomp_unspecified">Inespecificado</string>
-    <string name="seccomp_no_seccomp">Sin seccomp</string>
-    <string name="seccomp_seccomp">Seccomp</string>
 <string name="terminal_health">Estado del terminal</string>
     <string name="terminal_health_desc">Ejecute diagnósticos para identificar incidencias con el entorno del terminal</string>
     <string name="no_logs">Sin bitácoras disponibles</string>
@@ -227,7 +223,7 @@
     <string name="check_abnormalities">Comprobar anomalías</string>
 <string name="check_network_access">Comprobar acceso de red</string>
 <string name="check_linux">Comprobar Debian</string>
-    <string name="check_proot">Comprobar PRoot</string>
+    <string name="check_tawcroot">Comprobar tawcroot</string>
     <string name="check_system_shell">Comprobar consola del sistema</string>
 <string name="enable_logcat">Habilitar logcar</string>
     <string name="enable_logcat_desc">Ejecutar Logcat y escribir bitácoras en la pantalla de bitácora</string>
