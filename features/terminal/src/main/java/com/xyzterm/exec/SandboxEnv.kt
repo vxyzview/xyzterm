@@ -6,7 +6,6 @@ import com.xyzterm.file.localDir
 import com.xyzterm.file.localLibDir
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.settings.Settings
-import java.io.File
 import java.util.TimeZone
 
 /**
@@ -20,12 +19,6 @@ object SandboxEnv {
             mutableMapOf(
                 "TAWCROOT" to "$nativeLibDir/libtawcroot.so",
                 "NATIVE_LIB_DIR" to nativeLibDir,
-                "LINKER" to
-                    if (File("/system/bin/linker64").exists()) {
-                        "/system/bin/linker64"
-                    } else {
-                        "/system/bin/linker"
-                    },
                 "COLORTERM" to "truecolor",
                 "TERM" to "xterm-256color",
                 "EDITOR" to "nano",
