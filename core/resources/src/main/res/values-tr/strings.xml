@@ -18,8 +18,7 @@
 <string name="attention">Dikkat</string>
 <string name="terminal">Terminal</string>
 <string name="apply">Uygula</string>
-<string name="path">Yol</string>
-    <string name="open">Aç</string>
+<string name="open">Aç</string>
     <string name="permission_denied">İzin reddedildi</string>
     <string name="manage_storage">Depolamayı yönet</string>
     <string name="manage_storage_reason">xyzterm depolama alanınızdaki dosyaları düzenlemek için erişime ihtiyacı var. Lütfen sistem ayarından erişime izin verin.</string>
@@ -50,27 +49,23 @@
     <string name="check_for_updates">Güncellemeleri kontrol edin</string>
     <string name="check_for_updates_desc">Güncellemeleri düzenli olarak kontrol et</string>
 <string name="input">Giriş</string>
-<string name="content">İçerik</string>
 <string name="warning">Uyarı</string>
 <string name="installing">Indiriliyor…</string>
 <string name="loading">Yükleniyor…</string>
-<string name="folder">Klasör</string>
-    <string name="support_desc">Geliştirmeyi destekle</string>
+<string name="support_desc">Geliştirmeyi destekle</string>
 <string name="feature_toggles">Özellik anahtarları</string>
     <string name="backup">Yedek</string>
     <string name="success">Başarı</string>
     <string name="failed">İşlem başarısız</string>
     <string name="setup_failed">Kurulum başarısız: %s</string>
     <string name="restore">Öncekini geri yükle</string>
-    <string name="file">Dosya</string>
-    <string name="ignore">Yoksay</string>
+<string name="ignore">Yoksay</string>
 <string name="add_session">Oturum ekle</string>
     <string name="name_empty_err">İsim boş olamaz</string>
 <string name="sessions">Oturumlar</string>
 <string name="unknown_err">Bir şeyler ters gitti</string>
 <string name="release_wakelock">Wakelock\'u serbest bırakın</string>
     <string name="acquire_wakelock">Wakelock\'u al</string>
-<string name="timeout">İndirme, zaman aşımı nedeniyle iptal edildi. Lütfen internet bağlantınızın kararlı olduğundan emin olun</string>
 <string name="theme_settings">Tema ayarları</string>
 <string name="confirm_exit">Çıkmak istediğinizden emin misiniz?</string>
 <string name="expose_saf">Ana dizini göster</string>
@@ -81,12 +76,10 @@
     <string name="lang">Dil</string>
     <string name="lang_desc">Dil ayarları</string>
 <string name="copied">Kopyalandı</string>
-<string name="install">Yükle</string>
 <string name="uninstall_terminal_warning">Debian kalıcı olarak kaldırılsın mı? Bu işlem geri alınamaz.</string>
     <string name="uninstall">Kaldır</string>
     <string name="uninstall_terminal">Terminali kaldır</string>
-<string name="type">Tür</string>
-    <string name="name">İsim</string>
+<string name="name">İsim</string>
 <string name="debug_options">Hata ayıklama seçenekleri</string>
     <string name="debug_options_desc">%s için hata ayıklama seçenekleri</string>
     <string name="force_crash">Zorla çökert</string>
@@ -112,8 +105,6 @@
 <string name="support">Destek</string>
     <string name="translate">Tercüme et</string>
     <string name="terminal_feature">Terminal ve çalıştırıcılar</string>
-<string name="properties">Nitelikler</string>
-<string name="size">Boyut</string>
 <string name="continue_action">Devam et</string>
 <string name="desktop_mode">Masaüstü Modu (Deneysel)</string>
     <string name="desktop_mode_desc">Uygulamayı tabletlerde ve masaüstü boyutundaki ekranlarda kullanmayı kolaylaştırır</string>
@@ -121,7 +112,6 @@
     <string name="debug_mode_warn">Hata ayıklama modu, güvenlik kısıtlamalarını devre dışı bırakır; bu da yanlış kullanıldığında veri kaybına veya başka sorunlara yol açabilir. Yalnızca ne yaptığınızı biliyorsanız etkinleştirin.</string>
 <string name="change_extra_keys">Ekstra tuşları düzenle</string>
     <string name="change_extra_keys_desc">Klavyenin üzerinde gösterilen ekstra tuşları özelleştir</string>
-<string name="permissions">İzinler</string>
 <string name="theme_flipper">Tema değiştirici</string>
     <string name="theme_flipper_desc">Tema modunu her 7 saniyede bir sürekli değiştir</string>
 <string name="disclaimer_read_carefully">Lütfen bu uygulamayı kullanmadan önce dikkatlice okuyun.</string>
@@ -148,7 +138,6 @@
 <string name="keybindings_conflict_error">Ayarlamaya çalıştığınız tuş ataması başka bir tuş atamasıyla çakışıyor.</string>
 <string name="reset_consent">Onay durumunu sıfırla</string>
     <string name="reset_consent_desc">Bir sonraki açılışta kullanım koşulları feragatnamesini göster</string>
-<string name="use">Kullanım</string>
 <string name="restore_terminal">Terminal yedeğini geri yükle</string>
     <string name="terminal_backup">Terminali yedekle</string>
     <string name="settings_backup_desc">Tüm mevcut ayarlarınızın bir yedeğini oluşturun</string>
@@ -164,23 +153,7 @@
 <string name="terminate_all_sessions">Tüm oturumları sonlandır</string>
     <string name="terminate_all_sessions_desc">Uygulama kapatıldığında tüm terminal oturumlarını sonlandır</string>
     <string name="warn_dont_leave_setup">Kurulum devam ederken bu ekrandan ayrılmayın</string>
-<plurals name="time_seconds_ago">
-        <item quantity="one">%d saniye önce</item>
-        <item quantity="other">%d saniyee önce</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="one">%d dakika önce</item>
-        <item quantity="other">%d dakikaa önce</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="one">%d saat önce</item>
-        <item quantity="other">%d saatt önce</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="one">%d gün önce</item>
-        <item quantity="other">%d günn önce</item>
-    </plurals>
-    <string name="logs">Günlükler</string>
+<string name="logs">Günlükler</string>
     <string name="view_logs">Günlükleri görüntüle</string>
     <string name="view_app_logs">Uygulama günlüklerini görüntüle</string>
     <string name="logs_too_long">Günlükler çok uzun</string>
@@ -227,5 +200,4 @@
     <string name="logcat_running_desc">Logcat, logları loglar ekranına yazdırıyor.</string>
     <string name="session_name_exists">Oturum adı zaten mevcut</string>
     <string name="rename_session">Oturum adını değiştir</string>
-<string name="comment">Yorum</string>
 </resources>

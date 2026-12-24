@@ -18,8 +18,7 @@
 <string name="attention">মনোযোগ দিন</string>
 <string name="terminal">টার্মিনাল</string>
 <string name="apply">প্রয়োগ করুন</string>
-<string name="path">পথ</string>
-    <string name="open">খুলুন</string>
+<string name="open">খুলুন</string>
     <string name="permission_denied">অনুমতির অধিকার নেই</string>
     <string name="manage_storage">storage নিয়ন্ত্রন করুন</string>
     <string name="manage_storage_reason">xyzterm এর storage এ ফাইল পরিবর্তন কারার অনুমতি প্রয়োযন। আগমান settings এ অনুমদিত করুন</string>

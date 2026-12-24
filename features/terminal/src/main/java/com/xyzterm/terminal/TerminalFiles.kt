@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.withLock
 private val installMutex = Mutex()
 private var terminalFilesInstalled = false
 
-private val internalFiles = listOf("init", "sandbox", "utils", "setup-base", "starship.toml")
+private val internalFiles = listOf("init", "sandbox", "utils", "setup-base")
 
 /** Called when the terminal is uninstalled in a live process so the next session reinstalls the scripts. */
 suspend fun resetTerminalFiles() = installMutex.withLock { terminalFilesInstalled = false }

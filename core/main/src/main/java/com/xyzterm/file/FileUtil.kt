@@ -1,7 +1,6 @@
 package com.xyzterm.file
 
 import java.io.File
-import java.util.zip.ZipFile
 
 fun File.child(fileName: String): File {
     return File(this, fileName)
@@ -60,37 +59,4 @@ suspend fun FileObject.createDirIfNot(): FileObject {
         mkdirs()
     }
     return this
-}
-
-/**
- * Unzips the current file to the specified destination directory.
- *
- * @param destDir The directory where the contents of the zip file will be extracted.
- */
-fun File.unzipTo(destDir: File) {
-    if (!destDir.exists()) {
-        destDir.mkdirs()
-    }
-    // ponytail: zip-slip guard — every downloaded archive is extracted
-    // here, so a `../` or absolute entry name must not escape destDir.
-    val destCanonical = destDir.canonicalPath
-    ZipFile(this).use { zip ->
-        zip.entries().asSequence().forEach { entry ->
-            val target = File(destDir, entry.name)
-            val targetCanonical = target.canonicalPath
-            // separator boundary so a sibling-prefix dir (destXYZ) can't pass as inside dest.
-            require(
-                targetCanonical.startsWith("$destCanonical${File.separator}") &&
-                    targetCanonical.length > destCanonical.length,
-            ) {
-                "zip entry escapes destination: ${entry.name}"
-            }
-            if (entry.isDirectory) {
-                target.mkdirs()
-            } else {
-                target.parentFile?.mkdirs()
-                zip.getInputStream(entry).use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-            }
-        }
-    }
 }

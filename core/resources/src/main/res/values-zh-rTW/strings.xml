@@ -18,8 +18,7 @@
 <string name="attention">注意</string>
 <string name="terminal">終端機</string>
 <string name="apply">套用</string>
-<string name="path">路徑</string>
-    <string name="open">開啟</string>
+<string name="open">開啟</string>
     <string name="permission_denied">權限被拒</string>
     <string name="manage_storage">管理儲存空間權限</string>
     <string name="manage_storage_reason">xyzterm 需要儲存空間權限才能訪問和讀寫儲存空間中的檔案。請稍後在系統設定中允許存取權限。</string>
@@ -50,7 +49,6 @@
     <string name="check_for_updates">檢查更新</string>
     <string name="check_for_updates_desc">定期檢查更新</string>
 <string name="input">輸入</string>
-<string name="content">内容</string>
 <string name="warning">警告</string>
 <string name="ignore">忽略</string>
 <string name="sessions">工作階段</string>
@@ -58,9 +56,7 @@
 <string name="name_empty_err">名稱不能為空</string>
     <string name="installing">安裝中…</string>
 <string name="loading">載入中…</string>
-<string name="file">檔案</string>
-    <string name="folder">資料夾</string>
-    <string name="support_desc">支持開發</string>
+<string name="support_desc">支持開發</string>
     <string name="feature_toggles">特定功能</string>
     <string name="backup">備份</string>
     <string name="success">成功</string>
@@ -77,16 +73,13 @@
     <string name="lang">語言</string>
     <string name="lang_desc">語言設定</string>
 <string name="theme_settings">主題設定</string>
-<string name="timeout">下載因逾時已取消。請確保你的網路連線穩定</string>
 <string name="confirm_exit">您確定要退出嗎？</string>
 <string name="acquire_wakelock">保持螢幕常亮</string>
     <string name="release_wakelock">停用螢幕常亮</string>
-<string name="install">安裝</string>
 <string name="uninstall_terminal_warning">要永久解除安裝 Debian 嗎？此操作將無法復原。</string>
     <string name="uninstall">解除安裝</string>
     <string name="uninstall_terminal">解除安裝終端機</string>
-<string name="type">類型</string>
-    <string name="name">名稱</string>
+<string name="name">名稱</string>
 <string name="debug_options">除錯選項</string>
     <string name="debug_options_desc">%s 的除錯選項</string>
     <string name="force_crash">強制當機</string>
@@ -109,11 +102,9 @@
     <string name="github_stars">GitHub 標星</string>
     <string name="api_error">API 錯誤</string>
     <string name="unknown">未知</string>
-<string name="size">大小</string>
 <string name="support">支援</string>
     <string name="translate">翻譯</string>
     <string name="terminal_feature">終端與執行器</string>
-<string name="properties">屬性</string>
 <string name="continue_action">繼續</string>
 <string name="desktop_mode">桌面模式（實驗性）</string>
     <string name="desktop_mode_desc">使該應用程序更易於在平板電腦和台式機大小的屏幕上使用</string>
@@ -121,7 +112,6 @@
     <string name="debug_mode_warn">偵錯模式會停用安全限制，若使用不當，可能導致資料遺失或其他問題。請僅在確定了解操作內容時再啟用。</string>
 <string name="change_extra_keys">編輯額外按鍵</string>
     <string name="change_extra_keys_desc">自訂鍵盤上方顯示的額外按鍵</string>
-<string name="permissions">權限</string>
 <string name="theme_flipper">主題切換器</string>
     <string name="theme_flipper_desc">每 7 秒自動切換主題模式</string>
 <string name="disclaimer_read_carefully">在使用本應用程式之前，請仔細閱讀。</string>
@@ -148,7 +138,6 @@
 <string name="keybindings_conflict_error">你嘗試設定的按鍵綁定與另一個按鍵綁定衝突。</string>
 <string name="reset_consent">重設同意狀態</string>
     <string name="reset_consent_desc">下次啟動時顯示使用條款與免責聲明</string>
-<string name="use">使用</string>
 <string name="restore_terminal">還原終端機備份</string>
     <string name="terminal_backup">終端機備份</string>
     <string name="settings_backup_desc">建立目前所有設定的備份</string>
@@ -175,18 +164,6 @@
     <string name="fullscreen_desc">以全螢幕模式啟動應用程式</string>
     <string name="smart_toolbar">智慧工具列</string>
     <string name="smart_toolbar_desc">編輯時隱藏工具列以騰出更多螢幕空間</string>
-    <plurals name="time_seconds_ago">
-        <item quantity="other">%d 秒前</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="other">%d 分鐘前</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="other">%d 小時前</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="other">%d 天前</item>
-    </plurals>
 <string name="manage_terminal_font">管理終端機字型</string>
     <string name="terminal_font_warning">位於「etc/font.ttf」的終端機字型檔會覆蓋下方自訂字型設定。請在終端機沙箱中刪除此檔案以套用自訂字型。</string>
 <string name="view_github">在 GitHub 上查看</string>

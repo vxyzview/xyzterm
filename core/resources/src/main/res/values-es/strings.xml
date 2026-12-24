@@ -19,8 +19,7 @@
     <string name="oled">Tema oscuro</string>
 <string name="terminal">Terminal</string>
 <string name="attention">Atención</string>
-<string name="path">Ruta</string>
-    <string name="open">Abrir</string>
+<string name="open">Abrir</string>
     <string name="permission_denied">Permiso denegado</string>
     <string name="manage_storage">Gestionar almacenaje</string>
     <string name="ok">Aceptar</string>
@@ -42,7 +41,6 @@
     <string name="check_for_updates">Buscar actualizaciones</string>
     <string name="check_for_updates_desc">Buscar actualizaciones periódicamente</string>
 <string name="input">Entrada</string>
-<string name="content">Contenido</string>
 <string name="warning">Advertencia</string>
 <string name="ignore">Ignorar</string>
 <string name="app">Aplicación</string>
@@ -64,25 +62,20 @@
     <string name="success">Éxito</string>
     <string name="failed">Fallido</string>
     <string name="setup_failed">Configuración fallida: %s</string>
-    <string name="file">Archivo</string>
-    <string name="folder">Carpeta</string>
 <string name="installing">Instalando…</string>
 <string name="unknown_err">Algo salió mal</string>
     <string name="expose_saf">Exponer el directorio home</string>
     <string name="info">Información</string>
-    <string name="size">Tamaño</string>
-    <string name="copied">Copiado</string>
+<string name="copied">Copiado</string>
 <string name="manage_storage_desc">Administrar los permisos al almacenamiento</string>
     <string name="lang">Idioma</string>
     <string name="lang_desc">Ajustes de idioma</string>
 <string name="theme_settings">Ajustes de temas</string>
 <string name="confirm_exit">¿Estás seguro de querer salir?</string>
-<string name="install">Instalar</string>
-    <string name="uninstall_terminal_warning">¿Desinstalar permanentemente Debian? Esta acción no se puede deshacer.</string>
+<string name="uninstall_terminal_warning">¿Desinstalar permanentemente Debian? Esta acción no se puede deshacer.</string>
     <string name="uninstall">Desinstalar</string>
     <string name="uninstall_terminal">Desinstalar terminal</string>
-<string name="type">Tipo</string>
-    <string name="name">Nombre</string>
+<string name="name">Nombre</string>
 <string name="debug_options">Opciones de debug</string>
     <string name="memory_usage">Uso de memoria</string>
     <string name="strict_mode">Modo estricto</string>
@@ -94,9 +87,7 @@
     <string name="docs">Documentación</string>
     <string name="unknown">Desconocido</string>
 <string name="support">Soporte</string>
-    <string name="properties">Propiedades</string>
 <string name="expose_saf_desc">Hace la carpeta inicial accesible para apps externas por medio del sistema de archivo recogedor (SAF)</string>
-<string name="timeout">Descarga cancelada debido a espera agotada. Asegúrese que su conexión de Internet es estable</string>
 <string name="acquire_wakelock">Adquirir bloqueo</string>
     <string name="release_wakelock">Soltar bloqueo</string>
 <string name="saf_expose_warning">Exponer el directorio personal puede revelar información confidencial a aplicaciones maliciosas, incluyendo tokens de Git, contraseñas, nombres de usuario y otros archivos almacenados en el directorio personal de tu terminal. ¿Deseas continuar?</string>
@@ -121,7 +112,6 @@
 <string name="change_lang_warn">Cambiar el idioma reiniciará esta pantalla para aplicar el idioma nuevo inmediatamente. De esta manera brevemente muestra una pantalla en blanco, la cual podría potencialmente provocar molestias en personas con epilepsia fotosensible.</string>
 <string name="change_extra_keys">Editar teclas adicionales</string>
     <string name="change_extra_keys_desc">Personalizar las teclas adicionales mostradas por encima del teclado</string>
-<string name="permissions">Permisos</string>
 <string name="theme_flipper">Tema aleta</string>
     <string name="theme_flipper_desc">Cambiar constantemente el modo de tema cada 7s</string>
 <string name="disclaimer_read_carefully">Por favor, lee cuidadosamente antes de usar esta aplicación.</string>
@@ -135,7 +125,6 @@
     <string name="press_key">Presionar una combinación de tecla (debe contener Ctrl o Alt)</string>
     <string name="reset_all">Restablecer todo</string>
 <string name="keybindings_conflict_error">La combinación de teclas que intentas establecer entra en conflicto con otra combinación de teclas.</string>
-<string name="use">Usar</string>
 <string name="data_loss_risk_content">Esta aplicación se proporciona para su uso bajo el entendimiento de que la pérdida de datos puede ocurrir debido a circunstancias imprevistas, incluyendo, entre otras: inestabilidad del software, fallos del sistema, cierre inesperado o problemas con el hardware de almacenamiento. Los usuarios son los únicos responsables de mantener copias de seguridad independientes y periódicas de todos los datos críticos.</string>
     <string name="data_loss_risk">Riesgo de Pérdida de Datos</string>
     <string name="terminal_risks_content">Esta aplicación incluye la funcionalidad de terminal que proporciona acceso directo a su sistema de archivos. El uso inadecuado de los comandos de terminal puede provocar:\n• Eliminación permanente de archivos o directorios\n• Vulnerabilidades de seguridad\n• Pérdida de datos críticos\n\nUsted es responsable de comprender los comandos que ejecuta y sus posibles consecuencias.</string>
@@ -195,26 +184,6 @@
 <string name="invalid_terminal_extra_keys">Formato no válido para teclas de terminal extras. Se cargaran las teclas por defecto.</string>
     <string name="clipboard_keybindings">Vínculos del portapapel</string>
     <string name="clipboard_keybindings_desc">Habilita copia y pega vínculos de teclas para teclados de hardware</string>
-    <plurals name="time_seconds_ago">
-        <item quantity="one">Hace %d segundo</item>
-        <item quantity="many">Hace %d segundos</item>
-        <item quantity="other">Hace %d segundos</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="one">Hace %d minuto</item>
-        <item quantity="many">Hace %d minutos</item>
-        <item quantity="other">Hace %d minutos</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="one">Hace %d hora</item>
-        <item quantity="many">Hace %d horas</item>
-        <item quantity="other">Hace %d horas</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="one">Hace %d día</item>
-        <item quantity="many">Hace %d días</item>
-        <item quantity="other">Hace %d días</item>
-    </plurals>
 <string name="terminal_health">Estado del terminal</string>
     <string name="terminal_health_desc">Ejecute diagnósticos para identificar incidencias con el entorno del terminal</string>
     <string name="no_logs">Sin bitácoras disponibles</string>
@@ -230,10 +199,7 @@
     <string name="logcat_running">Logcat ejecutándose</string>
     <string name="logcat_running_desc">Logcat está escribiendo bitácoras para la pantalla de bitácora.</string>
     <string name="setup_step">Paso %1$d de 3</string>
-    <string name="setup_terms">Términos</string>
-    <string name="setup_permissions">Permisos</string>
-    <string name="setup_install">Instalar</string>
-    <string name="permission_heading">Configura tu shell</string>
+<string name="permission_heading">Configura tu shell</string>
     <string name="permission_desc">Unas decisiones rápidas antes de que tu entorno Linux esté listo. Puedes cambiar todo después en Ajustes.</string>
     <string name="permission_storage">Acceso a archivos (opcional)</string>
     <string name="permission_storage_desc">Permite que el shell vea /sdcard y otros archivos. El terminal funciona sin esto.</string>
@@ -251,12 +217,7 @@
     <string name="terms_ready">Has llegado al final</string>
     <string name="setup_tagline">solo terminal · sin root · sin telemetría</string>
     <string name="permission_allowed_count">%1$d de %2$d permitidos</string>
-    <string name="setup_complete_title">¡Configuración completada!</string>
-    <string name="setup_complete_desc">xyzterm ya está listo para usar en tu dispositivo.</string>
-    <string name="setup_complete_info">Empieza a usar xyzterm y explora la potencia del terminal en tu dispositivo.</string>
-    <string name="setup_complete_open">Abrir xyzterm</string>
-    <string name="install_patience">Esto puede tardar unos minutos…</string>
-    <string name="install_failed_no_space">No hay suficiente espacio libre. Libera almacenamiento e inténtalo de nuevo.</string>
+<string name="install_failed_no_space">No hay suficiente espacio libre. Libera almacenamiento e inténtalo de nuevo.</string>
     <string name="install_failed_missing_asset">Este APK no incluye el entorno Linux. Reinstala xyzterm.</string>
     <string name="install_failed_other">No se pudo instalar el entorno Linux. Inténtalo de nuevo.</string>
 </resources>

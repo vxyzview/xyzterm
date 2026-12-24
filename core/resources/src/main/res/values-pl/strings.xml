@@ -36,9 +36,7 @@
 <string name="name_empty_err">Pole nie może być puste</string>
     <string name="installing">Instaluje…</string>
 <string name="loading">Ładuje…</string>
-<string name="file">Plik</string>
-    <string name="folder">Katalog</string>
-    <string name="support_desc">Wsparcie rozwoju</string>
+<string name="support_desc">Wsparcie rozwoju</string>
     <string name="feature_toggles">Przełączniki funkcji</string>
     <string name="backup">Kopia zapasowa</string>
     <string name="restore">Przywracanie</string>
@@ -48,15 +46,13 @@
     <string name="unknown_err">Coś poszło nie tak</string>
     <string name="expose_saf">Udostępnij katalog główny</string>
     <string name="apply">Zastosuj</string>
-<string name="path">Ścieżka</string>
-    <string name="open">Otwórz</string>
+<string name="open">Otwórz</string>
     <string name="permission_denied">Odmowa dostępu</string>
     <string name="manage_storage">Zarządzaj pamięcią</string>
     <string name="git_commit">Skrót Git</string>
     <string name="check_for_updates">Sprawdź aktualizacje</string>
     <string name="check_for_updates_desc">Okresowo sprawdzaj aktualizacje</string>
 <string name="input">Wprowadzanie</string>
-<string name="content">Treść</string>
 <string name="warning">Ostrzeżenie</string>
 <string name="ignore">Ignoruj</string>
 <string name="sessions">Sesje</string>
@@ -74,7 +70,6 @@
     <string name="error">Błąd</string>
     <string name="unsupported_cpu">Nieobsługiwane CPU</string>
     <string name="unsupported_cpu_desc">Brak Debian dla tej architektury. Aplikacja nie może działać na tym urządzeniu.</string>
-<string name="install">Zainstaluj</string>
 <string name="theme_settings">Ustawienia motywu</string>
 <string name="info">Informacje</string>
     <string name="app">Aplikacja</string>
@@ -86,8 +81,7 @@
 <string name="debug_options">Opcje debug</string>
     <string name="debug_options_desc">Opcje debug dla %s</string>
     <string name="force_crash">Wymuś awarie</string>
-    <string name="type">Typ</string>
-    <string name="name">Nazwa</string>
+<string name="name">Nazwa</string>
     <string name="force_crash_desc">Wywołaj wyjątek czasu wykonywania</string>
     <string name="force_crash_confirm">Czy chcesz wywołać awarię aplikacji? Może to powodować zawieszenie.</string>
     <string name="strict_mode_desc">Wykryj dostęp do dysku lub sieci w głównym wątku</string>
@@ -95,7 +89,6 @@
     <string name="ok">Ok</string>
 <string name="expose_saf_desc">Udostępnij katalog główny aplikacjom zewnętrznym używając systemowego menedżera plików (SAF)</string>
     <string name="saf_expose_warning">Udostępniając katalog główny możesz odkryć wrażliwe informacje złośliwym aplikacjom, włączając tokeny Git, hasła, nazwy użytkownika oraz inne pliki przechowywane w twoim głównym katalogu terminalu. Czy chcesz kontynuować?</string>
-<string name="timeout">Pobieranie przerwane ze względu na przekroczenie limitu czasu. Proszę, upewnij się że połączenie z internetem jest stabilne</string>
 <string name="uninstall_terminal_warning">Odinstalować Debian? Czynności nie da się odwrócić.</string>
     <string name="uninstall">Odinstaluj</string>
     <string name="uninstall_terminal">Odinstaluj terminal</string>
@@ -109,11 +102,9 @@
     <string name="github_stars">Gwiazdki na GitHub\'ie</string>
     <string name="api_error">Błąd API</string>
     <string name="unknown">Nieznany</string>
-<string name="size">Rozmiar</string>
-    <string name="support">Wsparcie</string>
+<string name="support">Wsparcie</string>
     <string name="translate">Przetłumacz</string>
     <string name="terminal_feature">Terminal i procesy</string>
-<string name="properties">Właściwości</string>
 <string name="continue_action">Kontunuuj</string>
 <string name="desktop_mode">Tryb stacjonarny (Funkcja eksperymentalna)</string>
 <string name="desktop_mode_desc">Spraw, aby aplikacja dostosowała się do większych ekranów</string>
@@ -121,7 +112,6 @@
     <string name="debug_mode_warn">Tryb debug wyłącza zabezpieczenia, może powodować utratę danych lub inne awarie. Użyj na własne ryzyko.</string>
 <string name="change_extra_keys">Edytuj dodatkowe klawisze</string>
     <string name="change_extra_keys_desc">Dostosuj dodatkowe klawisze wyświetlane nad klawiaturą</string>
-<string name="permissions">Uprawnienia</string>
 <string name="theme_flipper">Zmieniacz motywu</string>
     <string name="theme_flipper_desc">Zmieniaj motw co 7 sek.</string>
 <string name="disclaimer_read_carefully">Przeczytaj uważnie przed użyciem aplikacji.</string>
@@ -148,7 +138,6 @@
     <string name="none_set">Nie ustawiono</string>
     <string name="press_key">Naciśnij kombinacje klawiszy (musi zawierać Ctrl lub Alt)</string>
     <string name="keybinds_info">Aplikacja wspiera skróty klawiszowe klawiatury fizycznej, aby pracować szybciej i efektywniej. Rozbudowany zestaw domyślnych przypisań klawiszy jest dostępny od ręki oraz możesz go dostosować do upodobań poniżej.</string>
-<string name="use">Użyj</string>
 <string name="restore_terminal">Przywróć kopię zapasową Terminalu</string>
     <string name="terminal_backup">Wykonaj kopię zapasową Terminalu</string>
     <string name="settings_backup_desc">Wykonaj kopię zapasową bierzących ustawień</string>
@@ -171,30 +160,6 @@
 <string name="debug">Debug</string>
     <string name="logs_too_long_desc">Plik dziennika jest za długi, aby zgłosić. Prosze, wklej ręcznie plik dziennika do zgłoszenia.</string>
 <string name="stop">Zatrzymaj</string>
-<plurals name="time_seconds_ago">
-        <item quantity="one">%d sekunda</item>
-        <item quantity="few">%d sekundy</item>
-        <item quantity="many">%d sekund</item>
-        <item quantity="other">%d sekund</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="one">%d minuta</item>
-        <item quantity="few">%d minuty</item>
-        <item quantity="many">%d minut</item>
-        <item quantity="other">%d minut</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="one">%d godzina</item>
-        <item quantity="few">%d godziny</item>
-        <item quantity="many">%d godzin</item>
-        <item quantity="other">%d godzin</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="one">%d dzień</item>
-        <item quantity="few">%d dni</item>
-        <item quantity="many">%d dni</item>
-        <item quantity="other">%d dni</item>
-    </plurals>
 <string name="fullscreen">Pełny ekran</string>
     <string name="fullscreen_desc">Uruchom aplikacje w trybie pełnoekranowym</string>
     <string name="smart_toolbar">Inteligentny pasek narzędzi</string>

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 <string name="save">Uložit</string>
-<string name="path">Umístění</string>
 <string name="check_for_updates">Kontrolovat pro aktualizace</string>
     <string name="check_for_updates_desc">Pravidelné kontrolování aktualizacích</string>
     <string name="exit">Ukončit</string>
@@ -18,10 +17,8 @@
 <string name="extra_keys">Extra klávesy</string>
     <string name="auto_mode">Automatické</string>
     <string name="about">O aplikaci</string>
-    <string name="file">Soubor</string>
-    <string name="support_desc">Podpořit vývoj</string>
-    <string name="folder">Složka</string>
-    <string name="backup">Zálohovat</string>
+<string name="support_desc">Podpořit vývoj</string>
+<string name="backup">Zálohovat</string>
     <string name="restore">Obnovit</string>
     <string name="unknown_error">Neznámá chyba</string>
 <string name="success">Úspěch</string>
@@ -65,7 +62,6 @@
 <string name="input">Vstup</string>
 <string name="unknown_err">Něco se pokazilo</string>
 <string name="github_desc">Dejte hvězdičku na GitHubu 🤩</string>
-<string name="content">Obsah</string>
 <string name="git_commit">Kotrolní součet Git změny</string>
 <string name="info">Informace</string>
     <string name="copied">Zkopírováno</string>
@@ -73,15 +69,12 @@
 <string name="manage_storage_desc">Oprávnění na spravování úložiště</string>
     <string name="lang">Jazyk</string>
     <string name="lang_desc">Nastavení jazyku</string>
-<string name="timeout">Stažení bylo zrušeno, protože došel časový limit. Prosím si zjistěte, zda máte stabilní připojení</string>
 <string name="theme_settings">Nastavení téma</string>
 <string name="confirm_exit">Chcete opravdu ukončit aplikaci?</string>
-<string name="install">Instalovat</string>
-    <string name="uninstall_terminal_warning">Nenávratně odinstalovat Debian? Táto akce nemůže být vrácena zpět.</string>
+<string name="uninstall_terminal_warning">Nenávratně odinstalovat Debian? Táto akce nemůže být vrácena zpět.</string>
     <string name="uninstall">Odinstalovat</string>
     <string name="uninstall_terminal">Odinstalovat terminál</string>
-<string name="type">Typ</string>
-    <string name="name">Jméno</string>
+<string name="name">Jméno</string>
     <string name="force_crash">Vnutit havarii</string>
     <string name="force_crash_desc">Vnuceně vyvolá chybu Runtime Exception</string>
     <string name="force_crash_confirm">Opravdu chcete vynuceně havarovat aplikaci? Aplikace může přestat reagovat.</string>
@@ -99,9 +92,7 @@
     <string name="unknown">Neznámé</string>
 <string name="translate">Přeložit</string>
     <string name="terminal_feature">Terminál a spouštěče</string>
-<string name="properties">Podrobnosti</string>
-<string name="size">Velikost</string>
-    <string name="support">Podpořit</string>
+<string name="support">Podpořit</string>
 <string name="failsafe_mode">Nouzový režim</string>
     <string name="failsafe_mode_desc">Spustit terminál v nouzovém režimu</string>
 <string name="expose_saf">Zpřístupnit domovský adresář</string>
@@ -120,7 +111,6 @@
 <string name="change_extra_keys">Upravovat extra klávesy</string>
     <string name="change_extra_keys_desc">Přizpůsobit extra klávesy zobrazující se nad klávesnicí</string>
 <string name="debug_mode_warn">Režim pro ladění vypne bezpečnostní omezení, což může způsobit ztrátu dat nebo jiné problémy jestli zneužíváno. Jenom zapněte, pokud víte co děláte.</string>
-    <string name="permissions">Oprávnění</string>
 <string name="disclaimer_read_carefully">Prosím přečtete důkladně před použití aplikace.</string>
     <string name="data_loss_risk">Rizika ztrátu dat</string>
     <string name="terminal_risks">Rizika terminálu</string>
@@ -159,30 +149,6 @@
     <string name="terminate_all_sessions_desc">Ukončit všechny relace v terminálu pokud je aplikace uzavřena</string>
 <string name="warn_dont_leave_setup">Neopouštějte aktuální obrazovku, probíhá nastavení aplikace</string>
 <string name="stop">Zastavit</string>
-<plurals name="time_seconds_ago">
-        <item quantity="one">před %d sekundou</item>
-        <item quantity="few">před %d sekundami</item>
-        <item quantity="many">před %d sekundami</item>
-        <item quantity="other">před %d sekundami</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="one">před %d minutou</item>
-        <item quantity="few">před %d minutami</item>
-        <item quantity="many">před %d minutami</item>
-        <item quantity="other">před %d minutami</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="one">před %d hodinou</item>
-        <item quantity="few">před %d hodinami</item>
-        <item quantity="many">před %d hodinami</item>
-        <item quantity="other">před %d hodinami</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="one">před %d dnem</item>
-        <item quantity="few">před %d dny</item>
-        <item quantity="many">před %d dny</item>
-        <item quantity="other">před %d dny</item>
-    </plurals>
 <string name="fullscreen">Celá obrazovka</string>
     <string name="fullscreen_desc">Spustit aplikaci v režimu celé obrazovky</string>
     <string name="smart_toolbar">Chytrý postranní panel</string>
@@ -231,5 +197,4 @@
 <string name="pending">Čekání</string>
 <string name="session_name_exists">Jméno relace už existuje</string>
     <string name="rename_session">Přejmenovat relaci</string>
-    <string name="comment">Komentář</string>
 </resources>

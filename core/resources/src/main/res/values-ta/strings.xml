@@ -25,8 +25,7 @@
     <string name="oled">கருப்பு கருப்பொருள்</string>
 <string name="attention">கவனம்</string>
 <string name="terminal">முனையத்தில்</string>
-<string name="path">பாதை</string>
-    <string name="open">திற</string>
+<string name="open">திற</string>
     <string name="permission_denied">இசைவு மறுக்கப்பட்டது</string>
     <string name="manage_storage">சேமிப்பகத்தை நிர்வகிக்கவும்</string>
     <string name="manage_storage_reason">உங்கள் சேமிப்பகத்தில் கோப்புகளைத் திருத்த XYZTERM க்கு அணுகல் தேவை. வரவிருக்கும் கணினி அமைப்பில் அணுகலை அனுமதிக்கவும்.</string>
@@ -55,7 +54,6 @@
     <string name="check_for_updates">புதுப்பிப்புகளை சரிபார்க்கவும்</string>
     <string name="check_for_updates_desc">புதுப்பிப்புகளை அவ்வப்போது சரிபார்</string>
 <string name="input">உள்ளீடு</string>
-<string name="content">உள்ளடக்கம்</string>
 <string name="warning">எச்சரிக்கை</string>
 <string name="ignore">புறக்கணிக்கவும்</string>
 <string name="sessions">அமர்வுகள்</string>
@@ -63,9 +61,7 @@
 <string name="name_empty_err">பெயர் காலியாக இருக்க முடியாது</string>
     <string name="installing">நிறுவுதல்…</string>
 <string name="loading">ஏற்றுகிறது…</string>
-<string name="file">கோப்பு</string>
-    <string name="folder">கோப்புறை</string>
-    <string name="support_desc">உதவி மேம்பாடு</string>
+<string name="support_desc">உதவி மேம்பாடு</string>
     <string name="feature_toggles">நற்பொருத்தம் மாறுகிறது</string>
     <string name="unknown_err">ஏதோ தவறாகிவிட்டது</string>
 <string name="expose_saf">முகப்பு கோப்பகத்தை வெளிப்படுத்தவும்</string>
@@ -76,18 +72,14 @@
 <string name="manage_storage_desc">சேமிப்பக அனுமதியை நிர்வகிக்கவும்</string>
     <string name="lang">மொழி</string>
     <string name="lang_desc">மொழி அமைப்புகள்</string>
-<string name="timeout">நேரம் முடிந்ததால் பதிவிறக்கம் ரத்து செய்யப்பட்டது. உங்கள் இணைய இணைப்பு நிலையானது என்பதை உறுதிப்படுத்தவும்</string>
 <string name="theme_settings">கருப்பொருள் அமைப்புகள்</string>
 <string name="confirm_exit">நீங்கள் வெளியேற விரும்புகிறீர்களா?</string>
 <string name="acquire_wakelock">வேக்கலாக் பெறுங்கள்</string>
     <string name="release_wakelock">வேக்க்லாக் வெளியீடு</string>
-<string name="size">அளவு</string>
-<string name="install">நிறுவவும்</string>
 <string name="uninstall_terminal_warning">உபுண்டுவை நிரந்தரமாக நிறுவல் நீக்கவா? இந்தச் செயலைச் செயல்தவிர்க்க முடியாது.</string>
     <string name="uninstall">நிறுவல் நீக்கவும்</string>
     <string name="uninstall_terminal">முனையத்தை நிறுவல் நீக்கவும்</string>
-<string name="type">வகை</string>
-    <string name="name">பெயர்</string>
+<string name="name">பெயர்</string>
 <string name="debug_options">பிழைத்திருத்த விருப்பங்கள்</string>
     <string name="debug_options_desc">%sக்கான பிழைத்திருத்த விருப்பங்கள்</string>
     <string name="force_crash">படை விபத்து</string>
@@ -113,7 +105,6 @@
 <string name="support">உதவி</string>
     <string name="translate">மொழிபெயர்த்திடு</string>
     <string name="terminal_feature">டெர்மினல் மற்றும் ரன்னர்ச்</string>
-<string name="properties">பண்புகள்</string>
 <string name="continue_action">தொடரவும்</string>
 <string name="debug_mode_warn">பிழைத்திருத்த பயன்முறை பாதுகாப்புக் கட்டுப்பாடுகளை முடக்குகிறது, இது தவறாகப் பயன்படுத்தினால் தரவு இழப்பு அல்லது பிற சிக்கல்களுக்கு வழிவகுக்கும். நீங்கள் என்ன செய்கிறீர்கள் என்று தெரிந்தால் மட்டுமே அதை இயக்கவும்.</string>
 <string name="desktop_mode">டெச்க்டாப் பயன்முறை (பரிசோதனை)</string>
@@ -121,7 +112,6 @@
 <string name="change_lang_warn">மொழியை மாற்றினால், புதிய மொழியை உடனடியாகப் பயன்படுத்த இந்தத் திரை மீண்டும் தொடங்கும். இது சுருக்கமாக ஒரு வெற்றுத் திரையைக் காட்டலாம், இது ஒளிச்சேர்க்கை கால்-கை வலிப்பு உள்ளவர்களுக்கு அசௌகரியத்தைத் தூண்டும்.</string>
 <string name="change_extra_keys">கூடுதல் விசைகளைத் திருத்தவும்</string>
     <string name="change_extra_keys_desc">விசைப்பலகைக்கு மேலே காட்டப்பட்டுள்ள கூடுதல் விசைகளைத் தனிப்பயனாக்கவும்</string>
-<string name="permissions">அனுமதிகள்</string>
 <string name="theme_flipper">கருப்பொருள் ஃபிளிப்பர்</string>
     <string name="theme_flipper_desc">ஒவ்வொரு 7 வினாடிகளுக்கும் கருப்பொருள் பயன்முறையை தொடர்ந்து மாற்றவும்</string>
 <string name="disclaimer_read_carefully">இந்த பயன்பாட்டைப் பயன்படுத்துவதற்கு முன்பு கவனமாகப் படிக்கவும்.</string>
@@ -148,5 +138,4 @@
 <string name="keybindings_conflict_error">நீங்கள் அமைக்க முயற்சிக்கும் விசைப் பிணைப்பு மற்றொரு விசைப் பிணைப்புடன் முரண்படுகிறது.</string>
 <string name="reset_consent">ஒப்புதல் நிலையை மீட்டமைக்கவும்</string>
     <string name="reset_consent_desc">அடுத்த தொடக்கத்தில் பயன்பாட்டு நிபந்தனைகளைக் காட்டு</string>
-<string name="use">பயன்படுத்தவும்</string>
 </resources>

@@ -18,8 +18,7 @@
 <string name="attention">Внимание</string>
 <string name="terminal">Терминал</string>
 <string name="apply">Приложи</string>
-<string name="path">Път</string>
-    <string name="open">Отваряне</string>
+<string name="open">Отваряне</string>
     <string name="permission_denied">Разрешението е отказано</string>
     <string name="manage_storage">Управление на хранилището</string>
     <string name="manage_storage_reason">xyzterm се нуждае от достъп за редактиране на файлове във вашето хранилище. Моля, разрешете достъпа в предстоящите системни настройки.</string>
@@ -50,7 +49,6 @@
     <string name="check_for_updates">Проверете за актуализации</string>
     <string name="check_for_updates_desc">Периодично проверявайте за актуализации</string>
 <string name="input">Вход</string>
-<string name="content">Съдържание</string>
 <string name="warning">Предупреждение</string>
 <string name="ignore">Пренебрегни</string>
 <string name="sessions">Сесии</string>
@@ -58,9 +56,7 @@
 <string name="name_empty_err">Името не може да бъде празно</string>
     <string name="installing">Инсталиране…</string>
 <string name="loading">Зареждане…</string>
-<string name="file">Файл</string>
-    <string name="folder">Папка</string>
-    <string name="feature_toggles">Функция за превключване</string>
+<string name="feature_toggles">Функция за превключване</string>
     <string name="backup">Архивиране</string>
     <string name="restore">Възстановяване</string>
     <string name="success">Успешно</string>
@@ -71,22 +67,18 @@
     <string name="expose_saf_desc">Направете домашната директория достъпна за външни приложения чрез инструмента за избор на системни файлове (SAF)</string>
     <string name="saf_expose_warning">Разкриването на домашната директория може да разкрие чувствителна информация на злонамерени приложения, включително Git токени, пароли, потребителски имена и други файлове, съхранявани в домашната директория на вашия терминал. Искате ли да продължите?</string>
     <string name="info">Информация</string>
-    <string name="size">Размер</string>
-    <string name="copied">Копирано</string>
+<string name="copied">Копирано</string>
 <string name="manage_storage_desc">Управление на разрешенията за съхранение</string>
     <string name="lang">Език</string>
     <string name="lang_desc">Езикови настройки</string>
-<string name="timeout">Изтеглянето е прекратено поради изтичане на времето за изчакване. Моля, уверете се, че интернет връзката ви е стабилна</string>
 <string name="theme_settings">Настройки на темата</string>
 <string name="confirm_exit">Сигурни ли сте, че искате да излезете?</string>
 <string name="acquire_wakelock">Придобиване на заключване след събуждане</string>
     <string name="release_wakelock">Освободете заключването след събуждане</string>
-<string name="install">Инсталиране</string>
 <string name="uninstall_terminal_warning">Да деинсталирате Debian за постоянно? Това действие не може да бъде отменено.</string>
     <string name="uninstall">Деинсталиране</string>
     <string name="uninstall_terminal">Деинсталиране на терминал</string>
-<string name="type">Тип</string>
-    <string name="name">Име</string>
+<string name="name">Име</string>
 <string name="debug_options">Опции за отстраняване на грешки</string>
     <string name="debug_options_desc">Опции за отстраняване на грешки за %s</string>
     <string name="force_crash">Принудителен срив</string>
@@ -115,31 +107,13 @@
     <string name="support_desc">Подкрепа за развитие</string>
     <string name="translate">Превод</string>
     <string name="terminal_feature">Терминал и изпълнители</string>
-<string name="properties">Свойства</string>
 <string name="continue_action">Продължи</string>
 <string name="debug_mode_warn">Режимът за отстраняване на грешки деактивира ограниченията за безопасност, които могат да доведат до загуба на данни или други проблеми при неправилна употреба. Активирайте го само ако знаете какво правите.</string>
 <string name="desktop_mode">Режим работен плот (експериментално)</string>
     <string name="desktop_mode_desc">Улеснява използването на приложението на таблети и екрани с размер на настолни компютри</string>
 <string name="change_lang_warn">Промяната на езика ще рестартира този екран, за да се приложи новият език незабавно. Това може за кратко да покаже празен екран, което потенциално би могло да предизвика дискомфорт при хора с фоточувствителна епилепсия.</string>
-<plurals name="time_seconds_ago">
-        <item quantity="one">преди %d секунда</item>
-        <item quantity="other">преди %d секунди</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="one">преди %d минута</item>
-        <item quantity="other">преди %d минути</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="one">преди %d час</item>
-        <item quantity="other">преди %d часа</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="one">преди %d ден</item>
-        <item quantity="other">преди %d дни</item>
-    </plurals>
 <string name="change_extra_keys">Редактиране на допълнителни ключове</string>
     <string name="change_extra_keys_desc">Персонализирайте допълнителните клавиши, показани над клавиатурата</string>
-<string name="permissions">Разрешения</string>
 <string name="theme_flipper">Превключване на теми</string>
     <string name="theme_flipper_desc">Постоянно променяйте режима на темата на всеки 7 секунди</string>
 <string name="disclaimer_read_carefully">Моля, прочетете внимателно, преди да използвате това приложение.</string>

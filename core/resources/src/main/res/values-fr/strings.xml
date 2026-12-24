@@ -13,8 +13,7 @@
     <string name="logout">Se déconnecter</string>
 <string name="oled">Apparence noir profond</string>
 <string name="apply">Appliquer</string>
-<string name="path">Chemin</string>
-    <string name="open">Ouvrir</string>
+<string name="open">Ouvrir</string>
     <string name="permission_denied">Permission refusée</string>
     <string name="manage_storage">Gérer le stockage</string>
     <string name="manage_storage_reason">xyzterm a besoin de droits pour modifier les fichiers. Autorisez l’accès à votre stockage dans le paramètre système suivant.</string>
@@ -50,8 +49,7 @@
 <string name="check_for_updates_desc">Vérifier périodiquement les mises-à-jour</string>
     <string name="about">À propos</string>
 <string name="theme_mode_desc">Changer la couleur de l\'apparence</string>
-<string name="content">Contenu</string>
-    <string name="warning">Avertissement</string>
+<string name="warning">Avertissement</string>
 <string name="sessions">Sessions</string>
     <string name="add_session">Ajouter session</string>
 <string name="loading">Chargement…</string>
@@ -61,9 +59,7 @@
 <string name="success">Succès</string>
     <string name="failed">Échec</string>
     <string name="setup_failed">Échec de l\'installation : %s</string>
-    <string name="file">Fichier</string>
-    <string name="folder">Répertoire</string>
-    <string name="support_desc">Soutenir le développement</string>
+<string name="support_desc">Soutenir le développement</string>
     <string name="backup">Sauvegarde</string>
     <string name="unknown_err">Quelque-chose a échoué</string>
     <string name="restore">Rétablir</string>
@@ -76,17 +72,14 @@
 <string name="manage_storage_desc">Gérer les permissions du stockage</string>
     <string name="lang">Langue</string>
     <string name="lang_desc">Paramètres linguistiques</string>
-<string name="timeout">Téléchargement annulé à cause du délai. Assurez-vous que votre connexion internet est stable</string>
 <string name="theme_settings">Paramètres d\'apparence</string>
 <string name="confirm_exit">Êtes-vous sûr de vouloir quitter ?</string>
 <string name="acquire_wakelock">Activer le wakelock</string>
     <string name="release_wakelock">Désactiver le wakelock</string>
-<string name="install">Installer</string>
 <string name="uninstall_terminal_warning">Désinstaller Debian de manière permanente ? Vous ne pourrez plus revenir en arrière.</string>
     <string name="uninstall">Désinstaller</string>
     <string name="uninstall_terminal">Désinstaller le terminal</string>
-<string name="type">Type</string>
-    <string name="name">Nom</string>
+<string name="name">Nom</string>
 <string name="debug_options">Options de débogage</string>
     <string name="debug_options_desc">Options de débogage pour %s</string>
     <string name="force_crash">Arrêt forcé</string>
@@ -109,11 +102,9 @@
     <string name="github_stars">Étoiles GitHub</string>
     <string name="api_error">Erreur de l\'API</string>
     <string name="unknown">Inconnu</string>
-<string name="size">Taille</string>
 <string name="support">Assistance</string>
     <string name="translate">Traduire</string>
     <string name="terminal_feature">Terminal et lanceurs</string>
-<string name="properties">Propriétés</string>
 <string name="continue_action">Continuer</string>
 <string name="debug_mode_warn">Le mode débogage désactive les limitations de sécurité, ce qui pourrait amener à des pertes de données ou d\'autres problèmes, si mal employé. N\'activer qu\'en connaissance de cause.</string>
 <string name="desktop_mode">Mode bureau (expérimental)</string>
@@ -121,7 +112,6 @@
 <string name="change_lang_warn">Changer la langue relancera cet écran immédiatement. Cela pourrait afficher brièvement un écran blanc et ainsi causer de l\'inconfort aux personnes atteints d\'épilepsie photosensible.</string>
 <string name="change_extra_keys">Modifier touches additionnelles</string>
     <string name="change_extra_keys_desc">Permet de personnaliser les touches additionnelles au-dessus du clavier</string>
-<string name="permissions">Permissions</string>
 <string name="theme_flipper">Basculement d\'apparence</string>
     <string name="theme_flipper_desc">Change constamment le type d\'apparence toutes les 7 s</string>
 <string name="disclaimer_read_carefully">À lire attentivement avant d\'utiliser le logiciel, s\'il vous plaît.</string>
@@ -148,7 +138,6 @@
 <string name="keybindings_conflict_error">Le raccourci clavier que vous tentez de configurer est en conflit avec un autre raccourci clavier.</string>
 <string name="reset_consent">Réinitialiser le statut du consentement</string>
     <string name="reset_consent_desc">Afficher les conditions d\'utilisation au prochain démarrage</string>
-<string name="use">Utiliser</string>
 <string name="restore_terminal">Restaurer la sauvegarde du terminal</string>
     <string name="terminal_backup">Sauvegarde du terminal</string>
     <string name="settings_backup_desc">Créé une sauvegarde de tous les paramètres actuels</string>
@@ -170,26 +159,6 @@
     <string name="logs_too_long">Journaux trop longs</string>
     <string name="logs_too_long_desc">Le fichier de journal que vous souhaitez attacher au rapport est trop long. Collez svp le fichier copié manuellement dans le rapport.</string>
 <string name="stop">Arrêter</string>
-<plurals name="time_seconds_ago">
-        <item quantity="one">Il y a %d seconde</item>
-        <item quantity="many">Il y a %d secondes</item>
-        <item quantity="other">Il y a %d secondes</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="one">Il y a %d minute</item>
-        <item quantity="many">Il y a %d minutes</item>
-        <item quantity="other">Il y a %d minutes</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="one">Il y a %d heure</item>
-        <item quantity="many">Il y a %d heures</item>
-        <item quantity="other">Il y a %d heures</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="one">Il y a %d jour</item>
-        <item quantity="many">Il y a %d jours</item>
-        <item quantity="other">Il y a %d jours</item>
-    </plurals>
 <string name="debug">Débogage</string>
 <string name="fullscreen">Plein écran</string>
     <string name="fullscreen_desc">Démarre l\'application en plein écran</string>
@@ -231,12 +200,8 @@
     <string name="logcat_running_desc">Logcat alimente le journal dans l\'écran dédié.</string>
 <string name="session_name_exists">Ce nom de session existe déja</string>
     <string name="rename_session">Renommer la session</string>
-<string name="comment">Commentaire</string>
-    <string name="setup_step">Étape %1$d sur 3</string>
-    <string name="setup_terms">Conditions</string>
-    <string name="setup_permissions">Autorisations</string>
-    <string name="setup_install">Installation</string>
-    <string name="permission_heading">Configurez votre shell</string>
+<string name="setup_step">Étape %1$d sur 3</string>
+<string name="permission_heading">Configurez votre shell</string>
     <string name="permission_desc">Quelques choix rapides avant que votre environnement Linux soit prêt. Tout peut être modifié ensuite dans les paramètres.</string>
     <string name="permission_storage">Accès aux fichiers (facultatif)</string>
     <string name="permission_storage_desc">Permet au shell de voir /sdcard et les autres fichiers. Le terminal fonctionne sans cela.</string>
@@ -254,12 +219,7 @@
     <string name="terms_ready">Vous êtes arrivé à la fin</string>
     <string name="setup_tagline">terminal uniquement · pas de root · pas de télémétrie</string>
     <string name="permission_allowed_count">%1$d sur %2$d autorisées</string>
-    <string name="setup_complete_title">Configuration terminée !</string>
-    <string name="setup_complete_desc">xyzterm est maintenant prêt à être utilisé sur votre appareil.</string>
-    <string name="setup_complete_info">Commencez à utiliser xyzterm et découvrez la puissance du terminal sur votre appareil.</string>
-    <string name="setup_complete_open">Ouvrir xyzterm</string>
-    <string name="install_patience">Cela peut prendre quelques minutes…</string>
-    <string name="install_failed_no_space">Espace libre insuffisant. Libérez de la place et réessayez.</string>
+<string name="install_failed_no_space">Espace libre insuffisant. Libérez de la place et réessayez.</string>
     <string name="install_failed_missing_asset">Cet APK ne contient pas l\'environnement Linux. Réinstallez xyzterm.</string>
     <string name="install_failed_other">L\'environnement Linux n\'a pas pu être installé. Réessayez.</string>
 </resources>

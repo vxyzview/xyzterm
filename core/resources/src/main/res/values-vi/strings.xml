@@ -18,8 +18,7 @@
 <string name="attention">Chú ý</string>
     <string name="terminal">Terminal</string>
     <string name="apply">Áp dụng</string>
-<string name="path">Đường dẫn</string>
-    <string name="open">Mở</string>
+<string name="open">Mở</string>
     <string name="permission_denied">Quyền bị từ chối</string>
     <string name="manage_storage">Quản lý bộ nhớ</string>
     <string name="manage_storage_reason">­xyzterm cần quyền truy cập bộ nhớ để chỉnh sửa tệp. Vui lòng cấp quyền truy cập trong cài đặt hệ thống sắp hiện ra.</string>
@@ -41,7 +40,6 @@
     <string name="dark_mode">Tối</string>
     <string name="auto_mode">Tự động</string>
 <string name="input">Nhập</string>
-<string name="content">Nội dung</string>
 <string name="ignore">Bỏ qua</string>
 <string name="loading">Đang tải…</string>
     <string name="success">Thành công</string>
@@ -49,15 +47,12 @@
     <string name="setup_failed">Thiết lập thất bại: %s</string>
     <string name="unknown_err">Đã có lỗi xảy ra</string>
     <string name="info">Thông tin</string>
-    <string name="size">Kích thước</string>
-    <string name="copied">Đã sao chép</string>
+<string name="copied">Đã sao chép</string>
 <string name="manage_storage_desc">Quản lý quyền truy cập bộ nhớ</string>
     <string name="lang">Ngôn ngữ</string>
     <string name="lang_desc">Cài đặt ngôn ngữ</string>
-<string name="install">Cài đặt</string>
-    <string name="uninstall">Gỡ cài đặt</string>
-<string name="type">Loại</string>
-    <string name="name">Tên</string>
+<string name="uninstall">Gỡ cài đặt</string>
+<string name="name">Tên</string>
 <string name="docs">Tài liệu</string>
     <string name="support">Hỗ trợ</string>
     <string name="support_desc">Hỗ trợ phát triển</string>
@@ -69,9 +64,7 @@
     <string name="add_session">Thêm phiên</string>
 <string name="name_empty_err">Tên không thể để trống</string>
 <string name="installing">Đang cài đặt…</string>
-<string name="file">Tệp</string>
-    <string name="folder">Thư mục</string>
-    <string name="backup">Sao lưu</string>
+<string name="backup">Sao lưu</string>
     <string name="restore">Khôi phục</string>
     <string name="theme_mode">Chế độ chủ đề</string>
     <string name="theme_mode_desc">Thay đổi chủ đề màu ứng dụng</string>
@@ -99,28 +92,14 @@
     <string name="smart_toolbar">Thanh công cụ thông minh</string>
     <string name="smart_toolbar_desc">Ẩn thanh công cụ khi chỉnh sửa để giải phóng không gian màn hình</string>
 <string name="stop">Dừng</string>
-<plurals name="time_seconds_ago">
-        <item quantity="other">%d giây trước</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="other">%d phút trước</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="other">%d tiếng trước</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="other">%d ngày trước</item>
-    </plurals>
 <string name="export_successful">Xuất thành công</string>
     <string name="export_failed">Xuất thất bại</string>
     <string name="import_successful">Nhập thành công</string>
     <string name="import_failed">Nhập thất bại</string>
-<string name="use">Sử dụng</string>
-    <string name="settings_restore_desc">Khôi phục cài đặt từ bản sao lưu</string>
+<string name="settings_restore_desc">Khôi phục cài đặt từ bản sao lưu</string>
     <string name="settings_backup_desc">Tạo bản sao lưu cho cài đặt hiện tại</string>
 <string name="decline">Từ chối</string>
     <string name="i_accept">Đồng ý</string>
-<string name="permissions">Quyền</string>
 <string name="check_for_updates_desc">Thường xuyên kiểm tra cập nhật</string>
 <string name="uninstall_terminal_warning">Gỡ cài đặt Debian vĩnh viễn? Hành động này không thể hoàn tác.</string>
     <string name="uninstall_terminal">Gỡ cài đặt terminal</string>
@@ -128,7 +107,6 @@
     <string name="terminal_backup">Sao lưu terminal</string>
 <string name="force_crash_confirm">Bạn có muốn buộc đóng ứng dụng không? Ứng dụng có thể bị treo.</string>
     <string name="terminal_feature">Terminal và trình thực thi</string>
-<string name="properties">Thuộc tính</string>
 <string name="data_loss_risk">Rủi ro mất dữ liệu</string>
 <string name="no_warranty">Không Bảo Hành</string>
     <string name="logs">Nhật ký</string>
@@ -148,8 +126,7 @@
 <string name="feature_toggles">Chuyển đổi tính năng</string>
     <string name="expose_saf">Hiển thị thư mục chính</string>
     <string name="expose_saf_desc">Cho phép ứng dụng bên ngoài truy cập thư mục chính qua trình chọn tệp hệ thống (SAF)</string>
-<string name="timeout">Đã hủy tải xuống do hết thời gian chờ. Vui lòng đảm bảo kết nối internet của bạn ổn định</string>
-    <string name="acquire_wakelock">Giữ cho thiết bị không chuyển sang trạng thái ngủ</string>
+<string name="acquire_wakelock">Giữ cho thiết bị không chuyển sang trạng thái ngủ</string>
     <string name="release_wakelock">Cho phép thiết bị chuyển sang trạng thái ngủ</string>
 <string name="force_crash">Buộc dừng ứng dụng</string>
     <string name="force_crash_desc">Ném ra một ngoại lệ runtime</string>

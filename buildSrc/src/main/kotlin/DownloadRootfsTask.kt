@@ -34,8 +34,8 @@ private val TRIMMABLE =
  * official Debian mirror, and ships the extracted tree as a zip + manifest so the app never runs tar or the
  * sandbox engine on first launch.
  *
- * The suite is a floating alias (`stable`), so every build gets the latest Debian stable. The only extra package is
- * Debian's `starship`, the default shell prompt. *
+ * The suite is a floating alias (`stable`), so every build gets the latest Debian stable. The extra packages are
+ * Debian's `starship`, `ca-certificates` and `nano`. *
  *
  * Only debootstrap's first (foreign) stage runs: it downloads and extracts the base .debs without executing any
  * target binaries, so it works for every architecture on any build host. debootstrap itself insists on running as
@@ -101,8 +101,9 @@ abstract class DownloadRootfsTask : DefaultTask() {
                 // minbase: only required packages plus apt. The default variant also
                 // ships "important" ones (systemd, udev, iproute2, cron, ...) that do
                 // nothing inside the sandbox and cost ~46 MiB per ABI.
-                // Included on top: starship (the prompt), ca-certificates (apt over
-                // HTTPS; standard priority, so no variant ships it) and nano ($EDITOR).
+                // Included on top: starship (used when the user brings a starship
+                // config), ca-certificates (apt over HTTPS; standard priority, so no
+                // variant ships it) and nano ($EDITOR).
                 addAll(
                     listOf(
                         "sh",

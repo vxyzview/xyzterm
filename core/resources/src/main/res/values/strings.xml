@@ -23,8 +23,7 @@
     <string name="default_session_numbered">main #%1$d</string>
     <string name="notification_title">xyz terminal</string>
 <string name="apply">Apply</string>
-<string name="path">Path</string>
-    <string name="open">Open</string>
+<string name="open">Open</string>
     <string name="open_url_msg">Open this URL in the browser?</string>
     <string name="permission_denied">Permission denied</string>
     <string name="manage_storage">Manage storage</string>
@@ -82,7 +81,6 @@
     <string name="update_download_failed">Failed to download the update</string>
     <string name="update_signature_mismatch">The release build is signed with a different key than the installed app, so it cannot be installed over it. Uninstall the current app first, or build from source.</string>
 <string name="input">Input</string>
-<string name="content">Content</string>
 <string name="warning">Warning</string>
 <string name="ignore">Ignore</string>
 <string name="sessions">Sessions</string>
@@ -95,9 +93,7 @@
     <string name="name_invalid_err">Use letters, numbers, dots, dashes or underscores only</string>
 <string name="installing">Installing…</string>
 <string name="loading">Loading…</string>
-<string name="file">File</string>
-    <string name="folder">Folder</string>
-    <string name="feature_toggles">Feature toggles</string>
+<string name="feature_toggles">Feature toggles</string>
     <string name="backup">Backup</string>
     <string name="restore">Restore</string>
     <string name="auto_backup">Auto backup</string>
@@ -119,24 +115,20 @@
     <string name="expose_saf_desc">Make the home directory accessible to external apps via the system file picker (SAF)</string>
     <string name="saf_expose_warning">Exposing the home directory may reveal sensitive information to malicious apps, including Git tokens, passwords, usernames, and other files stored in your terminal home directory. Do you want to continue?</string>
     <string name="info">Info</string>
-    <string name="size">Size</string>
-    <string name="copied">Copied</string>
+<string name="copied">Copied</string>
 <string name="manage_storage_desc">Manage storage permission</string>
     <string name="lang">Language</string>
     <string name="lang_desc">Language settings</string>
-<string name="timeout">Download canceled due to timeout. Please ensure your internet connection is stable</string>
 <string name="theme_settings">Theme settings</string>
 <string name="confirm_exit">Are you sure you want to exit?</string>
 <string name="acquire_wakelock">Acquire wakelock</string>
     <string name="release_wakelock">Release wakelock</string>
-<string name="install">Install</string>
 <string name="uninstall_terminal_warning">Permanently uninstall the Debian Linux environment? This action cannot be undone.</string>
     <string name="uninstall">Uninstall</string>
     <string name="uninstall_terminal">Uninstall terminal</string>
     <string name="restore_terminal">Restore terminal backup</string>
     <string name="terminal_backup">Terminal backup</string>
-<string name="type">Type</string>
-    <string name="name">Name</string>
+<string name="name">Name</string>
 <string name="debug_options">Debug options</string>
     <string name="debug_options_desc">Debugging options for %s</string>
     <string name="force_crash">Force crash</string>
@@ -167,7 +159,6 @@
     <string name="support_desc">Support development</string>
     <string name="translate">Translate</string>
     <string name="terminal_feature">Terminal and runners</string>
-<string name="properties">Properties</string>
 <string name="continue_action">Continue</string>
 <string name="debug_mode_warn">Debug mode disables safety restrictions, which could lead to data loss or other issues if misused. Only enable it if you know what you\'re doing.</string>
 <string name="desktop_mode">Desktop Mode (Experimental)</string>
@@ -177,7 +168,6 @@
     in people with photosensitive epilepsy.</string>
 <string name="change_extra_keys">Edit extra keys</string>
     <string name="change_extra_keys_desc">Customize the extra keys shown above the keyboard</string>
-<string name="permissions">Permissions</string>
 <string name="theme_flipper">Theme flipper</string>
     <string name="theme_flipper_desc">Constantly change the theme mode every 7s</string>
 <string name="disclaimer_read_carefully">Please read these terms before using xyzterm.</string>
@@ -209,7 +199,6 @@
     <string name="view_app_logs">View application logs</string>
     <string name="logs_too_long">Logs too long</string>
     <string name="logs_too_long_desc">The log file you wanted to report is too long. Please paste the copied log file manually into the report.</string>
-<string name="use">Use</string>
 <string name="settings_backup_desc">Create a backup of all your current settings</string>
     <string name="settings_restore_desc">Restore settings from a backup</string>
     <string name="export_successful">Export successful</string>
@@ -231,22 +220,6 @@
     <string name="terminate_all_sessions_desc">Kill all terminal sessions when app is closed</string>
 <string name="warn_dont_leave_setup">Do not leave this screen while setup is in progress</string>
 <string name="stop">Stop</string>
-<plurals name="time_seconds_ago">
-        <item quantity="one">%d second ago</item>
-        <item quantity="other">%d seconds ago</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="one">%d minute ago</item>
-        <item quantity="other">%d minutes ago</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="one">%d hour ago</item>
-        <item quantity="other">%d hours ago</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="one">%d day ago</item>
-        <item quantity="other">%d days ago</item>
-    </plurals>
 <string name="debug">Debug</string>
 <string name="fullscreen">Fullscreen</string>
     <string name="fullscreen_desc">Start application in fullscreen mode</string>
@@ -288,7 +261,6 @@
     <string name="check_abnormalities">Check abnormalities</string>
 <string name="session_name_exists">Session name already exists</string>
     <string name="rename_session">Rename session</string>
-<string name="comment">Comment</string>
 <string name="session_ended">Session ended</string>
     <string name="session_ended_code">Session ended (exit code %1$d)</string>
     <string name="session_ended_signal">Session ended (signal %1$d)</string>
@@ -320,10 +292,7 @@
     <string name="show_extra_keys_desc">Show the extra keys row below the terminal</string>
     <string name="font_preview">AaBbCc 0123 ~$ ls -la | grep xyz</string>
     <string name="setup_step">Step %1$d of 3</string>
-    <string name="setup_terms">Terms</string>
-    <string name="setup_permissions">Permissions</string>
-    <string name="setup_install">Install</string>
-    <string name="permission_heading">Set up your shell</string>
+<string name="permission_heading">Set up your shell</string>
     <string name="permission_desc">A few quick choices before your Linux environment is ready. You can change all of these later in Settings.</string>
     <string name="permission_storage">File access (optional)</string>
     <string name="permission_storage_desc">Let the shell see /sdcard and other files. The terminal works without it.</string>
@@ -350,13 +319,7 @@
     <string name="permission_all_set">All set</string>
     <string name="permission_allow">Allow</string>
     <!-- Defaults for translations that predate the terminal-only build; aapt drops locale-only strings. -->
-<string name="setup_complete_title">Setup Complete!</string>
-    <string name="setup_complete_desc">Your xyzterm is now ready to use on your device.</string>
-    <string name="setup_complete_info">Start using xyzterm now and explore the power of terminal on your device.</string>
-    <string name="setup_complete_open">Open xyzterm</string>
-    <string name="back_to_home">Back to Home</string>
-    <string name="install_patience">This may take a few minutes…</string>
-    <string name="install_failed_no_space">Not enough free space. Free up storage and try again.</string>
+<string name="install_failed_no_space">Not enough free space. Free up storage and try again.</string>
     <string name="install_failed_missing_asset">This APK is missing its bundled Linux environment. Reinstall xyzterm.</string>
     <string name="install_failed_other">The Linux environment could not be installed. Try again.</string>
     <string name="deep_link_command_title">Command from another app</string>
@@ -378,8 +341,7 @@
     <string name="ssh_host">Host</string>
     <string name="ssh_username">User</string>
     <string name="ssh_port">Port</string>
-    <string name="ssh_connect">Connect</string>
-    <string name="ssh_saved">Profile saved</string>
+<string name="ssh_saved">Profile saved</string>
     <string name="ssh_no_profiles">No SSH profiles yet</string>
 
     <!-- Package manager -->

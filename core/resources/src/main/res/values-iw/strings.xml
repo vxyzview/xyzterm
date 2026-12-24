@@ -14,8 +14,7 @@
     <string name="oled">עיצוב שחור</string>
 <string name="attention">שים לב</string>
 <string name="terminal">מסוף</string>
-<string name="path">נתיב</string>
-    <string name="open">פתח</string>
+<string name="open">פתח</string>
     <string name="permission_denied">ההרשאה נדחתה</string>
     <string name="ok">בסדר</string>
 <string name="app">אפלקציה</string>
@@ -32,7 +31,6 @@
     <string name="github">גיטהאב</string>
     <string name="github_desc">תן כוכב בגיטהאב 🤩</string>
 <string name="input">קלט</string>
-<string name="content">תוכן</string>
 <string name="report_issue">דיווח על בעיה</string>
 <string name="apply">החל</string>
 <string name="restart_required">‫נדרשת הפעלה מחדש</string>
@@ -57,9 +55,7 @@
     <string name="add_session">הוסף הפעלה</string>
     <string name="installing">מתקין…</string>
 <string name="loading">טוען…</string>
-<string name="file">קובץ</string>
-    <string name="folder">תיקיה</string>
-    <string name="support_desc">תמיכה במפתח</string>
+<string name="support_desc">תמיכה במפתח</string>
     <string name="backup">גיבוי</string>
     <string name="restore">שחזור</string>
     <string name="success">בצליח</string>
@@ -73,8 +69,7 @@
     <string name="copied">הועתק</string>
 <string name="feature_toggles">מתגי תכונות</string>
 <string name="warning">אזהרה</string>
-<string name="size">גודל</string>
-    <string name="manage_storage_desc">ניהול הרשאות אחסון</string>
+<string name="manage_storage_desc">ניהול הרשאות אחסון</string>
     <string name="lang">שפה</string>
     <string name="lang_desc">הגדרות שפה</string>
 <string name="confirm_exit">האם ברצונך לצאת?</string>

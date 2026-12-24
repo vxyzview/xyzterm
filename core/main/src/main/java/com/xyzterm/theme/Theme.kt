@@ -188,25 +188,3 @@ val ColorScheme.yellowStatus: Color
     get() =
         if (isDarkTheme(LocalContext.current)) Color(harmonized(0xFFFFE082, true))
         else Color(harmonized(0xFFE6AC00, false))
-
-// Git change colors
-val ColorScheme.gitAdded: Color
-    @Composable
-    get() =
-        if (isDarkTheme(LocalContext.current)) Color(harmonized(0xFF81C784, true))
-        else Color(harmonized(0xFF2E7D32, false))
-
-val ColorScheme.gitModified: Color
-    @Composable
-    get() =
-        if (isDarkTheme(LocalContext.current)) Color(harmonized(0xFF64B5F6, true))
-        else Color(harmonized(0xFF1565C0, false))
-
-val ColorScheme.gitDeleted: Color
-    get() = this.onSurface.copy(alpha = 0.6f)
-
-val ColorScheme.gitConflicted: Color
-    @Composable
-    get() =
-        if (isDarkTheme(LocalContext.current)) Color(harmonized(0xFFE57373, true))
-        else Color(harmonized(0xFFC62828, false))

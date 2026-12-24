@@ -59,11 +59,10 @@ if [[ -f ~/.bashrc ]]; then
 fi
 
 # Prompt: xyz@localhost:<dir>> with the name in bold green, the directory in blue
-# and ">" green on success / red on failure - the same look as the bundled
-# starship config, drawn purely in bash. Starship is a multi-MB binary that
-# would run on every prompt; inside the sandbox that is the dominant per-command lag,
-# so it is only started when the user brings their own config
-# ($STARSHIP_CONFIG or ~/.config/starship.toml).
+# and ">" green on success / red on failure, drawn purely in bash. Starship is a
+# multi-MB binary that would run on every prompt; inside the sandbox that is the
+# dominant per-command lag, so it is only started when the user brings their own
+# config ($STARSHIP_CONFIG or ~/.config/starship.toml).
 if command -v starship >/dev/null 2>&1 &&
     { [ -n "${STARSHIP_CONFIG:-}" ] || [ -f "$HOME/.config/starship.toml" ]; }; then
     eval "$(starship init bash)"

@@ -10,8 +10,6 @@ import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.RootfsInstaller
 import com.xyzterm.utils.application
 import java.io.File
-import java.io.IOException
-import java.io.OutputStreamWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -247,37 +245,3 @@ suspend fun sandboxProcess(
 ): Process {
     return sandboxProcess(excludeMounts, root, workingDir, command.toMutableList())
 }
-
-/** Extension to read all stdout as a single string */
-suspend fun Process.readStdout(): String =
-    withContext(Dispatchers.IO) {
-        try {
-            // readText blocks to EOF — an available() pre-check here would
-            // return "" whenever the process hasn't flushed yet.
-            inputStream.bufferedReader().use { it.readText() }
-        } catch (e: IOException) {
-            e.printStackTrace()
-            if (e.message?.contains("Stream closed") == true) "" else throw e
-        }
-    }
-
-/** Extension to write to process stdin */
-suspend fun Process.writeInput(input: String, flush: Boolean = true) =
-    withContext(Dispatchers.IO) {
-        // Don't close the process's stdin: a second write would then fail
-        // and the shell would see EOF.
-        val writer = OutputStreamWriter(outputStream)
-        writer.write(input)
-        if (flush) writer.flush()
-    }
-
-/** Extension to wait for process to finish and return exit code */
-suspend fun Process.awaitExit(): Int = withContext(Dispatchers.IO) { waitFor() }
-
-/** Extension to destroy process safely */
-fun Process.terminate() {
-    if (isAlive) destroy()
-}
-
-/** Extension to check if process is alive */
-fun Process.isRunning(): Boolean = isAlive

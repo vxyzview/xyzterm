@@ -17,8 +17,7 @@
 <string name="attention">Atenção</string>
 <string name="terminal">Terminal</string>
 <string name="apply">Aplicar</string>
-<string name="path">Caminho</string>
-    <string name="open">Abrir</string>
+<string name="open">Abrir</string>
     <string name="permission_denied">Permissão negada</string>
     <string name="manage_storage">Gerenciar armazenamento</string>
     <string name="manage_storage_reason">xyzterm precisa de acesso para editar arquivos no seu armazenamento. Por favor, permita o acesso na próxima configuração do sistema.</string>
@@ -50,7 +49,6 @@
     <string name="check_for_updates_desc">Verificar periodicamente se há atualizações</string>
 <string name="save">Salvar</string>
 <string name="input">Entrada</string>
-<string name="content">Conteúdo</string>
 <string name="warning">Aviso</string>
 <string name="ignore">Ignorar</string>
 <string name="sessions">Sessões</string>
@@ -65,8 +63,6 @@
     <string name="success">Sucesso</string>
     <string name="failed">Falha</string>
     <string name="setup_failed">Falha na configuração: %s</string>
-    <string name="file">Arquivo</string>
-    <string name="folder">Pasta</string>
 <string name="unknown_err">Algo deu errado</string>
     <string name="saf_expose_warning">A exposição do diretório inicial pode revelar informações confidenciais a aplicativos mal-intencionados, inclusive tokens Git, senhas, nomes de usuário e outros arquivos armazenados no diretório inicial do terminal. Deseja continuar?</string>
     <string name="expose_saf_desc">Tornar o diretório inicial acessível a aplicativos externos por meio do seletor de arquivos do sistema (SAF)</string>
@@ -76,17 +72,14 @@
 <string name="manage_storage_desc">Permissão de Gerenciar Armazenamento</string>
     <string name="lang">Linguagem</string>
     <string name="lang_desc">Configurações de Linguagem</string>
-<string name="timeout">Download cancelado devido ao tempo limite. Certifique-se de que sua conexão com a internet esteja estável</string>
 <string name="theme_settings">Configurações de Tema</string>
 <string name="confirm_exit">Você tem certeza que quer sair?</string>
 <string name="acquire_wakelock">Obter wakelock</string>
     <string name="release_wakelock">Liberar wakelock</string>
-<string name="install">Instalar</string>
 <string name="uninstall_terminal_warning">Deletar Debian permanentemente? Essa ação não pode ser revertida.</string>
     <string name="uninstall">Desinstalar</string>
     <string name="uninstall_terminal">Desinstalar Terminal</string>
-<string name="type">Tipo</string>
-    <string name="name">Nome</string>
+<string name="name">Nome</string>
 <string name="debug_options">Opções de depuração</string>
     <string name="debug_options_desc">Opções de depuração para %s</string>
     <string name="force_crash">Forçar encerramento</string>
@@ -95,7 +88,6 @@
     <string name="memory_usage">Uso da memória</string>
     <string name="strict_mode">Modo estrito</string>
     <string name="strict_mode_desc">Detectar acesso ao disco ou à rede na linha principal</string>
-<string name="size">Tamanho</string>
 <string name="anr_watchdog">Vigia ANR</string>
     <string name="anr_watchdog_desc">Encerrar o xyzterm se ele ficar sem resposta por mais de 5 segundos</string>
     <string name="verbose_errors">Erros detalhados</string>
@@ -115,7 +107,6 @@
 <string name="support">Suporte</string>
     <string name="translate">Traduzir</string>
     <string name="terminal_feature">Terminal, executores e servidores de linguagem</string>
-<string name="properties">Propriedades</string>
 <string name="continue_action">Continuar</string>
 <string name="debug_mode_warn">O modo de debug desabilita algumas restrições de segurança que podem levar a perda de dados e outros problemas quando usado de forma errada. Habilite apenas de você souber o que está fazendo.</string>
 <string name="desktop_mode">Modo desktop (Experimental)</string>
@@ -124,7 +115,6 @@
 <string name="change_extra_keys">Editar teclas extra</string>
     <string name="change_extra_keys_desc">Customizar as teclas extra mostradas acima do teclado</string>
 <string name="enable_logcat">ativar logcat</string>
-<string name="permissions">Permissões</string>
 <string name="disclaimer_read_carefully">Por favor, leia cuidadosamente antes de usar este aplicativo.</string>
     <string name="data_loss_risk">Risco de perda de dados</string>
     <string name="enable_logcat_desc">Executar logcat e imprimir logs na tela de logs</string>

@@ -25,8 +25,7 @@
 <string name="ok">OK</string>
 <string name="manage_storage_reason">xyzterm benötigt Zugriff, um Dateien in deinem Speicher zu bearbeiten. Erlaube bitte den Zugriff in der nächsten Systemeinstellung.</string>
 <string name="open">Öffnen</string>
-    <string name="path">Pfad</string>
-    <string name="permission_denied">Zugriff verweigert</string>
+<string name="permission_denied">Zugriff verweigert</string>
 <string name="error">Fehler</string>
     <string name="unsupported_cpu">Nicht unterstützte CPU</string>
     <string name="unsupported_cpu_desc">Kein Debian für diese Architektur. Die App kann auf diesem Gerät nicht laufen.</string>
@@ -48,7 +47,6 @@
     <string name="git_commit">Git-Commit-Hash</string>
     <string name="check_for_updates_desc">Regelmäßig auf Updates überprüfen</string>
 <string name="input">Eingabe</string>
-<string name="content">Inhalt</string>
 <string name="warning">Warnung</string>
 <string name="ignore">Ignorieren</string>
 <string name="sessions">Sitzungen</string>
@@ -57,9 +55,7 @@
     <string name="installing">Wird installiert …</string>
     <string name="unknown_error">Unbekannter Fehler</string>
 <string name="loading">Wird geladen …</string>
-<string name="file">Datei</string>
-    <string name="folder">Ordner</string>
-    <string name="support_desc">Entwicklung unterstützen</string>
+<string name="support_desc">Entwicklung unterstützen</string>
     <string name="feature_toggles">Funktionen umschalten</string>
     <string name="backup">Sicherung</string>
     <string name="restore">Wiederherstellen</string>
@@ -74,19 +70,16 @@
     <string name="lang_desc">Spracheinstellungen</string>
 <string name="confirm_exit">Bist du sicher, dass du gehen möchtest?</string>
 <string name="theme_mode_desc">App-Farbthema ändern</string>
-<string name="timeout">Download wegen Zeitüberschreitung abgebrochen. Bitte stelle sicher, dass deine Internetverbindung stabil ist</string>
 <string name="theme_mode">Thema-Modus</string>
     <string name="expose_saf">Home-Verzeichnis freigeben</string>
     <string name="expose_saf_desc">Home-Verzeichnis über die System-Dateiauswahl (SAF) für externe Apps zugänglich machen</string>
     <string name="saf_expose_warning">Durch das Freigeben des Home-Verzeichnisses könnten bösartige Apps sensible Informationen einsehen, darunter Git-Tokens, Passwörter, Benutzernamen und andere Dateien in deinem Terminal-Home-Verzeichnis. Möchtest du fortfahren?</string>
 <string name="acquire_wakelock">Wakelock aktivieren</string>
     <string name="release_wakelock">Wakelock freigeben</string>
-<string name="install">Installieren</string>
 <string name="uninstall_terminal_warning">Debian endgültig deinstallieren? Diese Aktion kann nicht rückgängig gemacht werden.</string>
     <string name="uninstall">Deinstallieren</string>
     <string name="uninstall_terminal">Terminal deinstallieren</string>
-<string name="type">Typ</string>
-    <string name="name">Name</string>
+<string name="name">Name</string>
 <string name="debug_options">Debug-Optionen</string>
     <string name="debug_options_desc">Debugging-Optionen für %s</string>
     <string name="force_crash">Absturz erzwingen</string>
@@ -109,11 +102,9 @@
     <string name="github_stars">GitHub-Sterne</string>
     <string name="api_error">API-Fehler</string>
     <string name="unknown">Unbekannt</string>
-<string name="size">Größe</string>
 <string name="support">Unterstützung</string>
     <string name="translate">Übersetzen</string>
     <string name="terminal_feature">Terminal und Runner</string>
-<string name="properties">Eigenschaften</string>
 <string name="continue_action">Fortfahren</string>
 <string name="desktop_mode">Desktop-Modus (experimentell)</string>
     <string name="desktop_mode_desc">Erleichtert die Verwendung der App auf Tablets und Desktop-Bildschirmen</string>
@@ -121,7 +112,6 @@
 <string name="debug_mode_warn">Der Debug-Modus deaktiviert Sicherheitsbeschränkungen, die bei unsachgemäßer Verwendung zu Datenverlust oder anderen Problemen führen können. Aktiviere ihn nur, wenn du genau weißt, was du tust.</string>
 <string name="change_extra_keys">Zusatztasten bearbeiten</string>
     <string name="change_extra_keys_desc">Zusatztasten über der Tastatur anpassen</string>
-<string name="permissions">Berechtigungen</string>
 <string name="theme_flipper">Themen-Wechsler</string>
     <string name="theme_flipper_desc">Den Thema-Modus ständig alle 7s ändern</string>
 <string name="disclaimer_read_carefully">Bitte lies die Hinweise genau vor der Verwendung dieser Anwendung.</string>
@@ -148,7 +138,6 @@
 <string name="keybindings_conflict_error">Die Tastenkombination, die du festlegen möchtest, steht im Konflikt mit einer anderen Tastenkombination.</string>
 <string name="reset_consent">Zustimmungsstatus zurücksetzen</string>
     <string name="reset_consent_desc">Nutzungsbedingungen beim nächsten Start anzeigen</string>
-<string name="use">Verwenden</string>
 <string name="restore_terminal">Terminal-Backup wiederherstellen</string>
     <string name="terminal_backup">Terminal-Backup</string>
     <string name="settings_backup_desc">Ein Backup von all deinen aktuellen Einstellungen erstellen</string>
@@ -170,22 +159,6 @@
     <string name="logs_too_long">Logs sind zu lang</string>
     <string name="logs_too_long_desc">Die Logdatei, die du melden möchtest, ist zu lang. Bitte füge die kopierte Logdatei manuell in den Bericht ein.</string>
 <string name="stop">Stoppen</string>
-<plurals name="time_seconds_ago">
-        <item quantity="one">Vor %d Sekunde</item>
-        <item quantity="other">Vor %d Sekunden</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="one">Vor %d Minute</item>
-        <item quantity="other">Vor %d Minuten</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="one">Vor %d Stunde</item>
-        <item quantity="other">Vor %d Stunden</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="one">Vor %d Tag</item>
-        <item quantity="other">Vor %d Tagen</item>
-    </plurals>
 <string name="debug">Debug</string>
 <string name="fullscreen">Vollbild</string>
     <string name="fullscreen_desc">Anwendung im Vollbildmodus starten</string>
@@ -227,12 +200,8 @@
     <string name="logcat_running_desc">Logcat gibt Logs auf dem Log-Bildschirm aus.</string>
 <string name="session_name_exists">Sitzungsname existiert bereits</string>
     <string name="rename_session">Sitzung umbenennen</string>
-<string name="comment">Kommentar</string>
 <string name="setup_step">Schritt %1$d von 3</string>
-    <string name="setup_terms">Bedingungen</string>
-    <string name="setup_permissions">Berechtigungen</string>
-    <string name="setup_install">Installieren</string>
-    <string name="permission_heading">Shell einrichten</string>
+<string name="permission_heading">Shell einrichten</string>
     <string name="permission_desc">Ein paar schnelle Entscheidungen, bevor Ihre Linux-Umgebung bereit ist. Alles kann später in den Einstellungen geändert werden.</string>
     <string name="permission_storage">Dateizugriff (optional)</string>
     <string name="permission_storage_desc">Ermöglicht der Shell den Zugriff auf /sdcard und andere Dateien. Das Terminal funktioniert auch ohne das.</string>
@@ -250,12 +219,7 @@
     <string name="terms_ready">Sie haben das Ende erreicht</string>
     <string name="setup_tagline">nur Terminal · kein Root · keine Telemetrie</string>
     <string name="permission_allowed_count">%1$d von %2$d erlaubt</string>
-    <string name="setup_complete_title">Einrichtung abgeschlossen!</string>
-    <string name="setup_complete_desc">xyzterm ist jetzt auf Ihrem Gerät einsatzbereit.</string>
-    <string name="setup_complete_info">Beginnen Sie mit xyzterm und entdecken Sie die Leistungsfähigkeit des Terminals auf Ihrem Gerät.</string>
-    <string name="setup_complete_open">xyzterm öffnen</string>
-    <string name="install_patience">Dies kann einige Minuten dauern…</string>
-    <string name="install_failed_no_space">Nicht genügend freier Speicher. Geben Sie Speicher frei und versuchen Sie es erneut.</string>
+<string name="install_failed_no_space">Nicht genügend freier Speicher. Geben Sie Speicher frei und versuchen Sie es erneut.</string>
     <string name="install_failed_missing_asset">Dieses APK enthält keine Linux-Umgebung. Installieren Sie xyzterm neu.</string>
     <string name="install_failed_other">Die Linux-Umgebung konnte nicht installiert werden. Versuchen Sie es erneut.</string>
 </resources>

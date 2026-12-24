@@ -18,8 +18,7 @@
 <string name="attention">إنتباه</string>
 <string name="terminal">موجه الأوامر</string>
 <string name="apply">تطبيق</string>
-<string name="path">مسار</string>
-    <string name="open">فتح</string>
+<string name="open">فتح</string>
     <string name="permission_denied">تم رفض الإذن</string>
     <string name="manage_storage">إدارة التخزين</string>
     <string name="manage_storage_reason">يحتاج xyzterm إلى الوصول لتحرير الملفات الموجودة في مساحة التخزين الخاصة بك. يرجى السماح بالوصول في إعداد النظام القادم.</string>
@@ -50,7 +49,6 @@
     <string name="check_for_updates">التحقق من وجود تحديثات</string>
     <string name="check_for_updates_desc">التحقق دوريًا من وجود تحديثات</string>
 <string name="input">إدخال</string>
-<string name="content">المحتوى</string>
 <string name="warning">تحذير</string>
 <string name="ignore">تجاهل</string>
 <string name="sessions">جلسات</string>
@@ -58,9 +56,7 @@
     <string name="installing">يتثبت…</string>
 <string name="loading">تحميل…</string>
 <string name="add_session">إضف جلسة</string>
-<string name="folder">‌مجلد</string>
-    <string name="file">ملف</string>
-    <string name="feature_toggles">تبديل الميزات</string>
+<string name="feature_toggles">تبديل الميزات</string>
     <string name="failed">فشل</string>
     <string name="setup_failed">فشل الإعداد: %s</string>
     <string name="success">‌بنجاح</string>
@@ -78,18 +74,14 @@
     <string name="lang_desc">إعدادات اللغة</string>
 <string name="acquire_wakelock">الحصول على قفل الاستيقاظ</string>
     <string name="release_wakelock">إصدار قفل الإيقاظ</string>
-<string name="size">الحجم</string>
-<string name="timeout">تم إلغاء التنزيل بسبب انتهاء المهلة. يرجى التأكد من استقرار اتصالك بالإنترنت</string>
 <string name="theme_settings">اعدادات المظهر</string>
 <string name="confirm_exit">هل أنت متأكد من رغبتك بالخروج؟</string>
-<string name="install">تثبيت</string>
 <string name="uninstall_terminal_warning">الغاء تثبيت Debian نهائيًا؟ هذا القرار غير قابل للتراجع.</string>
     <string name="uninstall">إلغاء التثبيت</string>
     <string name="uninstall_terminal">إلغاء تثبيت الطرفية</string>
     <string name="restore_terminal">استعادة النسخة الإحتياطية للطرفية</string>
     <string name="terminal_backup">نسخ الطرفية احتياطيًا</string>
-<string name="type">نوع</string>
-    <string name="name">إسم</string>
+<string name="name">إسم</string>
 <string name="force_crash">تعطيل بالقوة</string>
     <string name="memory_usage">استخدام الذاكرة</string>
     <string name="strict_mode">الوضع الصارم</string>
@@ -102,7 +94,6 @@
     <string name="unknown">غير معروف</string>
 <string name="support">دعم</string>
     <string name="translate">ترجمة</string>
-<string name="properties">الخصائص</string>
 <string name="continue_action">استمرار</string>
 <string name="debug_options">خيارات تصحيح الأخطاء</string>
     <string name="debug_options_desc">خيارات تصحيح الأخطاء لـ %s</string>
@@ -127,7 +118,6 @@
 <string name="change_lang_warn">تغيير اللغة سوف يعيد تشغيل هذه الصفحة لإظهار اللغة مباشرةً. من الممكن أن ترى صفحة فارغة لوهلة، وقد يؤدي هذا إلى عدم الإرتياح لمن يعانون من الصرع الحساس للضوء.</string>
 <string name="change_extra_keys">تعديل المفاتيح الزائدة</string>
     <string name="change_extra_keys_desc">تعديل المفاتيح الزائدة التي تظهر فوق لوحة المفاتيح</string>
-<string name="permissions">صلاحيات</string>
 <string name="theme_flipper">مغيير الألوان</string>
     <string name="anr_watchdog">مراقب ANR</string>
 <string name="theme_flipper_desc">تغيير وضع الثيم كل 7 ثوانِ</string>

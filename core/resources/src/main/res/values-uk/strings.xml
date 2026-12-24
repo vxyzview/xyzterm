@@ -18,8 +18,7 @@
 <string name="attention">Увага</string>
 <string name="terminal">Термінал</string>
 <string name="apply">Застосувати</string>
-<string name="path">Шлях</string>
-    <string name="open">Відкрити</string>
+<string name="open">Відкрити</string>
     <string name="permission_denied">Відмовлено у доступі</string>
     <string name="manage_storage">Керування сховищем</string>
     <string name="manage_storage_reason">xyzterm потребує доступу для редагування файлів у вашому сховищі. Будь ласка, надайте доступ у наступному вікні налаштувань.</string>
@@ -50,7 +49,6 @@
     <string name="check_for_updates">Перевірити оновлення</string>
     <string name="check_for_updates_desc">Періодично перевіряти наявність оновлень</string>
 <string name="input">Ввід</string>
-<string name="content">Вміст</string>
 <string name="warning">Попередження</string>
 <string name="ignore">Ігнорувати</string>
 <string name="name_empty_err">Ім\'я не можу бути пустим</string>
@@ -58,9 +56,7 @@
     <string name="add_session">Додати сесію</string>
 <string name="installing">Встановлення…</string>
 <string name="loading">Завантажується…</string>
-<string name="file">Файл</string>
-    <string name="folder">Тека</string>
-    <string name="backup">Резервне копіювання</string>
+<string name="backup">Резервне копіювання</string>
     <string name="restore">Відновити</string>
     <string name="success">Успішно</string>
     <string name="failed">Невдача</string>
@@ -70,20 +66,16 @@
     <string name="expose_saf_desc">Надати зовнішнім додаткам доступ до домашнього каталогу через системний вибір файлів (SAF)</string>
     <string name="saf_expose_warning">Розкриття доступу до домашнього каталогу може призвести до витоку конфіденційної інформації, зокрема токенів Git, паролів, імен користувачів та інших файлів, що зберігаються у вашому домашньому каталозі терміналу. Дійсно продовжити?</string>
     <string name="info">Інформація</string>
-    <string name="size">Розмір</string>
-    <string name="copied">Скопійовано</string>
+<string name="copied">Скопійовано</string>
 <string name="lang">Мова</string>
     <string name="lang_desc">Мовні налаштування</string>
-<string name="timeout">Завантаження скасовано через перевищення часу очікування. Переконайтеся, що ваше інтернет-з\'єднання стабільне</string>
-    <string name="theme_settings">Налаштування теми</string>
+<string name="theme_settings">Налаштування теми</string>
 <string name="confirm_exit">Ви впевнені, що бажаєте вийти?</string>
-<string name="install">Встановити</string>
-    <string name="uninstall_terminal_warning">Повністю видалити Debian? Цю дію неможливо скасувати.</string>
+<string name="uninstall_terminal_warning">Повністю видалити Debian? Цю дію неможливо скасувати.</string>
     <string name="uninstall">Видалити</string>
     <string name="uninstall_terminal">Видалити термінал</string>
     <string name="restore_terminal">Відновити резервну копію терміналу</string>
-<string name="type">Тип</string>
-    <string name="name">Ім\'я</string>
+<string name="name">Ім\'я</string>
 <string name="memory_usage">Використання пам\'яті</string>
     <string name="strict_mode">Суворий режим</string>
     <string name="strict_mode_desc">Виявити доступ до диска або мережі в головному потоці</string>
@@ -98,7 +90,6 @@
 <string name="support">Підтримка</string>
     <string name="support_desc">Підтримати розробку</string>
     <string name="translate">Переклад</string>
-<string name="properties">Властивості</string>
 <string name="feature_toggles">Увімкнути додаткові функції</string>
     <string name="export_failed">Помилка Експорту</string>
 <string name="settings_backup_desc">Створити резервну копію для всіх поточних налаштувань</string>
@@ -111,7 +102,6 @@
     <string name="view_logs">Переглянути логи</string>
     <string name="view_app_logs">Переглянути логи додатку</string>
     <string name="logs_too_long">Логи занадто довгі</string>
-    <string name="use">Використати</string>
 <string name="manage_storage_desc">Керувати дозволами сховища</string>
 <string name="terminal_backup">Резервна копія термінала</string>
 <string name="debug_options">Опції налагодження</string>
@@ -156,7 +146,6 @@
 <string name="desktop_mode">Комп\'ютерний режим (експериментально)</string>
     <string name="desktop_mode_desc">Спрощує користування застосунком на планшетах і комп\'ютерних екранах</string>
     <string name="debug_mode_warn">Режим налагодження вимикає заходи безпеки, що за невмілого використання може призвести до втрати даних або інших проблем. Вмикайте це, тільки якщо розумієте, що робите.</string>
-<string name="permissions">Дозволи</string>
 <string name="theme_flipper">Перемикач тем</string>
     <string name="theme_flipper_desc">Постійно змінювати режим теми кожні 7 секунд</string>
 <string name="disclaimer_read_carefully">Будь ласка, уважно це прочитайте перед використанням застосунка.</string>
@@ -203,30 +192,6 @@
 <string name="check_storage_permissions">Перевірити сховище й дозволи</string>
     <string name="cursor_style_desc">Змінити вигляд курсора</string>
 <string name="clipboard_keybindings_desc">Увімкнути гарячі клавіші копіювання і вставлення для фізичної клавіатури</string>
-<plurals name="time_minutes_ago">
-        <item quantity="one">%d хвилина тому</item>
-        <item quantity="few">%d хвилини тому</item>
-        <item quantity="many">%d хвилин тому</item>
-        <item quantity="other">%d хвилин тому</item>
-    </plurals>
-<plurals name="time_seconds_ago">
-        <item quantity="one">%d секунда тому</item>
-        <item quantity="few">%d секунди тому</item>
-        <item quantity="many">%d секунд тому</item>
-        <item quantity="other">%d секунд тому</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="one">%d година тому</item>
-        <item quantity="few">%d години тому</item>
-        <item quantity="many">%d годин тому</item>
-        <item quantity="other">%d годин тому</item>
-    </plurals>
-<plurals name="time_days_ago">
-        <item quantity="one">%d день тому</item>
-        <item quantity="few">%d дні тому</item>
-        <item quantity="many">%d днів тому</item>
-        <item quantity="other">%d днів тому</item>
-    </plurals>
 <string name="bar">Перекреслення</string>
     <string name="logcat_running">Logcat запущено</string>
     <string name="logcat_running_desc">Logcat виводить журнал на екран.</string>
@@ -235,5 +200,4 @@
 <string name="ctrl">Ctrl</string>
     <string name="alt">Alt</string>
     <string name="shift">Shift</string>
-<string name="comment">Коментар</string>
 </resources>

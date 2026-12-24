@@ -19,8 +19,7 @@
 <string name="attention">দৃষ্টিআকর্ষণ</string>
 <string name="terminal">টার্মিনাল</string>
 <string name="apply">প্রয়োগ করুন</string>
-<string name="path">পথ</string>
-    <string name="open">খুলুন</string>
+<string name="open">খুলুন</string>
     <string name="permission_denied">অনুমতি অগ্রাহ্য করা হলো</string>
     <string name="ok">ঠিক আছে</string>
 <string name="themes">থিম সমূহ</string>

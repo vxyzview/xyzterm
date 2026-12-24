@@ -4,8 +4,7 @@
     <string name="wait">Attendi…</string>
     <string name="close">Chiudi</string>
     <string name="permission_denied">Permesso negato</string>
-    <string name="path">Percorso</string>
-    <string name="manage_storage_reason">xyzterm ha bisogno di accedere all\'archiviazione per modificare i file. Concedi l\'accesso nella schermata seguente.</string>
+<string name="manage_storage_reason">xyzterm ha bisogno di accedere all\'archiviazione per modificare i file. Concedi l\'accesso nella schermata seguente.</string>
     <string name="themes">Temi</string>
 <string name="save">Salva</string>
     <string name="copy">Copia</string>
@@ -50,19 +49,16 @@
 <string name="input">Input</string>
 <string name="warning">Avviso</string>
 <string name="ignore">Ignora</string>
-<string name="content">Contenuto</string>
-    <string name="light_mode">Chiaro</string>
+<string name="light_mode">Chiaro</string>
     <string name="theme_mode">Modalità tema</string>
 <string name="add_session">Aggiungi sessione</string>
 <string name="installing">Installazione in corso…</string>
     <string name="name_empty_err">Il nome non può essere vuoto</string>
 <string name="sessions">Sessioni</string>
 <string name="loading">Caricamento in corso…</string>
-<string name="file">File</string>
-    <string name="feature_toggles">Gestisci funzioni</string>
+<string name="feature_toggles">Gestisci funzioni</string>
     <string name="support_desc">Supporta lo sviluppo</string>
-    <string name="folder">Cartella</string>
-    <string name="backup">Backup</string>
+<string name="backup">Backup</string>
     <string name="restore">Ripristina</string>
     <string name="success">Successo</string>
     <string name="failed">Fallito</string>
@@ -76,22 +72,18 @@
 <string name="manage_storage_desc">Gestisci autorizzazione di archiviazione</string>
     <string name="lang">Lingua</string>
     <string name="lang_desc">Imposizioni lingua</string>
-<string name="timeout">Download annullato per timeout. Assicurati che la connessione a internet sia stabile</string>
 <string name="theme_settings">Impostazioni tema</string>
 <string name="confirm_exit">Sei sicuro di voler uscire?</string>
-<string name="install">Installa</string>
 <string name="uninstall_terminal_warning">Disinstallare Debian in modo permanente? Questa azione non può essere annullata.</string>
     <string name="uninstall">Disinstalla</string>
     <string name="uninstall_terminal">Disinstalla terminale</string>
-<string name="type">Tipo</string>
-    <string name="name">Nome</string>
+<string name="name">Nome</string>
 <string name="debug_options">Opzioni di debug</string>
     <string name="debug_options_desc">Opzioni di debug per %s</string>
     <string name="force_crash">Forza arresto</string>
     <string name="force_crash_desc">Genera un’eccezione a runtime</string>
     <string name="force_crash_confirm">Vuoi forzare l\'arresto dell\'app? L\'app potrebbe bloccarsi.</string>
     <string name="memory_usage">Utilizzo memoria</string>
-<string name="size">Dimensione</string>
 <string name="restore_terminal">Ripristina backup del terminale</string>
     <string name="terminal_backup">Backup del terminale</string>
 <string name="strict_mode">Modalità strict</string>
@@ -111,7 +103,6 @@
 <string name="support">Assistenza</string>
     <string name="translate">Traduci</string>
     <string name="terminal_feature">Terminale ed esecutori</string>
-<string name="properties">Proprietà</string>
 <string name="acquire_wakelock">Acquisisci wakelock</string>
     <string name="release_wakelock">Rilascia wakelock</string>
     <string name="anr_watchdog">ANR Watchdog</string>
@@ -123,7 +114,6 @@
 <string name="change_lang_warn">La modifica della lingua riavvierà questa schermata per applicare immediatamente la nuova lingua. Ciò potrebbe mostrare brevemente uno schermo vuoto, che potrebbe causare disagio nelle persone con epilessia fotosensibile.</string>
 <string name="change_extra_keys">Modifica tasti extra</string>
     <string name="change_extra_keys_desc">Personalizza i tasti extra mostrati sopra la tastiera</string>
-<string name="permissions">Autorizzazioni</string>
 <string name="theme_flipper">Rotazione tema</string>
     <string name="theme_flipper_desc">Cambia continuamente la modalità tema ogni 7 secondi</string>
 <string name="disclaimer_read_carefully">Leggi attentamente prima di utilizzare questa applicazione.</string>
@@ -155,7 +145,6 @@
     <string name="view_app_logs">Visualizza i log dell\'applicazione</string>
     <string name="logs_too_long">Log troppo lunghi</string>
     <string name="logs_too_long_desc">Il file di log che volevi segnalare è troppo lungo. Incolla manualmente il file di log copiato nella segnalazione.</string>
-<string name="use">Usa</string>
 <string name="settings_backup_desc">Crea un backup di tutte le impostazioni attuali</string>
     <string name="settings_restore_desc">Ripristina le impostazioni da un backup</string>
     <string name="export_successful">Esportazione riuscita</string>
@@ -170,26 +159,6 @@
     <string name="terminate_all_sessions_desc">Termina tutte le sessioni del terminale alla chiusura dell\'app</string>
 <string name="warn_dont_leave_setup">Non abbandonare questa schermata mentre la configurazione è in corso</string>
 <string name="stop">Interrompi</string>
-<plurals name="time_seconds_ago">
-        <item quantity="one">%d secondo fa</item>
-        <item quantity="many">%d secondi fa</item>
-        <item quantity="other">%d secondi fa</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="one">%d minuto fa</item>
-        <item quantity="many">%d minuti fa</item>
-        <item quantity="other">%d minuti fa</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="one">%d ora fa</item>
-        <item quantity="many">%d ore fa</item>
-        <item quantity="other">%d ore fa</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="one">%d giorno fa</item>
-        <item quantity="many">%d giorni fa</item>
-        <item quantity="other">%d giorni fa</item>
-    </plurals>
 <string name="debug">Debug</string>
 <string name="fullscreen">Schermo intero</string>
     <string name="fullscreen_desc">Avvia l\'applicazione in modalità schermo intero</string>

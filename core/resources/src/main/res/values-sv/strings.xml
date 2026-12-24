@@ -18,8 +18,7 @@
 <string name="attention">Uppmärksamhet</string>
 <string name="terminal">Terminal</string>
 <string name="apply">Tillämpa</string>
-<string name="path">Sökväg</string>
-    <string name="open">Öppna</string>
+<string name="open">Öppna</string>
     <string name="permission_denied">Åtkomst nekad</string>
     <string name="manage_storage">Hantera lagring</string>
     <string name="manage_storage_reason">xyzterm behöver åtkomst för att lagra filer. Vänligen bevilja åtkomst i kommande system inställningar.</string>
@@ -50,7 +49,6 @@
     <string name="check_for_updates">Sök efter uppdateringar</string>
     <string name="check_for_updates_desc">Sök efter uppdateringar periodiskt</string>
 <string name="input">Indata</string>
-<string name="content">Innehåll</string>
 <string name="setup_failed">Konfigureringen misslyckades: %s</string>
     <string name="developer">Utvecklare</string>
     <string name="developer_name">vxyzview</string>

@@ -19,8 +19,7 @@
 <string name="attention">ध्यान दें</string>
 <string name="terminal">टर्मिनल</string>
 <string name="apply">लागू करें</string>
-<string name="path">पथ</string>
-    <string name="open">खोलें</string>
+<string name="open">खोलें</string>
     <string name="permission_denied">अनुमति अस्वीकृत</string>
     <string name="manage_storage">स्टोरेज प्रबंधित करें</string>
     <string name="manage_storage_reason">xyzterm को आपके स्टोरेज में फ़ाइलें संपादित करने के लिए एक्सेस की आवश्यकता है। कृपया आने वाली सिस्टम सेटिंग में एक्सेस की अनुमति दें।</string>
@@ -51,7 +50,6 @@
     <string name="check_for_updates">अपडेट के लिए जाँचें</string>
     <string name="check_for_updates_desc">समय-समय पर अपडेट के लिए जाँचें</string>
 <string name="input">इनपुट</string>
-<string name="content">कंटेंट</string>
 <string name="warning">चेतावनी</string>
 <string name="ignore">इग्नोर करें</string>
 <string name="sessions">सेशन्स</string>
@@ -59,9 +57,7 @@
 <string name="name_empty_err">नाम खाली नहीं हो सकता</string>
     <string name="installing">इंस्टॉल हो रहा है…</string>
 <string name="loading">लोड हो रहा है…</string>
-<string name="file">फ़ाइल</string>
-    <string name="folder">फ़ोल्डर</string>
-    <string name="support_desc">डेवलपमेंट सपोर्ट करें</string>
+<string name="support_desc">डेवलपमेंट सपोर्ट करें</string>
     <string name="feature_toggles">फ़ीचर टॉगल्स</string>
     <string name="backup">बैकअप</string>
     <string name="restore">रिस्टोर</string>
@@ -77,7 +73,6 @@
 <string name="manage_storage_desc">स्टोरेज परमिशन प्रबंधित करें</string>
     <string name="lang">भाषा</string>
     <string name="lang_desc">भाषा सेटिंग्स</string>
-<string name="timeout">टाइमआउट के कारण डाउनलोड रद्द हुआ। कृपया सुनिश्चित करें कि आपका इंटरनेट कनेक्शन स्थिर है</string>
-    <string name="developer">डेवलपर</string>
+<string name="developer">डेवलपर</string>
     <string name="developer_name">vxyzview</string>
 </resources>

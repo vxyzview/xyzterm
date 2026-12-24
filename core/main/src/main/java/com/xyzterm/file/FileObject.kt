@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import com.xyzterm.utils.PathUtils.toPath
-import com.xyzterm.utils.getTempDir
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -194,8 +193,7 @@ interface FileObject : Serializable {
     /**
      * Creates a child object inside this directory.
      *
-     * This method creates only a single child with the given name. It does not support creating nested paths. Use
-     * [resolveOrCreateDirectory] when creating or resolving a directory structure with multiple path segments.
+     * This method creates only a single child with the given name. It does not support creating nested paths.
      *
      * @param createFile `true` to create a file, `false` to create a directory.
      * @param name The name of the child to create.
@@ -276,50 +274,6 @@ interface FileObject : Serializable {
      * @return `true` if this object is a symbolic link, otherwise `false`.
      */
     fun isSymlink(): Boolean
-}
-
-/**
- * Resolves a relative directory path against this [FileObject], creating missing directories.
- *
- * @param path The relative path to resolve (e.g. "a/b/c").
- * @return The resolved [FileObject].
- * @throws IOException If a directory cannot be created.
- */
-suspend fun FileObject.resolveOrCreateDirectory(path: String): FileObject {
-    var current = this
-
-    for (segment in path.split('/').filter { it.isNotEmpty() }) {
-        current =
-            current.getChild(segment)
-                ?: current.createChild(createFile = false, name = segment)
-                ?: throw IOException("Failed to create directory '$segment'")
-    }
-
-    return current
-}
-
-/**
- * Resolves a relative path against this [FileObject].
- *
- * @param path The relative path to resolve (e.g. "a/b/c").
- * @return The resolved [FileObject], or `null` if any segment does not exist.
- */
-suspend fun FileObject.resolve(path: String): FileObject? {
-    var current = this
-
-    for (segment in path.split('/').filter { it.isNotEmpty() }) {
-        current = current.getChild(segment) ?: return null
-    }
-
-    return current
-}
-
-suspend fun FileObject.copyToTempDir() = run {
-    val file = File(getTempDir(), getName()).createFileIfNot()
-
-    getInputStream().use { input -> file.outputStream().use { output -> input.copyTo(output) } }
-
-    file
 }
 
 fun Uri.toFileObject(expectedIsFile: Boolean): FileObject {

@@ -18,8 +18,7 @@
 <string name="attention">Внимание</string>
 <string name="terminal">Терминал</string>
 <string name="apply">Применить</string>
-<string name="path">Путь</string>
-    <string name="open">Открыть</string>
+<string name="open">Открыть</string>
     <string name="permission_denied">Доступ запрещён</string>
     <string name="manage_storage">Доступ к хранилищу</string>
     <string name="manage_storage_reason">xyzterm требуется доступ для редактирования файлов в вашем хранилище. Пожалуйста, разрешите доступ в следующем окне настроек.</string>
@@ -49,7 +48,6 @@
     <string name="git_commit">Хеш коммита</string>
     <string name="check_for_updates">Проверять обновления</string>
     <string name="check_for_updates_desc">Периодически проверять наличие обновлений</string>
-<string name="content">Контент</string>
 <string name="input">Ввод</string>
 <string name="warning">Предупреждение</string>
 <string name="ignore">Игнорировать</string>
@@ -58,8 +56,6 @@
 <string name="name_empty_err">Имя не должно быть пустым</string>
     <string name="sessions">Сессии</string>
     <string name="add_session">Добавить сессию</string>
-<string name="file">Файл</string>
-    <string name="folder">Папка</string>
 <string name="support_desc">Поддержать разработку</string>
     <string name="feature_toggles">Переключатель функций</string>
     <string name="restore">Восстановить</string>
@@ -74,19 +70,15 @@
     <string name="copied">Скопировано</string>
 <string name="lang">Язык</string>
     <string name="lang_desc">Выбрать язык</string>
-<string name="size">Размер</string>
-    <string name="manage_storage_desc">Управление доступа к хранилищу</string>
-<string name="timeout">Скачивание отменено из-за превышения времени ожидания. Проверьте стабильность интернет-соединения</string>
+<string name="manage_storage_desc">Управление доступа к хранилищу</string>
 <string name="theme_settings">Настройки темы</string>
 <string name="confirm_exit">Вы уверены, что хотите выйти?</string>
 <string name="acquire_wakelock">Заблокировать спящий режим</string>
     <string name="release_wakelock">Разблокировать спящий режим</string>
-<string name="install">Установить</string>
-    <string name="uninstall_terminal_warning">Полностью удалить Debian? Это действие невозможно отменить.</string>
+<string name="uninstall_terminal_warning">Полностью удалить Debian? Это действие невозможно отменить.</string>
     <string name="uninstall">Удалить</string>
     <string name="uninstall_terminal">Удалить терминал</string>
-<string name="type">Тип</string>
-    <string name="name">Имя</string>
+<string name="name">Имя</string>
 <string name="debug_options">Отладка</string>
     <string name="debug_options_desc">Настройки отладки для %s</string>
     <string name="force_crash_confirm">Вызвать принудительный сбой приложения? Приложение может зависнуть.</string>
@@ -113,7 +105,6 @@
 <string name="support">Поддержка</string>
     <string name="translate">Перевод</string>
     <string name="terminal_feature">Терминал, раннеры и языковые сервера</string>
-<string name="properties">Свойства</string>
 <string name="continue_action">Продолжить</string>
 <string name="debug_mode_warn">Режим отладки отключает ограничения безопасности, которые могут привести к потере данных или другим проблемам. Включайте только если знаете, что делаете.</string>
 <string name="desktop_mode">Режим ПК (экспериментальный)</string>
@@ -123,7 +114,6 @@
 <string name="theme_flipper">Переключатель тем</string>
     <string name="theme_flipper_desc">Постоянно менять тему каждые 7 секунд</string>
 <string name="change_lang_warn">Смена языка перезагрузит экран. На мгновение может появиться пустой экран, что может вызвать дискомфорт у людей с светочувствительной эпилепсией.</string>
-<string name="permissions">Разрешения</string>
 <string name="restore_terminal">Восстановить терминал из копии</string>
     <string name="terminal_backup">Создать копию терминала</string>
 <string name="disclaimer_read_carefully">Пожалуйста, внимательно прочтите перед использованием приложения.</string>
@@ -162,7 +152,6 @@
 <string name="user_data">Данные пользователя</string>
 <string name="terminate_all_sessions">Завершать все сеансы</string>
     <string name="terminate_all_sessions_desc">Принудительно завершать все сеансы терминала при закрытии приложения</string>
-    <string name="use">Открыть с помощью…</string>
 <string name="warn_dont_leave_setup">Не покидайте этот экран, пока выполняется настройка</string>
 <string name="logs">Журнал</string>
     <string name="view_logs">Посмотреть журнал</string>
@@ -170,30 +159,6 @@
     <string name="logs_too_long">Журнал слишком длинный</string>
     <string name="logs_too_long_desc">Файл журнала, который вы пытались отправить, слишком большой. Пожалуйста, вставьте скопированный файл журнала вручную в отчёт.</string>
 <string name="stop">Остановить</string>
-<plurals name="time_seconds_ago">
-        <item quantity="one">%d секунду назад</item>
-        <item quantity="few">%d секунды назад</item>
-        <item quantity="many">%d секунд назад</item>
-        <item quantity="other">%d секунд назад</item>
-    </plurals>
-    <plurals name="time_minutes_ago">
-        <item quantity="one">%d минуту назад</item>
-        <item quantity="few">%d минуты назад</item>
-        <item quantity="many">%d минут назад</item>
-        <item quantity="other">%d минут назад</item>
-    </plurals>
-    <plurals name="time_hours_ago">
-        <item quantity="one">%d час назад</item>
-        <item quantity="few">%d часа назад</item>
-        <item quantity="many">%d часов назад</item>
-        <item quantity="other">%d часов назад</item>
-    </plurals>
-    <plurals name="time_days_ago">
-        <item quantity="one">%d день назад</item>
-        <item quantity="few">%d дня назад</item>
-        <item quantity="many">%d дней назад</item>
-        <item quantity="other">%d дней назад</item>
-    </plurals>
 <string name="debug">Отладка</string>
 <string name="fullscreen">Полноэкранный режим</string>
     <string name="fullscreen_desc">Запускать приложение в полноэкранном режиме</string>
@@ -230,10 +195,7 @@
     <string name="check_network_access">Проверка доступности сети</string>
     <string name="check_abnormalities">Проверьте наличие отклонений от нормы</string>
     <string name="setup_step">Шаг %1$d из 3</string>
-    <string name="setup_terms">Условия</string>
-    <string name="setup_permissions">Разрешения</string>
-    <string name="setup_install">Установка</string>
-    <string name="permission_heading">Настройка оболочки</string>
+<string name="permission_heading">Настройка оболочки</string>
     <string name="permission_desc">Несколько быстрых выборов перед тем, как среда Linux будет готова. Всё можно изменить позже в настройках.</string>
     <string name="permission_storage">Доступ к файлам (необязательно)</string>
     <string name="permission_storage_desc">Разрешить оболочке видеть /sdcard и другие файлы. Терминал работает и без этого.</string>
@@ -251,12 +213,7 @@
     <string name="terms_ready">Вы дочитали до конца</string>
     <string name="setup_tagline">только терминал · без root · без телеметрии</string>
     <string name="permission_allowed_count">Разрешено %1$d из %2$d</string>
-    <string name="setup_complete_title">Настройка завершена!</string>
-    <string name="setup_complete_desc">xyzterm готов к использованию на вашем устройстве.</string>
-    <string name="setup_complete_info">Начните использовать xyzterm и откройте возможности терминала на своём устройстве.</string>
-    <string name="setup_complete_open">Открыть xyzterm</string>
-    <string name="install_patience">Это может занять несколько минут…</string>
-    <string name="install_failed_no_space">Недостаточно свободного места. Освободите место и повторите попытку.</string>
+<string name="install_failed_no_space">Недостаточно свободного места. Освободите место и повторите попытку.</string>
     <string name="install_failed_missing_asset">В этом APK нет встроенной среды Linux. Переустановите xyzterm.</string>
     <string name="install_failed_other">Не удалось установить среду Linux. Повторите попытку.</string>
 </resources>
