@@ -6,8 +6,8 @@ import org.json.JSONObject
 /**
  * User-defined tawcroot bindings persisted in Settings ("custom_bindings").
  *
- * Each entry exposes a host folder inside the guest filesystem. Binds are read-write: tawcroot's read-only flag is
- * not exposed per binding, so the settings screen warns about this.
+ * Each entry exposes a host folder inside the guest filesystem. Binds are read-write: tawcroot's read-only flag is not
+ * exposed per binding, so the settings screen warns about this.
  */
 object UserBindings {
     // decode() runs on every session spawn; the persisted string almost never changes between spawns,

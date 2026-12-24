@@ -93,9 +93,9 @@ private fun guestCwd(hostPath: String): String {
 }
 
 /**
- * The guest's working directory, given the pid of the process the terminal spawned (the tawcroot engine, which
- * becomes the guest in place). The shell and its foreground program are descendants - follow the single-child chain
- * down and read that process's cwd. A fork (background jobs) is ambiguous: stop and use the last unambiguous process.
+ * The guest's working directory, given the pid of the process the terminal spawned (the tawcroot engine, which becomes
+ * the guest in place). The shell and its foreground program are descendants - follow the single-child chain down and
+ * read that process's cwd. A fork (background jobs) is ambiguous: stop and use the last unambiguous process.
  */
 internal fun guestProcessCwd(
     startPid: Int,

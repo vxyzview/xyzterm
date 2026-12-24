@@ -100,8 +100,8 @@ private fun buildSystemBindings(): List<Binding> {
 }
 
 /**
- * Guest directory targets of [getDefaultBindings]. tawcroot's bind destinations do not need to exist in the rootfs,
- * but creating them keeps the guest tree browsable on the host and matches what the guest expects to find.
+ * Guest directory targets of [getDefaultBindings]. tawcroot's bind destinations do not need to exist in the rootfs, but
+ * creating them keeps the guest tree browsable on the host and matches what the guest expects to find.
  */
 internal fun guestDirectoryMounts(): List<String> =
     listOf(
@@ -136,8 +136,8 @@ fun getDefaultBindings(): List<Binding> {
 }
 
 /**
- * Maps a guest working directory to its host directory: a bind destination resolves to the bind's source, anything
- * else to the rootfs tree. Falls back to the rootfs root when the path does not exist or would escape the tree.
+ * Maps a guest working directory to its host directory: a bind destination resolves to the bind's source, anything else
+ * to the rootfs tree. Falls back to the rootfs root when the path does not exist or would escape the tree.
  */
 internal fun guestDirectoryOnHost(
     root: File,

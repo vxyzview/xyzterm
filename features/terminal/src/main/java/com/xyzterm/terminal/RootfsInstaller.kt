@@ -280,8 +280,8 @@ object RootfsInstaller {
 
     /**
      * Guest directories that the app binds into the sandbox. tawcroot resolves bind destinations by name and does not
-     * require the directory to exist in the rootfs, but creating it keeps the host tree browsable and matches what
-     * the guest expects to find. A Debian tree has no /sdcard, which hid the phone's storage from the shell.
+     * require the directory to exist in the rootfs, but creating it keeps the host tree browsable and matches what the
+     * guest expects to find. A Debian tree has no /sdcard, which hid the phone's storage from the shell.
      */
     internal fun ensureBindMountPoints(root: File, mounts: List<String> = listOf("/sdcard")) {
         mounts.forEach { mount ->
