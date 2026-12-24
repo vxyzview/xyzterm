@@ -38,6 +38,7 @@ import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.components.compose.preferences.category.PreferenceCategory
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.feature.FeatureRegistry
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.getFilledString
@@ -57,11 +58,11 @@ fun SettingsScreen(navController: NavController) {
             label = { Text(stringResource(strings.search)) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
-            shape = MaterialTheme.shapes.large,
+            shape = XyzShapes.Pill,
             colors =
                 TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                 ),

@@ -48,7 +48,8 @@ public class SpecialButtonState {
       // ponytail: also flip the background so an armed modifier (Ctrl/Alt/Fn) reads
       // as a filled key, not just a faint text-color shift — the original walk only
       // set text, which was easy to miss against onSurfaceColor.
-      button.setBackgroundColor(
+      mVirtualKeysView.setButtonBackground(
+          button,
           value
               ? mVirtualKeysView.getButtonActiveBackgroundColor()
               : mVirtualKeysView.getButtonBackgroundColor());

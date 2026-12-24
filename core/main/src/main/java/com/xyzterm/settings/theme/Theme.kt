@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -32,6 +33,7 @@ import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.events.AppEvent
 import com.xyzterm.events.Events
 import com.xyzterm.resources.strings
@@ -143,7 +145,12 @@ fun DayNightDialog(showBottomSheet: MutableState<Boolean>, context: Context) {
         )
 
     if (showBottomSheet.value) {
-        ModalBottomSheet(onDismissRequest = { showBottomSheet.value = false }, sheetState = bottomSheetState) {
+        ModalBottomSheet(
+            onDismissRequest = { showBottomSheet.value = false },
+            sheetState = bottomSheetState,
+            shape = XyzShapes.Sheet,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
             BottomSheetContent(
                 title = { Text(text = stringResource(id = strings.theme_mode)) },
                 buttons = {

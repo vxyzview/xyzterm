@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -46,6 +45,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -55,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -94,6 +96,7 @@ import com.xyzterm.components.SingleInputDialog
 import com.xyzterm.components.compose.preferences.base.ProvideIsExpandedScreen
 import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.components.compose.utils.pressScale
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.exec.pendingCommand
 import com.xyzterm.file.child
 import com.xyzterm.file.sandboxDir
@@ -226,8 +229,8 @@ private fun InputPanel(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         // Expressive top corners: the panel reads as a tray docked to the bottom edge.
-        shape = MaterialTheme.shapes.large.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = XyzShapes.Sheet,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         border = cardBorder(),
     ) {
         Column(content = content)
@@ -252,15 +255,15 @@ private fun DrawerActionRow(
         enabled = enabled,
         modifier =
             modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).semantics { role = Role.Button }.pressScale(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = XyzShapes.CardSmall,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         border = cardBorder(),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(modifier = Modifier.size(40.dp), shape = MaterialTheme.shapes.medium, color = tileColor) {
+            Surface(modifier = Modifier.size(42.dp), shape = XyzShapes.IconTile, color = tileColor) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
@@ -303,15 +306,16 @@ private fun TerminalTopBar(
     // whole screen (which would re-run the terminal AndroidView update + drawer).
     if (Settings.smart_toolbar && WindowInsets.isImeVisible) return
     TopAppBar(
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         // Live session chip: the one thing in the first viewport that says
         // which shell is attached, in a tonal pill that never grows a border.
         title = {
             Surface(
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = XyzShapes.Pill,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -347,13 +351,16 @@ private fun TerminalTopBar(
             }
         },
         navigationIcon = {
-            IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                Icon(Icons.Default.Menu, stringResource(strings.drawer))
+            FilledTonalIconButton(
+                onClick = { scope.launch { drawerState.open() } },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(Icons.Default.Menu, stringResource(strings.drawer), modifier = Modifier.size(20.dp))
             }
         },
         actions = {
-            IconButton(onClick = onOpenPalette) {
-                Icon(Icons.Default.MoreVert, stringResource(strings.more_options))
+            FilledTonalIconButton(onClick = onOpenPalette, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Default.MoreVert, stringResource(strings.more_options), modifier = Modifier.size(20.dp))
             }
         },
     )
@@ -661,23 +668,32 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(strings.sessions),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier =
+                        Modifier.size(width = 4.dp, height = 18.dp)
+                            .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(strings.sessions),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
-            TextButton(onClick = { newSession(terminalActivity, scope) }) {
+            FilledTonalButton(
+                onClick = { newSession(terminalActivity, scope) },
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = stringResource(strings.add_session),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = stringResource(strings.add_session),
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                Text(text = stringResource(strings.add_session), style = MaterialTheme.typography.labelLarge)
             }
         }
 
@@ -730,7 +746,7 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                                     if (isSelected) {
                                         MaterialTheme.colorScheme.primaryContainer
                                     } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                        MaterialTheme.colorScheme.surfaceContainer
                                     },
                                 label = "sessionRowColor",
                             )
@@ -738,7 +754,7 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                         // State stays legible through the dot and label; no bar beside the name.
                         Surface(
                             onClick = { scope.launch { terminalActivity.changeSession(sessionId) } },
-                            shape = MaterialTheme.shapes.large,
+                            shape = XyzShapes.CardSmall,
                             color = rowColor,
                             border = if (isSelected) null else cardBorder(),
                             modifier = Modifier.fillMaxWidth().animateItem().pressScale(),

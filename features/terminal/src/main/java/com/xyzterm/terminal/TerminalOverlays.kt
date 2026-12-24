@@ -29,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +56,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xyzterm.activities.terminal.Terminal
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.resources.strings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,7 +95,7 @@ internal fun SessionTabStrip(
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(sessions, key = { "session:$it" }) { sessionId ->
@@ -106,11 +109,18 @@ internal fun SessionTabStrip(
                 leadingIcon = {
                     Box(modifier = Modifier.size(8.dp).background(sessionAccent(sessionId), CircleShape))
                 },
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = XyzShapes.Pill,
+                colors =
+                    FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
             )
         }
         item(key = "__new_session__") {
-            FilledIconButton(onClick = onNewSession, shape = CircleShape, modifier = Modifier.size(40.dp)) {
+            FilledIconButton(onClick = onNewSession, shape = XyzShapes.Pill, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Default.Add, stringResource(strings.add_session))
             }
         }
@@ -129,32 +139,46 @@ internal fun CommandPaletteSheet(
     onDismiss: () -> Unit,
     actions: List<PaletteAction>,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = XyzShapes.Sheet,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(strings.actions),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-            )
+            Row(
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier =
+                        Modifier.size(width = 5.dp, height = 24.dp)
+                            .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(strings.actions),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
             actions.forEach { action ->
                 Surface(
                     onClick = action.onClick,
-                    shape = MaterialTheme.shapes.large,
-                    color = Color.Transparent,
+                    shape = XyzShapes.CardSmall,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(
-                            shape = MaterialTheme.shapes.medium,
+                            shape = XyzShapes.IconTile,
                             color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(42.dp),
                         ) {
                             Icon(
                                 imageVector = action.icon,
@@ -230,8 +254,9 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
 
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = XyzShapes.Pill,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = cardBorder(),
         tonalElevation = 2.dp,
     ) {
         Row(

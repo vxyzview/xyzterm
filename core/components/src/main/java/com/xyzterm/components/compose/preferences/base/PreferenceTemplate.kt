@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.utils.addIf
 import com.xyzterm.components.compose.utils.cardBorder
+import com.xyzterm.components.compose.utils.XyzShapes
 
 /** A template used to create most preference-related components in the Preference UI. */
 @Suppress("ktlint:compose:modifier-not-used-at-root")
@@ -48,8 +49,8 @@ fun PreferenceTemplate(
     contentModifier: Modifier = Modifier,
     enabled: Boolean = true,
     applyPaddings: Boolean = true,
-    horizontalPadding: Dp = 16.dp,
-    verticalPadding: Dp = 18.dp,
+    horizontalPadding: Dp = 18.dp,
+    verticalPadding: Dp = 16.dp,
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     carded: Boolean = true,
     description: @Composable () -> Unit = {},
@@ -69,7 +70,7 @@ fun PreferenceTemplate(
             startWidget?.let {
                 startWidget()
                 if (applyPaddings) {
-                    Spacer(modifier = Modifier.requiredWidth(16.dp))
+                    Spacer(modifier = Modifier.requiredWidth(14.dp))
                 }
             }
             Row(
@@ -78,7 +79,7 @@ fun PreferenceTemplate(
             ) {
                 Column(Modifier.weight(1f)) {
                     CompositionLocalProvider(
-                        LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+                        LocalContentColor provides MaterialTheme.colorScheme.onSurface,
                         LocalTextStyle provides MaterialTheme.typography.titleSmall,
                     ) {
                         title()
@@ -93,7 +94,7 @@ fun PreferenceTemplate(
             }
             endWidget?.let {
                 if (applyPaddings) {
-                    Spacer(modifier = Modifier.requiredWidth(16.dp))
+                    Spacer(modifier = Modifier.requiredWidth(14.dp))
                 }
                 endWidget()
             }
@@ -103,8 +104,8 @@ fun PreferenceTemplate(
     if (carded) {
         Surface(
             modifier = Modifier.padding(horizontal = 16.dp),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = XyzShapes.Card,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             border = cardBorder(),
         ) {
             row()

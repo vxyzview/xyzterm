@@ -32,7 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.xyzterm.resources.strings
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.settings.DEFAULT_TERMINAL_EXTRA_KEYS
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.virtualkeys.VirtualKeysConstants
@@ -56,9 +57,9 @@ import java.lang.ref.WeakReference
 @Composable
 fun ExtraKeysPager(onSurfaceColor: Int) {
     // Height derives from the key-row count so each key keeps a >=48dp touch
-    // target (a11y minimum). The default matrix has 2 rows -> 96dp; landscape
-    // also 96dp so keys are tappable instead of the previous 26-37dp. The
-    // input page uses the same height so the two pager pages align.
+    // target (a11y minimum): 52dp per row minus the 2dp gap around each key.
+    // The default matrix has 2 rows -> 104dp; landscape also grows instead of
+    // collapsing. The input page uses the same height so the two pager pages align.
     //
     // Parse the extra-keys matrix once per settings change, not on every
     // recomposition (the JSONArray constructor is slow enough to jank the
@@ -73,8 +74,10 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
     if (!showExtraKeys) return
 
     val pagerState = rememberPagerState(pageCount = { 2 })
-    val keyRowHeight = (extraKeysRowCount * 48).coerceAtLeast(52).dp
+    val keyRowHeight = (extraKeysRowCount * 52).coerceAtLeast(52).dp
     val extraKeysLabel = stringResource(strings.extra_keys)
+    val keyBackground = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
+    val keyPressed = MaterialTheme.colorScheme.primaryContainer.toArgb()
 
     Column(Modifier.fillMaxWidth()) {
         HorizontalPager(
@@ -93,7 +96,7 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                                 virtualKeysViewClient =
                                     terminalView.get()?.mTermSession?.let { VirtualKeysListener(it) }
 
-                                buttonTextColor = onSurfaceColor
+                                setButtonColors(onSurfaceColor, onSurfaceColor, keyBackground, keyPressed)
 
                                 runCatching {
                                     reload(
@@ -158,7 +161,7 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                             maxLines = 1,
                             singleLine = true,
                             label = { Text(text = stringResource(strings.input)) },
-                            shape = MaterialTheme.shapes.medium,
+                            shape = XyzShapes.Pill,
                             colors =
                                 TextFieldDefaults.colors(
                                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -202,7 +205,12 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                 val dotWidth by animateDpAsState(targetValue = if (selected) 16.dp else 6.dp, label = "pagerDotWidth")
                 val dotColor by
                     animateColorAsState(
-                        targetValue = Color(onSurfaceColor).copy(alpha = if (selected) 0.9f else 0.3f),
+                        targetValue =
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
                         label = "pagerDotColor",
                     )
                 Box(

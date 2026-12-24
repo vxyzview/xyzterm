@@ -24,6 +24,7 @@ import com.xyzterm.components.InfoBlock
 import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.exec.ShellUtils
 import com.xyzterm.exec.isTerminalInstalled
 import com.xyzterm.resources.strings
@@ -114,8 +115,8 @@ fun PackageManagerScreen() {
                 if (output.isNotEmpty()) {
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = XyzShapes.Card,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
                         Text(
                             text = output,

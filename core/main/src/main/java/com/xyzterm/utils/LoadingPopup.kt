@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import kotlinx.coroutines.delay
@@ -57,7 +58,7 @@ class LoadingPopup(private val activity: AppCompatActivity?, hideAfterMillis: Lo
         if (DialogHost.loadings.none { it.id == id }) {
             DialogHost.pushLoading(
                 DialogRequest(id = id, createdAt = System.currentTimeMillis(), cancelable = false) {
-                    Surface(shape = MaterialTheme.shapes.large, tonalElevation = 1.dp) {
+                    Surface(shape = XyzShapes.Card, tonalElevation = 1.dp) {
                         Row(
                             modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,

@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.settings.Settings
 
 /**
@@ -66,6 +67,7 @@ fun SnippetsRow() {
                     view.setTopRow(0)
                 },
                 label = { Text(snippet.label, maxLines = 1) },
+                shape = XyzShapes.Pill,
                 colors =
                     SuggestionChipDefaults.suggestionChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

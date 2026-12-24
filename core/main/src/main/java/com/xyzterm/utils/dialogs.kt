@@ -13,9 +13,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.xyzterm.extension.ActivityProvider
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.theme.XyzTheme
@@ -180,7 +182,7 @@ fun dialog(
     val id = DialogHost.nextId()
     DialogHost.push(
         DialogRequest(id = id, createdAt = System.currentTimeMillis(), cancelable = cancelable) {
-            Surface(shape = MaterialTheme.shapes.large, tonalElevation = 1.dp) {
+            Surface(shape = XyzShapes.Card, tonalElevation = 1.dp) {
                 DialogContent(
                     title = title,
                     msg = msg,
@@ -233,12 +235,12 @@ private fun DialogContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onCancel != null) {
-                TextButton(onClick = { onCancel() }) { Text(cancelString) }
+                FilledTonalButton(onClick = { onCancel() }) { Text(cancelString) }
 
                 Spacer(modifier = Modifier.width(8.dp))
             }
 
-            TextButton(onClick = { onOk() }) { Text(okString) }
+            Button(onClick = { onOk() }) { Text(okString) }
         }
     }
 }

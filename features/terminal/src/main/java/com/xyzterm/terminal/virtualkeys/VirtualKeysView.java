@@ -2,6 +2,7 @@ package com.xyzterm.terminal.virtualkeys;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -153,6 +154,33 @@ public final class VirtualKeysView extends GridLayout {
      * #DEFAULT_BUTTON_ACTIVE_BACKGROUND_COLOR}.
      */
     private int mButtonActiveBackgroundColor;
+
+    /** Gap around each key so pill-shaped keys do not touch their neighbours. */
+    private int keyGapPx() {
+        return Math.max(1, Math.round(getResources().getDisplayMetrics().density * 2f));
+    }
+
+    /** Builds the rounded key surface. Kept as a GradientDrawable so pressed/active states can recolor in place. */
+    private GradientDrawable createKeyBackground(int color) {
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.RECTANGLE);
+        background.setCornerRadius(getResources().getDisplayMetrics().density * 14f);
+        background.setColor(color);
+        return background;
+    }
+
+    /**
+     * Recolors a key without replacing its rounded background. Used by the touch handler and by the special-button
+     * state so Ctrl/Alt/Shift keep their pill shape when armed.
+     */
+    public void setButtonBackground(View button, int color) {
+        if (button.getBackground() instanceof GradientDrawable) {
+            ((GradientDrawable) button.getBackground()).setColor(color);
+            button.invalidate();
+        } else {
+            button.setBackground(createKeyBackground(color));
+        }
+    }
     /**
      * Defines whether text for the extra keys button should be all capitalized automatically.
      */
@@ -425,6 +453,9 @@ public final class VirtualKeysView extends GridLayout {
                 button.setTextColor(mButtonTextColor);
                 button.setAllCaps(mButtonTextAllCaps);
                 button.setPadding(0, 0, 0, 0);
+                button.setElevation(0f);
+                button.setStateListAnimator(null);
+                button.setBackground(createKeyBackground(mButtonBackgroundColor));
 
                 button.setOnClickListener(
                         view -> {
@@ -436,7 +467,7 @@ public final class VirtualKeysView extends GridLayout {
                         (view, event) -> {
                             switch (event.getAction()) {
                                 case MotionEvent.ACTION_DOWN:
-                                    view.setBackgroundColor(mButtonActiveBackgroundColor);
+                                    setButtonBackground(view, mButtonActiveBackgroundColor);
                                     // Start long press scheduled executors which will be stopped in
                                     // next MotionEvent
                                     startScheduledExecutors(view, buttonInfo, button);
@@ -447,23 +478,23 @@ public final class VirtualKeysView extends GridLayout {
                                         // Show popup on swipe up
                                         if (mPopupWindow == null && event.getY() < 0) {
                                             stopScheduledExecutors();
-                                            view.setBackgroundColor(mButtonBackgroundColor);
+                                            setButtonBackground(view, mButtonBackgroundColor);
                                             showPopup(view, buttonInfo.getPopup());
                                         }
                                         if (mPopupWindow != null && event.getY() > 0) {
-                                            view.setBackgroundColor(mButtonActiveBackgroundColor);
+                                            setButtonBackground(view, mButtonActiveBackgroundColor);
                                             dismissPopup();
                                         }
                                     }
                                     return true;
 
                                 case MotionEvent.ACTION_CANCEL:
-                                    view.setBackgroundColor(mButtonBackgroundColor);
+                                    setButtonBackground(view, mButtonBackgroundColor);
                                     stopScheduledExecutors();
                                     return true;
 
                                 case MotionEvent.ACTION_UP:
-                                    view.setBackgroundColor(mButtonBackgroundColor);
+                                    setButtonBackground(view, mButtonBackgroundColor);
                                     stopScheduledExecutors();
                                     // If ACTION_UP up was not from a repetitive key or was with a
                                     // key with a popup
@@ -489,7 +520,8 @@ public final class VirtualKeysView extends GridLayout {
                 LayoutParams param = new GridLayout.LayoutParams();
                 param.width = 0;
                 param.height = 0;
-                param.setMargins(0, 0, 0, 0);
+                int gap = keyGapPx();
+                param.setMargins(gap, gap, gap, gap);
                 param.columnSpec = GridLayout.spec(col, GridLayout.FILL, 1.f);
                 param.rowSpec = GridLayout.spec(row, GridLayout.FILL, 1.f);
                 button.setLayoutParams(param);
@@ -603,7 +635,7 @@ public final class VirtualKeysView extends GridLayout {
         button.setMinimumHeight(0);
         button.setWidth(width);
         button.setHeight(height);
-        button.setBackgroundColor(mButtonActiveBackgroundColor);
+        button.setBackground(createKeyBackground(mButtonActiveBackgroundColor));
         mPopupWindow = new PopupWindow(this);
         mPopupWindow.setWidth(LayoutParams.WRAP_CONTENT);
         mPopupWindow.setHeight(LayoutParams.WRAP_CONTENT);
@@ -632,7 +664,9 @@ public final class VirtualKeysView extends GridLayout {
         state.setIsCreated(true);
         Button button = new Button(getContext(), null, android.R.attr.buttonBarButtonStyle);
         button.setTextColor(state.isActive ? mButtonActiveTextColor : mButtonTextColor);
-        button.setBackgroundColor(mButtonBackgroundColor);
+        button.setBackground(createKeyBackground(mButtonBackgroundColor));
+        button.setElevation(0f);
+        button.setStateListAnimator(null);
         if (needUpdate) {
             state.buttons.add(button);
         }

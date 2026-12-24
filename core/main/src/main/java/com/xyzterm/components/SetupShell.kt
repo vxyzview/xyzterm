@@ -1,6 +1,5 @@
 package com.xyzterm.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +39,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.strings
 
@@ -53,7 +54,7 @@ fun SetupBrand(
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Surface(
             modifier = Modifier.size(if (compact) 34.dp else 42.dp),
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = XyzShapes.IconTile,
             color = MaterialTheme.colorScheme.primaryContainer,
         ) {
             Icon(
@@ -103,19 +104,19 @@ fun SetupHeading(
     }
 }
 
-/** Flat tonal card shared by every setup step; the outline keeps it legible on AMOLED and light themes. */
+/** Tonal card shared by every setup step; the hairline keeps it legible on AMOLED. */
 @Composable
 fun SetupCard(
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape: Shape = MaterialTheme.shapes.extraLarge,
+    color: Color = MaterialTheme.colorScheme.surfaceContainer,
+    shape: Shape = XyzShapes.Card,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
         color = color,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = cardBorder(),
     ) {
         Column(content = content)
     }
@@ -180,7 +181,7 @@ fun SetupStateHero(
     ) {
         Surface(
             modifier = Modifier.size(96.dp),
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = XyzShapes.Card,
             color = tone,
         ) {
             Box(contentAlignment = Alignment.Center) {

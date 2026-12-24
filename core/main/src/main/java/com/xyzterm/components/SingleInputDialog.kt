@@ -5,11 +5,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import com.xyzterm.icons.Error
 import com.xyzterm.icons.XyzIcons
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.resources.strings
 
 // shortcut: value-based OutlinedTextField + PasswordVisualTransformation; migrate to the state-based secure field when
@@ -58,6 +60,8 @@ fun SingleInputDialog(
             onDismiss()
             onFinish()
         },
+        shape = XyzShapes.Card,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = { Text(text = title) },
         text = {
             Column {
@@ -69,6 +73,7 @@ fun SingleInputDialog(
                         onInputValueChange(it.text)
                     },
                     label = { Text(inputLabel) },
+                    shape = XyzShapes.CardSmall,
                     visualTransformation =
                         if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
@@ -110,7 +115,7 @@ fun SingleInputDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 enabled = confirmEnabled && errorMessage == null,
                 onClick = {
                     onConfirm()
@@ -121,7 +126,7 @@ fun SingleInputDialog(
             }
         },
         dismissButton = {
-            TextButton(
+            FilledTonalButton(
                 onClick = {
                     onDismiss()
                     onFinish()

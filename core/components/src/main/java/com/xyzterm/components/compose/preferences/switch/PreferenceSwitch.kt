@@ -99,8 +99,8 @@ fun PreferenceSwitch(
                     colors =
                         SwitchDefaults.colors()
                             .copy(
-                                uncheckedThumbColor = MaterialTheme.colorScheme.background,
-                                uncheckedTrackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 uncheckedBorderColor = Color.Transparent,
                             ),
                 )

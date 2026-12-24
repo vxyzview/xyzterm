@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.utils.cardBorder
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.strings
 
@@ -26,14 +27,14 @@ import com.xyzterm.resources.strings
 fun BrandHeader(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = XyzShapes.Card,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         border = cardBorder(),
     ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(
-                modifier = Modifier.size(60.dp),
-                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.size(56.dp),
+                shape = XyzShapes.IconTile,
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -41,11 +42,11 @@ fun BrandHeader(modifier: Modifier = Modifier) {
                         painter = painterResource(drawables.terminal),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier.size(28.dp),
                     )
                 }
             }
-            androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(16.dp))
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(14.dp))
             Column {
                 Text(
                     text = stringResource(strings.app_name),

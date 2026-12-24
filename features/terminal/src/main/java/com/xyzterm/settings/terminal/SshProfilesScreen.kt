@@ -40,6 +40,7 @@ import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.components.compose.utils.pressScale
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
@@ -101,7 +102,7 @@ fun SshProfilesScreen(navController: NavController) {
                     startWidget = {
                         Surface(
                             modifier = Modifier.padding(end = 16.dp),
-                            shape = MaterialTheme.shapes.large,
+                            shape = XyzShapes.IconTile,
                             color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
                             Icon(

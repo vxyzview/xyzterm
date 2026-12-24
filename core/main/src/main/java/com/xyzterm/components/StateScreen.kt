@@ -38,7 +38,7 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Expressive hero tile: the icon sits in a soft tonal squircle.
-        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer) {
+        Surface(shape = com.xyzterm.components.compose.utils.XyzShapes.Card, color = MaterialTheme.colorScheme.secondaryContainer) {
             Box(modifier = Modifier.size(96.dp), contentAlignment = Alignment.Center) {
                 Icon(
                     painter = painter,

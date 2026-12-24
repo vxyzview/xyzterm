@@ -56,7 +56,7 @@ fun PreferenceColumn(
                 Modifier.fillMaxHeight()
                     .addIf(scrollState != null) { verticalScroll(scrollState!!) }
                     .padding(contentPadding)
-                    .padding(top = 8.dp, bottom = 16.dp),
+                    .padding(top = 4.dp, bottom = 24.dp),
             content = content,
         )
     }

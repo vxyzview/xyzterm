@@ -16,20 +16,25 @@ package com.xyzterm.components.compose.preferences.base
  * limitations under the License.
  */
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.utils.XyzShapes
 
 @Composable
 fun PreferenceGroup(
@@ -49,15 +54,24 @@ fun PreferenceGroup(
 @Composable
 fun PreferenceGroupHeading(heading: String?, modifier: Modifier = Modifier) {
     if (heading != null) {
-        Column(
-            verticalArrangement = Arrangement.Center,
-            modifier = modifier.height(56.dp).padding(horizontal = 32.dp).fillMaxWidth(),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp),
         ) {
+            Box(
+                modifier =
+                    Modifier.size(width = 4.dp, height = 18.dp)
+                        .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill)
+            )
+            Spacer(modifier = Modifier.size(10.dp))
             Text(
                 text = heading,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.semantics { this.heading() },
             )
         }
@@ -72,7 +86,7 @@ fun PreferenceGroupDescription(
 ) {
     description?.let {
         ExpandAndShrink(modifier = modifier, visible = showDescription) {
-            Row(modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp)) {
+            Row(modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,

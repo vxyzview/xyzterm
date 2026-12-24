@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.components.compose.utils.cardBorder
+import com.xyzterm.components.compose.utils.XyzShapes
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -129,8 +130,8 @@ private fun ValueSliderImpl(
 
     Surface(
         modifier = Modifier.padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = XyzShapes.Card,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         border = cardBorder(),
     ) {
         Column {
@@ -150,11 +151,19 @@ private fun ValueSliderImpl(
                 carded = false,
                 modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
             ) {
-                Text(
-                    sliderPosition.toString(),
-                    modifier = Modifier.padding(start = 16.dp),
-                    fontWeight = FontWeight.Bold,
-                )
+                Surface(
+                    modifier = Modifier.padding(start = 12.dp),
+                    shape = XyzShapes.Pill,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        sliderPosition.toString(),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
 
             PreferenceTemplate(title = {}, carded = false) {

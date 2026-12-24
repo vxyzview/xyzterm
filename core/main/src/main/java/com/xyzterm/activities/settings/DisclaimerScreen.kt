@@ -108,7 +108,7 @@ fun DisclaimerScreen(
                     if (consentChecked) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
+                        MaterialTheme.colorScheme.surfaceContainer
                     },
                 label = "consentCard",
             )

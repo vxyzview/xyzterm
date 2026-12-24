@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.theme.onWarningSurface
 import com.xyzterm.theme.warningSurface
 
@@ -30,7 +31,7 @@ fun InfoBlock(
     modifier: Modifier = Modifier,
     text: String,
     icon: @Composable (() -> Unit)? = null,
-    shape: Shape = MaterialTheme.shapes.large,
+    shape: Shape = XyzShapes.Card,
     warning: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
@@ -42,9 +43,10 @@ fun InfoBlock(
                     .clickable(enabled = onClick != null, onClick = { onClick?.invoke() })
                     .fillMaxWidth(),
             shape = shape,
+            border = if (warning) null else com.xyzterm.components.compose.utils.cardBorder(),
             colors =
                 if (warning) CardDefaults.cardColors(MaterialTheme.colorScheme.warningSurface)
-                else CardDefaults.cardColors(),
+                else CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         ) {
             Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) {

@@ -74,6 +74,7 @@ import com.xyzterm.components.SetupHeading
 import com.xyzterm.components.SetupPrimaryAction
 import com.xyzterm.components.SetupSecondaryAction
 import com.xyzterm.components.SetupShell
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.file.FilePermission
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
@@ -293,7 +294,7 @@ private fun PermissionRow(
     ) {
         Surface(
             modifier = Modifier.size(44.dp),
-            shape = MaterialTheme.shapes.small,
+            shape = XyzShapes.IconTile,
             color =
                 if (granted) {
                     MaterialTheme.colorScheme.primaryContainer

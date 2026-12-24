@@ -66,7 +66,7 @@ fun generateTypography(fontFamily: FontFamily): Typography =
         displaySmall =
             TextStyle(
                 fontFamily = fontFamily,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 fontSize = 36.sp,
                 lineHeight = 44.sp,
                 letterSpacing = (-0.02).sp,
@@ -74,33 +74,33 @@ fun generateTypography(fontFamily: FontFamily): Typography =
         headlineLarge =
             TextStyle(
                 fontFamily = fontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 34.sp,
-                lineHeight = 40.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 36.sp,
+                lineHeight = 42.sp,
                 letterSpacing = (-0.02).sp,
             ),
         headlineMedium =
             TextStyle(
                 fontFamily = fontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 30.sp,
-                lineHeight = 36.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 32.sp,
+                lineHeight = 38.sp,
                 letterSpacing = (-0.015).sp,
             ),
         headlineSmall =
             TextStyle(
                 fontFamily = fontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 26.sp,
-                lineHeight = 32.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
                 letterSpacing = (-0.01).sp,
             ),
         titleLarge =
             TextStyle(
                 fontFamily = fontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 24.sp,
-                lineHeight = 30.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 25.sp,
+                lineHeight = 32.sp,
                 letterSpacing = (-0.01).sp,
             ),
         titleMedium =
@@ -111,7 +111,7 @@ fun generateTypography(fontFamily: FontFamily): Typography =
                 lineHeight = 24.sp,
             ),
         titleSmall =
-            TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp),
+            TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
         bodyLarge =
             TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
         bodyMedium =
