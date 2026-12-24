@@ -39,8 +39,8 @@ import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
-import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings

@@ -39,8 +39,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.xyzterm.resources.strings
 import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.resources.strings
 import com.xyzterm.settings.DEFAULT_TERMINAL_EXTRA_KEYS
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.virtualkeys.VirtualKeysConstants

@@ -17,8 +17,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.strings
 

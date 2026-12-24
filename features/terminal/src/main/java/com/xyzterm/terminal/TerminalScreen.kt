@@ -94,9 +94,9 @@ import com.xyzterm.components.EmptyState
 import com.xyzterm.components.ResponsiveDrawer
 import com.xyzterm.components.SingleInputDialog
 import com.xyzterm.components.compose.preferences.base.ProvideIsExpandedScreen
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.components.compose.utils.pressScale
-import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.exec.pendingCommand
 import com.xyzterm.file.child
 import com.xyzterm.file.sandboxDir
@@ -672,7 +672,7 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                 Box(
                     modifier =
                         Modifier.size(width = 4.dp, height = 18.dp)
-                            .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill)
+                            .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill),
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(

@@ -26,9 +26,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.icons.Error
 import com.xyzterm.icons.XyzIcons
-import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.resources.strings
 
 // shortcut: value-based OutlinedTextField + PasswordVisualTransformation; migrate to the state-based secure field when

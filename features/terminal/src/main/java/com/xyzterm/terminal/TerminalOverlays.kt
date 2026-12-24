@@ -155,7 +155,7 @@ internal fun CommandPaletteSheet(
                 Box(
                     modifier =
                         Modifier.size(width = 5.dp, height = 24.dp)
-                            .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill)
+                            .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill),
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(

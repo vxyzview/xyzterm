@@ -36,9 +36,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.components.compose.utils.addIf
 import com.xyzterm.components.compose.utils.cardBorder
-import com.xyzterm.components.compose.utils.XyzShapes
 
 /** A template used to create most preference-related components in the Preference UI. */
 @Suppress("ktlint:compose:modifier-not-used-at-root")

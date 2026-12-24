@@ -56,15 +56,12 @@ fun PreferenceGroupHeading(heading: String?, modifier: Modifier = Modifier) {
     if (heading != null) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier =
-                modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp),
+            modifier = modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp),
         ) {
             Box(
                 modifier =
                     Modifier.size(width = 4.dp, height = 18.dp)
-                        .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill)
+                        .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill),
             )
             Spacer(modifier = Modifier.size(10.dp))
             Text(
