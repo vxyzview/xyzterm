@@ -129,7 +129,7 @@ jobs:
       - name: Download APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: apk-*
+          name: apk-arm64
           path: apk
 
       - name: Set Commit Hash
@@ -146,7 +146,7 @@ jobs:
       - name: Rename APKs with version + commit
         run: |
           for abi in arm64; do
-            apk=$(find "apk/apk-$abi" -name '*.apk' | head -1)
+            apk=$(find "apk" -maxdepth 1 -name '*.apk' | head -1)
             cp "$apk" "apk/xyzterm-${{ env.VERSION }}-${{ env.COMMIT_HASH }}-$abi.apk"
           done
 
