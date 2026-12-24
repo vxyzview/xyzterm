@@ -10,7 +10,6 @@ import com.xyzterm.file.child
 import com.xyzterm.file.createFileIfNot
 import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.localDir
-import com.xyzterm.file.sandboxDir
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
