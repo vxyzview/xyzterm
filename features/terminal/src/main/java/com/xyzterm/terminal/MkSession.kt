@@ -7,6 +7,7 @@ import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.xyzterm.exec.SandboxEnv
 import com.xyzterm.exec.pendingCommand
+import com.xyzterm.file.child
 import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxDir
