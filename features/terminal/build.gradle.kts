@@ -37,7 +37,7 @@ private val DEBIAN_MIRROR = "https://deb.debian.org/debian"
 val downloadRootfs =
     tasks.register<DownloadRootfsTask>("downloadRootfs") {
         group = "build"
-        description = "Bootstraps a vanilla Debian base rootfs per ABI into the app assets."
+        description = "Bootstraps a vanilla Debian arm64 base rootfs into the app assets."
         debianSuite.set(DEBIAN_SUITE)
         debianMirror.set(DEBIAN_MIRROR)
         stagingDir.set(layout.buildDirectory.dir("rootfs"))

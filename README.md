@@ -95,7 +95,7 @@ respects your attention as much as your privacy.
 | | |
 |---|---|
 | **Zero telemetry** | No analytics, no third-party crash reporting, no network calls you didn't make yourself. |
-| **Verified rootfs** | CI bootstraps a vanilla Debian base rootfs per ABI with the official `debootstrap` from deb.debian.org, always tracking the latest stable suite, and bundles one per ABI. No rootfs is downloaded at runtime. |
+| **Verified rootfs** | CI bootstraps a vanilla Debian base rootfs for arm64 with the official `debootstrap` from deb.debian.org, always tracking the latest stable suite, and bundles it in the APK. No rootfs is downloaded at runtime. |
 | **Stable release signing** | Every GitHub release is signed with the same key, so updates install in place. |
 | **Reproducible builds** | Verify our APKs match the source with [apksigcopier + diffoscope](docs/CONTRIBUTING.md). The rootfs tracks Debian's latest stable suite, so rebuilds after a Debian point release differ in the bundled packages. |
 
@@ -266,6 +266,8 @@ If xyzterm is useful to you, consider [buying me a coffee on Ko-fi](https://ko-f
 Copyright © 2026 vxyzview.
 
 Distributed under the [GNU General Public License v3.0](LICENSE), inherited from the upstream [Xed-Editor](https://github.com/Xed-Editor/Xed-Editor) project. See [COPYRIGHT](COPYRIGHT) for the copyright notice.
+
+The vendored tawcroot engine is licensed under the MIT License; see [features/terminal/tawcroot/engine/LICENSE.MIT](features/terminal/tawcroot/engine/LICENSE.MIT).
 
 <div align="center">
 

@@ -38,8 +38,7 @@ android {
         resValues = true
     }
 
-    // One APK per ABI: each ships only its own rootfs instead of both.
-    // tawcroot supports arm64-v8a only (no 32-bit ARM engine).
+    // One ABI flavor: tawcroot supports arm64-v8a only (no 32-bit ARM engine).
     flavorDimensions += "abi"
     productFlavors {
         create("arm64") {

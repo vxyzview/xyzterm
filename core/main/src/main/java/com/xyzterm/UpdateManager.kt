@@ -27,7 +27,7 @@ import okhttp3.Request
 /** Only well-formed release tags may reach the APK filename/path. */
 internal val RELEASE_TAG = Regex("""^v?\d+\.\d+\.\d+(?:-[\w.]+)?$""")
 
-/** Matches the per-ABI names produced by android.yml and build-pixeldrain.yml. */
+/** Matches the arm64 APK name produced by android.yml and build-pixeldrain.yml. */
 internal fun updateApkName(version: String, supportedAbis: Array<String>): String? {
     // Only arm64-v8a is shipped: tawcroot has no 32-bit ARM engine.
     if (supportedAbis.none { it.contains("arm64-v8a") }) return null
@@ -211,9 +211,9 @@ object UpdateManager {
             val lastVersionCode = Settings.last_version_code
             val currentVersionCode = PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0))
 
-            // 1.0 ships a fresh per-ABI versioning scheme (1 = arm, 2 = arm64).
+            // 1.0 shipped a per-ABI versioning scheme; only arm64 remains.
             // The old pre-1.0 migration ladder is intentionally removed: running
-            // it here would wipe all preferences on every ABI switch or update.
+            // it here would wipe all preferences on every update.
             if (lastVersionCode != currentVersionCode) {
                 deleteCommonFiles()
             }

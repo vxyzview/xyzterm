@@ -10,6 +10,19 @@ build needs an uninstall first (the APK's `versionCode` repeats it).
 
 ## [Unreleased]
 
+### Changed
+
+- **Engine: tawcroot** - the sandbox engine is now
+  [tawcroot](https://github.com/wmww/tawc) (vendored under
+  `features/terminal/tawcroot/engine`), a freestanding C implementation using seccomp
+  `RET_TRAP` and an in-process `SIGSYS` handler instead of the Rust proot port.
+- **arm64 only, Android 10+** - tawcroot has no 32-bit ARM port and upstream requires
+  Android 10, so the `armeabi-v7a` flavor is removed and `minSdk` is 29.
+- Terminal backups now include tawcroot's hardlink store (`tawcroot/`); restoring a
+  backup restores it too, and uninstall/reset clears it.
+- Removed the proot-only SECCOMP setting and file-based binds. Custom bind sources must be
+  directories, and `/dev/shm` is emulated by tawcroot over memfds.
+
 ## [1.0.2] - 2026-12-20
 
 Performance release: the shell answers faster and the first-run setup stops hiding its work.

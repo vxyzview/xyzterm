@@ -144,7 +144,7 @@ jobs:
 
           ### Changed
           - Faster shell: the default prompt no longer runs starship on every command (it still does when you bring your own starship config), and the one-time Debian setup batches its permission fixes and shows dpkg's progress.
-          - Engine: tawcroot (seccomp + SIGSYS in a single process) replaces the Rust proot engine.
+          - Engine: tawcroot (seccomp + SIGSYS in a single process) replaces the previous ptrace-based engine.
           - Terminal backups now include tawcroot's hardlink store, and uninstalling clears it.
 
           ### Fixed
