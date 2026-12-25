@@ -44,9 +44,10 @@ internal fun rememberSyncedTextFieldState(value: String, onValueChange: (String)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
 
     LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }.collect { text ->
-            if (text != currentValue) currentOnValueChange(text)
-        }
+        snapshotFlow { state.text.toString() }
+            .collect { text ->
+                if (text != currentValue) currentOnValueChange(text)
+            }
     }
     LaunchedEffect(value) {
         if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
@@ -95,28 +96,27 @@ fun StyledTextField(
         } else {
             TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines)
         }
-    val decorator =
-        TextFieldDecorator { innerTextField ->
-            TextFieldDefaults.DecorationBox(
-                value = state.text.toString(),
-                innerTextField = innerTextField,
-                singleLine = singleLine,
-                enabled = enabled,
-                isError = isError,
-                interactionSource = finalInteractionSource,
-                contentPadding = PaddingValues(top = 8.dp, start = 16.dp, end = 16.dp),
-                placeholder = placeholder,
-                leadingIcon = leadingIcon,
-                trailingIcon = trailingIcon,
-                prefix = prefix,
-                suffix = suffix,
-                supportingText = supportingText,
-                label = label,
-                visualTransformation = VisualTransformation.None,
-                shape = shape,
-                colors = colors,
-            )
-        }
+    val decorator = TextFieldDecorator { innerTextField ->
+        TextFieldDefaults.DecorationBox(
+            value = state.text.toString(),
+            innerTextField = innerTextField,
+            singleLine = singleLine,
+            enabled = enabled,
+            isError = isError,
+            interactionSource = finalInteractionSource,
+            contentPadding = PaddingValues(top = 8.dp, start = 16.dp, end = 16.dp),
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            prefix = prefix,
+            suffix = suffix,
+            supportingText = supportingText,
+            label = label,
+            visualTransformation = VisualTransformation.None,
+            shape = shape,
+            colors = colors,
+        )
+    }
 
     BasicTextField(
         state = state,

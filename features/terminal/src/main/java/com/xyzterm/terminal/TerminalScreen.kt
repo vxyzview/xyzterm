@@ -80,8 +80,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.termux.terminal.TerminalColors
 import com.termux.terminal.TextStyle
@@ -177,7 +177,8 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             TerminalView(isDarkMode, currentTheme, surfaceColor, onSurfaceColor, terminalActivity)
 
-                            // Snippets + extra keys share one tonal panel so input reads as a separate zone from output.
+                            // Snippets + extra keys share one tonal panel so input reads as a separate zone from
+                            // output.
                             InputPanel {
                                 // One-tap command snippets (configured under terminal settings).
                                 SnippetsRow()
@@ -765,14 +766,14 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                    text =
-                                        stringResource(
-                                            when {
-                                                isSelected -> strings.session_active
-                                                isLive -> strings.session_running_short
-                                                else -> strings.session_dormant
-                                            },
-                                        ),
+                                        text =
+                                            stringResource(
+                                                when {
+                                                    isSelected -> strings.session_active
+                                                    isLive -> strings.session_running_short
+                                                    else -> strings.session_dormant
+                                                },
+                                            ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color =
                                             if (isSelected) {

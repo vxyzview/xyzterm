@@ -390,6 +390,7 @@ object RootfsInstaller {
 
 /** tawcroot keeps its hardlink store next to the rootfs: `<rootfs>/../tawcroot`. */
 internal fun tawcrootStoreDir(root: File): File = File(root.parentFile ?: root, "tawcroot")
+
 // Entries above this size are streamed straight from the zip to disk instead of
 // being buffered whole; the install's memory budget stays bounded even if one
 // rootfs file grows.

@@ -67,8 +67,7 @@ fun TerminalCheckScreen() {
 
     LaunchedEffect(runId) {
         checks.indices.forEach { index ->
-            checks[index] =
-                checks[index].copy(status = CheckStatus.PENDING, logs = emptyList(), isExpanded = false)
+            checks[index] = checks[index].copy(status = CheckStatus.PENDING, logs = emptyList(), isExpanded = false)
         }
         // Checks have independent timeouts and spawn their own processes: run
         // them together instead of making the user wait ~90 s serially.

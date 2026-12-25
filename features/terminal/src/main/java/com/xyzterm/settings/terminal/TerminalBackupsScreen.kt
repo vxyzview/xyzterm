@@ -344,7 +344,7 @@ fun TerminalBackupsScreen() {
                                     strings.backup_mode_light
                                 } else {
                                     strings.backup_mode_full
-                                }
+                                },
                             ),
                         ),
                     style = MaterialTheme.typography.labelMedium,

@@ -36,10 +36,9 @@ private val DEBIAN_MIRROR = "https://deb.debian.org/debian"
 private val DEBIAN_SNAPSHOT_ARCHIVE = "https://snapshot.debian.org/archive/debian"
 
 val debianSnapshotProperty = providers.gradleProperty("xyzterm.debianSnapshot").orElse("")
-val resolvedDebianMirror =
-    debianSnapshotProperty.map { snapshot ->
-        if (snapshot.isBlank()) DEBIAN_MIRROR else "$DEBIAN_SNAPSHOT_ARCHIVE/$snapshot"
-    }
+val resolvedDebianMirror = debianSnapshotProperty.map { snapshot ->
+    if (snapshot.isBlank()) DEBIAN_MIRROR else "$DEBIAN_SNAPSHOT_ARCHIVE/$snapshot"
+}
 
 val downloadRootfs =
     tasks.register<DownloadRootfsTask>("downloadRootfs") {

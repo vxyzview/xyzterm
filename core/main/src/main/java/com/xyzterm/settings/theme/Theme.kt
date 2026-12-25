@@ -48,10 +48,10 @@ import com.xyzterm.events.Events
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.theme.DYNAMIC_THEME_ID
+import com.xyzterm.theme.ThemeHolder
 import com.xyzterm.theme.builtInThemes
 import com.xyzterm.theme.currentTheme
 import com.xyzterm.theme.lime
-import com.xyzterm.theme.ThemeHolder
 import com.xyzterm.utils.isDarkTheme
 import kotlinx.coroutines.launch
 
@@ -152,7 +152,7 @@ private fun ThemeSwatches(colors: ColorScheme) {
                 modifier =
                     Modifier.size(14.dp)
                         .background(color, CircleShape)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
             )
         }
     }
