@@ -32,7 +32,6 @@
   <a href="#what-is-xyzterm"><b>What it is</b></a> ·
   <a href="#highlights"><b>Highlights</b></a> ·
   <a href="#the-engine-tawcroot"><b>The engine</b></a> ·
-  <a href="#screenshots"><b>Screenshots</b></a> ·
   <a href="#get-started"><b>Get started</b></a> ·
   <a href="#build"><b>Build</b></a> ·
   <a href="#repository-layout"><b>Layout</b></a> ·
@@ -140,29 +139,8 @@ Everything that can be checked is checked in CI:
 | Kotlin formatting | [`ktfmt-check.yml`](.github/workflows/ktfmt-check.yml) |
 | The APK rebuilds bit-identically | [`reproducible.yml`](.github/workflows/reproducible.yml) |
 | Pull requests build and test | [`pr-check.yml`](.github/workflows/pr-check.yml) |
-
----
-
-## Screenshots
-
-<div align="center">
-<table>
-  <tr>
-    <td align="center"><img src="https://i.postimg.cc/rwCBBcbG/Screenshot-20261208-003132615.jpg" width="200" alt="Terms screen before setup" /></td>
-    <td align="center"><img src="https://i.postimg.cc/FH9WJSWf/Screenshot-20261208-003142252.jpg" width="200" alt="Permissions screen with storage and notifications" /></td>
-    <td align="center"><img src="https://i.postimg.cc/VkYGbtGJ/Screenshot-20261208-003145742.jpg" width="200" alt="Installing the bundled Debian rootfs" /></td>
-    <td align="center"><img src="https://i.postimg.cc/XYVHy5Hq/Screenshot-20261208-003151520.jpg" width="200" alt="Setup complete screen" /></td>
-    <td align="center"><img src="https://i.postimg.cc/pLq0Qd48/Screenshot-20261208-003512277.jpg" width="200" alt="Sessions drawer" /></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="https://i.postimg.cc/Mpds0GNQ/Screenshot-20261208-003516440.jpg" width="200" alt="Terminal actions bottom sheet" /></td>
-    <td align="center"><img src="https://i.postimg.cc/rwQhGp3x/Screenshot-20261208-003531493.jpg" width="200" alt="Settings home" /></td>
-    <td align="center"><img src="https://i.postimg.cc/vZ3P7mk5/Screenshot-20261208-003546023.jpg" width="200" alt="Advanced terminal settings" /></td>
-    <td align="center"><img src="https://i.postimg.cc/cLXD7J2F/Screenshot-20261208-003557453.jpg" width="200" alt="Theme picker" /></td>
-    <td align="center"><img src="https://i.postimg.cc/W12WJZWk/Screenshot-20261208-031224507.jpg" width="200" alt="A Debian shell with the extra-keys row" /></td>
-  </tr>
-</table>
-</div>
+| Android lint and Compose screenshot tests | [`quality.yml`](.github/workflows/quality.yml) |
+| Baseline Profile generation | [`baseline-profile.yml`](.github/workflows/baseline-profile.yml) |
 
 ---
 

@@ -1,69 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="xyzterm - a real Debian Linux shell in your pocket">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-label="xyzterm - a real Debian Linux shell in your pocket">
   <title>xyzterm - a real Debian Linux shell in your pocket</title>
-  <desc>Material 3 Expressive banner for xyzterm: a warm dark card with a terminal prompt, the xyzterm wordmark, feature pills and a live Debian shell snippet.</desc>
+  <desc>Transparent Material 3 Expressive banner for xyzterm: a warm terracotta app mark, bold wordmark, solid tonal feature chips and a live Debian shell snippet.</desc>
 
-  <!-- M3Y OmColor plate: warm near-black, tan primary, soft teal tertiary. -->
-  <rect width="1200" height="360" fill="#0A0908"/>
+  <!-- No background plate: the README page shows through. All fills are solid
+       tonal colors chosen to stay legible on both light and dark pages. -->
 
-  <defs>
-    <clipPath id="hero-frame">
-      <path d="M64,32 L1160,32 Q1168,32 1168,40 L1168,296 Q1168,328 1136,328 L64,328 Q32,328 32,296 L32,64 Q32,32 64,32 Z"/>
-    </clipPath>
-  </defs>
-
-  <!-- Main card: soft 32px corners with the xyzterm tight top-end corner. -->
-  <path d="M64,32 L1160,32 Q1168,32 1168,40 L1168,296 Q1168,328 1136,328 L64,328 Q32,328 32,296 L32,64 Q32,32 64,32 Z" fill="#121110" stroke="#2A2520" stroke-width="1.5"/>
-
-  <g clip-path="url(#hero-frame)">
-    <!-- Quiet tonal shapes keep the plate alive without competing with the wordmark. -->
-    <circle cx="1060" cy="12" r="238" fill="#1C1612"/>
-    <circle cx="28" cy="354" r="216" fill="#0F2426"/>
-    <circle cx="720" cy="330" r="180" fill="#161310"/>
-
-    <!-- Prompt glyph in a primary-container tile, same geometry as the launcher icon. -->
-    <rect x="72" y="80" width="96" height="96" rx="28" fill="#4E463A"/>
-    <g transform="translate(47,55) scale(1.35)" fill="none" stroke="#F5EBE0" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M35,40 L49,54 L35,68"/>
-      <path d="M55,68 H73" stroke-linejoin="miter"/>
-    </g>
-
-    <!-- Wordmark with a terminal block cursor. -->
-    <g font-family="Outfit, 'Roboto Flex', 'Segoe UI', system-ui, sans-serif">
-      <text x="196" y="164" font-size="92" font-weight="800" fill="#F5EBE0" letter-spacing="-3.5">xyzterm</text>
-      <rect x="600" y="100" width="34" height="64" rx="8" fill="#D4AB88"/>
-      <text x="198" y="204" font-size="25" font-weight="500" fill="#D3C4B4">A real Debian Linux shell in your pocket.</text>
-    </g>
-
-    <!-- Feature pills: two tonal accents, then quiet surface chips. -->
-    <g font-family="Outfit, 'Roboto Flex', 'Segoe UI', system-ui, sans-serif" font-size="18" font-weight="600">
-      <rect x="198" y="248" width="164" height="38" rx="19" fill="#4E463A"/>
-      <text x="280" y="273" text-anchor="middle" fill="#F5EBE0">Debian arm64</text>
-
-      <rect x="372" y="248" width="120" height="38" rx="19" fill="#1E4D52"/>
-      <text x="432" y="273" text-anchor="middle" fill="#BCEBF0">tawcroot</text>
-
-      <rect x="502" y="248" width="104" height="38" rx="19" fill="#25201B"/>
-      <text x="554" y="273" text-anchor="middle" fill="#D4AB88">no root</text>
-
-      <rect x="616" y="248" width="150" height="38" rx="19" fill="#25201B"/>
-      <text x="691" y="273" text-anchor="middle" fill="#9CCFD8">no telemetry</text>
-
-      <rect x="776" y="248" width="178" height="38" rx="19" fill="#25201B"/>
-      <text x="865" y="273" text-anchor="middle" fill="#CBC5BA">GPL-3.0-or-later</text>
-    </g>
-
-    <!-- Live terminal fragment. -->
-    <rect x="812" y="76" width="300" height="156" rx="24" fill="#1A1816" stroke="#2F2924" stroke-width="1.5"/>
-    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16">
-      <circle cx="836" cy="100" r="4" fill="#D4AB88"/>
-      <circle cx="850" cy="100" r="4" fill="#9CCFD8"/>
-      <circle cx="864" cy="100" r="4" fill="#5A5147"/>
-
-      <text x="836" y="140" fill="#9CCFD8">xyz@localhost:~$</text>
-      <text x="1004" y="140" fill="#F5EBE0">uname -a</text>
-      <text x="836" y="170" fill="#CBC5BA">Linux xyzterm aarch64</text>
-      <text x="836" y="200" fill="#D4AB88">xyz@localhost:~$</text>
-      <rect x="1004" y="186" width="11" height="17" rx="3" fill="#D4AB88"/>
-    </g>
+  <!-- App mark: a large expressive squircle with one tighter corner. -->
+  <path d="M78 84 H128 Q160 84 160 116 V180 Q160 196 144 196 H64 Q48 196 48 180 V112 Q48 84 78 84 Z" fill="#B0764F"/>
+  <circle cx="151" cy="93" r="10" fill="#2E7D85"/>
+  <g fill="none" stroke="#FFF7F0" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M84 123 L102 139 L84 155"/>
+    <path d="M112 155 H136"/>
   </g>
+
+  <!-- Wordmark and tagline. -->
+  <g font-family="Outfit, 'Roboto Flex', 'Segoe UI', system-ui, sans-serif">
+    <text x="190" y="157" font-size="94" font-weight="800" fill="#B0764F" letter-spacing="-3.5">xyzterm</text>
+    <text x="194" y="203" font-size="25" font-weight="600" fill="#2E7D85">A real Debian Linux shell in your pocket.</text>
+  </g>
+
+  <!-- Expressive two-tone rule. -->
+  <path d="M194 228 H548" fill="none" stroke="#B0764F" stroke-width="8" stroke-linecap="round"/>
+  <path d="M562 228 H632" fill="none" stroke="#2E7D85" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- Solid tonal feature chips (no translucent fills). -->
+  <g font-family="Outfit, 'Roboto Flex', 'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="700">
+    <rect x="194" y="254" width="156" height="42" rx="21" fill="#B0764F"/>
+    <text x="272" y="281" text-anchor="middle" fill="#FFF7F0">Debian arm64</text>
+
+    <rect x="362" y="254" width="116" height="42" rx="21" fill="#2E7D85"/>
+    <text x="420" y="281" text-anchor="middle" fill="#F5FBFC">tawcroot</text>
+
+    <rect x="490" y="254" width="106" height="42" rx="21" fill="#F3E6D8"/>
+    <text x="543" y="281" text-anchor="middle" fill="#6E3D22">no root</text>
+
+    <rect x="608" y="254" width="146" height="42" rx="21" fill="#F3E6D8"/>
+    <text x="681" y="281" text-anchor="middle" fill="#6E3D22">no telemetry</text>
+
+    <rect x="766" y="254" width="196" height="42" rx="21" fill="#F3E6D8"/>
+    <text x="864" y="281" text-anchor="middle" fill="#6E3D22">GPL-3.0-or-later</text>
+  </g>
+
+  <!-- Terminal fragment: open composition, no enclosing panel. -->
+  <path d="M858 92 V208" fill="none" stroke="#2E7D85" stroke-width="6" stroke-linecap="round"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="600">
+    <text x="880" y="116" fill="#2E7D85">xyz@localhost:~$</text>
+    <text x="1082" y="116" fill="#B0764F">uname -a</text>
+    <text x="880" y="150" fill="#B0764F">Linux xyzterm aarch64</text>
+    <text x="880" y="184" fill="#2E7D85">xyz@localhost:~$</text>
+    <rect x="1082" y="166" width="12" height="22" rx="4" fill="#B0764F"/>
+  </g>
+
+  <!-- Expressive open arcs in the corner. -->
+  <path d="M1088 260 A78 78 0 0 1 1162 184" fill="none" stroke="#B0764F" stroke-width="12" stroke-linecap="round"/>
+  <path d="M1094 286 A102 102 0 0 1 1190 184" fill="none" stroke="#2E7D85" stroke-width="8" stroke-linecap="round"/>
 </svg>
