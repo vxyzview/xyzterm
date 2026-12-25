@@ -93,7 +93,7 @@ fun SettingsItem(
         PreferenceTemplate(
             modifier =
                 modifier
-                    .pressScale()
+                    .pressScale(enabled = isEnabled)
                     .combinedClickable(
                         enabled = isEnabled,
                         indication = ripple(),

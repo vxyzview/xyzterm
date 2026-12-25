@@ -20,6 +20,8 @@ object Settings {
     var shown_disclaimer by CachedPreference("shown_disclaimer", false)
     // The optional permission step is offered once; "Not now" must not bring it back on every launch.
     var shown_permissions by CachedPreference("shown_permissions", false)
+    // The success screen is shown once after the first rootfs install.
+    var shown_success by CachedPreference("shown_success", false)
     var amoled by CachedPreference("amoled", false)
     var check_for_update by CachedPreference("check_update", false)
     var is_app_font_asset by CachedPreference("is_app_font_asset", false)

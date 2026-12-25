@@ -50,7 +50,10 @@ fun PreferenceCategory(
     enabled: Boolean = true,
 ) {
     PreferenceTemplate(
-        modifier = modifier.semantics { role = Role.Button }.clickable(enabled = enabled) { onNavigate() }.pressScale(),
+        modifier =
+            modifier.semantics { role = Role.Button }.clickable(enabled = enabled) { onNavigate() }.pressScale(
+                enabled = enabled,
+            ),
         verticalPadding = 14.dp,
         title = {
             Text(

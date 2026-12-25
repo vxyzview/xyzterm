@@ -125,6 +125,13 @@ internal fun nextInstallStage(
         else -> InstallStage.Copying
     }
 
+/**
+ * A returning user with an installed rootfs and a previously acknowledged success screen goes straight to the shell.
+ * A first install keeps the success screen until the user taps Open terminal; a missing rootfs always installs again.
+ */
+internal fun shouldOpenTerminalDirectly(alreadyInstalled: Boolean, shownSuccess: Boolean): Boolean =
+    alreadyInstalled && shownSuccess
+
 class Terminal : AppCompatActivity() {
     var sessionBinder by mutableStateOf<WeakReference<SessionService.SessionBinder>?>(null)
     var isBound = false
@@ -571,7 +578,10 @@ class Terminal : AppCompatActivity() {
             totalBytes = 0L
             installed = false
             val alreadyInstalled = withContext(Dispatchers.IO) { isTerminalInstalled() }
-            if (alreadyInstalled) installed = true
+            if (alreadyInstalled) {
+                installed = true
+                openTerminal = shouldOpenTerminalDirectly(alreadyInstalled, Settings.shown_success)
+            }
             checking = false
             if (alreadyInstalled) return@LaunchedEffect
 
@@ -603,6 +613,7 @@ class Terminal : AppCompatActivity() {
                 }
                 // The extracted tree and marker are already in place.
                 installed = true
+                openTerminal = false
             } catch (e: Exception) {
                 e.printStackTrace()
                 failed = true
@@ -672,7 +683,12 @@ class Terminal : AppCompatActivity() {
                     if (openTerminal) {
                         TerminalScreen(terminalActivity = this@Terminal)
                     } else {
-                        InstallSuccessScreen(onOpenTerminal = { openTerminal = true })
+                        InstallSuccessScreen(
+                            onOpenTerminal = {
+                                Settings.shown_success = true
+                                openTerminal = true
+                            },
+                        )
                     }
 
                 InstallStage.Failed -> {

@@ -24,11 +24,14 @@ inline fun Modifier.addIf(condition: Boolean, crossinline factory: Modifier.() -
  * clickable underneath: it observes the pointer in the Initial pass and never consumes, leaving the click to the child.
  */
 @Composable
-fun Modifier.pressScale(pressedScale: Float = 0.97f): Modifier {
+fun Modifier.pressScale(
+    pressedScale: Float = 0.97f,
+    enabled: Boolean = true,
+): Modifier {
     var pressed by remember { mutableStateOf(false) }
     val scale by
         animateFloatAsState(
-            targetValue = if (pressed) pressedScale else 1f,
+            targetValue = if (pressed && enabled) pressedScale else 1f,
             animationSpec =
                 spring(
                     dampingRatio = Spring.DampingRatioMediumBouncy,

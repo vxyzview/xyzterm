@@ -2,7 +2,10 @@ package com.xyzterm.terminal
 
 import com.xyzterm.activities.terminal.InstallStage
 import com.xyzterm.activities.terminal.nextInstallStage
+import com.xyzterm.activities.terminal.shouldOpenTerminalDirectly
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InstallStateTest {
@@ -63,5 +66,25 @@ class InstallStateTest {
     fun failure_and_unsupported_cpu_win_over_checking() {
         assertEquals(InstallStage.Failed, nextInstallStage(false, true, true, checking = true))
         assertEquals(InstallStage.UnsupportedCpu, nextInstallStage(false, false, false, checking = true))
+    }
+
+    @Test
+    fun returning_user_goes_straight_to_terminal() {
+        assertTrue(shouldOpenTerminalDirectly(alreadyInstalled = true, shownSuccess = true))
+    }
+
+    @Test
+    fun first_install_keeps_success_screen_visible() {
+        assertFalse(shouldOpenTerminalDirectly(alreadyInstalled = false, shownSuccess = false))
+    }
+
+    @Test
+    fun already_installed_without_success_confirmation_shows_success_once() {
+        assertFalse(shouldOpenTerminalDirectly(alreadyInstalled = true, shownSuccess = false))
+    }
+
+    @Test
+    fun stale_success_flag_without_rootfs_still_installs() {
+        assertFalse(shouldOpenTerminalDirectly(alreadyInstalled = false, shownSuccess = true))
     }
 }

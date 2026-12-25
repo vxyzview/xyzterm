@@ -110,31 +110,23 @@ class DesignSystemScreenshotTest {
     fun settingsHub() {
         composeRule.setContent {
             XyzTheme(darkTheme = true, dynamicColor = false) {
-                ProvideIsExpandedScreen {
-                    PreferenceLayout(label = "Settings", backArrowVisible = true) {
-                        BrandHeader()
-                        PreferenceGroup(heading = "Preferences") {
-                            PreferenceCategory(
-                                label = "App",
-                                description = "Appearance and behavior",
-                                iconResource = drawables.android,
-                                onNavigate = {},
-                                endWidget = { Text("›") },
-                            )
-                            PreferenceCategory(
-                                label = "Themes",
-                                description = "Colors and dark mode",
-                                iconResource = drawables.palette,
-                                onNavigate = {},
-                                endWidget = { Text("›") },
-                            )
-                        }
-                    }
-                }
+                SettingsHubSample()
             }
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/settings_hub.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w900dp-h1200dp-xxhdpi")
+    fun settingsHubExpanded() {
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                SettingsHubSample()
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/settings_hub_expanded.png")
     }
 
     @Test
@@ -434,6 +426,31 @@ class DesignSystemScreenshotTest {
                         Text("Configurable font, font size, cursor style, scrollback buffer and colors.")
                     },
                 )
+            }
+        }
+    }
+
+    @Composable
+    private fun SettingsHubSample() {
+        ProvideIsExpandedScreen {
+            PreferenceLayout(label = "Settings", backArrowVisible = true) {
+                BrandHeader()
+                PreferenceGroup(heading = "Preferences") {
+                    PreferenceCategory(
+                        label = "App",
+                        description = "Appearance and behavior",
+                        iconResource = drawables.android,
+                        onNavigate = {},
+                        endWidget = { Text("›") },
+                    )
+                    PreferenceCategory(
+                        label = "Themes",
+                        description = "Colors and dark mode",
+                        iconResource = drawables.palette,
+                        onNavigate = {},
+                        endWidget = { Text("›") },
+                    )
+                }
             }
         }
     }

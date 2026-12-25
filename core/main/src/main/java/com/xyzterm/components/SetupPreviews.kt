@@ -1,18 +1,18 @@
 package com.xyzterm.components
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.xyzterm.activities.settings.DisclaimerScreen
+import com.xyzterm.theme.XyzTheme
 
 @Preview(name = "Setup card", showBackground = true)
 @Composable
 private fun SetupCardPreview() {
-    MaterialTheme {
+    XyzTheme(darkTheme = true, dynamicColor = false) {
         SetupCard {
-            Text(text = "Flat tonal card", style = MaterialTheme.typography.titleMedium)
-            Text(text = "Material You, no gradients", style = MaterialTheme.typography.bodyMedium)
+            Text(text = "Flat tonal card")
+            Text(text = "Material You, no gradients")
         }
     }
 }
@@ -20,11 +20,11 @@ private fun SetupCardPreview() {
 @Preview(name = "Progress line", showBackground = true)
 @Composable
 private fun SetupProgressLinePreview() {
-    MaterialTheme { SetupProgressLine(step = 2) }
+    XyzTheme(darkTheme = true, dynamicColor = false) { SetupProgressLine(step = 2) }
 }
 
 @Preview(name = "Terms", showBackground = true)
 @Composable
 private fun DisclaimerScreenPreview() {
-    MaterialTheme { DisclaimerScreen(onAccept = {}, onDecline = {}) }
+    XyzTheme(darkTheme = true, dynamicColor = false) { DisclaimerScreen(onAccept = {}, onDecline = {}) }
 }

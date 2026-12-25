@@ -83,7 +83,7 @@ fun NextScreenCard(
                     interactionSource = remember { MutableInteractionSource() },
                     onClick = onClick,
                 )
-                .pressScale(),
+                .pressScale(enabled = isEnabled),
         contentModifier = Modifier.fillMaxHeight().padding(vertical = 16.dp).padding(start = 16.dp),
         title = { Text(fontWeight = FontWeight.Bold, text = label) },
         description = { description?.let { Text(text = it) } },

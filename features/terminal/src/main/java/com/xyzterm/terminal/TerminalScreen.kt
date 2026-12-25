@@ -255,7 +255,9 @@ private fun DrawerActionRow(
         onClick = onClick,
         enabled = enabled,
         modifier =
-            modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).semantics { role = Role.Button }.pressScale(),
+            modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).semantics { role = Role.Button }.pressScale(
+                enabled = enabled,
+            ),
         shape = XyzShapes.CardSmall,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = cardBorder(),
@@ -661,7 +663,7 @@ fun SessionDrawerRow(
         shape = XyzShapes.CardSmall,
         color = rowColor,
         border = if (selected) null else cardBorder(),
-        modifier = modifier.fillMaxWidth().pressScale(),
+        modifier = modifier.fillMaxWidth().pressScale(enabled = !isStarting),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Spacer(modifier = Modifier.width(16.dp))
