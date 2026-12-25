@@ -58,7 +58,7 @@ class LoadingPopup(private val activity: AppCompatActivity?, hideAfterMillis: Lo
         if (DialogHost.loadings.none { it.id == id }) {
             DialogHost.pushLoading(
                 DialogRequest(id = id, createdAt = System.currentTimeMillis(), cancelable = false) {
-                    Surface(shape = XyzShapes.Card, tonalElevation = 1.dp) {
+                    Surface(shape = XyzShapes.Dialog, tonalElevation = 1.dp) {
                         Row(
                             modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,

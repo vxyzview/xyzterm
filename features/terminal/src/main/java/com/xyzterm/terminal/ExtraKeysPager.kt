@@ -161,7 +161,7 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                             maxLines = 1,
                             singleLine = true,
                             label = { Text(text = stringResource(strings.input)) },
-                            shape = XyzShapes.Pill,
+                            shape = XyzShapes.Field,
                             colors =
                                 TextFieldDefaults.colors(
                                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

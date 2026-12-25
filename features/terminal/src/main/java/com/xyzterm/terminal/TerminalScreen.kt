@@ -311,7 +311,7 @@ private fun TerminalTopBar(
         // which shell is attached, in a tonal pill that never grows a border.
         title = {
             Surface(
-                shape = XyzShapes.Pill,
+                shape = XyzShapes.Field,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Row(

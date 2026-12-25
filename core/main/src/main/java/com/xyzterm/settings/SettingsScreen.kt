@@ -58,7 +58,7 @@ fun SettingsScreen(navController: NavController) {
             label = { Text(stringResource(strings.search)) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
-            shape = XyzShapes.Pill,
+            shape = XyzShapes.Field,
             colors =
                 TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

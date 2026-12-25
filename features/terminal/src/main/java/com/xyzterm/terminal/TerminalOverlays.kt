@@ -254,7 +254,7 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
 
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = XyzShapes.Pill,
+        shape = XyzShapes.Field,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = cardBorder(),
         tonalElevation = 2.dp,

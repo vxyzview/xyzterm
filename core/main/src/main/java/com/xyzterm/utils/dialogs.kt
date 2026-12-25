@@ -182,7 +182,7 @@ fun dialog(
     val id = DialogHost.nextId()
     DialogHost.push(
         DialogRequest(id = id, createdAt = System.currentTimeMillis(), cancelable = cancelable) {
-            Surface(shape = XyzShapes.Card, tonalElevation = 1.dp) {
+            Surface(shape = XyzShapes.Dialog, tonalElevation = 1.dp) {
                 DialogContent(
                     title = title,
                     msg = msg,

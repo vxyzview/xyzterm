@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.settings.Settings
 import kotlinx.coroutines.launch
 
@@ -64,7 +65,7 @@ fun ResponsiveDrawer(
             drawerContent = {
                 PermanentDrawerSheet(
                     windowInsets = if (fullscreen) WindowInsets() else DrawerDefaults.windowInsets,
-                    drawerShape = MaterialTheme.shapes.extraLarge,
+                    drawerShape = XyzShapes.Sidebar,
                     drawerContainerColor = MaterialTheme.colorScheme.surface,
                     content = sheetContent,
                 )
@@ -111,7 +112,7 @@ fun ResponsiveDrawer(
                 ModalDrawerSheet(
                     windowInsets = if (fullscreen) WindowInsets() else DrawerDefaults.windowInsets,
                     modifier = Modifier.width(getDrawerWidth()),
-                    drawerShape = MaterialTheme.shapes.extraLarge,
+                    drawerShape = XyzShapes.Sidebar,
                     drawerContainerColor = MaterialTheme.colorScheme.surface,
                     content = sheetContent,
                 )

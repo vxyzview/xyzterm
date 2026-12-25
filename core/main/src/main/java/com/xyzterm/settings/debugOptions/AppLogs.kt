@@ -125,7 +125,7 @@ fun RowScope.LogLevelDropdown(logLevel: LogLevel, onLogLevelChange: (LogLevel) -
         StyledTextField(
             value = logLevel.label,
             onValueChange = {},
-            shape = XyzShapes.Pill,
+            shape = XyzShapes.Field,
             maxLines = 1,
             readOnly = true,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownMenuExpanded) },

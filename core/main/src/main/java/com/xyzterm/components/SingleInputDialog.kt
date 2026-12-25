@@ -60,7 +60,7 @@ fun SingleInputDialog(
             onDismiss()
             onFinish()
         },
-        shape = XyzShapes.Card,
+        shape = XyzShapes.Dialog,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = { Text(text = title) },
         text = {
@@ -73,7 +73,7 @@ fun SingleInputDialog(
                         onInputValueChange(it.text)
                     },
                     label = { Text(inputLabel) },
-                    shape = XyzShapes.CardSmall,
+                    shape = XyzShapes.Field,
                     visualTransformation =
                         if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
