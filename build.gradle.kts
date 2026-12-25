@@ -33,14 +33,35 @@ val ktfmtSources =
         )
     }
 
-tasks.register<KtfmtFormatTask>("ktfmtFormat") {
-    sourceFiles.from(ktfmtSources)
-    maxWidth.set(120)
+// The ktfmt Gradle plugin (0.29.0, latest) is avoided because it calls the
+// deprecated Configuration.setVisible API. These JavaExec tasks run the exact
+// same ktfmt formatter (0.65.1) and read max_line_length=120 from .editorconfig.
+val ktfmtConfiguration =
+    configurations.create("ktfmt") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+    }
+
+dependencies { ktfmt("org.jetbrains.kotlinx:ktfmt:0.65.1") }
+
+tasks.register<JavaExec>("ktfmtFormat") {
+    group = "formatting"
+    description = "Formats Kotlin sources with ktfmt."
+    classpath = ktfmtConfiguration
+    mainClass.set("org.jetbrains.kotlinx.ktfmt.cli.Main")
+    args =
+        listOf("--kotlinlang-style", "--enable-editorconfig", "--quiet") +
+            ktfmtSources.files.sortedBy { it.absolutePath }.map { it.absolutePath }
 }
 
-tasks.register<KtfmtCheckTask>("ktfmtCheck") {
-    sourceFiles.from(ktfmtSources)
-    maxWidth.set(120)
+tasks.register<JavaExec>("ktfmtCheck") {
+    group = "formatting"
+    description = "Checks Kotlin formatting with ktfmt."
+    classpath = ktfmtConfiguration
+    mainClass.set("org.jetbrains.kotlinx.ktfmt.cli.Main")
+    args =
+        listOf("--kotlinlang-style", "--enable-editorconfig", "--dry-run", "--set-exit-if-changed", "--quiet") +
+            ktfmtSources.files.sortedBy { it.absolutePath }.map { it.absolutePath }
 }
 
 subprojects {
