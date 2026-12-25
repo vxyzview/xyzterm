@@ -656,7 +656,7 @@ SPLandroidx/collection/MutableScatterMap;->set(Ljava/lang/Object;Ljava/lang/Obje
 Landroidx/collection/MutableScatterSet;
 SPLandroidx/collection/MutableScatterSet;-><init>(I)V
 SPLandroidx/collection/MutableScatterSet;-><init>(IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-SPLandroidx/collection/MutableScatterSet;->add(Ljava/lang/Object;)Z
+HSPLandroidx/collection/MutableScatterSet;->add(Ljava/lang/Object;)Z
 SPLandroidx/collection/MutableScatterSet;->addAll(Landroidx/collection/ScatterSet;)Z
 SPLandroidx/collection/MutableScatterSet;->adjustStorage$collection()V
 SPLandroidx/collection/MutableScatterSet;->asMutableSet()Ljava/util/Set;
@@ -1578,7 +1578,6 @@ HSPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->applyToScrol
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->displacement-F1C5BW0$androidx_compose_foundation_foundation()J
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->getNode()Landroidx/compose/ui/node/DelegatableNode;
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->getRedrawSignal$androidx_compose_foundation_foundation()Landroidx/compose/runtime/MutableState;
-SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->invalidateOverscroll$androidx_compose_foundation_foundation()V
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->isInProgress()Z
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->pullTop-k-4lQ0M(J)F
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->releaseOppositeOverscroll-k-4lQ0M(J)Z
@@ -1605,9 +1604,9 @@ SPLandroidx/compose/foundation/AndroidOverscroll_androidKt;->access$destretchMul
 SPLandroidx/compose/foundation/AndroidOverscroll_androidKt;->defaultOverscrollFactory(Landroidx/compose/runtime/CompositionLocalAccessorScope;)Landroidx/compose/foundation/OverscrollFactory;
 SPLandroidx/compose/foundation/AndroidOverscroll_androidKt;->destretchMultiplier-GyEprt8(I)F
 Landroidx/compose/foundation/Api31Impl;
-SPLandroidx/compose/foundation/Api31Impl;-><clinit>()V
-SPLandroidx/compose/foundation/Api31Impl;-><init>()V
-SPLandroidx/compose/foundation/Api31Impl;->create(Landroid/content/Context;Landroid/util/AttributeSet;)Landroid/widget/EdgeEffect;
+PLandroidx/compose/foundation/Api31Impl;-><clinit>()V
+PLandroidx/compose/foundation/Api31Impl;-><init>()V
+PLandroidx/compose/foundation/Api31Impl;->create(Landroid/content/Context;Landroid/util/AttributeSet;)Landroid/widget/EdgeEffect;
 SPLandroidx/compose/foundation/Api31Impl;->getDistance(Landroid/widget/EdgeEffect;)F
 SPLandroidx/compose/foundation/Api31Impl;->onPullDistance(Landroid/widget/EdgeEffect;FF)F
 Landroidx/compose/foundation/BackgroundElement;
@@ -1658,9 +1657,9 @@ SPLandroidx/compose/foundation/ComposeFoundationFlags;-><init>()V
 Landroidx/compose/foundation/ComposeFoundationFlags_androidKt;
 SPLandroidx/compose/foundation/ComposeFoundationFlags_androidKt;->isNewContextMenuInitiallyEnabled()Z
 Landroidx/compose/foundation/EdgeEffectCompat;
-SPLandroidx/compose/foundation/EdgeEffectCompat;-><clinit>()V
-SPLandroidx/compose/foundation/EdgeEffectCompat;-><init>()V
-SPLandroidx/compose/foundation/EdgeEffectCompat;->create(Landroid/content/Context;)Landroid/widget/EdgeEffect;
+PLandroidx/compose/foundation/EdgeEffectCompat;-><clinit>()V
+PLandroidx/compose/foundation/EdgeEffectCompat;-><init>()V
+PLandroidx/compose/foundation/EdgeEffectCompat;->create(Landroid/content/Context;)Landroid/widget/EdgeEffect;
 SPLandroidx/compose/foundation/EdgeEffectCompat;->getDistanceCompat(Landroid/widget/EdgeEffect;)F
 PLandroidx/compose/foundation/EdgeEffectCompat;->onAbsorbCompat(Landroid/widget/EdgeEffect;I)V
 SPLandroidx/compose/foundation/EdgeEffectCompat;->onPullDistanceCompat(Landroid/widget/EdgeEffect;FF)F
@@ -1670,8 +1669,8 @@ SPLandroidx/compose/foundation/EdgeEffectWrapper;->access$getBottomEffect$p(Land
 SPLandroidx/compose/foundation/EdgeEffectWrapper;->access$getLeftEffect$p(Landroidx/compose/foundation/EdgeEffectWrapper;)Landroid/widget/EdgeEffect;
 SPLandroidx/compose/foundation/EdgeEffectWrapper;->access$getRightEffect$p(Landroidx/compose/foundation/EdgeEffectWrapper;)Landroid/widget/EdgeEffect;
 SPLandroidx/compose/foundation/EdgeEffectWrapper;->access$getTopEffect$p(Landroidx/compose/foundation/EdgeEffectWrapper;)Landroid/widget/EdgeEffect;
-SPLandroidx/compose/foundation/EdgeEffectWrapper;->createEdgeEffect(Landroidx/compose/foundation/gestures/Orientation;)Landroid/widget/EdgeEffect;
-SPLandroidx/compose/foundation/EdgeEffectWrapper;->getOrCreateTopEffect()Landroid/widget/EdgeEffect;
+PLandroidx/compose/foundation/EdgeEffectWrapper;->createEdgeEffect(Landroidx/compose/foundation/gestures/Orientation;)Landroid/widget/EdgeEffect;
+PLandroidx/compose/foundation/EdgeEffectWrapper;->getOrCreateTopEffect()Landroid/widget/EdgeEffect;
 SPLandroidx/compose/foundation/EdgeEffectWrapper;->isAnimating(Landroid/widget/EdgeEffect;)Z
 SPLandroidx/compose/foundation/EdgeEffectWrapper;->isBottomAnimating()Z
 SPLandroidx/compose/foundation/EdgeEffectWrapper;->isBottomNegationStretched()Z
@@ -4026,7 +4025,7 @@ SPLandroidx/compose/runtime/GapComposer;->startMovableGroup(ILjava/lang/Object;)
 SPLandroidx/compose/runtime/GapComposer;->startProvider(Landroidx/compose/runtime/ProvidedValue;)V
 SPLandroidx/compose/runtime/GapComposer;->startProviders([Landroidx/compose/runtime/ProvidedValue;)V
 SPLandroidx/compose/runtime/GapComposer;->startReaderGroup(ZLjava/lang/Object;)V
-SPLandroidx/compose/runtime/GapComposer;->startReplaceGroup(I)V
+HSPLandroidx/compose/runtime/GapComposer;->startReplaceGroup(I)V
 SPLandroidx/compose/runtime/GapComposer;->startRestartGroup(I)Landroidx/compose/runtime/Composer;
 SPLandroidx/compose/runtime/GapComposer;->startReusableNode()V
 SPLandroidx/compose/runtime/GapComposer;->startRoot()V
@@ -14342,7 +14341,7 @@ SPLkotlinx/coroutines/JobSupport;->get_parentHandle$volatile$FU()Ljava/util/conc
 SPLkotlinx/coroutines/JobSupport;->get_state$volatile$FU()Ljava/util/concurrent/atomic/AtomicReferenceFieldUpdater;
 SPLkotlinx/coroutines/JobSupport;->initParentJob(Lkotlinx/coroutines/Job;)V
 SPLkotlinx/coroutines/JobSupport;->invokeOnCompletion(Lkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/DisposableHandle;
-SPLkotlinx/coroutines/JobSupport;->invokeOnCompletionInternal$kotlinx_coroutines_core(ZLkotlinx/coroutines/JobNode;)Lkotlinx/coroutines/DisposableHandle;
+HSPLkotlinx/coroutines/JobSupport;->invokeOnCompletionInternal$kotlinx_coroutines_core(ZLkotlinx/coroutines/JobNode;)Lkotlinx/coroutines/DisposableHandle;
 SPLkotlinx/coroutines/JobSupport;->isActive()Z
 SPLkotlinx/coroutines/JobSupport;->isCompleted()Z
 SPLkotlinx/coroutines/JobSupport;->isScopedCoroutine()Z
