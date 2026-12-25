@@ -98,9 +98,9 @@ respects your attention as much as your privacy.
 | Feature | What you get |
 | --- | --- |
 | **Zero telemetry** | No analytics, no third-party crash reporting, no network calls you didn't make yourself. |
-| **Verified rootfs** | CI bootstraps a vanilla Debian base rootfs for arm64 with the official `debootstrap` from deb.debian.org, always tracking the latest stable suite, and bundles it in the APK. No rootfs is downloaded at runtime. |
+| **Verified rootfs** | CI bootstraps a vanilla Debian base rootfs for arm64 with the official `debootstrap` from deb.debian.org, using the pinned snapshot in [`gradle/debian-snapshot.txt`](gradle/debian-snapshot.txt) for release and PR builds, and bundles it in the APK. No rootfs is downloaded at runtime. |
 | **Stable release signing** | Every GitHub release is signed with the same key, so updates install in place. |
-| **Reproducible builds** | Verify our APKs match the source with [apksigcopier + diffoscope](docs/CONTRIBUTING.md). The rootfs tracks Debian's latest stable suite, so rebuilds after a Debian point release differ in the bundled packages. |
+| **Reproducible builds** | Verify our APKs match the source with [apksigcopier + diffoscope](docs/CONTRIBUTING.md). Release builds pin the Debian snapshot, while unpinned local builds track Debian's stable suite. |
 
 ---
 
