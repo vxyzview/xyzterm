@@ -1,12 +1,13 @@
 import java.io.File
-import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
 
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
 }
+
+val patchedTermuxClasses = layout.buildDirectory.file("patched/terminal-emulator/classes.jar")
+val patchedTermuxJni = layout.buildDirectory.dir("patched/terminal-emulator/jni")
 
 android {
     namespace = "com.xyzterm.terminal"
@@ -23,6 +24,10 @@ android {
     buildFeatures {
         viewBinding = true
         compose = true
+    }
+
+    sourceSets.getByName("main") {
+        jniLibs.srcDir(patchedTermuxJni.get().asFile)
     }
 
     compileOptions {
@@ -94,25 +99,23 @@ val termuxEmulatorAar =
         isCanBeResolved = true
     }
 
-val patchedTermuxAar = layout.buildDirectory.file("patched/terminal-emulator-${libs.versions.termux.get()}.aar")
-
 val patchTermuxEmulator =
     tasks.register<PatchTermuxEmulatorTask>("patchTermuxEmulator") {
         group = "build"
-        description = "Replaces libtermux.so in the terminal-emulator AAR with the 16 KB-aligned build."
+        description = "Extracts terminal-emulator classes and replaces libtermux.so with the 16 KB-aligned build."
         dependsOn(buildTermuxJni)
         inputAars.from(termuxEmulatorAar)
         termuxJniLibs.set(termuxJniLibsDir)
-        outputAar.set(patchedTermuxAar)
+        outputClassesJar.set(patchedTermuxClasses)
+        outputJniDir.set(patchedTermuxJni)
     }
-
-val patchedTermuxAarFiles = files(patchedTermuxAar).builtBy(patchTermuxEmulator)
 
 tasks.named("preBuild") { dependsOn(patchTermuxEmulator) }
 tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach { dependsOn(patchTermuxEmulator) }
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     dependsOn(patchTermuxEmulator)
 }
+tasks.matching { it.name.contains("JniLibFolders") }.configureEach { dependsOn(patchTermuxEmulator) }
 
 dependencies {
     add("termuxEmulatorAar", libs.termux.terminal.emulator.get())
@@ -137,7 +140,7 @@ dependencies {
     implementation(libs.termux.terminal.view) {
         exclude(group = "com.github.termux.termux-app", module = "terminal-emulator")
     }
-    implementation(patchedTermuxAarFiles)
+    implementation(files(patchedTermuxClasses).builtBy(patchTermuxEmulator))
 
     testImplementation(libs.junit)
 }
@@ -147,32 +150,35 @@ abstract class PatchTermuxEmulatorTask : DefaultTask() {
 
     @get:InputDirectory abstract val termuxJniLibs: DirectoryProperty
 
-    @get:OutputFile abstract val outputAar: RegularFileProperty
+    @get:OutputFile abstract val outputClassesJar: RegularFileProperty
+
+    @get:OutputDirectory abstract val outputJniDir: DirectoryProperty
 
     @TaskAction
     fun patch() {
         val input = inputAars.files.single()
-        val output = outputAar.get().asFile
+        val classesJar = outputClassesJar.get().asFile
+        classesJar.parentFile.mkdirs()
+        val jniDir = outputJniDir.get().asFile
+        if (jniDir.exists()) {
+            jniDir.deleteRecursively()
+        }
+        jniDir.mkdirs()
         val replacement = termuxJniLibs.get().file("arm64-v8a/libtermux.so").asFile
-        output.parentFile.mkdirs()
         ZipInputStream(input.inputStream()).use { zin ->
-            ZipOutputStream(output.outputStream()).use { zout ->
-                var entry = zin.nextEntry
-                while (entry != null) {
-                    if (!entry.name.startsWith("jni/")) {
-                        val outEntry = ZipEntry(entry.name)
-                        outEntry.time = entry.time
-                        zout.putNextEntry(outEntry)
-                        zin.copyTo(zout)
-                        zout.closeEntry()
-                    }
-                    zin.closeEntry()
-                    entry = zin.nextEntry
+            var entry = zin.nextEntry
+            while (entry != null) {
+                if (entry.name == "classes.jar") {
+                    classesJar.outputStream().use { out -> zin.copyTo(out) }
                 }
-                zout.putNextEntry(ZipEntry("jni/arm64-v8a/libtermux.so"))
-                replacement.inputStream().use { it.copyTo(zout) }
-                zout.closeEntry()
+                zin.closeEntry()
+                entry = zin.nextEntry
             }
+        }
+        val destination = File(jniDir, "arm64-v8a/libtermux.so")
+        destination.parentFile.mkdirs()
+        replacement.inputStream().use { inputStream ->
+            destination.outputStream().use { outputStream -> inputStream.copyTo(outputStream) }
         }
     }
 }
