@@ -81,6 +81,7 @@ object Settings {
     var terminal_show_extra_keys by CachedPreference("terminal_show_extra_keys", true)
     var terminal_clipboard_keybindings by CachedPreference("terminal_clipboard_keybindings", true)
     var terminal_snippets by CachedPreference("terminal_snippets", "[]")
+    var restore_all_sessions by CachedPreference("restore_all_sessions", false)
 
     private var _enable_logcat by CachedPreference("enable_logcat", false)
     var enable_logcat: Boolean
@@ -112,6 +113,8 @@ object Settings {
 
     // Long settings
     var last_version_code by CachedPreference("last_version_code", -1L)
+    var last_backup_at by CachedPreference("last_backup_at", -1L)
+    var last_backup_light by CachedPreference("last_backup_light", false)
 }
 
 object Preference {

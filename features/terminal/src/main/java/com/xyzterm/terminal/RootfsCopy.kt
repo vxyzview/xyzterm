@@ -2,10 +2,12 @@ package com.xyzterm.terminal
 
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.OutputStream
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipInputStream
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -24,6 +26,12 @@ internal class RootfsWrite(
     val mode: Int,
     /** The [PERMIT_BYTES] budget units held while it is queued or written. */
     val permits: Int,
+    /** Optional streaming body for entries too large to buffer; [data] stays empty in that case. */
+    val stream: (suspend (OutputStream) -> Unit)? = null,
+    /** Bytes represented by this write (either [data] or the streamed entry size). */
+    val byteCount: Long = data.size.toLong(),
+    /** Completed after the writer finishes this entry, so a sequential source can advance safely. */
+    val done: CompletableDeferred<Unit>? = null,
 )
 
 /** What [copyRootfsEntries] did: the bytes produced, and the first error if any. */
@@ -56,12 +64,20 @@ internal suspend fun copyRootfsEntries(
             launch(Dispatchers.IO) {
                 for (task in writes) {
                     try {
-                        task.target.outputStream().use { out -> out.write(task.data) }
+                        task.target.outputStream().use { out ->
+                            val stream = task.stream
+                            if (stream != null) {
+                                stream.invoke(out)
+                            } else {
+                                out.write(task.data)
+                            }
+                        }
                         if (task.mode != 0) chmod(task.target, task.mode)
                     } catch (e: Exception) {
                         failure.compareAndSet(null, e)
                     } finally {
                         budget.release(granted(task))
+                        task.done?.complete(Unit)
                     }
                 }
             }
@@ -77,7 +93,7 @@ internal suspend fun copyRootfsEntries(
                 budget.release(granted(task))
                 throw e
             }
-            copied += task.data.size
+            copied += task.byteCount
             onCopied(copied)
         }
     } catch (e: CancellationException) {

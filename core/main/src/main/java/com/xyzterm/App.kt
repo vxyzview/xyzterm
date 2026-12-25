@@ -56,13 +56,6 @@ open class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Warm the preferences file off the main thread: the first Settings read below (and every later
-        // one) would otherwise synchronously load it from disk on the main thread during startup.
-        appScope.launch(Dispatchers.IO) {
-            try {
-                Settings.current_lang
-            } catch (e: Exception) {}
-        }
         // Tracks the resumed activity; toast() and dialogs() read it. Without this
         // registration currentActivity stays null forever and every toast is dropped.
         registerActivityLifecycleCallbacks(ActivityProvider)
@@ -74,6 +67,8 @@ open class App : Application() {
         // crashed the app (lateinit property SettingsCommand has not been initialized).
         CommandProvider.buildCommands()
 
+        // Locale must be applied before the first activity; read the preference once
+        // instead of racing a background warm-up that the main thread immediately waits on.
         val currentLocale = Locale.forLanguageTag(Settings.current_lang)
         val appLocale = LocaleListCompat.create(currentLocale)
         AppCompatDelegate.setApplicationLocales(appLocale)

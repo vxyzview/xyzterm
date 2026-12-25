@@ -79,6 +79,9 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Read pinned Debian snapshot
+        run: echo "DEBIAN_SNAPSHOT=$(cat gradle/debian-snapshot.txt)" >> $GITHUB_ENV
+
       - name: Set Commit Hash
         id: commit_hash
         run: echo "COMMIT_HASH=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
@@ -87,10 +90,10 @@ jobs:
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Run unit tests
-        run: ./gradlew test --no-daemon --warning-mode all
+        run: ./gradlew test --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
 
       - name: Build with Gradle
-        run: ./gradlew assembleRelease --no-daemon --warning-mode all
+        run: ./gradlew assembleRelease --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
         env:
           KEYSTORE_FILE: /tmp/xyzterm.keystore
           SIGNING_PROPERTIES_FILE: /tmp/signing.properties

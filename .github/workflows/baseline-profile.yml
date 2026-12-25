@@ -1,0 +1,73 @@
+name: Baseline profile
+
+# Generates the app's Baseline Profile on a real Android emulator, using the
+# :baselineprofile module's StartupBenchmark. The generated profile is written
+# to app/src/main/generated/baselineProfiles/baseline-prof.txt and is committed
+# back to main when it changes (manual dispatch only).
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: baseline-profile-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    name: Generate baseline profile
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          java-version: "25"
+          distribution: "temurin"
+          cache: gradle
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Generate baseline profile
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: ./gradlew :app:generateBaselineProfile --no-daemon --warning-mode all
+
+      - name: Upload generated profile
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: baseline-profile
+          path: app/src/main/generated/baselineProfiles/
+          if-no-files-found: error
+
+      - name: Commit generated baseline profile
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$(git status --porcelain -- app/src/main/generated/baselineProfiles)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add app/src/main/generated/baselineProfiles
+            git commit -m "perf: refresh generated baseline profile"
+            git fetch origin main
+            git rebase origin/main
+            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+          else
+            echo "Baseline profile is already up to date"
+          fi

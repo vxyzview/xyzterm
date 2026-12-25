@@ -92,8 +92,11 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
+      - name: Read pinned Debian snapshot
+        run: echo "DEBIAN_SNAPSHOT=$(cat gradle/debian-snapshot.txt)" >> $GITHUB_ENV
+
       - name: Build with Gradle
-        run: ./gradlew ${{ matrix.task }} --no-daemon --warning-mode all
+        run: ./gradlew ${{ matrix.task }} --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
         env:
           KEYSTORE_FILE: /tmp/xyzterm.keystore
           SIGNING_PROPERTIES_FILE: /tmp/signing.properties

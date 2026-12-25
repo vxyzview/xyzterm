@@ -2,10 +2,18 @@ package com.xyzterm.settings.theme
 
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -22,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -42,12 +51,15 @@ import com.xyzterm.theme.DYNAMIC_THEME_ID
 import com.xyzterm.theme.builtInThemes
 import com.xyzterm.theme.currentTheme
 import com.xyzterm.theme.lime
+import com.xyzterm.theme.ThemeHolder
+import com.xyzterm.utils.isDarkTheme
 import kotlinx.coroutines.launch
 
 @Composable
 fun ThemeScreen(navController: NavController, modifier: Modifier = Modifier) {
     val showDayNightBottomSheet = remember { mutableStateOf(false) }
     val amoledState = remember { mutableStateOf(Settings.amoled) }
+    val darkTheme = isDarkTheme(LocalContext.current)
 
     PreferenceLayout(label = stringResource(strings.themes)) {
         PreferenceGroup(heading = stringResource(strings.theme_settings)) {
@@ -87,6 +99,7 @@ fun ThemeScreen(navController: NavController, modifier: Modifier = Modifier) {
                     Settings.theme = DYNAMIC_THEME_ID
                     DefaultScope.launch { Events.publish(AppEvent.ThemeChanged(lime, oldTheme)) }
                 },
+                endWidget = { ThemeSwatches(colors = MaterialTheme.colorScheme) },
             )
 
             builtInThemes.forEach { theme ->
@@ -110,12 +123,37 @@ fun ThemeScreen(navController: NavController, modifier: Modifier = Modifier) {
                         Settings.theme = theme.id
                         DefaultScope.launch { Events.publish(AppEvent.ThemeChanged(theme, oldTheme)) }
                     },
+                    endWidget = { ThemeSwatches(theme, darkTheme) },
                 )
             }
         }
 
         if (showDayNightBottomSheet.value) {
             DayNightDialog(showBottomSheet = showDayNightBottomSheet, context = LocalContext.current)
+        }
+    }
+}
+
+/** A compact preview of a theme's primary, secondary and tertiary colors. */
+@Composable
+private fun ThemeSwatches(theme: ThemeHolder, darkTheme: Boolean) {
+    ThemeSwatches(colors = if (darkTheme) theme.darkScheme else theme.lightScheme)
+}
+
+@Composable
+private fun ThemeSwatches(colors: ColorScheme) {
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(colors.primary, colors.secondary, colors.tertiary).forEach { color ->
+            Box(
+                modifier =
+                    Modifier.size(14.dp)
+                        .background(color, CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+            )
         }
     }
 }

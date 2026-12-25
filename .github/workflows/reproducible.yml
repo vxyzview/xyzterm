@@ -212,12 +212,13 @@ jobs:
           # Configure exact NDK location dynamically
           export ANDROID_NDK=/usr/local/lib/android/sdk/ndk/$NDK_VERSION
           echo "ndk.dir=${ANDROID_NDK}" >> local.properties
+          DEBIAN_SNAPSHOT=$(cat gradle/debian-snapshot.txt 2>/dev/null || true)
           
           if [ "${{ github.event.inputs.build_type }}" = "release" ]; then
-            ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleRelease --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
             find app/build/outputs/apk -path "*/arm64/release/*.apk" -exec cp {} /tmp/build1.apk \;
           else
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
             find app/build/outputs/apk -path "*/arm64/debug/*.apk" -exec cp {} /tmp/build1.apk \;
           fi
           echo "First built APK size: $(wc -c < /tmp/build1.apk) bytes"
@@ -286,12 +287,13 @@ jobs:
           # Configure exact NDK location dynamically
           export ANDROID_NDK=/usr/local/lib/android/sdk/ndk/$NDK_VERSION
           echo "ndk.dir=${ANDROID_NDK}" >> local.properties
+          DEBIAN_SNAPSHOT=$(cat gradle/debian-snapshot.txt 2>/dev/null || true)
           
           if [ "${{ github.event.inputs.build_type }}" = "release" ]; then
-            ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleRelease --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
             find app/build/outputs/apk -path "*/arm64/release/*.apk" -exec cp {} /tmp/build2.apk \;
           else
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
             find app/build/outputs/apk -path "*/arm64/debug/*.apk" -exec cp {} /tmp/build2.apk \;
           fi
 

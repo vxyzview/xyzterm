@@ -11,6 +11,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.zip.ZipInputStream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -183,15 +184,38 @@ object RootfsInstaller {
                                     parent.mkdirs()
                                     lastParent = parent.absolutePath
                                 }
-                                val data = zip.readEntryData(copyBuffer)
-                                emit(
-                                    RootfsWrite(
-                                        target = target,
-                                        data = data,
-                                        mode = modes[name] ?: 0,
-                                        permits = (data.size + PERMIT_BYTES - 1) / PERMIT_BYTES,
-                                    ),
-                                )
+                                val mode = modes[name] ?: 0
+                                if (entry.size > LARGE_ROOTFS_ENTRY_BYTES) {
+                                    val done = CompletableDeferred<Unit>()
+                                    emit(
+                                        RootfsWrite(
+                                            target = target,
+                                            data = ByteArray(0),
+                                            mode = mode,
+                                            permits = 0,
+                                            stream = { out ->
+                                                var read = zip.read(copyBuffer)
+                                                while (read != -1) {
+                                                    out.write(copyBuffer, 0, read)
+                                                    read = zip.read(copyBuffer)
+                                                }
+                                            },
+                                            byteCount = entry.size,
+                                            done = done,
+                                        ),
+                                    )
+                                    done.await()
+                                } else {
+                                    val data = zip.readEntryData(copyBuffer)
+                                    emit(
+                                        RootfsWrite(
+                                            target = target,
+                                            data = data,
+                                            mode = mode,
+                                            permits = (data.size + PERMIT_BYTES - 1) / PERMIT_BYTES,
+                                        ),
+                                    )
+                                }
                             }
                             zip.closeEntry()
                             entry = zip.nextEntry
@@ -366,3 +390,7 @@ object RootfsInstaller {
 
 /** tawcroot keeps its hardlink store next to the rootfs: `<rootfs>/../tawcroot`. */
 internal fun tawcrootStoreDir(root: File): File = File(root.parentFile ?: root, "tawcroot")
+// Entries above this size are streamed straight from the zip to disk instead of
+// being buffered whole; the install's memory budget stays bounded even if one
+// rootfs file grows.
+private const val LARGE_ROOTFS_ENTRY_BYTES = 4L * 1024 * 1024

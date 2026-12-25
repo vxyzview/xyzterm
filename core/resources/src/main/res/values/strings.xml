@@ -89,6 +89,7 @@
     <string name="session_active">Active</string>
     <string name="session_empty">No sessions yet. Add one to start a shell.</string>
     <string name="session_running_short">Running</string>
+    <string name="session_dormant">Saved</string>
     <string name="name_empty_err">Name cannot be empty</string>
     <string name="name_invalid_err">Use letters, numbers, dots, dashes or underscores only</string>
 <string name="installing">Installing…</string>
@@ -100,6 +101,10 @@
     <string name="manage_backups">Manage backups</string>
     <string name="manage_backups_desc">Browse, restore and prune terminal backups</string>
     <string name="backup_now">Back up now</string>
+    <string name="close_sessions">Close sessions</string>
+    <string name="close_sessions_for_backup">Close sessions for full backup</string>
+    <string name="close_sessions_for_backup_msg">Running shells will be closed so the full sandbox can be backed up. Saved session names reopen when you return to the terminal.</string>
+    <string name="last_backup_status">Last backup: %1$s · %2$s</string>
     <string name="backup_passphrase">Passphrase</string>
 <string name="backup_encrypt">Encrypt exported backup</string>
     <string name="backup_unlock">Unlock backup</string>
@@ -267,6 +272,8 @@
     <string name="command_finished">Command finished</string>
     <string name="command_finished_notifications">Command finished notifications</string>
     <string name="command_finished_notifications_desc">Notify when a background session exits</string>
+    <string name="restore_all_sessions">Restore all sessions on launch</string>
+    <string name="restore_all_sessions_desc">Start every saved shell at launch. Off restores only the active shell and opens others when selected.</string>
     <string name="default_shell">Default shell</string>
     <string name="default_shell_desc">Shell started for new sessions (restart required)</string>
     <string name="backup_folder">Backup folder</string>
@@ -290,6 +297,7 @@
     <string name="share">Share</string>
     <string name="show_extra_keys">Show extra keys</string>
     <string name="show_extra_keys_desc">Show the extra keys row below the terminal</string>
+    <string name="toggle_extra_keys">Toggle extra keys</string>
     <string name="font_preview">AaBbCc 0123 ~$ ls -la | grep xyz</string>
     <string name="setup_step">Step %1$d of 3</string>
 <string name="permission_heading">Set up your shell</string>

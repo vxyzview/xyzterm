@@ -14,8 +14,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -102,6 +104,26 @@ fun TerminalBackupsScreen() {
         val active = SessionService.instance?.hasActiveWork() == true
         if (active) toast(strings.backup_sessions_active)
         return active
+    }
+
+    fun closeSessionsForBackup(onClosed: () -> Unit = {}) {
+        val service = SessionService.instance
+        if (service == null || !service.hasActiveWork()) {
+            onClosed()
+            return
+        }
+        dialogRes(
+            activity = activity,
+            title = strings.close_sessions_for_backup.getString(),
+            msg = strings.close_sessions_for_backup_msg.getString(),
+            okRes = strings.close_sessions,
+            onCancel = {},
+            onOk = {
+                service.closeAllSessionsForBackup()
+                refreshTrigger++
+                onClosed()
+            },
+        )
     }
 
     fun launchExport(passphrase: String) {
@@ -260,38 +282,75 @@ fun TerminalBackupsScreen() {
         }
 
     PreferenceLayout(label = stringResource(strings.manage_backups), backArrowVisible = true) {
+        val hasActiveSessions = SessionService.instance?.hasActiveWork() == true
         PreferenceGroup(heading = stringResource(strings.backup)) {
             Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        if (sessionsActive()) return@Button
-                        val loading = LoadingPopup(activity, null)
-                        loading.show()
-                        DefaultScope.launch(Dispatchers.IO) {
-                            val ok = runCatching {
-                                TerminalBackup.autoBackup()
-                            }
-                                .getOrElse {
-                                    it.printStackTrace()
-                                    false
+                        val runBackup: () -> Unit = {
+                            val loading = LoadingPopup(activity, null)
+                            loading.show()
+                            DefaultScope.launch(Dispatchers.IO) {
+                                val ok = runCatching {
+                                    TerminalBackup.autoBackup()
                                 }
-                            withContext(Dispatchers.Main + NonCancellable) {
-                                try {
-                                    loading.hide()
-                                } catch (e: Exception) {}
-                                if (ok) {
-                                    toast(strings.success)
-                                } else {
-                                    toast(strings.failed)
+                                    .getOrElse {
+                                        it.printStackTrace()
+                                        false
+                                    }
+                                withContext(Dispatchers.Main + NonCancellable) {
+                                    try {
+                                        loading.hide()
+                                    } catch (e: Exception) {}
+                                    if (ok) {
+                                        toast(strings.success)
+                                    } else {
+                                        toast(strings.failed)
+                                    }
                                 }
+                                refreshTrigger++
                             }
-                            refreshTrigger++
+                        }
+                        if (hasActiveSessions) {
+                            closeSessionsForBackup { runBackup() }
+                        } else {
+                            runBackup()
                         }
                     },
                 ) {
                     Text(stringResource(strings.backup_now))
                 }
+            }
+
+            if (hasActiveSessions) {
+                FilledTonalButton(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    onClick = { closeSessionsForBackup() },
+                ) {
+                    Text(stringResource(strings.close_sessions_for_backup))
+                }
+            }
+
+            if (Settings.last_backup_at > 0L) {
+                val formattedDate = DateFormat.getDateTimeInstance().format(Date(Settings.last_backup_at))
+                Text(
+                    text =
+                        stringResource(
+                            strings.last_backup_status,
+                            formattedDate,
+                            stringResource(
+                                if (Settings.last_backup_light) {
+                                    strings.backup_mode_light
+                                } else {
+                                    strings.backup_mode_full
+                                }
+                            ),
+                        ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                )
             }
 
             SettingsItem(

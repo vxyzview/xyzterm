@@ -64,6 +64,12 @@ private const val FINISHED_CHANNEL_ID = "terminal_finished"
 private const val FINISHED_NOTIFICATION_ID = 3
 private const val CLIPBOARD_TEXT_LIMIT = 200_000
 private const val PERSIST_DELAY_MS = 350L
+@Volatile private var suppressFinishedFeedbackUntil = 0L
+
+/** Mutes end-of-session toasts/notifications while a bulk close (backup) tears shells down. */
+internal fun suppressFinishedFeedbackFor(millis: Long) {
+    suppressFinishedFeedbackUntil = SystemClock.uptimeMillis() + millis
+}
 
 /** Live OSC 0/2 title and shell working directory, keyed by session so early title changes are not lost. */
 object TerminalLiveState {
@@ -210,6 +216,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
     override fun onSessionFinished(finishedSession: TerminalSession) {
         TerminalLiveState.titles.remove(finishedSession)
         TerminalLiveState.cwds.remove(finishedSession)
+        if (SystemClock.uptimeMillis() <= suppressFinishedFeedbackUntil) return
         val status = finishedSession.getExitStatus()
         val message =
             when {

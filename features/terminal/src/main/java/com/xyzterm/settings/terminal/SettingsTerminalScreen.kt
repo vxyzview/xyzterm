@@ -136,6 +136,13 @@ fun TerminalAdvancedSettings(navController: NavController) {
                 sideEffect = { Settings.command_finished_notifications = it },
             )
 
+            SettingsItem(
+                label = stringResource(strings.restore_all_sessions),
+                description = stringResource(strings.restore_all_sessions_desc),
+                default = Settings.restore_all_sessions,
+                sideEffect = { Settings.restore_all_sessions = it },
+            )
+
             NextScreenCard(
                 label = stringResource(strings.terminal_health),
                 description = stringResource(strings.terminal_health_desc),

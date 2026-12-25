@@ -28,20 +28,29 @@ android {
     kotlin { jvmToolchain(25) }
 }
 
-// Always track the latest Debian stable: the "stable" suite alias is resolved
-// against the official mirror at build time, so no release is pinned here and
-// the Gradle build cache is deliberately not used (it would freeze the suite).
+// Local builds track Debian's latest stable suite. Release and PR workflows pass
+// -Pxyzterm.debianSnapshot=<timestamp> to pin snapshot.debian.org and make the
+// bundled rootfs reproducible; the task is only cacheable for a pinned snapshot.
 private val DEBIAN_SUITE = "stable"
 private val DEBIAN_MIRROR = "https://deb.debian.org/debian"
+private val DEBIAN_SNAPSHOT_ARCHIVE = "https://snapshot.debian.org/archive/debian"
+
+val debianSnapshotProperty = providers.gradleProperty("xyzterm.debianSnapshot").orElse("")
+val resolvedDebianMirror =
+    debianSnapshotProperty.map { snapshot ->
+        if (snapshot.isBlank()) DEBIAN_MIRROR else "$DEBIAN_SNAPSHOT_ARCHIVE/$snapshot"
+    }
 
 val downloadRootfs =
     tasks.register<DownloadRootfsTask>("downloadRootfs") {
         group = "build"
         description = "Bootstraps a vanilla Debian arm64 base rootfs into the app assets."
         debianSuite.set(DEBIAN_SUITE)
-        debianMirror.set(DEBIAN_MIRROR)
+        debianMirror.set(resolvedDebianMirror)
+        debianSnapshot.set(debianSnapshotProperty)
         stagingDir.set(layout.buildDirectory.dir("rootfs"))
         arm64AssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm64/assets/terminal"))
+        outputs.cacheIf("cache only pinned Debian snapshots") { debianSnapshotProperty.get().isNotBlank() }
     }
 
 tasks.named("preBuild") { dependsOn(downloadRootfs) }

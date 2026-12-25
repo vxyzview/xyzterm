@@ -1,0 +1,87 @@
+name: Quality
+
+# Android lint plus JVM Compose screenshot tests (Roborazzi + Robolectric).
+# Dispatch with record_screenshots=true to regenerate the golden images.
+
+on:
+  workflow_dispatch:
+    inputs:
+      record_screenshots:
+        description: Regenerate Roborazzi golden screenshots
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  lint:
+    name: Android lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          java-version: "25"
+          distribution: "temurin"
+          cache: gradle
+
+      - name: Read pinned Debian snapshot
+        run: echo "DEBIAN_SNAPSHOT=$(cat gradle/debian-snapshot.txt)" >> $GITHUB_ENV
+
+      - name: Run Android lint
+        run: ./gradlew lintDebug --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lint-reports
+          path: "**/build/reports/lint-results-*.html"
+          if-no-files-found: ignore
+
+  screenshots:
+    name: Compose screenshot tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          java-version: "25"
+          distribution: "temurin"
+          cache: gradle
+
+      - name: Read pinned Debian snapshot
+        run: echo "DEBIAN_SNAPSHOT=$(cat gradle/debian-snapshot.txt)" >> $GITHUB_ENV
+
+      - name: Record golden screenshots
+        if: ${{ inputs.record_screenshots }}
+        run: ./gradlew :core:main:recordRoborazziDebug --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+
+      - name: Verify screenshots
+        if: ${{ !inputs.record_screenshots }}
+        run: ./gradlew :core:main:verifyRoborazziDebug --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+
+      - name: Upload golden screenshots
+        if: ${{ inputs.record_screenshots }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: roborazzi-goldens
+          path: core/main/src/test/screenshots
+          if-no-files-found: error
+
+      - name: Upload screenshot diff
+        if: always() && !inputs.record_screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: roborazzi-results
+          path: |
+            core/main/build/outputs/roborazzi
+            core/main/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore

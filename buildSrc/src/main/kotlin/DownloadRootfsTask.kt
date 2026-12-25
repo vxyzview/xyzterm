@@ -13,6 +13,7 @@ import java.util.zip.ZipOutputStream
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
@@ -34,8 +35,9 @@ private val TRIMMABLE =
  * official Debian mirror, and ships the extracted tree as a zip + manifest so the app never runs tar or the
  * sandbox engine on first launch.
  *
- * The suite is a floating alias (`stable`), so every build gets the latest Debian stable. The extra packages are
- * Debian's `starship`, `ca-certificates` and `nano`. *
+ * The suite is a floating alias (`stable`) by default, so local builds get the latest Debian stable. Release and PR
+ * workflows pass `-Pxyzterm.debianSnapshot=<timestamp>` to pin snapshot.debian.org, which makes the bundled rootfs
+ * reproducible. The extra packages are Debian's `starship`, `ca-certificates` and `nano`.
  *
  * Only debootstrap's first (foreign) stage runs: it downloads and extracts the base .debs without executing any
  * target binaries, so it works for every architecture on any build host. debootstrap itself insists on running as
@@ -45,10 +47,13 @@ private val TRIMMABLE =
  * [registerDpkgDatabase]); maintainer scripts are copied into place but not run. On the device,
  * `dpkg --configure -a` finishes the setup natively if wanted.
  */
+@CacheableTask
 abstract class DownloadRootfsTask : DefaultTask() {
     @get:Input abstract val debianSuite: Property<String>
 
     @get:Input abstract val debianMirror: Property<String>
+
+    @get:Input abstract val debianSnapshot: Property<String>
 
     @get:Internal abstract val stagingDir: DirectoryProperty
 
@@ -58,6 +63,11 @@ abstract class DownloadRootfsTask : DefaultTask() {
     fun download() {
         val suite = debianSuite.get()
         val mirror = debianMirror.get().trimEnd('/')
+        val snapshot = debianSnapshot.get().trim()
+        logger.lifecycle(
+            "rootfs: suite=$suite mirror=$mirror" +
+                if (snapshot.isEmpty()) " (latest stable)" else " (snapshot $snapshot)",
+        )
         val workDir = stagingDir.get().asFile
         workDir.deleteRecursively()
         workDir.mkdirs()

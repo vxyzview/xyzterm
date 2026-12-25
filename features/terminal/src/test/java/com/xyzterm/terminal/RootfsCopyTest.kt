@@ -46,6 +46,32 @@ class RootfsCopyTest {
     }
 
     @Test
+    fun `a streamed entry is written and counted without buffering`() = runBlocking {
+        val dir = tempDir()
+        val pending = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val target = File(dir, "streamed")
+        val payload = byteArrayOf(1, 2, 3, 4, 5)
+        val result =
+            copyRootfsEntries(1, 4, chmod = { _, _ -> }) { emit ->
+                emit(
+                    RootfsWrite(
+                        target = target,
+                        data = ByteArray(0),
+                        mode = 0,
+                        permits = 0,
+                        stream = { out -> out.write(payload) },
+                        byteCount = payload.size.toLong(),
+                        done = pending,
+                    ),
+                )
+                pending.await()
+            }
+        assertNull(result.error)
+        assertEquals(payload.size.toLong(), result.copied)
+        assertEquals(payload.toList(), target.readBytes().toList())
+    }
+
+    @Test
     fun `a write failure is reported and does not block the producer`() = runBlocking {
         val dir = tempDir()
         val bad = File(dir, "missing/dir/file")

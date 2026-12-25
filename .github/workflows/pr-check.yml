@@ -35,5 +35,8 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Read pinned Debian snapshot
+        run: echo "DEBIAN_SNAPSHOT=$(cat gradle/debian-snapshot.txt)" >> $GITHUB_ENV
+
       - name: Build debug and run unit tests
-        run: ./gradlew assembleDebug test --no-daemon --warning-mode all
+        run: ./gradlew assembleDebug test --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"

@@ -2,7 +2,6 @@
 
 package com.xyzterm.terminal
 
-import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
@@ -32,12 +31,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Settings
@@ -59,6 +55,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +71,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -83,12 +81,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.viewinterop.AndroidView
 import com.termux.terminal.TerminalColors
 import com.termux.terminal.TextStyle
 import com.termux.view.TerminalView
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.activities.terminal.Terminal
+import com.xyzterm.commands.ActionContext
+import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.components.BrandHeader
 import com.xyzterm.components.EmptyState
 import com.xyzterm.components.ResponsiveDrawer
@@ -142,12 +143,15 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
     val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
     val currentTheme = LocalThemeHolder.current
-    val context = LocalContext.current
 
     var showPalette by rememberSaveable { mutableStateOf(false) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
 
     DisposableEffect(Unit) { onDispose { keyboardController?.hide() } }
+    DisposableEffect(Unit) {
+        TerminalUiActions.openScrollbackSearch = { showSearch = true }
+        onDispose { TerminalUiActions.openScrollbackSearch = null }
+    }
 
     Box(modifier = Modifier.imePadding()) {
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -168,14 +172,18 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
 
                         SessionTabStrip(terminalActivity, scope, onNewSession = { newSession(terminalActivity, scope) })
 
-                        TerminalView(isDarkMode, currentTheme, surfaceColor, onSurfaceColor, terminalActivity)
+                        // The terminal grid and its input row stay LTR even when the
+                        // app chrome follows an RTL locale.
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            TerminalView(isDarkMode, currentTheme, surfaceColor, onSurfaceColor, terminalActivity)
 
-                        // Snippets + extra keys share one tonal panel so input reads as a separate zone from output.
-                        InputPanel {
-                            // One-tap command snippets (configured under terminal settings).
-                            SnippetsRow()
+                            // Snippets + extra keys share one tonal panel so input reads as a separate zone from output.
+                            InputPanel {
+                                // One-tap command snippets (configured under terminal settings).
+                                SnippetsRow()
 
-                            ExtraKeysPager(onSurfaceColor = onSurfaceColor)
+                                ExtraKeysPager(onSurfaceColor = onSurfaceColor)
+                            }
                         }
                     }
                 }
@@ -185,36 +193,17 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
         }
 
         if (showPalette) {
-            val clipboard = context.getSystemService(ClipboardManager::class.java)
-            val pasteLabel = stringResource(strings.paste)
             CommandPaletteSheet(
                 onDismiss = { showPalette = false },
                 actions =
-                    listOf(
-                        PaletteAction(Icons.Default.Add, stringResource(strings.add_session)) {
+                    TerminalActionCommands.commands.map { command ->
+                        PaletteAction(command.getIcon(), command.getLabel()) {
                             showPalette = false
-                            newSession(terminalActivity, scope)
-                        },
-                        PaletteAction(Icons.Default.Search, stringResource(strings.search_scrollback)) {
-                            showPalette = false
-                            showSearch = true
-                        },
-                        PaletteAction(Icons.AutoMirrored.Filled.Send, pasteLabel) {
-                            showPalette = false
-                            val text = clipboard?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-                            val emulator = terminalView.get()?.mEmulator
-                            if (emulator != null) pasteConfirmed(emulator, text)
-                        },
-                        PaletteAction(Icons.Default.Refresh, stringResource(strings.reset_font_size)) {
-                            showPalette = false
-                            Settings.terminal_font_size = 13
-                            terminalView.get()?.setTextSize(dpToPx(13f, context))
-                        },
-                        PaletteAction(Icons.Outlined.Settings, stringResource(strings.settings)) {
-                            showPalette = false
-                            context.startActivity(Intent(context, SettingsActivity::class.java))
-                        },
-                    ),
+                            if (command.isEnabled()) {
+                                command.performCommand(ActionContext(terminalActivity))
+                            }
+                        }
+                    },
             )
         }
     }
@@ -420,6 +409,7 @@ private fun ColumnScope.TerminalView(
             val client = TerminalBackEnd()
             TerminalView(context, null)
                 .apply {
+                    layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
                     val terminalColors =
                         if (isDarkMode) {
                             currentTheme.darkTerminalColors
@@ -732,6 +722,7 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                 ) {
                     items(sessions, key = { it }) { sessionId ->
                         val isSelected = sessionId == service.currentSession.value
+                        val isLive = service.isSessionLive(sessionId)
                         val foreground =
                             if (isSelected) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
@@ -774,11 +765,14 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text =
-                                            stringResource(
-                                                if (isSelected) strings.session_active
-                                                else strings.session_running_short,
-                                            ),
+                                    text =
+                                        stringResource(
+                                            when {
+                                                isSelected -> strings.session_active
+                                                isLive -> strings.session_running_short
+                                                else -> strings.session_dormant
+                                            },
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color =
                                             if (isSelected) {

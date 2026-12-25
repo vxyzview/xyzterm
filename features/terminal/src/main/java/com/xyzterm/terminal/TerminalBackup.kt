@@ -300,6 +300,8 @@ object TerminalBackup {
         }
         partial.delete()
         prune(dir, light)
+        Settings.last_backup_at = System.currentTimeMillis()
+        Settings.last_backup_light = light
         copyToSafFolder(target)
         return true
     }

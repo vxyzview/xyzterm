@@ -19,14 +19,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -36,6 +39,7 @@ import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.icons.LucideCircleQuestionMark
 import com.xyzterm.resources.strings
 import com.xyzterm.theme.greenStatus
+import com.xyzterm.utils.copyToClipboard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -58,10 +62,14 @@ data class Check(
 
 @Composable
 fun TerminalCheckScreen() {
-    val context = LocalContext.current
     val checks = terminalChecks()
+    var runId by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(runId) {
+        checks.indices.forEach { index ->
+            checks[index] =
+                checks[index].copy(status = CheckStatus.PENDING, logs = emptyList(), isExpanded = false)
+        }
         // Checks have independent timeouts and spawn their own processes: run
         // them together instead of making the user wait ~90 s serially.
         coroutineScope {
@@ -103,7 +111,33 @@ fun TerminalCheckScreen() {
         }
     }
 
-    PreferenceLayout(label = stringResource(strings.terminal_health), backArrowVisible = true) {
+    PreferenceLayout(
+        label = stringResource(strings.terminal_health),
+        backArrowVisible = true,
+        actions = {
+            TextButton(
+                onClick = {
+                    val report =
+                        checks.joinToString("\n\n") { check ->
+                            buildString {
+                                append(check.label)
+                                append(" [")
+                                append(check.status.name)
+                                append("]")
+                                check.logs.forEach { log ->
+                                    append("\n> ")
+                                    append(log)
+                                }
+                            }
+                        }
+                    copyToClipboard(strings.terminal_health.getString(), report)
+                },
+            ) {
+                Text(stringResource(strings.copy))
+            }
+            TextButton(onClick = { runId++ }) { Text(stringResource(strings.retry)) }
+        },
+    ) {
         checks.forEachIndexed { index, check ->
             PreferenceGroup {
                 PreferenceTemplate(

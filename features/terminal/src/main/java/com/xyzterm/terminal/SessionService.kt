@@ -15,6 +15,7 @@ import android.os.PowerManager
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
+import androidx.lifecycle.lifecycleScope
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.xyzterm.activities.terminal.Terminal
@@ -52,6 +53,8 @@ class SessionService : Service() {
     // written on Main; a plain HashMap is not safe under that.
     private val sessions = ConcurrentHashMap<SessionId, TerminalSession>()
     private val sessionWorkDirs = ConcurrentHashMap<SessionId, SessionPwd>()
+    // Saved shells that are listed but not spawned until the user selects them.
+    private val dormantSessions = ConcurrentHashMap<SessionId, SessionPwd>()
     // Serializes the check-then-create window so two deep links cannot spawn one id twice.
     private val sessionCreationMutex = Mutex()
     val sessionList = mutableStateListOf<String>()
@@ -64,6 +67,7 @@ class SessionService : Service() {
     private val restoreCallbacks = mutableListOf<() -> Unit>()
     private val restoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var daemonRunning = false
+    @Volatile private var closingForBackup = false
 
     inner class SessionBinder : Binder() {
         fun getService(): SessionService {
@@ -124,12 +128,15 @@ class SessionService : Service() {
             // creating a directory or shell for it.
             if (id.isBlank()) throw IllegalArgumentException("Session id must not be blank")
 
+            // A dormant session keeps its cwd across a lazy restore, and a session
+            // closed for a backup can still be resumed at its saved cwd.
+            val resumeCwd = cwd ?: dormantSessions.remove(id) ?: savedSessions()[id]
             val info =
-                MkSession.createSession(activity, client, id, cwd).let {
+                MkSession.createSession(activity, client, id, resumeCwd).let {
                     val (session, pwd) = it
                     sessions[id] = session
                     sessionWorkDirs[id] = pwd
-                    sessionList.add(id)
+                    if (id !in sessionList) sessionList.add(id)
                     saveSession(id, pwd)
                     updateNotification()
                     SessionInfo(id, pwd, session)
@@ -141,6 +148,8 @@ class SessionService : Service() {
             return sessions[id]
         }
 
+        fun isSessionLive(id: SessionId): Boolean = sessions.containsKey(id)
+
         fun getSessionInfoByPwd(pwd: SessionPwd): SessionInfo? {
             return sessionWorkDirs.keys
                 .find { sessionWorkDirs[it] == pwd }
@@ -151,6 +160,7 @@ class SessionService : Service() {
             if (sessions.isNotEmpty() || restorePending) return
             val saved = savedSessions()
             if (saved.isEmpty()) return
+            closingForBackup = false
 
             // Spawn the saved shells off the main thread — tawcroot startup takes
             // hundreds of ms per session, and doing it synchronously froze the
@@ -184,14 +194,24 @@ class SessionService : Service() {
                     fun publish(built: Pair<String, Pair<TerminalSession, String>>) {
                         val (id, pair) = built
                         val (session, pwd) = pair
-                        if (!daemonRunning || sessions.containsKey(id)) {
+                        if (!daemonRunning || closingForBackup || sessions.containsKey(id)) {
                             // Already created elsewhere or service stopped — drop the duplicate.
                             session.finishIfRunning()
                         } else {
                             sessions[id] = session
                             sessionWorkDirs[id] = pwd
-                            sessionList.add(id)
+                            if (id !in sessionList) sessionList.add(id)
                         }
+                    }
+
+                    // Frame the saved list up front. With lazy restore only the
+                    // active shell is built now; the rest stay dormant and are
+                    // spawned on first selection, so a cold start with many saved
+                    // sessions does not pay for every tawcroot + shell.
+                    val restoreAll = Settings.restore_all_sessions
+                    dormantSessions.clear()
+                    if (!restoreAll) {
+                        ordered.drop(1).forEach { (id, pwd) -> dormantSessions[id] = pwd }
                     }
 
                     // Build the active shell first and publish it immediately so the
@@ -202,10 +222,26 @@ class SessionService : Service() {
                     withContext(Dispatchers.Main) {
                         if (daemonRunning && firstBuilt != null) {
                             publish(firstBuilt)
+                            if (!restoreAll) {
+                                ordered.forEach { (id, _) ->
+                                    if (id !in sessionList) sessionList.add(id)
+                                }
+                            }
                             if (sessionList.isNotEmpty()) {
                                 currentSession.value = activeId.takeIf { it in sessionList } ?: sessionList.first()
                             }
                             updateNotification()
+                            // If a view is already attached to a finished shell (for
+                            // example after closing sessions for a backup), swap it to
+                            // the restored active session.
+                            val restored = sessions[first.key]
+                            if (
+                                restored != null &&
+                                    terminalView.get()?.mTermSession !== restored &&
+                                    !activity.isFinishing
+                            ) {
+                                activity.lifecycleScope.launch { activity.changeSession(first.key) }
+                            }
                         } else {
                             firstBuilt?.second?.first?.finishIfRunning()
                         }
@@ -219,7 +255,7 @@ class SessionService : Service() {
                             } catch (e: Exception) {}
                         }
                     }
-                    if (firstBuilt == null || !daemonRunning) return@launch
+                    if (firstBuilt == null || !daemonRunning || !restoreAll) return@launch
 
                     ordered
                         .drop(1)
@@ -249,6 +285,7 @@ class SessionService : Service() {
         fun terminateSession(id: SessionId) {
             sessions[id]?.finishIfRunning()
             sessions.remove(id)
+            dormantSessions.remove(id)
             sessionList.remove(id)
             sessionWorkDirs.remove(id)
             removeSession(id)
@@ -266,11 +303,17 @@ class SessionService : Service() {
         fun renameSession(oldId: String, newId: String) {
             if (oldId == newId || !isValidSessionName(newId) || newId in sessionList) return
 
-            val session = sessions.remove(oldId) ?: return
-            val pwd = sessionWorkDirs.remove(oldId) ?: return
-
-            sessions[newId] = session
-            sessionWorkDirs[newId] = pwd
+            val session = sessions[oldId]
+            val pwd = sessionWorkDirs[oldId] ?: dormantSessions[oldId] ?: return
+            sessions.remove(oldId)
+            sessionWorkDirs.remove(oldId)
+            dormantSessions.remove(oldId)
+            if (session != null) {
+                sessions[newId] = session
+                sessionWorkDirs[newId] = pwd
+            } else {
+                dormantSessions[newId] = pwd
+            }
 
             val index = sessionList.indexOf(oldId)
             if (index != -1) {
@@ -406,6 +449,28 @@ class SessionService : Service() {
         stopSelf()
     }
 
+    /**
+     * Stops every live shell so a full backup can run. The saved-session list and
+     * its working directories are kept, so returning to the terminal restores the
+     * active shell and leaves the others dormant until selected.
+     */
+    fun closeAllSessionsForBackup() {
+        closingForBackup = true
+        suppressFinishedFeedbackFor(2_000L)
+        sessions.values.forEach { it.finishIfRunning() }
+        sessions.clear()
+        sessionWorkDirs.clear()
+        sessionList.clear()
+        dormantSessions.clear()
+        restorePending = false
+        if (daemonRunning) {
+            daemonRunning = false
+        }
+        notificationHandler.removeCallbacks(notificationRunnable)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             "ACTION_EXIT" -> {
@@ -532,6 +597,7 @@ class SessionService : Service() {
     fun clearSavedSessions() {
         Preference.removeKey(SAVED_SESSIONS_KEY)
         Preference.removeKey(ACTIVE_SESSION_KEY)
+        dormantSessions.clear()
     }
 
     private fun saveSession(id: SessionId, pwd: SessionPwd) {

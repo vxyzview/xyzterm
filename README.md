@@ -219,6 +219,8 @@ The debug APK ends up at `out/debug/app-debug.apk`.
 
 > Releases on GitHub Actions are built reproducibly — see [`reproducible.yml`](.github/workflows/reproducible.yml) to verify a release APK against source.
 
+> Release and PR workflows pin the bundled Debian rootfs to the snapshot in [`gradle/debian-snapshot.txt`](gradle/debian-snapshot.txt); local builds follow the current Debian stable suite. Pass `-Pxyzterm.debianSnapshot=YYYYMMDDTHHMMSSZ` to reproduce a pinned rootfs.
+
 ---
 
 ## Repository layout
