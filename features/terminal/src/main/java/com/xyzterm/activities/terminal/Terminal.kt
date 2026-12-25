@@ -126,8 +126,8 @@ internal fun nextInstallStage(
     }
 
 /**
- * A returning user with an installed rootfs and a previously acknowledged success screen goes straight to the shell.
- * A first install keeps the success screen until the user taps Open terminal; a missing rootfs always installs again.
+ * A returning user with an installed rootfs and a previously acknowledged success screen goes straight to the shell. A
+ * first install keeps the success screen until the user taps Open terminal; a missing rootfs always installs again.
  */
 internal fun shouldOpenTerminalDirectly(alreadyInstalled: Boolean, shownSuccess: Boolean): Boolean =
     alreadyInstalled && shownSuccess

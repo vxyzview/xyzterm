@@ -255,9 +255,13 @@ private fun DrawerActionRow(
         onClick = onClick,
         enabled = enabled,
         modifier =
-            modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).semantics { role = Role.Button }.pressScale(
-                enabled = enabled,
-            ),
+            modifier
+                .fillMaxWidth()
+                .alpha(if (enabled) 1f else 0.38f)
+                .semantics { role = Role.Button }
+                .pressScale(
+                    enabled = enabled,
+                ),
         shape = XyzShapes.CardSmall,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = cardBorder(),

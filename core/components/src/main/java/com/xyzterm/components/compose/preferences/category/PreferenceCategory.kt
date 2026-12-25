@@ -51,9 +51,12 @@ fun PreferenceCategory(
 ) {
     PreferenceTemplate(
         modifier =
-            modifier.semantics { role = Role.Button }.clickable(enabled = enabled) { onNavigate() }.pressScale(
-                enabled = enabled,
-            ),
+            modifier
+                .semantics { role = Role.Button }
+                .clickable(enabled = enabled) { onNavigate() }
+                .pressScale(
+                    enabled = enabled,
+                ),
         verticalPadding = 14.dp,
         title = {
             Text(
