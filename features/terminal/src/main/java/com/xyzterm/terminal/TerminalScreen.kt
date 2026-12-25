@@ -105,6 +105,7 @@ import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.exec.pendingCommand
 import com.xyzterm.file.child
 import com.xyzterm.file.sandboxDir
+import com.xyzterm.resources.getFilledString
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
