@@ -64,7 +64,9 @@ class SessionService : Service() {
     private val sessionTracker = SessionStateTracker()
     // Serializes the check-then-create window so two deep links cannot spawn one id twice.
     private val sessionCreationMutex = Mutex()
-    val sessionList: SnapshotStateList<String> get() = sessionTracker.sessionList
+    val sessionList: SnapshotStateList<String>
+        get() = sessionTracker.sessionList
+
     var currentSession = mutableStateOf("main")
 
     // Written on Main, read from backup threads (hasActiveWork).
@@ -489,8 +491,7 @@ class SessionService : Service() {
 
     fun isSessionLive(id: SessionId): Boolean = sessions[id]?.isRunning == true
 
-    fun sessionState(id: SessionId): SessionState =
-        sessionTracker.state(id, sessions[id]?.isRunning == true)
+    fun sessionState(id: SessionId): SessionState = sessionTracker.state(id, sessions[id]?.isRunning == true)
 
     fun sessionError(id: SessionId): String? = sessionTracker.error(id)
 

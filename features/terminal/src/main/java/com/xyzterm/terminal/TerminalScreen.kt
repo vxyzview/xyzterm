@@ -205,8 +205,7 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
                         PaletteAction(
                             icon = command.getIcon(),
                             label = command.getLabel(),
-                            shortcut =
-                                KeybindingsManager.getKeyCombinationForCommand(command)?.getDisplayName(),
+                            shortcut = KeybindingsManager.getKeyCombinationForCommand(command)?.getDisplayName(),
                         ) {
                             showPalette = false
                             if (command.isEnabled()) {
@@ -424,118 +423,118 @@ private fun ColumnScope.TerminalView(
     ) {
         AndroidView(
             factory = { context ->
-            val client = TerminalBackEnd()
-            TerminalView(context, null)
-                .apply {
-                    layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
-                    val terminalColors =
-                        if (isDarkMode) {
-                            currentTheme.darkTerminalColors
-                        } else {
-                            currentTheme.lightTerminalColors
-                        }
-                    applyTerminalColors(
-                        surfaceColor = surfaceColor,
-                        onSurfaceColor = onSurfaceColor,
-                        terminalColors = terminalColors,
-                    )
-
-                    terminalView = WeakReference(this)
-                    terminalActivity.handleIntent(terminalActivity.intent)
-                    setTextSize(dpToPx(Settings.terminal_font_size.toFloat(), context))
-                    // Wire up the client immediately, independent of session availability
-                    // below. TerminalView.onCreateInputConnection() reads mClient
-                    // unconditionally as soon as this view is attached/focused, which can
-                    // race ahead of an in-flight session restore on cold start
-                    // (restorePending below) and NPE if setTerminalViewClient() were
-                    // deferred until a session exists.
-                    setTerminalViewClient(client)
-                    terminalActivity.registerForContextMenu(this)
-
-                    // Legacy behavior
-                    val fontFile = sandboxDir().child("etc/font.ttf")
-                    if (fontFile.exists()) {
-                        // A non-font etc/font.ttf (the guest can write it) makes
-                        // createFromFile throw: fall back to the default font.
-                        setTypeface(
-                            FontCache.getTypeface(context, fontFile.absolutePath, false)
-                                ?: runCatching { Typeface.createFromFile(fontFile) }.getOrNull()
-                                ?: FontCache.getTypeface(context, DEFAULT_TERMINAL_FONT_PATH, true),
-                        )
-                    } else {
-                        val fontPath = Settings.terminal_font_path
-                        val font =
-                            if (fontPath.isNotEmpty()) {
-                                FontCache.getTypeface(context, fontPath, Settings.is_terminal_font_asset)
-                                    ?: FontCache.getTypeface(context, DEFAULT_TERMINAL_FONT_PATH, true)
+                val client = TerminalBackEnd()
+                TerminalView(context, null)
+                    .apply {
+                        layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
+                        val terminalColors =
+                            if (isDarkMode) {
+                                currentTheme.darkTerminalColors
                             } else {
-                                FontCache.getTypeface(context, DEFAULT_TERMINAL_FONT_PATH, true)
+                                currentTheme.lightTerminalColors
                             }
+                        applyTerminalColors(
+                            surfaceColor = surfaceColor,
+                            onSurfaceColor = onSurfaceColor,
+                            terminalColors = terminalColors,
+                        )
 
-                        setTypeface(font)
-                    }
+                        terminalView = WeakReference(this)
+                        terminalActivity.handleIntent(terminalActivity.intent)
+                        setTextSize(dpToPx(Settings.terminal_font_size.toFloat(), context))
+                        // Wire up the client immediately, independent of session availability
+                        // below. TerminalView.onCreateInputConnection() reads mClient
+                        // unconditionally as soon as this view is attached/focused, which can
+                        // race ahead of an in-flight session restore on cold start
+                        // (restorePending below) and NPE if setTerminalViewClient() were
+                        // deferred until a session exists.
+                        setTerminalViewClient(client)
+                        terminalActivity.registerForContextMenu(this)
 
-                    addOnLayoutChangeListener { v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-                        val widthChanged = (right - left) != (oldRight - oldLeft)
-                        val heightChanged = (bottom - top) != (oldBottom - oldTop)
-
-                        if (widthChanged || heightChanged) {
-                            val terminalColors =
-                                if (isDarkMode) {
-                                    currentTheme.darkTerminalColors
-                                } else {
-                                    currentTheme.lightTerminalColors
-                                }
-                            terminalView
-                                .get()
-                                ?.applyTerminalColors(
-                                    surfaceColor = surfaceColor,
-                                    onSurfaceColor = onSurfaceColor,
-                                    terminalColors = terminalColors,
-                                )
-                        }
-                    }
-
-                    post {
-                        if (Settings.terminal_keep_screen_on) keepScreenOn = true
-                        isFocusableInTouchMode = true
-                        requestFocus()
-                    }
-                }
-                .also { view ->
-                    // Session creation performs disk I/O (tmp dir cleanup, sandbox
-                    // build, setup scripts) — run it off the main thread and attach
-                    // the finished session to this view when it lands. It can fail
-                    // (missing asset, unwritable tmp dir): log, never crash.
-                    scope.launch {
-                        try {
-                            view.attachOrCreateSession(scope, client, terminalActivity)
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            android.util.Log.e(
-                                "TerminalScreen",
-                                "Failed to create the terminal session",
-                                e,
+                        // Legacy behavior
+                        val fontFile = sandboxDir().child("etc/font.ttf")
+                        if (fontFile.exists()) {
+                            // A non-font etc/font.ttf (the guest can write it) makes
+                            // createFromFile throw: fall back to the default font.
+                            setTypeface(
+                                FontCache.getTypeface(context, fontFile.absolutePath, false)
+                                    ?: runCatching { Typeface.createFromFile(fontFile) }.getOrNull()
+                                    ?: FontCache.getTypeface(context, DEFAULT_TERMINAL_FONT_PATH, true),
                             )
+                        } else {
+                            val fontPath = Settings.terminal_font_path
+                            val font =
+                                if (fontPath.isNotEmpty()) {
+                                    FontCache.getTypeface(context, fontPath, Settings.is_terminal_font_asset)
+                                        ?: FontCache.getTypeface(context, DEFAULT_TERMINAL_FONT_PATH, true)
+                                } else {
+                                    FontCache.getTypeface(context, DEFAULT_TERMINAL_FONT_PATH, true)
+                                }
+
+                            setTypeface(font)
+                        }
+
+                        addOnLayoutChangeListener { v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                            val widthChanged = (right - left) != (oldRight - oldLeft)
+                            val heightChanged = (bottom - top) != (oldBottom - oldTop)
+
+                            if (widthChanged || heightChanged) {
+                                val terminalColors =
+                                    if (isDarkMode) {
+                                        currentTheme.darkTerminalColors
+                                    } else {
+                                        currentTheme.lightTerminalColors
+                                    }
+                                terminalView
+                                    .get()
+                                    ?.applyTerminalColors(
+                                        surfaceColor = surfaceColor,
+                                        onSurfaceColor = onSurfaceColor,
+                                        terminalColors = terminalColors,
+                                    )
+                            }
+                        }
+
+                        post {
+                            if (Settings.terminal_keep_screen_on) keepScreenOn = true
+                            isFocusableInTouchMode = true
+                            requestFocus()
                         }
                     }
-                }
+                    .also { view ->
+                        // Session creation performs disk I/O (tmp dir cleanup, sandbox
+                        // build, setup scripts) — run it off the main thread and attach
+                        // the finished session to this view when it lands. It can fail
+                        // (missing asset, unwritable tmp dir): log, never crash.
+                        scope.launch {
+                            try {
+                                view.attachOrCreateSession(scope, client, terminalActivity)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                android.util.Log.e(
+                                    "TerminalScreen",
+                                    "Failed to create the terminal session",
+                                    e,
+                                )
+                            }
+                        }
+                    }
             },
             modifier = Modifier.fillMaxSize(),
             update = { terminalView ->
-            val terminalColors =
-                if (isDarkMode) {
-                    currentTheme.darkTerminalColors
-                } else {
-                    currentTheme.lightTerminalColors
-                }
+                val terminalColors =
+                    if (isDarkMode) {
+                        currentTheme.darkTerminalColors
+                    } else {
+                        currentTheme.lightTerminalColors
+                    }
 
-            terminalView.applyTerminalColors(
-                surfaceColor = surfaceColor,
-                onSurfaceColor = onSurfaceColor,
-                terminalColors = terminalColors,
-            )
+                terminalView.applyTerminalColors(
+                    surfaceColor = surfaceColor,
+                    onSurfaceColor = onSurfaceColor,
+                    terminalColors = terminalColors,
+                )
             },
         )
         if (isRestoring) {
