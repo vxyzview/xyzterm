@@ -16,6 +16,7 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.application
 import com.xyzterm.utils.dialogRes
+import com.xyzterm.utils.getPackageInfoCompat
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +104,7 @@ object FilePermission {
                     val pm = app.packageManager
 
                     val pkgInfo =
-                        pm.getPackageInfo(
+                        pm.getPackageInfoCompat(
                             app.packageName,
                             PackageManager.GET_PERMISSIONS,
                         )

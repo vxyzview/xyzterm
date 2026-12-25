@@ -30,6 +30,7 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.application
+import com.xyzterm.utils.getPackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
@@ -77,7 +78,7 @@ private fun buildLogs(logLevel: LogLevel): String {
                 .joinToString("\n") { "[${it.level.name.uppercase()}] ${it.message}" }
         }
 
-    val packageInfo = with(application!!) { packageManager.getPackageInfo(packageName, 0) }
+    val packageInfo = with(application!!) { packageManager.getPackageInfoCompat(packageName, 0) }
     val versionName = packageInfo.versionName
     val versionCode = PackageInfoCompat.getLongVersionCode(packageInfo)
 

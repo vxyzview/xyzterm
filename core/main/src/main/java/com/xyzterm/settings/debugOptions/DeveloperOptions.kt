@@ -1,5 +1,3 @@
-@file:Suppress("ktlint:standard:filename")
-
 package com.xyzterm.settings.debugOptions
 
 import androidx.activity.compose.LocalActivity
@@ -37,7 +35,6 @@ private var flipperJob: Job? = null
 /** Owner scope for the debug theme flipper; replaces GlobalScope so it is cancellable. */
 private val flipperScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-@Suppress("ktlint:standard:function-naming")
 @OptIn(DelicateCoroutinesApi::class)
 @Composable
 fun DeveloperOptions(modifier: Modifier = Modifier, navController: NavController) {

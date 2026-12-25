@@ -38,6 +38,7 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
 import com.xyzterm.utils.copyToClipboard
+import com.xyzterm.utils.getPackageInfoCompat
 import com.xyzterm.utils.okHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -53,7 +54,7 @@ fun AboutScreen() {
     val context = LocalContext.current
     val pm = context.packageManager
     val appIcon = remember { pm.getApplicationIcon(context.packageName) }
-    val packageInfo = remember { pm.getPackageInfo(context.packageName, 0) }
+    val packageInfo = remember { pm.getPackageInfoCompat(context.packageName, 0) }
     val versionName = packageInfo.versionName
     val versionCode = PackageInfoCompat.getLongVersionCode(packageInfo)
 

@@ -30,6 +30,7 @@ import com.xyzterm.feature.FeatureRegistry
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.application
+import com.xyzterm.utils.getPackageInfoCompat
 
 @Composable
 fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) {
@@ -86,7 +87,7 @@ fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) 
                     val pm = app.packageManager
 
                     val pkgInfo =
-                        pm.getPackageInfo(
+                        pm.getPackageInfoCompat(
                             app.packageName,
                             PackageManager.GET_PERMISSIONS,
                         )

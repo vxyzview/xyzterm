@@ -1,6 +1,5 @@
 package com.xyzterm.components
 
-import android.annotation.SuppressLint
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -25,7 +24,6 @@ import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.theme.onWarningSurface
 import com.xyzterm.theme.warningSurface
 
-@SuppressLint("RestrictedApi")
 @Composable
 fun InfoBlock(
     modifier: Modifier = Modifier,

@@ -111,9 +111,6 @@ public class StretchEdgeEffect extends EdgeEffectCompat {
 
     private static final float SCROLL_DIST_AFFECTED_BY_EXP_STRETCH = 0.33f;
 
-    @SuppressWarnings("UnusedDeclaration")
-    private static final String TAG = "EdgeEffect";
-
     private float mDistance;
     private float mVelocity; // only for stretch animations
 

@@ -33,8 +33,7 @@ import kotlinx.coroutines.launch
 private val EdgeSwipeWidth = 24.dp
 
 @Composable
-@Suppress("NOTHING_TO_INLINE")
-inline fun getDrawerWidth(): Dp {
+fun getDrawerWidth(): Dp {
     val density = LocalDensity.current
     val widthPx = LocalWindowInfo.current.containerSize.width
     val width = with(density) { (widthPx * 0.83f).toDp() }

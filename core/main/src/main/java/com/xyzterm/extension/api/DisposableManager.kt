@@ -10,9 +10,8 @@ class DisposableManager {
 
     private val registry = mutableMapOf<Registerable, MutableList<Disposer<*>>>()
 
-    @Suppress("UNCHECKED_CAST")
     fun <T : Registerable> register(registerable: T, disposer: Disposer<T>) {
-        registry.getOrPut(registerable) { mutableListOf() }.add(disposer as Disposer<*>)
+        registry.getOrPut(registerable) { mutableListOf() }.add(disposer)
     }
 
     fun unregister(registerable: Registerable) {

@@ -14,6 +14,8 @@ import com.xyzterm.settings.Settings
 import com.xyzterm.utils.GithubReleasesApi
 import com.xyzterm.utils.application
 import com.xyzterm.utils.dialogRes
+import com.xyzterm.utils.getPackageArchiveInfoCompat
+import com.xyzterm.utils.getPackageInfoCompat
 import com.xyzterm.utils.initiatingPackageNameCompat
 import com.xyzterm.utils.okHttpClient
 import com.xyzterm.utils.toast
@@ -66,7 +68,7 @@ object UpdateManager {
     }
 
     private fun installedVersionName(): String? = runCatching {
-        application!!.packageManager.getPackageInfo(application!!.packageName, 0).versionName
+        application!!.packageManager.getPackageInfoCompat(application!!.packageName, 0).versionName
     }
         .getOrNull()
 
@@ -171,10 +173,16 @@ object UpdateManager {
         val app = application ?: return false
         val pm = app.packageManager
         val installed =
-            runCatching { pm.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES) }.getOrNull()
+            runCatching {
+                pm.getPackageInfoCompat(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            }
+                .getOrNull()
                 ?: return false
         val archive =
-            runCatching { pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES) }.getOrNull()
+            runCatching {
+                pm.getPackageArchiveInfoCompat(apkPath, PackageManager.GET_SIGNING_CERTIFICATES)
+            }
+                .getOrNull()
                 ?: return false
         val a = installed.signingInfo?.apkContentsSigners ?: return false
         val b = archive.signingInfo?.apkContentsSigners ?: return false
@@ -204,7 +212,8 @@ object UpdateManager {
             }
 
             val lastVersionCode = Settings.last_version_code
-            val currentVersionCode = PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0))
+            val currentVersionCode =
+                PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfoCompat(packageName, 0))
 
             // 1.0 shipped a per-ABI versioning scheme; only arm64 remains.
             // The old pre-1.0 migration ladder is intentionally removed: running

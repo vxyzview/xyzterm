@@ -41,7 +41,6 @@ import com.xyzterm.components.compose.utils.addIf
 import com.xyzterm.components.compose.utils.cardBorder
 
 /** A template used to create most preference-related components in the Preference UI. */
-@Suppress("ktlint:compose:modifier-not-used-at-root")
 @Composable
 fun PreferenceTemplate(
     title: @Composable () -> Unit,

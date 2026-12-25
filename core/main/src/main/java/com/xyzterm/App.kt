@@ -23,6 +23,7 @@ import com.xyzterm.utils.DEFAULT_APP_FONT_PATH
 import com.xyzterm.utils.DEFAULT_TERMINAL_FONT_PATH
 import com.xyzterm.utils.FontCache
 import com.xyzterm.utils.application
+import com.xyzterm.utils.getPackageInfoCompat
 import com.xyzterm.utils.getTempDir
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -35,7 +36,7 @@ open class App : Application() {
     companion object {
         val versionCode: Long by lazy {
             val app = application ?: throw IllegalStateException("Application is not initialized yet")
-            PackageInfoCompat.getLongVersionCode(app.packageManager.getPackageInfo(app.packageName, 0))
+            PackageInfoCompat.getLongVersionCode(app.packageManager.getPackageInfoCompat(app.packageName, 0))
         }
     }
 

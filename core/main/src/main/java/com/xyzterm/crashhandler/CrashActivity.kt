@@ -36,6 +36,7 @@ import com.xyzterm.BuildConfig
 import com.xyzterm.crashhandler.CrashHandler.logErrorOrExit
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
+import com.xyzterm.utils.getPackageInfoCompat
 import com.xyzterm.theme.XyzTheme
 import com.xyzterm.utils.AppDialogHost
 import com.xyzterm.utils.SourceCodeProvider
@@ -59,7 +60,7 @@ class CrashActivity : ComponentActivity() {
             val signatures =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     packageManager
-                        .getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+                        .getPackageInfoCompat(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
                         .signingInfo
                         ?.apkContentsSigners
                 } else {
@@ -248,7 +249,7 @@ class CrashActivity : ComponentActivity() {
     }
 
     private fun buildCrashReport(): String {
-        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        val packageInfo = packageManager.getPackageInfoCompat(packageName, 0)
         val versionName = packageInfo.versionName
         val versionCode = PackageInfoCompat.getLongVersionCode(packageInfo)
 
