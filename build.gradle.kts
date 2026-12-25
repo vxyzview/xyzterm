@@ -42,7 +42,7 @@ val ktfmtConfiguration =
         isCanBeResolved = true
     }
 
-dependencies { ktfmt("org.jetbrains.kotlinx:ktfmt:0.65.1") }
+dependencies { add("ktfmt", "org.jetbrains.kotlinx:ktfmt:0.65.1") }
 
 tasks.register<JavaExec>("ktfmtFormat") {
     group = "formatting"
