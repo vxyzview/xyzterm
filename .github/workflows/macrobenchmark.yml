@@ -93,23 +93,34 @@ jobs:
           if not files:
               print("No benchmarkData.json was captured.")
               raise SystemExit(0)
-          lines = ["| Benchmark | Metric | Median | Min | Max |", "| --- | --- | ---: | ---: | ---: |"]
+          lines = ["| Benchmark | Metric | Summary |", "| --- | --- | --- |"]
+          def fmt(value):
+              return f"{value:.2f}" if isinstance(value, float) else str(value)
           for path in files:
               data = json.load(open(path, encoding="utf-8"))
-              tests = data if isinstance(data, list) else [data]
+              tests = data.get("benchmarks", []) if isinstance(data, dict) else data
+              if isinstance(tests, dict):
+                  tests = [tests]
               for test in tests:
-                  name = test.get("methodName") or test.get("name") or "benchmark"
+                  name = test.get("name") or test.get("methodName") or "benchmark"
                   metrics = test.get("metrics") or {}
-                  def walk(metric, prefix=""):
-                      if not isinstance(metric, dict):
-                          return
-                      if "median" in metric:
-                          lines.append(f"| {name} | {prefix} | {metric.get('median')} | {metric.get('minimum')} | {metric.get('maximum')} |")
-                          return
-                      for key, value in metric.items():
-                          walk(value, key if not prefix else f"{prefix}/{key}")
                   for metric_name, metric in metrics.items():
-                      walk(metric, metric_name)
+                      if isinstance(metric, dict):
+                          summary = " ".join(
+                              f"{key}={fmt(metric[key])}"
+                              for key in ("median", "minimum", "maximum")
+                              if key in metric
+                          )
+                          lines.append(f"| {name} | {metric_name} | {summary} |")
+                  sampled = test.get("sampledMetrics") or {}
+                  for metric_name, metric in sampled.items():
+                      if isinstance(metric, dict):
+                          summary = " ".join(
+                              f"{key}={fmt(metric[key])}"
+                              for key in ("P50", "P90", "P95", "P99")
+                              if key in metric
+                          )
+                          lines.append(f"| {name} | {metric_name} | {summary} |")
           text = "\n".join(lines)
           print(text)
           open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8").write(text + "\n")
@@ -123,6 +134,6 @@ jobs:
           path: |
             macrobenchmark/build/outputs/androidTest-results/connected
             macrobenchmark/build/outputs/androidTest-results/benchmarkData
-            macrobenchmark/build/outputs/connected_android_test_additional_output
+            macrobenchmark/build/outputs/connected_android_test_additional_output/**/*benchmarkData.json
             macrobenchmark/build/reports/androidTests/connected
           if-no-files-found: ignore

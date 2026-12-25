@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.PictureDrawable
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -97,15 +96,9 @@ fun Context.openUrl(url: String) {
     } catch (e: Exception) {}
 }
 
-@Suppress("DEPRECATION")
 fun origin(): String {
-    return application!!.run {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return@run packageManager.getInstallSourceInfo(packageName).installingPackageName.toString()
-        } else {
-            return@run packageManager.getInstallerPackageName(packageName).toString()
-        }
-    }
+    return application!!
+        .run { packageManager.installerPackageNameCompat(packageName).toString() }
 }
 
 fun copyToClipboard(label: String, text: String, showToast: Boolean = true) {

@@ -14,6 +14,7 @@ import com.xyzterm.settings.Settings
 import com.xyzterm.utils.GithubReleasesApi
 import com.xyzterm.utils.application
 import com.xyzterm.utils.dialogRes
+import com.xyzterm.utils.initiatingPackageNameCompat
 import com.xyzterm.utils.okHttpClient
 import com.xyzterm.utils.toast
 import java.io.File
@@ -74,15 +75,9 @@ object UpdateManager {
      * themselves; an in-app updater would violate F-Droid policy and bypass the client's signature pinning. Browser /
      * package-installer sideloads are not stores and must keep the self-update prompt.
      */
-    @Suppress("DEPRECATION")
     private fun installedFromStore(): Boolean = runCatching {
         val pm = application!!.packageManager
-        val installer =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                pm.getInstallSourceInfo(application!!.packageName).initiatingPackageName
-            } else {
-                pm.getInstallerPackageName(application!!.packageName)
-            }
+        val installer = pm.initiatingPackageNameCompat(application!!.packageName)
         installer in STORE_INSTALLERS
     }
         .getOrDefault(false)
@@ -171,17 +166,17 @@ object UpdateManager {
     }
 
     /** True when the release APK is signed with the same key as the installed app. */
-    @Suppress("DEPRECATION")
     private fun signatureMatches(apkPath: String): Boolean {
         val app = application ?: return false
         val pm = app.packageManager
         val installed =
-            runCatching { pm.getPackageInfo(app.packageName, PackageManager.GET_SIGNATURES) }.getOrNull()
+            runCatching { pm.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES) }.getOrNull()
                 ?: return false
         val archive =
-            runCatching { pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES) }.getOrNull() ?: return false
-        val a = installed.signatures ?: return false
-        val b = archive.signatures ?: return false
+            runCatching { pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES) }.getOrNull()
+                ?: return false
+        val a = installed.signingInfo?.apkContentsSigners ?: return false
+        val b = archive.signingInfo?.apkContentsSigners ?: return false
         return a.isNotEmpty() && b.isNotEmpty() && a.contentEquals(b)
     }
 
@@ -199,7 +194,6 @@ object UpdateManager {
             // --rcfile init and no first-time setup).
         }
 
-    @Suppress("DEPRECATION") // migration code intentionally uses deprecated legacy APIs
     fun inspect() =
         with(application!!) {
             // Downloaded update APKs are only needed until the installer consumes

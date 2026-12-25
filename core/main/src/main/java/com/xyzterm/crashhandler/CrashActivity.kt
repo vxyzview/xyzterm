@@ -57,17 +57,10 @@ class CrashActivity : ComponentActivity() {
     companion object {
         fun Context.isModified(): Boolean {
             val signatures =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    packageManager
-                        .getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
-                        .signingInfo
-                        ?.apkContentsSigners
-                } else {
-                    @Suppress("DEPRECATION")
-                    packageManager
-                        .getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNATURES)
-                        .signatures
-                }
+                packageManager
+                    .getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+                    .signingInfo
+                    ?.apkContentsSigners
 
             if (signatures == null) {
                 return true

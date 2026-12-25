@@ -3,13 +3,11 @@ package com.xyzterm.commands
 import android.view.KeyEvent
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
-import com.xyzterm.settings.Preference
 import com.xyzterm.settings.keybinds.KeyUtils
 import com.xyzterm.utils.application
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -47,7 +45,6 @@ data class KeyCombination(
 }
 
 object KeybindingsManager {
-    @Deprecated("This is now saved as a file.") private const val KEY_KEYBINDINGS = "keybindings"
     private val keybindingsFile = application!!.filesDir.resolve("keybindings.json")
 
     private val json = Json {
@@ -70,27 +67,6 @@ object KeybindingsManager {
 
     fun invalidate() {
         _keybindMap = null
-    }
-
-    @Deprecated("This is temporary migration code.")
-    @Suppress("DEPRECATION") // uses deprecated legacy keybindings storage on purpose
-    fun migrate() {
-        try {
-            val old = Preference.getString(KEY_KEYBINDINGS, "")
-            if (old.isEmpty()) return
-
-            val oldActions =
-                json.decodeFromString(
-                    ListSerializer(KeyAction.serializer()),
-                    old,
-                )
-
-            val migrated = oldActions.associate { it.commandId to it.keyCombination }
-
-            keybindingsFile.writeText(json.encodeToString(serializer, migrated))
-
-            Preference.removeKey(KEY_KEYBINDINGS)
-        } catch (e: Exception) {}
     }
 
     fun saveKeybindings() {
@@ -168,10 +144,3 @@ object KeybindingsManager {
         return CommandProvider.commandList.firstOrNull { it.id == commandId }
     }
 }
-
-@Deprecated("Only used for migration from the old keybindings format.")
-@Serializable
-private data class KeyAction(
-    val commandId: String,
-    val keyCombination: KeyCombination,
-)
