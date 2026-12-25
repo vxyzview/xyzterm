@@ -4,6 +4,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldDecorator
@@ -125,15 +126,25 @@ fun StyledTextField(
         readOnly = readOnly,
         textStyle = mergedTextStyle,
         keyboardOptions = keyboardOptions,
-        onKeyboardAction = {
-            when (keyboardOptions.imeAction) {
-                ImeAction.Done -> keyboardActions.onDone?.invoke()
-                ImeAction.Go -> keyboardActions.onGo?.invoke()
-                ImeAction.Next -> keyboardActions.onNext?.invoke()
-                ImeAction.Previous -> keyboardActions.onPrevious?.invoke()
-                ImeAction.Search -> keyboardActions.onSearch?.invoke()
-                ImeAction.Send -> keyboardActions.onSend?.invoke()
-                else -> keyboardActions.onDone?.invoke()
+        onKeyboardAction = { performDefaultAction ->
+            val custom =
+                when (keyboardOptions.imeAction) {
+                    ImeAction.Done -> keyboardActions.onDone
+                    ImeAction.Go -> keyboardActions.onGo
+                    ImeAction.Next -> keyboardActions.onNext
+                    ImeAction.Previous -> keyboardActions.onPrevious
+                    ImeAction.Search -> keyboardActions.onSearch
+                    ImeAction.Send -> keyboardActions.onSend
+                    else -> null
+                }
+            if (custom != null) {
+                val scope =
+                    object : KeyboardActionScope {
+                        override fun defaultKeyboardAction(imeAction: ImeAction) = performDefaultAction()
+                    }
+                custom.invoke(scope)
+            } else {
+                performDefaultAction()
             }
         },
         lineLimits = lineLimits,
