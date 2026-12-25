@@ -118,11 +118,15 @@ import com.xyzterm.utils.DEFAULT_TERMINAL_FONT_PATH
 import com.xyzterm.utils.FontCache
 import com.xyzterm.utils.dpToPx
 import com.xyzterm.utils.isDarkTheme
+import com.xyzterm.utils.toast
 import java.lang.ref.WeakReference
 import java.util.Properties
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 var terminalView = WeakReference<TerminalView?>(null)
 var virtualKeysView = WeakReference<VirtualKeysView?>(null)
@@ -1016,7 +1020,17 @@ suspend fun Terminal.changeSession(sessionId: String) {
     val binder = sessionBinder?.get() ?: return
 
     val client = TerminalBackEnd()
-    val session = binder.getSession(sessionId) ?: binder.createSession(sessionId, client, this).session
+    val session =
+        try {
+            binder.getSession(sessionId) ?: binder.createSession(sessionId, client, this).session
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main.immediate) {
+                toast(strings.setup_failed.getFilledString(e.message))
+            }
+            return
+        }
 
     session.updateTerminalSessionClient(client)
     terminalView.attachSession(session)

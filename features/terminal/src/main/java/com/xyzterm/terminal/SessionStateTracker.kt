@@ -65,6 +65,8 @@ internal class SessionStateTracker {
 
     fun error(id: String): String? = failed[id]
 
+    fun hasStarting(): Boolean = starting.isNotEmpty()
+
     fun rename(oldId: String, newId: String) {
         val index = sessionList.indexOf(oldId)
         if (index != -1) {

@@ -292,6 +292,7 @@
     <string name="session_starting">正在启动…</string>
     <string name="session_failed">启动失败</string>
     <string name="session_restoring">正在恢复会话…</string>
+    <string name="sessions_closing">正在关闭会话以进行备份，请稍后重试。</string>
     <string name="close_saved_sessions">关闭已保存的会话</string>
     <string name="close_saved_sessions_confirm">要移除所有未运行的已保存会话吗？</string>
     <string name="name_invalid_err">仅可使用字母、数字、点、短横线或下划线</string>

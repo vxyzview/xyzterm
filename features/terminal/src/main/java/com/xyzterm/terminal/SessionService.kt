@@ -145,15 +145,28 @@ class SessionService : Service() {
                 sessionTracker.markStarting(id)
             }
             try {
+                if (closingForBackup) {
+                    throw IllegalStateException(strings.sessions_closing.getString())
+                }
                 val info =
                     MkSession.createSession(activity, client, id, resumeCwd).let {
                         val (session, pwd) = it
-                        withContext(Dispatchers.Main.immediate) {
-                            sessions[id] = session
-                            sessionWorkDirs[id] = pwd
-                            sessionTracker.markLive(id)
-                            saveSession(id, pwd)
-                            updateNotification()
+                        val published =
+                            withContext(Dispatchers.Main.immediate) {
+                                if (closingForBackup) {
+                                    session.finishIfRunning()
+                                    false
+                                } else {
+                                    sessions[id] = session
+                                    sessionWorkDirs[id] = pwd
+                                    sessionTracker.markLive(id)
+                                    saveSession(id, pwd)
+                                    updateNotification()
+                                    true
+                                }
+                            }
+                        if (!published) {
+                            throw IllegalStateException(strings.sessions_closing.getString())
                         }
                         SessionInfo(id, pwd, session)
                     }
@@ -381,7 +394,7 @@ class SessionService : Service() {
     private val notificationManager by lazy { getSystemService(NotificationManager::class.java) }
 
     /** True while shells are running or being restored - backups and restores must wait. */
-    fun hasActiveWork(): Boolean = restorePending || sessions.values.any { it.isRunning }
+    fun hasActiveWork(): Boolean = restorePending || sessionTracker.hasStarting() || sessions.values.any { it.isRunning }
 
     /** Runs [callback] once the in-flight session restore has published, or immediately. */
     fun onRestored(callback: () -> Unit) {

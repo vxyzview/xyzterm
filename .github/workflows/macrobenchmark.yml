@@ -77,21 +77,21 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            set +e
             ./gradlew :macrobenchmark:connectedBenchmarkReleaseAndroidTest --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
-            status=$?
-            mkdir -p macrobenchmark/build/outputs/androidTest-results/benchmarkData
-            adb pull /sdcard/Android/media/com.xyzterm.app.macrobenchmark/additional_test_output/com.xyzterm.app.macrobenchmark-benchmarkData.json macrobenchmark/build/outputs/androidTest-results/benchmarkData/ || true
-            exit $status
 
       - name: Summarize benchmark results
         if: always()
         run: |
           python3 - <<'PY'
           import glob, json, os
-          files = glob.glob("macrobenchmark/build/outputs/androidTest-results/benchmarkData/**/*benchmarkData.json", recursive=True)
+          files = []
+          for pattern in (
+              "macrobenchmark/build/outputs/connected_android_test_additional_output/**/*benchmarkData.json",
+              "macrobenchmark/build/outputs/androidTest-results/benchmarkData/**/*benchmarkData.json",
+          ):
+              files.extend(glob.glob(pattern, recursive=True))
           if not files:
-              print("No benchmarkData.json was pulled from the emulator.")
+              print("No benchmarkData.json was captured.")
               raise SystemExit(0)
           lines = ["| Benchmark | Metric | Median | Min | Max |", "| --- | --- | ---: | ---: | ---: |"]
           for path in files:
@@ -123,5 +123,6 @@ jobs:
           path: |
             macrobenchmark/build/outputs/androidTest-results/connected
             macrobenchmark/build/outputs/androidTest-results/benchmarkData
+            macrobenchmark/build/outputs/connected_android_test_additional_output
             macrobenchmark/build/reports/androidTests/connected
           if-no-files-found: ignore

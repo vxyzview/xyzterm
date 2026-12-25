@@ -144,7 +144,6 @@ fun TerminalBackupsScreen() {
 
                     try {
                         val ok = TerminalBackup.create(targetFile)
-                        if (ok) TerminalBackup.recordManualBackupSuccess()
                         val toCopy =
                             if (!ok) {
                                 null
@@ -169,6 +168,7 @@ fun TerminalBackupsScreen() {
                                     .onFailure { it.printStackTrace() }
                                     .isSuccess
                         }
+                        if (copied) TerminalBackup.recordManualBackupSuccess()
 
                         withContext(Dispatchers.Main + NonCancellable) {
                             try {

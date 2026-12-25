@@ -93,6 +93,7 @@
     <string name="session_starting">Starting…</string>
     <string name="session_failed">Failed to start</string>
     <string name="session_restoring">Restoring session…</string>
+    <string name="sessions_closing">Sessions are being closed for a backup. Try again.</string>
     <string name="close_saved_sessions">Close saved sessions</string>
     <string name="close_saved_sessions_confirm">Remove all saved sessions that are not running?</string>
     <string name="name_empty_err">Name cannot be empty</string>
