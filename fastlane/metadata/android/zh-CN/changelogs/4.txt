@@ -1,0 +1,6 @@
+xyzterm 1.1.1
+
+- 修复 Android 13 上使用 Expressive XML 主题创建平台按钮时的崩溃
+- 缩小自适应应用图标，使其保持在启动器安全区内
+- Material 3 Expressive 引导流程与全局富表现力样式
+- README 顶部与底部静态横幅

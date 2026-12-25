@@ -8,6 +8,27 @@ The version lineage starts at 1.0.0 for this fresh release. Pre-1.0.0 builds
 used repeated versionCodes, so uninstall those before installing. Updates from
 1.0.0 onward install in place.
 
+## [1.1.1] - 2026-12-26
+
+Hotfix for the 1.1.0 platform theme change.
+
+### Fixed
+
+- Reverted the Android XML theme parent from `Theme.Material3Expressive.*` to
+  `Theme.Material3.*`.
+  On Android 13, creating the platform `Button` views used by the extra-keys row
+  could fail with `Failed to resolve attribute` under the Expressive XML theme.
+  The Compose UI still uses `MaterialExpressiveTheme`, `MotionScheme.expressive()`,
+  expressive shapes and emphasized typography.
+- Reduced the adaptive launcher glyph to stay inside the icon safe zone.
+- Kept the supplied top and bottom README banners as static WebP images.
+
+### Verified
+
+- Android lint: no errors or warnings.
+- JVM unit tests: 166 tests, 0 failures.
+- Compose screenshot/UI tests: 21 tests, 0 failures.
+
 ## [1.1.0] - 2026-12-26
 
 Completes the five-screen onboarding flow and carries the same Material 3
@@ -135,3 +156,4 @@ shell on Android with no root, no unlock and no telemetry.
 
 [1.0.0]: https://github.com/vxyzview/xyzterm/releases/tag/v1.0.0
 [1.1.0]: https://github.com/vxyzview/xyzterm/releases/tag/v1.1.0
+[1.1.1]: https://github.com/vxyzview/xyzterm/releases/tag/v1.1.1

@@ -157,6 +157,10 @@ jobs:
           - **Terminal health** diagnostics with Copy report and Retry.
           - **Measured Baseline Profile** generated on an emulator, a pinned Debian snapshot, and zero-warning lint/screenshot CI.
 
+          ### Fixes
+          - Kept the platform XML theme on `Theme.Material3.Light/Dark.NoActionBar` while the Compose UI uses `MaterialExpressiveTheme`. This fixes a missing-attribute crash when the extra-keys row created platform buttons on Android 13.
+          - Reduced the adaptive launcher glyph so it stays inside the icon safe zone.
+
           ### Requirements and install
           - Android 10+ (`minSdk 29`), `arm64-v8a` only (tawcroot has no 32-bit ARM engine).
           - Install `xyzterm-__VERSION__-arm64.apk`. The Debian rootfs is bundled and staged locally on first launch; there is no download.

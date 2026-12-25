@@ -1,0 +1,6 @@
+xyzterm 1.1.1
+
+- Fixed a crash on Android 13 when platform buttons were created under the Expressive XML theme
+- Smaller adaptive app icon that stays inside the launcher safe zone
+- Material 3 Expressive onboarding and app-wide expressive styling
+- Static README top/bottom banners
