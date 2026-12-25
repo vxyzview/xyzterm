@@ -27,3 +27,8 @@ include(":macrobenchmark")
 include(":features:terminal")
 
 include(":features:terminal:tawcroot")
+
+// Opt-in so normal Android builds and unit tests do not pull in Robolectric.
+if (providers.gradleProperty("xyzterm.screenshotTests").orNull == "true") {
+    include(":screenshot-tests")
+}

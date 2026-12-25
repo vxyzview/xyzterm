@@ -5,7 +5,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ktfmt)
-    alias(libs.plugins.roborazzi)
 }
 
 val isGitRepo = generateSequence(rootProject.projectDir) { it.parentFile }.any { File(it, ".git").exists() }
@@ -95,11 +94,6 @@ android {
     }
     kotlin { jvmToolchain(25) }
 
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-        }
-    }
 }
 
 val runPrecompileScript =
@@ -146,13 +140,6 @@ dependencies {
     implementation(project(":core:components"))
 
     testImplementation(libs.junit)
-    testImplementation(platform(libs.androidx.compose.bom))
-    testImplementation(libs.androidx.compose.ui.test.junit4)
-    testImplementation(libs.androidx.test.junit)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.roborazzi)
-    testImplementation(libs.roborazzi.compose)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
 abstract class GenerateSupportedLocales : DefaultTask() {

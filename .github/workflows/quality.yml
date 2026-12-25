@@ -92,18 +92,18 @@ jobs:
 
       - name: Record golden screenshots
         if: ${{ inputs.record_screenshots }}
-        run: ./gradlew :core:main:recordRoborazziDebug --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+        run: ./gradlew :screenshot-tests:recordRoborazziDebug --no-daemon --warning-mode all -Pxyzterm.screenshotTests=true -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
 
       - name: Verify screenshots
         if: ${{ !inputs.record_screenshots }}
-        run: ./gradlew :core:main:verifyRoborazziDebug --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+        run: ./gradlew :screenshot-tests:verifyRoborazziDebug --no-daemon --warning-mode all -Pxyzterm.screenshotTests=true -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
 
       - name: Upload golden screenshots
         if: ${{ inputs.record_screenshots }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: roborazzi-goldens
-          path: core/main/src/test/screenshots
+          path: screenshot-tests/src/test/screenshots
           if-no-files-found: error
 
       - name: Upload screenshot diff
@@ -112,6 +112,6 @@ jobs:
         with:
           name: roborazzi-results
           path: |
-            core/main/build/outputs/roborazzi
-            core/main/build/test-results/testDebugUnitTest
+            screenshot-tests/build/outputs/roborazzi
+            screenshot-tests/build/test-results/testDebugUnitTest
           if-no-files-found: ignore
