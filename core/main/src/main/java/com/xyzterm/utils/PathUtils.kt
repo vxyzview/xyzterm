@@ -17,8 +17,7 @@ object PathUtils {
             primaryStorageRootLegacy()
         }
 
-    @Suppress("DEPRECATION")
-    private fun primaryStorageRootLegacy(): File = Environment.getExternalStorageDirectory()
+    @Suppress("DEPRECATION") private fun primaryStorageRootLegacy(): File = Environment.getExternalStorageDirectory()
 
     fun Uri.toPath(): String {
         // internalConvertUriToPath already returns filesystem paths. Do not
