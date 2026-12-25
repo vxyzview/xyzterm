@@ -1,14 +1,14 @@
 package com.xyzterm.ui
 
 import android.app.Application
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.xyzterm.activities.settings.DisclaimerScreen
@@ -53,9 +53,7 @@ class OnboardingInteractionTest {
             DisclaimerScreen(onAccept = { accepted = true }, onDecline = {})
         }
         composeRule.onNodeWithText("I accept").assertIsNotEnabled()
-        composeRule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
-            scrollBy(0f, 100_000f)
-        }
+        composeRule.onNode(hasScrollAction()).performTouchInput { swipeUp() }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("I accept").assertIsEnabled()
         composeRule.onNodeWithText("I accept").performClick()
