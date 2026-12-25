@@ -3,6 +3,7 @@
 package com.xyzterm.terminal
 
 import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -151,7 +152,11 @@ private fun PermissionStep(
                 storageGranted = FilePermission.hasStorageAccess(activity)
             }
         },
-        onNotificationsClick = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+        onNotificationsClick = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
         onContinue = onContinue,
     )
 }
