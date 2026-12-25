@@ -4,6 +4,10 @@ name: Quality
 # Dispatch with record_screenshots=true to regenerate the golden images.
 
 on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
   workflow_dispatch:
     inputs:
       record_screenshots:
