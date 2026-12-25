@@ -656,7 +656,7 @@ SPLandroidx/collection/MutableScatterMap;->set(Ljava/lang/Object;Ljava/lang/Obje
 Landroidx/collection/MutableScatterSet;
 SPLandroidx/collection/MutableScatterSet;-><init>(I)V
 SPLandroidx/collection/MutableScatterSet;-><init>(IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-SPLandroidx/collection/MutableScatterSet;->add(Ljava/lang/Object;)Z
+HSPLandroidx/collection/MutableScatterSet;->add(Ljava/lang/Object;)Z
 SPLandroidx/collection/MutableScatterSet;->addAll(Landroidx/collection/ScatterSet;)Z
 SPLandroidx/collection/MutableScatterSet;->adjustStorage$collection()V
 SPLandroidx/collection/MutableScatterSet;->asMutableSet()Ljava/util/Set;
@@ -1182,6 +1182,7 @@ SPLandroidx/compose/animation/core/Animation;->isFinishedFromNanos(J)Z
 Landroidx/compose/animation/core/AnimationScope;
 SPLandroidx/compose/animation/core/AnimationScope;-><clinit>()V
 SPLandroidx/compose/animation/core/AnimationScope;-><init>(Ljava/lang/Object;Landroidx/compose/animation/core/TwoWayConverter;Landroidx/compose/animation/core/AnimationVector;JLjava/lang/Object;JZLkotlin/jvm/functions/Function0;)V
+SPLandroidx/compose/animation/core/AnimationScope;->cancelAnimation()V
 SPLandroidx/compose/animation/core/AnimationScope;->getFinishedTimeNanos()J
 SPLandroidx/compose/animation/core/AnimationScope;->getLastFrameTimeNanos()J
 SPLandroidx/compose/animation/core/AnimationScope;->getStartTimeNanos()J
@@ -1577,6 +1578,7 @@ HSPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->applyToScrol
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->displacement-F1C5BW0$androidx_compose_foundation_foundation()J
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->getNode()Landroidx/compose/ui/node/DelegatableNode;
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->getRedrawSignal$androidx_compose_foundation_foundation()Landroidx/compose/runtime/MutableState;
+SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->invalidateOverscroll$androidx_compose_foundation_foundation()V
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->isInProgress()Z
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->pullTop-k-4lQ0M(J)F
 SPLandroidx/compose/foundation/AndroidEdgeEffectOverscrollEffect;->releaseOppositeOverscroll-k-4lQ0M(J)Z
@@ -5415,7 +5417,7 @@ Landroidx/compose/runtime/snapshots/ListUtilsKt;
 Landroidx/compose/runtime/snapshots/MutableSnapshot;
 SPLandroidx/compose/runtime/snapshots/MutableSnapshot;-><clinit>()V
 SPLandroidx/compose/runtime/snapshots/MutableSnapshot;-><init>(JLandroidx/compose/runtime/snapshots/SnapshotIdSet;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
-SPLandroidx/compose/runtime/snapshots/MutableSnapshot;->advance$androidx_compose_runtime_runtime()V
+HSPLandroidx/compose/runtime/snapshots/MutableSnapshot;->advance$androidx_compose_runtime_runtime()V
 HSPLandroidx/compose/runtime/snapshots/MutableSnapshot;->apply()Landroidx/compose/runtime/snapshots/SnapshotApplyResult;
 SPLandroidx/compose/runtime/snapshots/MutableSnapshot;->closeLocked$androidx_compose_runtime_runtime()V
 SPLandroidx/compose/runtime/snapshots/MutableSnapshot;->dispose()V
@@ -13729,7 +13731,7 @@ SPLkotlin/coroutines/intrinsics/CoroutineSingletons;-><init>(Ljava/lang/String;I
 Lkotlin/coroutines/intrinsics/IntrinsicsKt;
 Lkotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsJvmKt;
 SPLkotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsJvmKt;->createCoroutineUnintercepted(Lkotlin/jvm/functions/Function2;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
-SPLkotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsJvmKt;->intercepted(Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
+HSPLkotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsJvmKt;->intercepted(Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
 Lkotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsKt;
 SPLkotlin/coroutines/intrinsics/IntrinsicsKt__IntrinsicsKt;->getCOROUTINE_SUSPENDED()Ljava/lang/Object;
 Lkotlin/coroutines/jvm/internal/BaseContinuationImpl;
@@ -14087,7 +14089,7 @@ SPLkotlinx/coroutines/CancellableContinuationImpl;->invokeOnCancellation(Lkotlin
 SPLkotlinx/coroutines/CancellableContinuationImpl;->invokeOnCancellationImpl(Ljava/lang/Object;)V
 SPLkotlinx/coroutines/CancellableContinuationImpl;->invokeOnCancellationInternal$kotlinx_coroutines_core(Lkotlinx/coroutines/CancelHandler;)V
 SPLkotlinx/coroutines/CancellableContinuationImpl;->isCompleted()Z
-SPLkotlinx/coroutines/CancellableContinuationImpl;->isReusable()Z
+HSPLkotlinx/coroutines/CancellableContinuationImpl;->isReusable()Z
 SPLkotlinx/coroutines/CancellableContinuationImpl;->parentCancelled$kotlinx_coroutines_core(Ljava/lang/Throwable;)V
 SPLkotlinx/coroutines/CancellableContinuationImpl;->releaseClaimedReusableContinuation$kotlinx_coroutines_core()V
 SPLkotlinx/coroutines/CancellableContinuationImpl;->resetStateReusable()Z
@@ -14333,7 +14335,7 @@ SPLkotlinx/coroutines/JobSupport;->get_parentHandle$volatile$FU()Ljava/util/conc
 SPLkotlinx/coroutines/JobSupport;->get_state$volatile$FU()Ljava/util/concurrent/atomic/AtomicReferenceFieldUpdater;
 SPLkotlinx/coroutines/JobSupport;->initParentJob(Lkotlinx/coroutines/Job;)V
 SPLkotlinx/coroutines/JobSupport;->invokeOnCompletion(Lkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/DisposableHandle;
-SPLkotlinx/coroutines/JobSupport;->invokeOnCompletionInternal$kotlinx_coroutines_core(ZLkotlinx/coroutines/JobNode;)Lkotlinx/coroutines/DisposableHandle;
+HSPLkotlinx/coroutines/JobSupport;->invokeOnCompletionInternal$kotlinx_coroutines_core(ZLkotlinx/coroutines/JobNode;)Lkotlinx/coroutines/DisposableHandle;
 SPLkotlinx/coroutines/JobSupport;->isActive()Z
 SPLkotlinx/coroutines/JobSupport;->isCompleted()Z
 SPLkotlinx/coroutines/JobSupport;->isScopedCoroutine()Z
@@ -14387,7 +14389,6 @@ SPLkotlinx/coroutines/JobSupportKt;->access$getEMPTY_ACTIVE$p()Lkotlinx/coroutin
 SPLkotlinx/coroutines/JobSupportKt;->access$getSEALED$p()Lkotlinx/coroutines/internal/Symbol;
 SPLkotlinx/coroutines/JobSupportKt;->access$getTOO_LATE_TO_CANCEL$p()Lkotlinx/coroutines/internal/Symbol;
 SPLkotlinx/coroutines/JobSupportKt;->boxIncomplete(Ljava/lang/Object;)Ljava/lang/Object;
-SPLkotlinx/coroutines/JobSupportKt;->unboxState(Ljava/lang/Object;)Ljava/lang/Object;
 Lkotlinx/coroutines/MainCoroutineDispatcher;
 SPLkotlinx/coroutines/MainCoroutineDispatcher;-><init>()V
 Lkotlinx/coroutines/NodeList;
@@ -14853,7 +14854,6 @@ SPLkotlinx/coroutines/scheduling/CoroutineScheduler;->getControlState$volatile$F
 SPLkotlinx/coroutines/scheduling/CoroutineScheduler;->getParkedWorkersStack$volatile$FU()Ljava/util/concurrent/atomic/AtomicLongFieldUpdater;
 SPLkotlinx/coroutines/scheduling/CoroutineScheduler;->get_isTerminated$volatile$FU()Ljava/util/concurrent/atomic/AtomicIntegerFieldUpdater;
 SPLkotlinx/coroutines/scheduling/CoroutineScheduler;->isTerminated()Z
-SPLkotlinx/coroutines/scheduling/CoroutineScheduler;->parkedWorkersStackNextIndex(Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;)I
 SPLkotlinx/coroutines/scheduling/CoroutineScheduler;->parkedWorkersStackPop()Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;
 SPLkotlinx/coroutines/scheduling/CoroutineScheduler;->parkedWorkersStackPush(Lkotlinx/coroutines/scheduling/CoroutineScheduler$Worker;)Z
 SPLkotlinx/coroutines/scheduling/CoroutineScheduler;->runSafely(Lkotlinx/coroutines/scheduling/Task;)V
