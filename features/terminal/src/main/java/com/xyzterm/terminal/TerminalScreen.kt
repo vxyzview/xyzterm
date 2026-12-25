@@ -123,10 +123,8 @@ import java.lang.ref.WeakReference
 import java.util.Properties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 var terminalView = WeakReference<TerminalView?>(null)
 var virtualKeysView = WeakReference<VirtualKeysView?>(null)
@@ -1026,9 +1024,7 @@ suspend fun Terminal.changeSession(sessionId: String) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            withContext(Dispatchers.Main.immediate) {
-                toast(strings.setup_failed.getFilledString(e.message))
-            }
+            toast(strings.setup_failed.getFilledString(e.message))
             return
         }
 
