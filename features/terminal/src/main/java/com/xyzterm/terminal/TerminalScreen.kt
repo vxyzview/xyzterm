@@ -89,6 +89,7 @@ import com.termux.view.TerminalView
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.activities.terminal.Terminal
 import com.xyzterm.commands.ActionContext
+import com.xyzterm.commands.CommandProvider
 import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.components.BrandHeader
 import com.xyzterm.components.EmptyState
@@ -197,7 +198,7 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
             CommandPaletteSheet(
                 onDismiss = { showPalette = false },
                 actions =
-                    TerminalActionCommands.commands.map { command ->
+                    (TerminalActionCommands.commands + CommandProvider.SettingsCommand).map { command ->
                         PaletteAction(command.getIcon(), command.getLabel()) {
                             showPalette = false
                             if (command.isEnabled()) {

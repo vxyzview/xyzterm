@@ -148,8 +148,6 @@ class SessionService : Service() {
             return sessions[id]
         }
 
-        fun isSessionLive(id: SessionId): Boolean = sessions.containsKey(id)
-
         fun getSessionInfoByPwd(pwd: SessionPwd): SessionInfo? {
             return sessionWorkDirs.keys
                 .find { sessionWorkDirs[it] == pwd }
