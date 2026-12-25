@@ -31,7 +31,7 @@ Expressive language through the rest of the app.
   empty-state golden; and Compose tests for the terms scroll gate, optional
   permissions and Open terminal action.
 - **Brand update**: new xyzterm app icon (adaptive, monochrome and store icon)
-  and README top/bottom banners matching the onboarding palette.
+  and animated README top/bottom banners matching the onboarding palette.
 
 ### Changed
 
