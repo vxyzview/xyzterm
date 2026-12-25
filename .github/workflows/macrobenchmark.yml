@@ -70,8 +70,6 @@ jobs:
 
       - name: Run macrobenchmarks
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        env:
-          JAVA_TOOL_OPTIONS: --sun-misc-unsafe-memory-access=allow
         with:
           api-level: 36
           arch: x86_64
