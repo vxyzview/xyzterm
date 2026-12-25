@@ -22,9 +22,6 @@ object XyzShapes {
     /** Compact card used inside cards, dialogs and dense rows. */
     val CardSmall: Shape = RoundedCornerShape(18.dp)
 
-    /** Leading icon tile. */
-    val IconTile: Shape = RoundedCornerShape(18.dp)
-
     /** Bottom sheet: only the top edge is rounded. */
     val Sheet: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 

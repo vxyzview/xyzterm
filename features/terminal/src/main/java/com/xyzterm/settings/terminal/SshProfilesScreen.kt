@@ -102,7 +102,7 @@ fun SshProfilesScreen(navController: NavController) {
                     startWidget = {
                         Surface(
                             modifier = Modifier.padding(end = 16.dp),
-                            shape = XyzShapes.IconTile,
+                            shape = XyzShapes.cookieShape(),
                             color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
                             Icon(

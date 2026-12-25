@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.utils.XyzShapes
 
 // TextFieldColors.textColor(enabled, isError, focused) is a member in current Material3; the local extension
 // that used to provide it was shadowed by that member and has been removed.
@@ -78,7 +79,7 @@ fun StyledTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
     interactionSource: MutableInteractionSource? = null,
-    shape: Shape = TextFieldDefaults.shape,
+    shape: Shape = XyzShapes.Field,
     colors: TextFieldColors = TextFieldDefaults.colors(),
 ) {
     val finalInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
