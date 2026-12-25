@@ -279,7 +279,7 @@ object TerminalBackup {
             return false
         }
         val suffix = (if (light) ".light" else "") + if (phrase == null) ".tar.gz" else ".tar.gz.enc"
-        // Keep the timestamp so pruning still keeps the newest KEEP archives;
+        // Keep the timestamp so pruning still keeps the newest configured number of archives;
         // the UUID makes concurrent/same-millisecond runs non-colliding.
         val unique = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
         val target = File(dir, "terminal-backup-$unique$suffix")
@@ -358,7 +358,7 @@ object TerminalBackup {
     private fun isArchiveName(name: String): Boolean =
         name.startsWith("terminal-backup-") && (name.endsWith(".tar.gz") || name.endsWith(".tar.gz.enc"))
 
-    /** Keeps the newest [KEEP] archives of the same kind as the one just written. */
+    /** Keeps the newest configured number of archives of the same kind as the one just written. */
     private fun prune(dir: File, light: Boolean) {
         val keep = Settings.auto_backup_keep.coerceIn(1, 20)
         dir.listFiles { f -> isArchiveName(f.name) && isLightName(f.name) == light }
@@ -395,11 +395,12 @@ object TerminalBackup {
         // Prune outside the copy: one failed copy must not stop old mirrors from being pruned.
         runCatching {
             val light = isLightName(archive.name)
+            val keep = Settings.auto_backup_keep.coerceIn(1, 20)
             tree
                 .listFiles()
                 .filter { it.name?.let { name -> isArchiveName(name) && isLightName(name) == light } == true }
                 .sortedByDescending { it.lastModified() }
-                .drop(KEEP)
+                .drop(keep)
                 .forEach { it.delete() }
         }
             .onFailure { Log.w("TerminalBackup", "SAF prune failed: ${it.message}") }
