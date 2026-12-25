@@ -36,11 +36,11 @@ import com.xyzterm.BuildConfig
 import com.xyzterm.crashhandler.CrashHandler.logErrorOrExit
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
-import com.xyzterm.utils.getPackageInfoCompat
 import com.xyzterm.theme.XyzTheme
 import com.xyzterm.utils.AppDialogHost
 import com.xyzterm.utils.SourceCodeProvider
 import com.xyzterm.utils.copyToClipboard
+import com.xyzterm.utils.getPackageInfoCompat
 import com.xyzterm.utils.openUrl
 import com.xyzterm.utils.origin
 import java.io.PrintWriter

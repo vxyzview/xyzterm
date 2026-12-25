@@ -176,14 +176,12 @@ object UpdateManager {
             runCatching {
                 pm.getPackageInfoCompat(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
             }
-                .getOrNull()
-                ?: return false
+                .getOrNull() ?: return false
         val archive =
             runCatching {
                 pm.getPackageArchiveInfoCompat(apkPath, PackageManager.GET_SIGNING_CERTIFICATES)
             }
-                .getOrNull()
-                ?: return false
+                .getOrNull() ?: return false
         val a = installed.signingInfo?.apkContentsSigners ?: return false
         val b = archive.signingInfo?.apkContentsSigners ?: return false
         return a.isNotEmpty() && b.isNotEmpty() && a.contentEquals(b)
