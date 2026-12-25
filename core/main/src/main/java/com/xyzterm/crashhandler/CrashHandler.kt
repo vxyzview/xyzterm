@@ -16,6 +16,15 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
     // Build those names via a char literal so no string-template escaping is needed.
     private val VIEW_SAVED_STATE = "android.view.View" + '$' + "BaseSavedState"
     private val SCROLL_SAVED_STATE = "android.widget.HorizontalScrollView" + '$' + "SavedState"
+    private var previousHandler: Thread.UncaughtExceptionHandler? = null
+
+    /** Installs the crash screen handler while keeping the platform handler as a fallback. */
+    fun install() {
+        if (previousHandler == null) {
+            previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler(this)
+        }
+    }
 
     override fun uncaughtException(thread: Thread, ex: Throwable) {
         // Persist the trace first: the crash screen may never be seen (process
@@ -67,7 +76,12 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         }
             .onFailure {
                 it.printStackTrace()
-                exitProcess(1)
+                val previous = previousHandler
+                if (previous != null) {
+                    previous.uncaughtException(thread, ex)
+                } else {
+                    exitProcess(1)
+                }
             }
 
         // Do not re-enter Looper.loop() in a retry loop: that keeps a corrupted

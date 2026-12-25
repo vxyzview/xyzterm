@@ -43,7 +43,6 @@
     <string name="about_desc">關於 xyzterm</string>
     <string name="version">版本</string>
     <string name="version_code">版本代號</string>
-    <string name="github">GitHub</string>
     <string name="github_desc">在 GitHub 上給顆星吧 🤩</string>
     <string name="git_commit">Git 提交哈希值</string>
     <string name="check_for_updates">檢查更新</string>

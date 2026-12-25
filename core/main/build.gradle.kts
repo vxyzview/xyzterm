@@ -4,7 +4,6 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.ktfmt)
 }
 
 val isGitRepo = generateSequence(rootProject.projectDir) { it.parentFile }.any { File(it, ".git").exists() }
@@ -124,7 +123,6 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.svg)
     implementation(libs.gson)
-    implementation(libs.commons.net)
     implementation(libs.okhttp)
     implementation(libs.anrwatchdog)
     implementation(libs.androidx.documentfile)

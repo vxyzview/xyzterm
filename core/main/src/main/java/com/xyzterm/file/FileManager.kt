@@ -15,7 +15,6 @@ import com.xyzterm.utils.application
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.apache.commons.net.io.Util.copyStream
 
 class FileManager(private val activity: ComponentActivity) {
 
@@ -207,7 +206,7 @@ class FileManager(private val activity: ComponentActivity) {
     private fun copyUriData(contentResolver: ContentResolver, sourceUri: Uri, destinationUri: Uri) {
         contentResolver.openInputStream(sourceUri)?.use { inputStream ->
             contentResolver.openOutputStream(destinationUri)?.use { outputStream ->
-                copyStream(inputStream, outputStream)
+                inputStream.copyTo(outputStream)
             }
         } ?: throw RuntimeException("Failed to copy data from $sourceUri to $destinationUri")
     }

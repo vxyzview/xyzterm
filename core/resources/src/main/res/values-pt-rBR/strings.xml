@@ -42,7 +42,6 @@
     <string name="about_desc">Sobre o xyzterm</string>
     <string name="version">Versão</string>
     <string name="version_code">Código da versão</string>
-    <string name="github">GitHub</string>
     <string name="github_desc">Deixe uma estrela no Github 🤩</string>
     <string name="git_commit">Hash do commit Git</string>
     <string name="check_for_updates">Checar por atualizações</string>

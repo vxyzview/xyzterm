@@ -58,6 +58,7 @@ private fun systemBindings(): List<Binding> {
 
 private val sandboxProcessLock = Any()
 
+@SuppressLint("SdCardPath")
 private fun buildSystemBindings(): List<Binding> {
     fun MutableList<Binding>.bind(outside: String, inside: String? = null) {
         if (File(outside).isDirectory) {
@@ -101,6 +102,7 @@ private fun buildSystemBindings(): List<Binding> {
  * Guest directory targets of [getDefaultBindings]. tawcroot's bind destinations do not need to exist in the rootfs, but
  * creating them keeps the guest tree browsable on the host and matches what the guest expects to find.
  */
+@SuppressLint("SdCardPath")
 internal fun guestDirectoryMounts(): List<String> =
     listOf(
         "/sdcard",

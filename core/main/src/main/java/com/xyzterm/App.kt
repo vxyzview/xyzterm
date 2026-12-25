@@ -40,7 +40,7 @@ open class App : Application() {
     }
 
     init {
-        Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
+        CrashHandler.install()
     }
 
     /** App-lifetime scope for startup IO; replaces GlobalScope so work is structured and testable. */

@@ -43,7 +43,6 @@
     <string name="about_desc">Про xyzterm</string>
     <string name="version">Версія</string>
     <string name="version_code">Код версії</string>
-    <string name="github">GitHub</string>
     <string name="github_desc">Постав зірку на GitHub 🤩</string>
     <string name="git_commit">хеш коміту Git</string>
     <string name="check_for_updates">Перевірити оновлення</string>

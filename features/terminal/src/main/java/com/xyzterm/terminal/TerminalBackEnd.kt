@@ -21,6 +21,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession
@@ -318,7 +319,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
             return
         }
 
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("xyzterm://session/${Uri.encode(id)}"))
+        val intent = Intent(Intent.ACTION_VIEW, "xyzterm://session/${Uri.encode(id)}".toUri())
         val pendingIntent =
             PendingIntent.getActivity(
                 context,
@@ -371,7 +372,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
             PendingIntent.getActivity(
                 context,
                 4,
-                Intent(Intent.ACTION_VIEW, Uri.parse("xyzterm://session/${Uri.encode(id)}")),
+                Intent(Intent.ACTION_VIEW, "xyzterm://session/${Uri.encode(id)}".toUri()),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         val body = "$id · exit $status"

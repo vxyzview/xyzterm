@@ -43,7 +43,6 @@
     <string name="about_desc">Относно xyzterm</string>
     <string name="version">Версия</string>
     <string name="version_code">Код на версията</string>
-    <string name="github">GitHub</string>
     <string name="github_desc">Означи го със звезда в GitHub 🤩</string>
     <string name="git_commit">Git хеш за потвърждение</string>
     <string name="check_for_updates">Проверете за актуализации</string>

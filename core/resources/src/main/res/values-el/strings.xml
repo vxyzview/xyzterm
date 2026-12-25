@@ -43,7 +43,6 @@
     <string name="about_desc">Σχετικά με το xyzterm</string>
     <string name="version">Έκδοση</string>
     <string name="version_code">Κωδικός έκδοσης</string>
-    <string name="github">GitHub</string>
     <string name="github_desc">Δώστε αστέρι στο GitHub 🤩</string>
     <string name="git_commit">Αναγνωριστικό αλλαγής Git</string>
     <string name="check_for_updates">Έλεγχος για ενημερώσεις</string>

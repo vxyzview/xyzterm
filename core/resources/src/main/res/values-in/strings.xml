@@ -49,7 +49,6 @@
 <string name="warning">Peringatan</string>
 <string name="manage_storage_reason">xyzterm memerlukan akses untuk mengedit file di penyimpanan Anda. Silakan izinkan akses di pengaturan sistem yang akan muncul.</string>
 <string name="terminal_desc">Pengaturan umum terminal</string>
-    <string name="github">Github</string>
 <string name="sessions">Sesi</string>
     <string name="add_session">Tambah sesi</string>
 <string name="ignore">Abaikan</string>

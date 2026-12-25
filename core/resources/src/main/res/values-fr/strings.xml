@@ -45,7 +45,6 @@
     <string name="attention">Attention</string>
     <string name="auto_mode">Auto</string>
 <string name="app_desc">Paramètres généraux de l’application</string>
-<string name="github">GitHub</string>
 <string name="check_for_updates_desc">Vérifier périodiquement les mises-à-jour</string>
     <string name="about">À propos</string>
 <string name="theme_mode_desc">Changer la couleur de l\'apparence</string>
@@ -218,7 +217,10 @@
     <string name="terms_title">Avant de commencer</string>
     <string name="terms_ready">Vous êtes arrivé à la fin</string>
     <string name="setup_tagline">terminal uniquement · pas de root · pas de télémétrie</string>
-    <string name="permission_allowed_count">%1$d sur %2$d autorisées</string>
+    <plurals name="permission_allowed_count">
+    <item quantity="one">%1$d sur %2$d autorisées</item>
+    <item quantity="other">%1$d sur %2$d autorisées</item>
+    </plurals>
 <string name="install_failed_no_space">Espace libre insuffisant. Libérez de la place et réessayez.</string>
     <string name="install_failed_missing_asset">Cet APK ne contient pas l\'environnement Linux. Réinstallez xyzterm.</string>
     <string name="install_failed_other">L\'environnement Linux n\'a pas pu être installé. Réessayez.</string>

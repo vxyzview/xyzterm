@@ -3,7 +3,6 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.android.baselineprofile)
-    alias(libs.plugins.ktfmt)
 }
 
 // One number to bump per release; each ABI flavor gets a stable offset from it.

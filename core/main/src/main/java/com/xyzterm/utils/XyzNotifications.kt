@@ -10,6 +10,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.createBitmap
 import com.xyzterm.resources.drawables
 import com.xyzterm.settings.Settings
 import com.xyzterm.theme.DYNAMIC_THEME_ID
@@ -65,7 +66,7 @@ object XyzNotifications {
 
     private fun buildLargeIcon(context: Context, containerColor: Int, glyphColor: Int): Bitmap {
         val size = 192
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(size, size)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = containerColor }
         val corner = size * 0.28f

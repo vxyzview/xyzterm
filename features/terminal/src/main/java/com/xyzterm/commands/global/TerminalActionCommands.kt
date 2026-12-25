@@ -2,7 +2,6 @@ package com.xyzterm.commands.global
 
 import android.content.ClipboardManager
 import android.content.Intent
-import android.net.Uri
 import android.view.KeyEvent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -11,6 +10,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.core.net.toUri
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.activities.settings.SettingsRoutes
 import com.xyzterm.activities.terminal.Terminal
@@ -54,7 +54,7 @@ private object NewSessionCommand : GlobalCommand() {
         val intent =
             Intent(activity, Terminal::class.java).apply {
                 action = Intent.ACTION_VIEW
-                data = Uri.parse("xyzterm://action/new-session")
+                data = "xyzterm://action/new-session".toUri()
                 addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
         activity.startActivity(intent)

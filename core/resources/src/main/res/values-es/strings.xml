@@ -49,7 +49,6 @@
     <string name="unsupported_cpu">CPU no compatible</string>
     <string name="unsupported_cpu_desc">No hay Debian para esta arquitectura. La app no puede ejecutarse en este dispositivo.</string>
 <string name="terminal_desc">Ajustes generales del terminal</string>
-    <string name="github">GitHub</string>
 <string name="theme_mode_desc">Cambiar tema de color de app</string>
     <string name="add_session">Añadir sesión</string>
     <string name="sessions">Sesiones</string>
@@ -178,7 +177,7 @@
     <string name="appearance">Apariencia</string>
     <string name="see_termux_extra_keys">El terminal utiliza el formato de teclas adicionales de Termux</string>
     <string name="scrollback_buffer">Tamaño del tampón de retroceso</string>
-    <string name="scrollback_buffer_desc">Número de lineas que el terminal conserva en memoria como historial</string>
+    <string name="scrollback_buffer_desc">Número de líneas que el terminal conserva en memoria como historial</string>
 <string name="confirm_exit_dialog">Confirmar diálogo de salida</string>
     <string name="confirm_exit_dialog_desc">Muestra un diálogo de confirmación antes de cerrar la aplicación</string>
 <string name="invalid_terminal_extra_keys">Formato no válido para teclas de terminal extras. Se cargaran las teclas por defecto.</string>
@@ -216,7 +215,10 @@
     <string name="terms_title">Antes de empezar</string>
     <string name="terms_ready">Has llegado al final</string>
     <string name="setup_tagline">solo terminal · sin root · sin telemetría</string>
-    <string name="permission_allowed_count">%1$d de %2$d permitidos</string>
+    <plurals name="permission_allowed_count">
+    <item quantity="one">%1$d de %2$d permitidos</item>
+    <item quantity="other">%1$d de %2$d permitidos</item>
+    </plurals>
 <string name="install_failed_no_space">No hay suficiente espacio libre. Libera almacenamiento e inténtalo de nuevo.</string>
     <string name="install_failed_missing_asset">Este APK no incluye el entorno Linux. Reinstala xyzterm.</string>
     <string name="install_failed_other">No se pudo instalar el entorno Linux. Inténtalo de nuevo.</string>

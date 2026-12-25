@@ -13,7 +13,6 @@
 <string name="settings">Einstellungen</string>
 <string name="rename">Umbenennen</string>
 <string name="close">Schließen</string>
-    <string name="github">GitHub</string>
     <string name="terminal">Terminal</string>
     <string name="github_desc">Stern auf GitHub vergeben 🤩</string>
 <string name="copy">Kopieren</string>
@@ -218,7 +217,10 @@
     <string name="terms_title">Bevor Sie beginnen</string>
     <string name="terms_ready">Sie haben das Ende erreicht</string>
     <string name="setup_tagline">nur Terminal · kein Root · keine Telemetrie</string>
-    <string name="permission_allowed_count">%1$d von %2$d erlaubt</string>
+    <plurals name="permission_allowed_count">
+    <item quantity="one">%1$d von %2$d erlaubt</item>
+    <item quantity="other">%1$d von %2$d erlaubt</item>
+    </plurals>
 <string name="install_failed_no_space">Nicht genügend freier Speicher. Geben Sie Speicher frei und versuchen Sie es erneut.</string>
     <string name="install_failed_missing_asset">Dieses APK enthält keine Linux-Umgebung. Installieren Sie xyzterm neu.</string>
     <string name="install_failed_other">Die Linux-Umgebung konnte nicht installiert werden. Versuchen Sie es erneut.</string>

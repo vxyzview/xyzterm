@@ -31,7 +31,6 @@
     <string name="about_desc">O xyzterm</string>
     <string name="version">Wersja</string>
     <string name="version_code">Wersja kodu</string>
-    <string name="github">GitHub</string>
     <string name="github_desc">Gwiazdkuj na GitHub\'ie 🤩</string>
 <string name="name_empty_err">Pole nie może być puste</string>
     <string name="installing">Instaluje…</string>

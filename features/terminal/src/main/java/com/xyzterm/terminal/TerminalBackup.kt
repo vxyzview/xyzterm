@@ -1,8 +1,10 @@
 package com.xyzterm.terminal
 
-import android.net.Uri
+import android.os.StatFs
+import android.os.StorageManager
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
+import androidx.core.net.toUri
 import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.exec.ShellUtils
 import com.xyzterm.feature.FeatureRegistry
@@ -268,7 +270,7 @@ object TerminalBackup {
         val typicalArchive =
             dir.listFiles { f -> isArchiveName(f.name) && isLightName(f.name) == light }?.maxOfOrNull { it.length() }
                 ?: if (light) (10L * 1024 * 1024) else (100L * 1024 * 1024)
-        if (dir.usableSpace < typicalArchive * 3) return false
+        if (allocatableBytes(dir) < typicalArchive * 3) return false
         val suffix = (if (light) ".light" else "") + if (phrase == null) ".tar.gz" else ".tar.gz.enc"
         // Keep the timestamp so pruning still keeps the newest KEEP archives;
         // the UUID makes concurrent/same-millisecond runs non-colliding.
@@ -344,7 +346,7 @@ object TerminalBackup {
         val uriString = Settings.backup_tree_uri
         if (uriString.isBlank()) return
         val context = application ?: return
-        val tree = runCatching { DocumentFile.fromTreeUri(context, Uri.parse(uriString)) }.getOrNull() ?: return
+        val tree = runCatching { DocumentFile.fromTreeUri(context, uriString.toUri()) }.getOrNull() ?: return
         runCatching {
             tree.findFile(archive.name)?.delete()
             val document = tree.createFile("application/gzip", archive.name) ?: error("cannot create SAF document")
@@ -688,5 +690,15 @@ object TerminalBackup {
     private fun validateArchive(archive: File): String? {
         val members = readTarMembers(archive) ?: return "could not read the backup"
         return unsafeArchiveReason(members)
+    }
+
+    private fun allocatableBytes(dir: File): Long {
+        val storage = application?.getSystemService(StorageManager::class.java)
+        if (storage != null) {
+            runCatching {
+                return storage.getAllocatableBytes(storage.getUuidForPath(dir))
+            }
+        }
+        return StatFs(dir.path).availableBytes
     }
 }

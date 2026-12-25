@@ -32,7 +32,6 @@
     <string name="about">Sobre</string>
     <string name="about_desc">Sobre o xyzterm</string>
     <string name="version">Versão</string>
-    <string name="github">GitHub</string>
     <string name="check_for_updates_desc">Verificar periodicamente se há atualizações</string>
 <string name="input">Entrada</string>
 <string name="warning">Aviso</string>

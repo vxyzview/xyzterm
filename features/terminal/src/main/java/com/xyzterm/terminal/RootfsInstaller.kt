@@ -1,5 +1,6 @@
 package com.xyzterm.terminal
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
 import android.os.Trace
@@ -81,6 +82,7 @@ object RootfsInstaller {
         return "rootfs-${asset.abi}.zip" in files && "rootfs-${asset.abi}.tsv" in files
     }
 
+    @SuppressLint("UnclosedTrace")
     suspend fun install(
         context: Context,
         asset: RootfsAsset,
@@ -307,6 +309,7 @@ object RootfsInstaller {
      * require the directory to exist in the rootfs, but creating it keeps the host tree browsable and matches what the
      * guest expects to find. A Debian tree has no /sdcard, which hid the phone's storage from the shell.
      */
+    @SuppressLint("SdCardPath")
     internal fun ensureBindMountPoints(root: File, mounts: List<String> = listOf("/sdcard")) {
         mounts.forEach { mount ->
             if (!File(mount).exists()) return@forEach

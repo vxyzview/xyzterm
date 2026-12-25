@@ -18,8 +18,29 @@ plugins {
     alias(libs.plugins.kotlin.parcelize) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.jvm) apply false
-    alias(libs.plugins.ktfmt) apply false
     alias(libs.plugins.roborazzi) apply false
+}
+
+val ktfmtSources =
+    fileTree(".") {
+        include(
+            "app/src/**/*.kt",
+            "core/main/src/**/*.kt",
+            "core/components/src/**/*.kt",
+            "core/resources/src/**/*.kt",
+            "features/terminal/src/**/*.kt",
+            "screenshot-tests/src/**/*.kt",
+        )
+    }
+
+tasks.register<KtfmtFormatTask>("ktfmtFormat") {
+    sourceFiles.from(ktfmtSources)
+    maxWidth.set(120)
+}
+
+tasks.register<KtfmtCheckTask>("ktfmtCheck") {
+    sourceFiles.from(ktfmtSources)
+    maxWidth.set(120)
 }
 
 subprojects {
@@ -34,13 +55,6 @@ subprojects {
             force("com.google.guava:guava:33.8.0-jre")
             force("org.bouncycastle:bcprov-jdk18on:1.87")
             force("com.squareup.wire:wire-runtime:7.2.2")
-        }
-    }
-
-    plugins.withId(rootProject.libs.plugins.ktfmt.get().pluginId) {
-        configure<com.ncorti.ktfmt.gradle.KtfmtExtension> {
-            kotlinLangStyle()
-            maxWidth.set(120)
         }
     }
 

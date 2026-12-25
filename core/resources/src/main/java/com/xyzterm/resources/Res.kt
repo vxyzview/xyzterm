@@ -9,6 +9,8 @@ typealias drawables = R.drawable
 
 typealias strings = R.string
 
+typealias plurals = R.plurals
+
 @OptIn(DelicateCoroutinesApi::class)
 object Res {
     @JvmField var application: Application? = null
@@ -20,6 +22,10 @@ fun Int.getString(context: Context = Res.application!!): String {
 
 fun Int.getFilledString(vararg args: Any?, context: Context = Res.application!!): String {
     return this.getString(context).fillPlaceholders(*args)
+}
+
+fun Int.getQuantityString(quantity: Int, vararg args: Any?, context: Context = Res.application!!): String {
+    return context.resources.getQuantityString(this, quantity, *args)
 }
 
 fun String.fillPlaceholders(vararg args: Any?): String {

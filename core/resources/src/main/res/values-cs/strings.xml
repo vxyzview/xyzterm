@@ -46,7 +46,6 @@
     <string name="about_desc">O xyzterm</string>
     <string name="version_code">Kód verze</string>
     <string name="version">Verze</string>
-    <string name="github">GitHub</string>
 <string name="ignore">Ignorovat</string>
     <string name="manage_storage_reason">xyzterm potřebuje přístup ke souborům v uložišti. Prosím udělte oprávnění ve náschedujícím nastavením systému.</string>
     <string name="ok">OK</string>

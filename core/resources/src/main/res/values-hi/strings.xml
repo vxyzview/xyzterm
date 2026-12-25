@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">xyzterm</string>
 <string name="restart_required">रिस्टार्ट जरूरी</string>
     <string name="save">सेव करें</string>
 <string name="wait">कृपया प्रतीक्षा करें…</string>
@@ -44,7 +43,6 @@
     <string name="about_desc">xyzterm के बारे में</string>
     <string name="version">वर्ज़न</string>
     <string name="version_code">वर्ज़न कोड</string>
-    <string name="github">GitHub</string>
     <string name="github_desc">इसे गिटहब पर स्टार करें 🤩</string>
     <string name="git_commit">Git कमिट हैश</string>
     <string name="check_for_updates">अपडेट के लिए जाँचें</string>

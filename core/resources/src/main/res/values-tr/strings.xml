@@ -43,7 +43,6 @@
     <string name="about_desc">xyzterm hakkında</string>
     <string name="version">Sürüm</string>
     <string name="version_code">Sürüm kodu</string>
-    <string name="github">GitHub</string>
     <string name="github_desc">GitHub\'da Yıldızla 🤩</string>
     <string name="git_commit">Git commit hash</string>
     <string name="check_for_updates">Güncellemeleri kontrol edin</string>

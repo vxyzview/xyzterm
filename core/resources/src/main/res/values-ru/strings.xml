@@ -43,7 +43,6 @@
     <string name="about_desc">О xyzterm</string>
     <string name="version">Версия</string>
     <string name="version_code">Код версии</string>
-    <string name="github">GitHub</string>
     <string name="github_desc">Поставьте звезду на GitHub 🤩</string>
     <string name="git_commit">Хеш коммита</string>
     <string name="check_for_updates">Проверять обновления</string>
@@ -212,7 +211,12 @@
     <string name="terms_title">Перед началом</string>
     <string name="terms_ready">Вы дочитали до конца</string>
     <string name="setup_tagline">только терминал · без root · без телеметрии</string>
-    <string name="permission_allowed_count">Разрешено %1$d из %2$d</string>
+    <plurals name="permission_allowed_count">
+    <item quantity="one">Разрешено %1$d из %2$d</item>
+    <item quantity="few">Разрешено %1$d из %2$d</item>
+    <item quantity="many">Разрешено %1$d из %2$d</item>
+    <item quantity="other">Разрешено %1$d из %2$d</item>
+    </plurals>
 <string name="install_failed_no_space">Недостаточно свободного места. Освободите место и повторите попытку.</string>
     <string name="install_failed_missing_asset">В этом APK нет встроенной среды Linux. Переустановите xyzterm.</string>
     <string name="install_failed_other">Не удалось установить среду Linux. Повторите попытку.</string>

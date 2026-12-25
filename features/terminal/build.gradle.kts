@@ -1,7 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.ktfmt)
 }
 
 android {
@@ -19,6 +18,12 @@ android {
     buildFeatures {
         viewBinding = true
         compose = true
+    }
+
+    lint {
+        // Termux terminal-emulator v0.118.3 (latest stable) ships a 4 KB-aligned
+        // libtermux.so; there is no newer stable release to align it ourselves.
+        disable += "Aligned16KB"
     }
 
     compileOptions {
@@ -73,8 +78,8 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.compose.material.icons.core)
 
-    implementation("com.github.termux.termux-app:terminal-view:v0.118.3")
-    implementation("com.github.termux.termux-app:terminal-emulator:v0.118.3")
+    implementation(libs.termux.terminal.view)
+    implementation(libs.termux.terminal.emulator)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.junit)

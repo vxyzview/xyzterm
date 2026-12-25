@@ -28,7 +28,6 @@
     <string name="about_desc">אודות xyzterm</string>
     <string name="version">גירסא</string>
     <string name="version_code">קוד גירסא</string>
-    <string name="github">גיטהאב</string>
     <string name="github_desc">תן כוכב בגיטהאב 🤩</string>
 <string name="input">קלט</string>
 <string name="report_issue">דיווח על בעיה</string>

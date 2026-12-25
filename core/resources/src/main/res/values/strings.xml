@@ -290,7 +290,10 @@
     <string name="retry">Retry</string>
     <string name="notification_channel_name">Terminal sessions</string>
     <string name="notification_channel_desc">Shows running terminal sessions</string>
-    <string name="sessions_running">%d sessions running</string>
+    <plurals name="sessions_running">
+    <item quantity="one">%d session running</item>
+    <item quantity="other">%d sessions running</item>
+    </plurals>
     <string name="wake_lock_active">(wake lock held)</string>
     <string name="bell_notification">A terminal session needs your attention</string>
     <string name="copy_all">Copy all</string>
@@ -323,7 +326,10 @@
     <string name="terms_title">Before you begin</string>
     <string name="terms_ready">You\'ve reached the end</string>
     <string name="setup_tagline">terminal-only · no root · no telemetry</string>
-    <string name="permission_allowed_count">%1$d of %2$d allowed</string>
+    <plurals name="permission_allowed_count">
+    <item quantity="one">%1$d of %2$d allowed</item>
+    <item quantity="other">%1$d of %2$d allowed</item>
+    </plurals>
     <string name="permission_all_set">All set</string>
     <string name="permission_allow">Allow</string>
     <!-- Defaults for translations that predate the terminal-only build; aapt drops locale-only strings. -->

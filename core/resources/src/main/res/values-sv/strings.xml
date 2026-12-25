@@ -43,7 +43,6 @@
     <string name="about_desc">Om xyzterm</string>
     <string name="version">Version</string>
     <string name="version_code">Versionskod</string>
-    <string name="github">GitHub</string>
     <string name="github_desc">Stjärnmärk på Github 🤩</string>
     <string name="git_commit">Git commit hash</string>
     <string name="check_for_updates">Sök efter uppdateringar</string>

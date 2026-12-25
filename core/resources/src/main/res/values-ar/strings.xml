@@ -43,7 +43,6 @@
     <string name="about_desc">حول xyzterm</string>
     <string name="version">الإصدار</string>
     <string name="version_code">رمز الإصدار</string>
-    <string name="github">Github</string>
     <string name="github_desc">ضع نجمة في جيتهب🤩</string>
     <string name="git_commit">تجزئة الكوميت Git</string>
     <string name="check_for_updates">التحقق من وجود تحديثات</string>

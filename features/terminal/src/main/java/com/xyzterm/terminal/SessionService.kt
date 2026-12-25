@@ -23,8 +23,9 @@ import com.xyzterm.events.AppEvent
 import com.xyzterm.events.EventSubscription
 import com.xyzterm.events.Events
 import com.xyzterm.resources.drawables
-import com.xyzterm.resources.getFilledString
+import com.xyzterm.resources.getQuantityString
 import com.xyzterm.resources.getString
+import com.xyzterm.resources.plurals
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
@@ -575,7 +576,7 @@ class SessionService : Service() {
     }
 
     private fun getNotificationContentText(wakelock: Boolean): String {
-        val base = strings.sessions_running.getFilledString(sessions.size)
+        val base = plurals.sessions_running.getQuantityString(sessions.size, sessions.size)
         return if (wakelock) {
             "$base ${strings.wake_lock_active.getString()}"
         } else {
