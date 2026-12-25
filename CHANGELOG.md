@@ -20,7 +20,7 @@ Hotfix for the 1.1.0 platform theme change.
   could fail with `Failed to resolve attribute` under the Expressive XML theme.
   The Compose UI still uses `MaterialExpressiveTheme`, `MotionScheme.expressive()`,
   expressive shapes and emphasized typography.
-- Reduced the adaptive launcher glyph to stay inside the icon safe zone.
+- Reduced the adaptive launcher glyph and matching store icon to stay inside the icon safe zone.
 - Kept the supplied top and bottom README banners as static WebP images.
 
 ### Verified

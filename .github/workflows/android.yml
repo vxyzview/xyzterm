@@ -159,7 +159,7 @@ jobs:
 
           ### Fixes
           - Kept the platform XML theme on `Theme.Material3.Light/Dark.NoActionBar` while the Compose UI uses `MaterialExpressiveTheme`. This fixes a missing-attribute crash when the extra-keys row created platform buttons on Android 13.
-          - Reduced the adaptive launcher glyph so it stays inside the icon safe zone.
+          - Reduced the adaptive launcher glyph and store icon so they stay inside the icon safe zone.
 
           ### Requirements and install
           - Android 10+ (`minSdk 29`), `arm64-v8a` only (tawcroot has no 32-bit ARM engine).
