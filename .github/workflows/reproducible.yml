@@ -61,34 +61,34 @@ jobs:
           # Set up permissions for SDK folder
           sudo chown -R $USER:$USER /usr/local/lib/android/sdk
           
-          # Clean up any existing cmdline-tools 20.0 to avoid conflicts
-          rm -rf /usr/local/lib/android/sdk/cmdline-tools/20.0
+          # Clean up any existing cmdline-tools 24.0 to avoid conflicts
+          rm -rf /usr/local/lib/android/sdk/cmdline-tools/24.0
           
           # Download the exact version of cmdline-tools
-          curl -L -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-14742923_latest.zip
-          echo "04453066b540409d975c676d781da1477479dde3761310f1a7eb92a1dfb15af7  /tmp/cmdline-tools.zip" | sha256sum -c -
+          curl -L -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
+          echo "c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3  /tmp/cmdline-tools.zip" | sha256sum -c -
           
           # Extract cmdline-tools
           unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools-extracted
           mkdir -p /usr/local/lib/android/sdk/cmdline-tools
-          mv /tmp/cmdline-tools-extracted/cmdline-tools /usr/local/lib/android/sdk/cmdline-tools/20.0
+          mv /tmp/cmdline-tools-extracted/cmdline-tools /usr/local/lib/android/sdk/cmdline-tools/24.0
           
           # Accept licenses using the new sdkmanager
-          yes | /usr/local/lib/android/sdk/cmdline-tools/20.0/bin/sdkmanager --sdk_root=/usr/local/lib/android/sdk --licenses
+          yes | /usr/local/lib/android/sdk/cmdline-tools/24.0/bin/sdkmanager --sdk_root=/usr/local/lib/android/sdk --licenses
           
           # Install the dynamically detected ndk version (tawcroot is built with it)
           echo "Installing NDK version: $NDK_VERSION"
-          /usr/local/lib/android/sdk/cmdline-tools/20.0/bin/sdkmanager --sdk_root=/usr/local/lib/android/sdk \
+          /usr/local/lib/android/sdk/cmdline-tools/24.0/bin/sdkmanager --sdk_root=/usr/local/lib/android/sdk \
             "ndk;$NDK_VERSION"
 
 
 
-      - name: Install System Dependencies & JDK 21 (APT)
+      - name: Install System Dependencies & JDK 25 (APT)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            apksigner dexdump diffoscope openjdk-21-jdk-headless
-          echo "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64" >> $GITHUB_ENV
+            apksigner dexdump diffoscope openjdk-25-jdk-headless
+          echo "JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64" >> $GITHUB_ENV
 
 
       - name: Install Python Tools
@@ -320,4 +320,3 @@ jobs:
         with:
           name: diffoscope-report
           path: diffoscope-report/
-

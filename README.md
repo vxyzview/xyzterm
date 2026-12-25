@@ -190,7 +190,7 @@ apt-get update && apt-get upgrade   # if that's your thing
 <details open>
 <summary><b>Option 1 - Build locally</b></summary>
 
-Requires JDK 21, the Android SDK (with NDK 30.0.16248370) and `make`:
+Requires JDK 25, the Android SDK (with NDK 30.0.16248370) and `make`:
 
 ```bash
 ./gradlew assembleDebug
@@ -203,7 +203,7 @@ The APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
 <details>
 <summary><b>Option 2 - Build with Docker</b></summary>
 
-No Android SDK or JDK 21 installed? Build in a container:
+No Android SDK or JDK 25 installed? Build in a container:
 
 ```bash
 DOCKER_BUILDKIT=1 docker build --target export-stage --output ./out .
