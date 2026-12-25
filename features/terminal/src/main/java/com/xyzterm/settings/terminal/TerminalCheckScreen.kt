@@ -37,6 +37,7 @@ import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.icons.LucideCircleQuestionMark
+import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.theme.greenStatus
 import com.xyzterm.utils.copyToClipboard

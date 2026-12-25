@@ -466,7 +466,7 @@ class SessionService : Service() {
             daemonRunning = false
         }
         notificationHandler.removeCallbacks(notificationRunnable)
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopForeground(android.app.Service.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 

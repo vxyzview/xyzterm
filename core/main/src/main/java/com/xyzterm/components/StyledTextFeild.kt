@@ -7,7 +7,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -16,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextFieldLabelScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 // TextFieldColors.textColor(enabled, isError, focused) is a member in current Material3; the local extension
@@ -97,27 +96,35 @@ fun StyledTextField(
         } else {
             TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines)
         }
-    val decorator = TextFieldDecorator { innerTextField ->
-        TextFieldDefaults.DecorationBox(
-            value = state.text.toString(),
-            innerTextField = innerTextField,
-            singleLine = singleLine,
+    val labelContent: (@Composable TextFieldLabelScope.() -> Unit)? =
+        label?.let { content -> { content() } }
+    val decorator =
+        TextFieldDefaults.decorator(
+            state = state,
             enabled = enabled,
-            isError = isError,
+            lineLimits = lineLimits,
+            outputTransformation = null,
             interactionSource = finalInteractionSource,
-            contentPadding = PaddingValues(top = 8.dp, start = 16.dp, end = 16.dp),
+            label = labelContent,
             placeholder = placeholder,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
             prefix = prefix,
             suffix = suffix,
             supportingText = supportingText,
-            label = label,
-            visualTransformation = VisualTransformation.None,
-            shape = shape,
+            isError = isError,
             colors = colors,
+            contentPadding = PaddingValues(top = 8.dp, start = 16.dp, end = 16.dp),
+            container = {
+                TextFieldDefaults.Container(
+                    enabled = enabled,
+                    isError = isError,
+                    interactionSource = finalInteractionSource,
+                    colors = colors,
+                    shape = shape,
+                )
+            },
         )
-    }
 
     BasicTextField(
         state = state,
