@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" width="900" alt="xyzterm - a real Debian Linux shell in your pocket" />
+<img src="docs/assets/hero.svg" width="100%" alt="xyzterm - a real Debian Linux shell in your pocket" />
 
 <br />
 
@@ -10,10 +10,16 @@
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-D3C4B4?style=for-the-badge&labelColor=1A1816)](https://www.gnu.org/licenses/gpl-3.0.en.html)
 
 [![F-Droid pending](https://img.shields.io/badge/F--Droid-pending-FFB4AB?style=flat-square&labelColor=1A1816)](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/46623)
+[![UI: Material 3 Expressive](https://img.shields.io/badge/ui-Material%203%20Expressive-D4AB88?style=flat-square&labelColor=1A1816)](#look--feel)
+[![Architecture: arm64-v8a](https://img.shields.io/badge/arch-arm64--v8a-9CCFD8?style=flat-square&labelColor=1A1816)](#the-engine-tawcroot)
 [![CI](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml/badge.svg?style=flat-square)](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml)
 [![tawcroot engine](https://github.com/vxyzview/xyzterm/actions/workflows/tawcroot.yml/badge.svg?style=flat-square)](https://github.com/vxyzview/xyzterm/actions/workflows/tawcroot.yml)
 [![Reproducible](https://img.shields.io/badge/builds-reproducible-D4AB88?style=flat-square&labelColor=1A1816)](.github/workflows/reproducible.yml)
 [![No telemetry](https://img.shields.io/badge/telemetry-none-9CCFD8?style=flat-square&labelColor=1A1816)](#privacy)
+
+<h3>Tap the icon. You're in a shell.</h3>
+<p>Nothing sits between you and the prompt.<br />
+<b>No root. No unlock. No custom ROM. No telemetry.</b></p>
 
 <sub>Copyright © 2026 vxyzview · free software, GPL-3.0-or-later</sub>
 
@@ -22,36 +28,34 @@
 ---
 
 <div align="center">
-<h3>Tap the icon. You're in a shell.</h3>
-<p>Nothing sits between you and the prompt.</p>
-
 <p>
-  <a href="#what-is-xyzterm">What it is</a> ·
-  <a href="#highlights">Highlights</a> ·
-  <a href="#the-engine-tawcroot">The engine</a> ·
-  <a href="#screenshots">Screenshots</a> ·
-  <a href="#get-started">Get started</a> ·
-  <a href="#build">Build</a> ·
-  <a href="#repository-layout">Layout</a> ·
-  <a href="#privacy">Privacy</a>
+  <a href="#what-is-xyzterm"><b>What it is</b></a> ·
+  <a href="#highlights"><b>Highlights</b></a> ·
+  <a href="#the-engine-tawcroot"><b>The engine</b></a> ·
+  <a href="#screenshots"><b>Screenshots</b></a> ·
+  <a href="#get-started"><b>Get started</b></a> ·
+  <a href="#build"><b>Build</b></a> ·
+  <a href="#repository-layout"><b>Layout</b></a> ·
+  <a href="#privacy"><b>Privacy</b></a>
 </p>
 </div>
 
 ## What is xyzterm?
 
 **xyzterm** is a minimal, terminal-only Android app that runs a real **Debian Linux**
-environment through **[tawcroot](https://github.com/wmww/tawc)** - no root, no unlock,
-no custom ROM - with a full terminal emulator on top.
+environment through **[tawcroot](https://github.com/wmww/tawc)** — no root, no unlock,
+no custom ROM — with a full terminal emulator on top.
 
 Tap the icon and you are in a shell. No code editor, no file manager, no extension
-marketplace - nothing between you and the command line. A pocket Linux box that
+marketplace — nothing between you and the command line. A pocket Linux box that
 respects your attention as much as your privacy.
 
-> **The shell is the product.** Everything else stays out of the way.
+> **The shell is the product.**
+> Everything else stays out of the way.
 
 | Layer | Built with |
 | --- | --- |
-| The sandbox engine | **tawcroot**, a freestanding C engine using seccomp + `SIGSYS` - see [the engine](#the-engine-tawcroot) |
+| The sandbox engine | **tawcroot**, a freestanding C engine using seccomp + `SIGSYS` — see [the engine](#the-engine-tawcroot) |
 | The app | Kotlin, Jetpack Compose, Material 3 Expressive |
 | The guest system | **Debian**, bundled for arm64 and installed on first launch |
 
@@ -61,8 +65,8 @@ respects your attention as much as your privacy.
 
 ### The terminal
 
-| | |
-|---|---|
+| Feature | What you get |
+| --- | --- |
 | **Real Debian Linux, no root** | A tawcroot userspace rootfs (`arm64`), bundled inside the APK and installed on first launch. No privileged binaries, no unlocked bootloader, no warranty voided. |
 | **Full terminal emulator** | Configurable font, font size, cursor style, scrollback buffer and colors, with in-terminal scrollback search. |
 | **Extra-keys row** | ESC / CTRL / ALT / arrows / TAB / HOME / END / PGUP / PGDN one tap away, fully customizable in [Termux extra-keys JSON format](https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row) with live validation. |
@@ -71,8 +75,8 @@ respects your attention as much as your privacy.
 
 ### Sessions & data
 
-| | |
-|---|---|
+| Feature | What you get |
+| --- | --- |
 | **Multiple named sessions** | Add, rename, delete, switch from the drawer or the tab strip; sessions persist across restarts and survive backgrounding. |
 | **Snippets** | One-tap command chips with `$CWD`, `$CLIP` and `$DATE` expanded at insertion time. |
 | **SSH profiles** | Save `user@host:port` destinations and open a session running `ssh` with one tap. |
@@ -83,8 +87,8 @@ respects your attention as much as your privacy.
 
 ### Look & feel
 
-| | |
-|---|---|
+| Feature | What you get |
+| --- | --- |
 | **Terminal themes** | Including pure-black **AMOLED** and Android **dynamic color (Material You)**. |
 | **Material 3 Expressive** | Expressive motion, bold type and springy, tactile components throughout. |
 | **App-wide theming** | Light / dark / auto, multiple built-in themes. |
@@ -92,8 +96,8 @@ respects your attention as much as your privacy.
 
 ### Trust
 
-| | |
-|---|---|
+| Feature | What you get |
+| --- | --- |
 | **Zero telemetry** | No analytics, no third-party crash reporting, no network calls you didn't make yourself. |
 | **Verified rootfs** | CI bootstraps a vanilla Debian base rootfs for arm64 with the official `debootstrap` from deb.debian.org, always tracking the latest stable suite, and bundles it in the APK. No rootfs is downloaded at runtime. |
 | **Stable release signing** | Every GitHub release is signed with the same key, so updates install in place. |
@@ -102,23 +106,23 @@ respects your attention as much as your privacy.
 ---
 
 <div align="center">
-<h3 id="the-engine-tawcroot">The engine: tawcroot</h3>
-<p>Debian runs without root because tawcroot makes it so - a single-process, freestanding C engine.</p>
+<h2 id="the-engine-tawcroot">The engine: tawcroot</h2>
+<p>Debian runs without root because tawcroot makes it so — a single-process, freestanding C engine.</p>
 </div>
 
-[tawcroot](https://github.com/wmww/tawc) is a userspace <code>chroot</code> built on
-seccomp <code>RET_TRAP</code> and an in-process <code>SIGSYS</code> handler (the
-"systrap" technique) instead of <code>ptrace</code>: one process, no tracer round trips.
+[tawcroot](https://github.com/wmww/tawc) is a userspace `chroot` built on
+seccomp `RET_TRAP` and an in-process `SIGSYS` handler (the
+"systrap" technique) instead of `ptrace`: one process, no tracer round trips.
 It translates paths through bindings, fakes root identity and what Android would not
-allow, emulates hardlinks through a link store, provides <code>/dev/shm</code> over
+allow, emulates hardlinks through a link store, provides `/dev/shm` over
 memfds, brokers SysV IPC, and loads the guest ELF in-process. The engine is vendored
 under [`features/terminal/tawcroot/engine/tawcroot`](features/terminal/tawcroot/engine/tawcroot)
 from [wmww/tawc](https://github.com/wmww/tawc) (MIT).
 
 | | |
 | --- | --- |
-| **Engine** | <code>libtawcroot.so</code> - a static, non-PIE, freestanding C executable built with the NDK's clang |
-| **Architecture** | `arm64-v8a` (aarch64) only - tawcroot has no 32-bit ARM port |
+| **Engine** | `libtawcroot.so` — a static, non-PIE, freestanding C executable built with the NDK's clang |
+| **Architecture** | `arm64-v8a` (aarch64) only — tawcroot has no 32-bit ARM port |
 | **Platform** | Android 10+ (`minSdk 29`) |
 | **Isolation model** | No real sandboxing beyond Android's app sandbox: a guest running under the same uid can escape the view |
 | **Tests** | The vendored engine builds for both the host and Android in CI (`tawcroot.yml`) |
@@ -144,18 +148,18 @@ Everything that can be checked is checked in CI:
 <div align="center">
 <table>
   <tr>
-    <td align="center"><img src="https://i.postimg.cc/rwCBBcbG/Screenshot-20261208-003132615.jpg" width="200" alt="xyzterm screenshot" /></td>
-    <td align="center"><img src="https://i.postimg.cc/FH9WJSWf/Screenshot-20261208-003142252.jpg" width="200" alt="xyzterm screenshot" /></td>
-    <td align="center"><img src="https://i.postimg.cc/VkYGbtGJ/Screenshot-20261208-003145742.jpg" width="200" alt="xyzterm screenshot" /></td>
-    <td align="center"><img src="https://i.postimg.cc/XYVHy5Hq/Screenshot-20261208-003151520.jpg" width="200" alt="xyzterm screenshot" /></td>
-    <td align="center"><img src="https://i.postimg.cc/pLq0Qd48/Screenshot-20261208-003512277.jpg" width="200" alt="xyzterm screenshot" /></td>
+    <td align="center"><img src="https://i.postimg.cc/rwCBBcbG/Screenshot-20261208-003132615.jpg" width="200" alt="Terms screen before setup" /></td>
+    <td align="center"><img src="https://i.postimg.cc/FH9WJSWf/Screenshot-20261208-003142252.jpg" width="200" alt="Permissions screen with storage and notifications" /></td>
+    <td align="center"><img src="https://i.postimg.cc/VkYGbtGJ/Screenshot-20261208-003145742.jpg" width="200" alt="Installing the bundled Debian rootfs" /></td>
+    <td align="center"><img src="https://i.postimg.cc/XYVHy5Hq/Screenshot-20261208-003151520.jpg" width="200" alt="Setup complete screen" /></td>
+    <td align="center"><img src="https://i.postimg.cc/pLq0Qd48/Screenshot-20261208-003512277.jpg" width="200" alt="Sessions drawer" /></td>
   </tr>
   <tr>
-    <td align="center"><img src="https://i.postimg.cc/Mpds0GNQ/Screenshot-20261208-003516440.jpg" width="200" alt="xyzterm screenshot" /></td>
-    <td align="center"><img src="https://i.postimg.cc/rwQhGp3x/Screenshot-20261208-003531493.jpg" width="200" alt="xyzterm screenshot" /></td>
-    <td align="center"><img src="https://i.postimg.cc/vZ3P7mk5/Screenshot-20261208-003546023.jpg" width="200" alt="xyzterm screenshot" /></td>
-    <td align="center"><img src="https://i.postimg.cc/cLXD7J2F/Screenshot-20261208-003557453.jpg" width="200" alt="xyzterm screenshot" /></td>
-    <td align="center"><img src="https://i.postimg.cc/W12WJZWk/Screenshot-20261208-031224507.jpg" width="200" alt="xyzterm screenshot" /></td>
+    <td align="center"><img src="https://i.postimg.cc/Mpds0GNQ/Screenshot-20261208-003516440.jpg" width="200" alt="Terminal actions bottom sheet" /></td>
+    <td align="center"><img src="https://i.postimg.cc/rwQhGp3x/Screenshot-20261208-003531493.jpg" width="200" alt="Settings home" /></td>
+    <td align="center"><img src="https://i.postimg.cc/vZ3P7mk5/Screenshot-20261208-003546023.jpg" width="200" alt="Advanced terminal settings" /></td>
+    <td align="center"><img src="https://i.postimg.cc/cLXD7J2F/Screenshot-20261208-003557453.jpg" width="200" alt="Theme picker" /></td>
+    <td align="center"><img src="https://i.postimg.cc/W12WJZWk/Screenshot-20261208-031224507.jpg" width="200" alt="A Debian shell with the extra-keys row" /></td>
   </tr>
 </table>
 </div>
@@ -164,8 +168,8 @@ Everything that can be checked is checked in CI:
 
 ## Get started
 
-1. **Install** [v1.0.2 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.0.2) - download the `arm64` APK (Android 10+ only in this engine) - or [build it yourself](#build).
-2. **Open xyzterm** - the bundled Debian rootfs installs automatically on first launch (a one-time local setup, no download).
+1. **Install** [v1.0.2 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.0.2) — download the `arm64` APK (Android 10+ only in this engine) — or [build it yourself](#build).
+2. **Open xyzterm** — the bundled Debian rootfs installs automatically on first launch (a one-time local setup, no download).
 3. **You're in a real Debian Linux shell.**
 
 ```sh
@@ -175,9 +179,9 @@ apt-get update && apt-get upgrade   # if that's your thing
 <details>
 <summary><b>First-launch tips</b></summary>
 
-- Debian installs **automatically** on first launch from the bundled asset - no network needed
+- Debian installs **automatically** on first launch from the bundled asset — no network needed
 - Run `setup-vanilla` in the shell to install python3, pip, venv, Node.js, npm, ripgrep, fd, uv, ffmpeg, ImageMagick, git, gh, openssh-client and build-essential (needs network, a few minutes)
-- Long-press / drawer (<kbd>☰</kbd>) manages sessions - spin up one per project
+- Long-press / drawer (<kbd>☰</kbd>) manages sessions — spin up one per project
 - The gear icon opens terminal settings: fonts, cursor, scrollback, backups
 - Broken your extra-keys JSON? The editor validates live and *Reset all* restores defaults
 
@@ -188,7 +192,7 @@ apt-get update && apt-get upgrade   # if that's your thing
 ## Build
 
 <details open>
-<summary><b>Option 1 - Build locally</b></summary>
+<summary><b>Option 1 — Build locally</b></summary>
 
 Requires JDK 25, the Android SDK (with NDK 30.0.16248370) and `make`:
 
@@ -201,7 +205,7 @@ The APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
 </details>
 
 <details>
-<summary><b>Option 2 - Build with Docker</b></summary>
+<summary><b>Option 2 — Build with Docker</b></summary>
 
 No Android SDK or JDK 25 installed? Build in a container:
 
@@ -213,7 +217,7 @@ The debug APK ends up at `out/debug/app-debug.apk`.
 
 </details>
 
-> Releases on GitHub Actions are built reproducibly - see [`reproducible.yml`](.github/workflows/reproducible.yml) to verify a release APK against source.
+> Releases on GitHub Actions are built reproducibly — see [`reproducible.yml`](.github/workflows/reproducible.yml) to verify a release APK against source.
 
 ---
 
@@ -222,7 +226,7 @@ The debug APK ends up at `out/debug/app-debug.apk`.
 | Path | What lives there |
 | --- | --- |
 | `app/` | The Android application: terminal UI, sessions, settings, packaging |
-| `features/terminal/` | The terminal feature - including the tawcroot engine under `features/terminal/tawcroot` |
+| `features/terminal/` | The terminal feature — including the tawcroot engine under `features/terminal/tawcroot` |
 | `core/` | Shared Compose UI, settings and utilities |
 | `docs/` | [Contributing](docs/CONTRIBUTING.md), [keybinds](docs/KEYBINDS.md), hero image |
 | `fastlane/`, `fdroid/` | Store metadata |
@@ -232,31 +236,37 @@ The debug APK ends up at `out/debug/app-debug.apk`.
 
 ## Docs
 
-- [Keybinds](docs/KEYBINDS.md) - every default shortcut and how to remap them
-- [Contributing](docs/CONTRIBUTING.md) - dev setup, commit hooks, reproducible-build verification
-- [Changelog](CHANGELOG.md) - what changed, release by release
-- [Security](SECURITY.md) - how to report a vulnerability
+| Doc | What's inside |
+| --- | --- |
+| [Keybinds](docs/KEYBINDS.md) | Every default shortcut and how to remap them |
+| [Contributing](docs/CONTRIBUTING.md) | Dev setup, commit hooks, reproducible-build verification |
+| [Changelog](CHANGELOG.md) | What changed, release by release |
+| [Security](SECURITY.md) | How to report a vulnerability |
 
 ---
 
 ## Privacy
 
+> **Your shell is your business.**
+
 xyzterm is built for the privacy-first crowd. It is licensed **GPL-3.0-or-later**
-and contains **no telemetry** and **no third-party analytics**. Your shell is your business.
+and contains **no telemetry** and **no third-party analytics**.
 
 ---
 
-## Support the project
-
-If xyzterm is useful to you, consider [buying me a coffee on Ko-fi](https://ko-fi.com/vxyzview).
+<div align="center">
+<h3>Support the project</h3>
+<p>If xyzterm is useful to you, consider buying me a coffee on Ko-fi.</p>
+<p><a href="https://ko-fi.com/vxyzview"><b>Buy me a coffee on Ko-fi</b></a></p>
+</div>
 
 ---
 
 ## Credits & thanks
 
-- [Xed-Editor](https://github.com/Xed-Editor/Xed-Editor) - xyzterm started as a stripped-down fork; the shared infrastructure (settings, theming) is inherited from it
-- [tawcroot](https://github.com/wmww/tawc) by Sophie Winter - the rootless chroot engine, vendored under `features/terminal/tawcroot/engine` (MIT)
-- [Termux](https://github.com/termux) - the terminal emulation stack
+- [Xed-Editor](https://github.com/Xed-Editor/Xed-Editor) — xyzterm started as a stripped-down fork; the shared infrastructure (settings, theming) is inherited from it
+- [tawcroot](https://github.com/wmww/tawc) by Sophie Winter — the rootless chroot engine, vendored under `features/terminal/tawcroot/engine` (MIT)
+- [Termux](https://github.com/termux) — the terminal emulation stack
 - All contributors and translators
 
 ---
@@ -267,7 +277,7 @@ Copyright © 2026 vxyzview.
 
 Distributed under the [GNU General Public License v3.0](LICENSE), inherited from the upstream [Xed-Editor](https://github.com/Xed-Editor/Xed-Editor) project. See [COPYRIGHT](COPYRIGHT) for the copyright notice.
 
-The vendored tawcroot engine is licensed under the MIT License; see [features/terminal/tawcroot/engine/LICENSE.MIT](features/terminal/tawcroot/engine/LICENSE.MIT).
+The vendored tawcroot engine is licensed under the MIT License; see [`features/terminal/tawcroot/engine/LICENSE.MIT`](features/terminal/tawcroot/engine/LICENSE.MIT).
 
 <div align="center">
 
