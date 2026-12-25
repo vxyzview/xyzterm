@@ -1,12 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-label="xyzterm - a real Debian Linux shell in your pocket">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="xyzterm - a real Debian Linux shell in your pocket">
   <title>xyzterm - a real Debian Linux shell in your pocket</title>
-  <desc>Transparent Material 3 Expressive banner for xyzterm in the M3Y OmColor scheme: a tonal app mark, bold wordmark, solid tonal feature chips and a live Debian shell snippet.</desc>
+  <desc>Transparent Material 3 Expressive banner for xyzterm in the M3Y OmColor scheme: a tonal app mark, oversized wordmark, solid tonal feature chips and a layered terminal card.</desc>
 
   <!--
     M3Y OmColor palette (core/main/src/main/java/com/xyzterm/theme/PreBuiltThemes.kt):
-    primary #D4AB88, primaryContainer #4E463A, onPrimaryContainer #F5EBE0,
-    secondary #D3C4B4, secondaryContainer #42372B, tertiary #9CCFD8,
-    tertiaryContainer #1E4D52, onTertiaryContainer #BCEBF0.
+    primary #D4AB88, onPrimary #362F25, primaryContainer #4E463A,
+    onPrimaryContainer #F5EBE0, secondary #D3C4B4, secondaryContainer #42372B,
+    onSecondaryContainer #EFE0D0, tertiary #9CCFD8, tertiaryContainer #1E4D52,
+    onTertiaryContainer #BCEBF0, surfaceContainerHigh #1A1816.
     The background is transparent; the light-scheme colors mirror OmColor's lightScheme.
   -->
   <style>
@@ -20,6 +21,7 @@
     .tertiary { fill: #9CCFD8; }
     .on-tertiary-container { fill: #BCEBF0; }
     .tertiary-container { fill: #1E4D52; }
+    .surface-high { fill: #1A1816; stroke: #1E1E1E; }
     .stroke-primary { fill: none; stroke: #D4AB88; }
     .stroke-tertiary { fill: none; stroke: #9CCFD8; }
     .stroke-on-primary-container { fill: none; stroke: #F5EBE0; }
@@ -35,59 +37,66 @@
       .tertiary { fill: #4A5F70; }
       .on-tertiary-container { fill: #001D33; }
       .tertiary-container { fill: #D3E4F5; }
+      .surface-high { fill: #EDE7DE; stroke: #CFC5BA; }
       .stroke-primary { stroke: #675E51; }
       .stroke-tertiary { stroke: #4A5F70; }
       .stroke-on-primary-container { stroke: #362F25; }
     }
   </style>
 
-  <!-- App mark: an expressive squircle in OmColor's primary container. -->
-  <path class="primary-container" d="M78 84 H128 Q160 84 160 116 V180 Q160 196 144 196 H64 Q48 196 48 180 V112 Q48 84 78 84 Z"/>
+  <!-- Expressive corner arcs. -->
+  <path class="stroke-primary" d="M1090 336 A66 66 0 0 1 1156 270" stroke-width="12" stroke-linecap="round"/>
+  <path class="stroke-tertiary" d="M1098 350 A94 94 0 0 1 1192 256" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- App mark: a large expressive squircle in OmColor's primary container. -->
+  <path class="primary-container" d="M76 82 H128 Q160 82 160 114 V178 Q160 202 136 202 H66 Q42 202 42 178 V110 Q42 82 76 82 Z"/>
   <circle class="tertiary" cx="151" cy="93" r="10"/>
-  <g class="stroke-on-primary-container" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M84 123 L102 139 L84 155"/>
-    <path d="M112 155 H136"/>
+  <g class="stroke-on-primary-container" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M74 122 L94 141 L74 160"/>
+    <path d="M106 160 H136"/>
   </g>
 
-  <!-- Wordmark and tagline. -->
+  <!-- Overline, wordmark and tagline. -->
   <g font-family="Outfit, 'Roboto Flex', 'Segoe UI', system-ui, sans-serif">
-    <text class="primary" x="190" y="157" font-size="94" font-weight="800" letter-spacing="-3.5">xyzterm</text>
-    <text class="tertiary" x="194" y="203" font-size="25" font-weight="600">A real Debian Linux shell in your pocket.</text>
+    <text class="tertiary" x="196" y="64" font-size="14" font-weight="700" letter-spacing="2.1">REAL DEBIAN LINUX · NO ROOT · ARM64</text>
+    <text class="primary" x="192" y="150" font-size="102" font-weight="800" letter-spacing="-3.5" textLength="420" lengthAdjust="spacingAndGlyphs">xyzterm</text>
+    <rect class="primary" x="628" y="78" width="22" height="70" rx="7"/>
+    <text class="secondary" x="196" y="194" font-size="26" font-weight="600">A real Debian Linux shell in your pocket.</text>
   </g>
 
   <!-- Expressive two-tone rule. -->
-  <path class="stroke-primary" d="M194 228 H548" stroke-width="8" stroke-linecap="round"/>
-  <path class="stroke-tertiary" d="M562 228 H632" stroke-width="8" stroke-linecap="round"/>
+  <path class="stroke-primary" d="M196 218 H552" stroke-width="8" stroke-linecap="round"/>
+  <path class="stroke-tertiary" d="M566 218 H636" stroke-width="8" stroke-linecap="round"/>
 
   <!-- Solid tonal feature chips (no translucent fills). -->
   <g font-family="Outfit, 'Roboto Flex', 'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="700">
-    <rect class="primary" x="194" y="254" width="156" height="42" rx="21"/>
-    <text class="on-primary" x="272" y="281" text-anchor="middle">Debian arm64</text>
+    <rect class="primary" x="198" y="242" width="158" height="44" rx="22"/>
+    <text class="on-primary" x="277" y="270" text-anchor="middle">Debian arm64</text>
 
-    <rect class="tertiary-container" x="362" y="254" width="116" height="42" rx="21"/>
-    <text class="on-tertiary-container" x="420" y="281" text-anchor="middle">tawcroot</text>
+    <rect class="tertiary-container" x="366" y="242" width="118" height="44" rx="22"/>
+    <text class="on-tertiary-container" x="425" y="270" text-anchor="middle">tawcroot</text>
 
-    <rect class="secondary-container" x="490" y="254" width="106" height="42" rx="21"/>
-    <text class="on-secondary-container" x="543" y="281" text-anchor="middle">no root</text>
+    <rect class="secondary-container" x="494" y="242" width="108" height="44" rx="22"/>
+    <text class="on-secondary-container" x="548" y="270" text-anchor="middle">no root</text>
 
-    <rect class="secondary-container" x="608" y="254" width="146" height="42" rx="21"/>
-    <text class="on-secondary-container" x="681" y="281" text-anchor="middle">no telemetry</text>
+    <rect class="secondary-container" x="612" y="242" width="146" height="44" rx="22"/>
+    <text class="on-secondary-container" x="685" y="270" text-anchor="middle">no telemetry</text>
 
-    <rect class="secondary-container" x="766" y="254" width="196" height="42" rx="21"/>
-    <text class="on-secondary-container" x="864" y="281" text-anchor="middle">GPL-3.0-or-later</text>
+    <rect class="secondary-container" x="768" y="242" width="194" height="44" rx="22"/>
+    <text class="on-secondary-container" x="865" y="270" text-anchor="middle">GPL-3.0-or-later</text>
   </g>
 
-  <!-- Terminal fragment: open composition, no enclosing panel. -->
-  <path class="stroke-tertiary" d="M858 92 V208" stroke-width="6" stroke-linecap="round"/>
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="600">
-    <text class="tertiary" x="880" y="116">xyz@localhost:~$</text>
-    <text class="primary" x="1082" y="116">uname -a</text>
-    <text class="primary" x="880" y="150">Linux xyzterm aarch64</text>
-    <text class="tertiary" x="880" y="184">xyz@localhost:~$</text>
-    <rect class="primary" x="1082" y="166" width="12" height="22" rx="4"/>
+  <!-- Layered terminal card: a solid tonal offset behind a solid surface card. -->
+  <path class="tertiary-container" d="M936 56 H1146 Q1160 56 1160 70 V226 Q1160 240 1146 240 H936 Q908 240 908 212 V84 Q908 56 936 56 Z"/>
+  <path class="surface-high" stroke-width="1.5" d="M920 70 H1132 Q1142 70 1142 80 V226 Q1142 254 1114 254 H920 Q892 254 892 226 V98 Q892 70 920 70 Z"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="600">
+    <circle class="primary" cx="920" cy="98" r="5"/>
+    <circle class="tertiary" cx="936" cy="98" r="5"/>
+    <circle class="secondary" cx="952" cy="98" r="5"/>
+    <text class="tertiary" x="916" y="136">xyz@localhost:~$</text>
+    <text class="primary" x="916" y="164">uname -a</text>
+    <text class="secondary" x="916" y="192">Linux xyzterm aarch64</text>
+    <text class="tertiary" x="916" y="220">xyz@localhost:~$</text>
+    <rect class="primary" x="1074" y="204" width="10" height="20" rx="3"/>
   </g>
-
-  <!-- Expressive open arcs in the corner. -->
-  <path class="stroke-primary" d="M1088 260 A78 78 0 0 1 1162 184" stroke-width="12" stroke-linecap="round"/>
-  <path class="stroke-tertiary" d="M1094 286 A102 102 0 0 1 1190 184" stroke-width="8" stroke-linecap="round"/>
 </svg>
