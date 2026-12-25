@@ -449,6 +449,8 @@ class SessionService : Service() {
         stopSelf()
     }
 
+    fun isSessionLive(id: SessionId): Boolean = sessions.containsKey(id)
+
     /**
      * Stops every live shell so a full backup can run. The saved-session list and its working directories are kept, so
      * returning to the terminal restores the active shell and leaves the others dormant until selected.
