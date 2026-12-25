@@ -17,6 +17,16 @@
 [![Reproducible](https://img.shields.io/badge/builds-reproducible-D4AB88?style=flat-square&labelColor=1A1816)](.github/workflows/reproducible.yml)
 [![No telemetry](https://img.shields.io/badge/telemetry-none-9CCFD8?style=flat-square&labelColor=1A1816)](#privacy)
 
+<br />
+
+<a href="https://github.com/vxyzview/xyzterm/releases/download/v1.0.0/xyzterm-showcase.mp4" title="Watch the full xyzterm showcase video">
+  <img src="docs/assets/xyzterm-showcase.gif" width="100%" alt="xyzterm showcase — a real Debian shell, sessions and Material You themes" />
+</a>
+
+<sub>▶ <a href="https://github.com/vxyzview/xyzterm/releases/download/v1.0.0/xyzterm-showcase.mp4"><b>Watch the full showcase video</b></a></sub>
+
+<br />
+
 <h3>Tap the icon. You're in a shell.</h3>
 <p>Nothing sits between you and the prompt.<br />
 <b>No root. No unlock. No custom ROM. No telemetry.</b></p>
