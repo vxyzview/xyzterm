@@ -259,7 +259,7 @@
     <string name="wake_lock_active">（持有唤醒锁）</string>
     <string name="setup_step">第 %1$d 步，共 3 步</string>
 <string name="permission_heading">设置你的 shell</string>
-    <string name="permission_desc">在 Linux 环境就绪前做几个快速选择。之后都可以在设置中更改。</string>
+    <string name="permission_desc">在 Linux 环境就绪前做几个快速选择。之后可以在设置中更改。</string>
     <string name="permission_storage">文件访问（可选）</string>
     <string name="permission_storage_desc">让 shell 可以访问 /sdcard 和其他文件。不授予也能使用终端。</string>
     <string name="permission_notifications">通知（可选）</string>
@@ -377,4 +377,11 @@
     <plurals name="auto_backup_keep_value">
     <item quantity="other">%d 份备份</item>
     </plurals>
+    <string name="consent_title">你的同意</string>
+    <string name="install_success_title">你的 Shell 已就绪</string>
+    <string name="install_success_desc">Debian Linux 已安装在此手机上。</string>
+    <string name="install_success_no_root">无需 Root</string>
+    <string name="install_success_no_telemetry">无遥测</string>
+    <string name="install_success_arm64">arm64</string>
+    <string name="install_open_terminal">打开终端</string>
 </resources>

@@ -3,12 +3,10 @@
 package com.xyzterm.terminal
 
 import android.Manifest
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -17,30 +15,15 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,18 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -70,17 +43,20 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.xyzterm.activities.settings.DisclaimerScreen
 import com.xyzterm.activities.terminal.Terminal
-import com.xyzterm.components.SetupCard
-import com.xyzterm.components.SetupHeading
-import com.xyzterm.components.SetupPrimaryAction
-import com.xyzterm.components.SetupSecondaryAction
-import com.xyzterm.components.SetupShell
-import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.OnboardingChip
+import com.xyzterm.components.OnboardingCheckGlyph
+import com.xyzterm.components.OnboardingColors
+import com.xyzterm.components.OnboardingPermissionCard
+import com.xyzterm.components.OnboardingProgressBar
+import com.xyzterm.components.OnboardingProgressDots
+import com.xyzterm.components.OnboardingPromptGlyph
+import com.xyzterm.components.OnboardingScaffold
+import com.xyzterm.components.OnboardingType
+import com.xyzterm.components.OnboardingWavyBlob
+import com.xyzterm.components.OnboardingPrimaryButton
 import com.xyzterm.file.FilePermission
-import com.xyzterm.resources.plurals
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
-import com.xyzterm.utils.formatFileSize
 import kotlinx.coroutines.launch
 
 private enum class SetupStep {
@@ -148,7 +124,6 @@ private fun PermissionStep(
     onContinue: () -> Unit,
 ) {
     val lifecycleOwner = LocalContext.current as LifecycleOwner
-    val showNotifications = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     var storageGranted by remember { mutableStateOf(FilePermission.hasStorageAccess(activity)) }
     var notificationsGranted by remember { mutableStateOf(!activity.notificationPermissionNeeded()) }
 
@@ -168,246 +143,168 @@ private fun PermissionStep(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val required = if (showNotifications) 2 else 1
-    val allowed = (if (storageGranted) 1 else 0) + (if (showNotifications && notificationsGranted) 1 else 0)
-    val complete = allowed == required
-
-    SetupShell(step = 2) {
-        SetupHeading(
-            title = stringResource(strings.permission_heading),
-            description = stringResource(strings.permission_desc),
-        )
-        PermissionProgress(allowed = allowed, required = required)
-
-        SetupCard {
-            Column {
-                PermissionRow(
-                    icon = Icons.Outlined.Info,
-                    label = stringResource(strings.permission_storage),
-                    description = stringResource(strings.permission_storage_desc),
-                    granted = storageGranted,
-                    onClick = {
-                        activity.lifecycleScope.launch {
-                            FilePermission.verifyStoragePermission(activity)
-                            storageGranted = FilePermission.hasStorageAccess(activity)
-                        }
-                    },
-                )
-                if (showNotifications) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    PermissionRow(
-                        icon = Icons.Outlined.Notifications,
-                        label = stringResource(strings.permission_notifications),
-                        description = stringResource(strings.permission_notifications_desc),
-                        granted = notificationsGranted,
-                        onClick = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                    )
-                }
+    OnboardingPermissionsScreen(
+        storageGranted = storageGranted,
+        notificationsGranted = notificationsGranted,
+        onStorageClick = {
+            activity.lifecycleScope.launch {
+                FilePermission.verifyStoragePermission(activity)
+                storageGranted = FilePermission.hasStorageAccess(activity)
             }
-        }
-
-        SetupPrimaryAction(text = stringResource(strings.permission_continue), onClick = onContinue)
-        if (!complete) {
-            SetupSecondaryAction(text = stringResource(strings.permission_skip), onClick = onContinue)
-        }
-    }
+        },
+        onNotificationsClick = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+        onContinue = onContinue,
+    )
 }
 
+/** Reference-style permissions step; split from [PermissionStep] so it can be screenshot-tested. */
 @Composable
-private fun PermissionProgress(
-    allowed: Int,
-    required: Int,
+fun OnboardingPermissionsScreen(
+    storageGranted: Boolean,
+    notificationsGranted: Boolean,
+    onStorageClick: () -> Unit,
+    onNotificationsClick: () -> Unit,
+    onContinue: () -> Unit,
 ) {
-    val status =
-        if (allowed == required) {
-            stringResource(strings.permission_all_set)
-        } else {
-            pluralStringResource(plurals.permission_allowed_count, allowed, allowed, required)
-        }
-    val fraction by
-        animateFloatAsState(
-            targetValue = if (required == 0) 1f else allowed.toFloat() / required,
-            animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
-            label = "permissionProgress",
+    val firstCardShape =
+        RoundedCornerShape(
+            topStart = 28.dp,
+            topEnd = 28.dp,
+            bottomEnd = 6.dp,
+            bottomStart = 6.dp,
         )
-    Column(
-        modifier =
-            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-                liveRegion = LiveRegionMode.Polite
-                contentDescription = status
-            },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        ) {
-            Box(
-                modifier =
-                    Modifier.fillMaxWidth(fraction)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-            )
-        }
+    val secondCardShape =
+        RoundedCornerShape(
+            topStart = 6.dp,
+            topEnd = 6.dp,
+            bottomEnd = 28.dp,
+            bottomStart = 28.dp,
+        )
+
+    OnboardingScaffold {
+        OnboardingProgressDots(step = 2)
+
         Text(
-            text = status,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color =
-                if (allowed == required) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+            text = stringResource(strings.permission_heading),
+            style = OnboardingType.pageTitle,
+            color = OnboardingColors.Content,
         )
-    }
-}
-
-/** One optional permission: icon, label, description, and a trailing Allow / Granted status. */
-@Composable
-private fun PermissionRow(
-    icon: ImageVector,
-    label: String,
-    description: String,
-    granted: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .heightIn(min = 72.dp)
-                // A granted row is a status, not an action: don't announce it as a button.
-                .semantics { if (!granted) role = Role.Button }
-                .clickable(
-                    enabled = !granted,
-                    onClickLabel =
-                        stringResource(if (granted) strings.permission_granted else strings.permission_not_granted),
-                    onClick = onClick,
-                )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(
-            modifier = Modifier.size(44.dp),
-            shape = XyzShapes.IconTile,
-            color =
-                if (granted) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    tint =
-                        if (granted) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = stringResource(if (granted) strings.permission_granted else strings.permission_allow),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color =
-                if (granted) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+            text = stringResource(strings.permission_desc),
+            style = OnboardingType.intro,
+            color = OnboardingColors.Muted,
         )
-    }
-}
 
-/**
- * The installation stage, driven live by the copy callbacks: a contained expressive loading indicator morphing with
- * progress, the percentage, the wavy bar and the size label. No staged or artificial waiting anywhere.
- */
-@Composable
-fun InstallCopyingScreen(
-    progress: Float?,
-    downloadedBytes: Long,
-    totalBytes: Long,
-) {
-    val percent = ((progress ?: 0f) * 100).toInt()
-    val installStatus = "${stringResource(strings.installing)} $percent%"
-
-    SetupShell(step = 3) {
-        SetupHeading(
-            title = stringResource(strings.install_heading),
-            description = stringResource(strings.install_desc),
-        )
         Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (progress != null) {
-                ContainedLoadingIndicator(progress = { progress }, modifier = Modifier.size(96.dp))
-            } else {
-                LoadingIndicator(modifier = Modifier.size(96.dp))
-            }
-            Text(
-                text = "$percent%",
-                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.ExtraBold,
+            OnboardingPermissionCard(
+                title = stringResource(strings.permission_storage),
+                description = stringResource(strings.permission_storage_desc),
+                granted = storageGranted,
+                shape = firstCardShape,
+                onClick = onStorageClick,
             )
-            if (progress != null) {
-                LinearWavyProgressIndicator(
-                    progress = { progress },
-                    modifier =
-                        Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).semantics(mergeDescendants = true) {
-                            contentDescription = installStatus
-                        },
-                )
-            } else {
-                LinearWavyProgressIndicator(
-                    modifier =
-                        Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).semantics(mergeDescendants = true) {
-                            contentDescription = installStatus
-                        },
-                )
-            }
-            Text(
-                text =
-                    if (totalBytes > 0) {
-                        "${formatFileSize(downloadedBytes)} / ${formatFileSize(totalBytes)}"
-                    } else {
-                        stringResource(strings.installing)
-                    },
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            OnboardingPermissionCard(
+                title = stringResource(strings.permission_notifications),
+                description = stringResource(strings.permission_notifications_desc),
+                granted = notificationsGranted,
+                shape = secondCardShape,
+                onClick = onNotificationsClick,
             )
         }
-        Text(
-            text = stringResource(strings.warn_dont_leave_setup),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Justify,
-            modifier = Modifier.fillMaxWidth(),
+
+        OnboardingPrimaryButton(
+            text = stringResource(strings.permission_continue),
+            onClick = onContinue,
+        )
+    }
+}
+
+/** The installation stage, driven live by the rootfs copy progress. */
+@Composable
+fun InstallCopyingScreen(progress: Float?) {
+    OnboardingScaffold {
+        OnboardingProgressDots(step = 3)
+
+        Column(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+        ) {
+            OnboardingWavyBlob(
+                modifier = Modifier.size(208.dp),
+                color = OnboardingColors.Inactive,
+                lobes = 9,
+            ) {
+                OnboardingPromptGlyph(modifier = Modifier.matchParentSize())
+            }
+            Text(
+                text = stringResource(strings.install_heading),
+                style = OnboardingType.installTitle,
+                color = OnboardingColors.Content,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(strings.install_desc),
+                style = OnboardingType.intro,
+                color = OnboardingColors.Muted,
+                textAlign = TextAlign.Center,
+            )
+            OnboardingProgressBar(
+                progress = progress,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 25.dp),
+            )
+            Text(
+                text = stringResource(strings.installing),
+                style = OnboardingType.progressLabel,
+                color = OnboardingColors.LightBlue,
+            )
+        }
+    }
+}
+
+/** Final onboarding screen: the rootfs is ready and the user chooses when to enter the terminal. */
+@Composable
+fun InstallSuccessScreen(onOpenTerminal: () -> Unit) {
+    OnboardingScaffold {
+        Column(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+        ) {
+            OnboardingWavyBlob(
+                modifier = Modifier.size(232.dp),
+                color = OnboardingColors.LightBlue,
+                lobes = 10,
+            ) {
+                OnboardingCheckGlyph(modifier = Modifier.matchParentSize())
+            }
+            Text(
+                text = stringResource(strings.install_success_title),
+                style = OnboardingType.successTitle,
+                color = OnboardingColors.Content,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(strings.install_success_desc),
+                style = OnboardingType.intro,
+                color = OnboardingColors.Muted,
+                textAlign = TextAlign.Center,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OnboardingChip(text = stringResource(strings.install_success_no_root))
+                OnboardingChip(text = stringResource(strings.install_success_no_telemetry))
+                OnboardingChip(text = stringResource(strings.install_success_arm64))
+            }
+        }
+        OnboardingPrimaryButton(
+            text = stringResource(strings.install_open_terminal),
+            onClick = onOpenTerminal,
         )
     }
 }

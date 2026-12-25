@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.xyzterm.activities.settings.DisclaimerScreen
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.xyzterm.commands.global.SettingsCommand
 import com.xyzterm.commands.global.TerminalActionCommands
@@ -44,6 +45,9 @@ import com.xyzterm.settings.terminal.TerminalBackupsScreen
 import com.xyzterm.settings.terminal.TerminalCheckRow
 import com.xyzterm.settings.theme.ThemeScreen
 import com.xyzterm.terminal.CommandPaletteContent
+import com.xyzterm.terminal.InstallCopyingScreen
+import com.xyzterm.terminal.InstallSuccessScreen
+import com.xyzterm.terminal.OnboardingPermissionsScreen
 import com.xyzterm.terminal.PaletteAction
 import com.xyzterm.terminal.SessionDrawerRow
 import com.xyzterm.terminal.SessionState
@@ -122,6 +126,42 @@ class DesignSystemScreenshotTest {
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/setup_card.png")
+    }
+
+    @Test
+    fun onboardingTerms() {
+        composeRule.setContent { DisclaimerScreen(onAccept = {}, onDecline = {}) }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/onboarding_terms.png")
+    }
+
+    @Test
+    fun onboardingPermissions() {
+        composeRule.setContent {
+            OnboardingPermissionsScreen(
+                storageGranted = true,
+                notificationsGranted = false,
+                onStorageClick = {},
+                onNotificationsClick = {},
+                onContinue = {},
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/onboarding_permissions.png")
+    }
+
+    @Test
+    fun onboardingInstalling() {
+        composeRule.setContent { InstallCopyingScreen(progress = 0.72f) }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/onboarding_installing.png")
+    }
+
+    @Test
+    fun onboardingSuccess() {
+        composeRule.setContent { InstallSuccessScreen(onOpenTerminal = {}) }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/onboarding_success.png")
     }
 
     @Test

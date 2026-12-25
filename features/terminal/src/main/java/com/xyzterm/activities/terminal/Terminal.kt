@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,7 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.InstallCopyingScreen
+import com.xyzterm.terminal.InstallSuccessScreen
 import com.xyzterm.terminal.InstallFailure
 import com.xyzterm.terminal.RootfsInstaller
 import com.xyzterm.terminal.SessionService
@@ -563,6 +565,7 @@ class Terminal : AppCompatActivity() {
         var failed by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf("") }
         var retryKey by remember { mutableIntStateOf(0) }
+        var openTerminal by rememberSaveable { mutableStateOf(false) }
         // Only the first run is "checking"; a Retry goes straight back to the progress UI.
         var checking by remember { mutableStateOf(true) }
 
@@ -671,16 +674,18 @@ class Terminal : AppCompatActivity() {
                             icon = Icons.Outlined.Warning,
                             title = stringResource(strings.unsupported_cpu),
                             message = stringResource(strings.unsupported_cpu_desc),
-                            tone = MaterialTheme.colorScheme.warningSurface,
-                            onTone = MaterialTheme.colorScheme.onWarningSurface,
                         ) {
                             SetupPrimaryAction(text = stringResource(strings.ok), onClick = { finishAffinity() })
                         }
                     }
                 }
 
-                // Installation finished: straight into the shell, no extra screen.
-                InstallStage.Ready -> TerminalScreen(terminalActivity = this@Terminal)
+                InstallStage.Ready ->
+                    if (openTerminal) {
+                        TerminalScreen(terminalActivity = this@Terminal)
+                    } else {
+                        InstallSuccessScreen(onOpenTerminal = { openTerminal = true })
+                    }
 
                 InstallStage.Failed -> {
                     SetupShell(step = 3) {
@@ -688,8 +693,6 @@ class Terminal : AppCompatActivity() {
                             icon = Icons.Outlined.Warning,
                             title = stringResource(strings.install_failed),
                             message = errorMessage.ifBlank { stringResource(strings.install_failed) },
-                            tone = MaterialTheme.colorScheme.errorContainer,
-                            onTone = MaterialTheme.colorScheme.onErrorContainer,
                         ) {
                             SetupPrimaryAction(text = stringResource(strings.retry), onClick = { retryKey++ })
                         }
@@ -703,11 +706,7 @@ class Terminal : AppCompatActivity() {
                         } else {
                             null
                         }
-                    InstallCopyingScreen(
-                        progress = progress,
-                        downloadedBytes = downloadedBytes,
-                        totalBytes = totalBytes,
-                    )
+                    InstallCopyingScreen(progress = progress)
                 }
             }
         }
