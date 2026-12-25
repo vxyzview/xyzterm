@@ -146,3 +146,11 @@ dependencies {
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.runner)
 }
+
+// The app resolves features:terminal's patched terminal-emulator AAR directly in
+// its data-binding/resource tasks, so make sure the repack task has run first.
+tasks.configureEach {
+    if (!name.startsWith("clean")) {
+        dependsOn(":features:terminal:patchTermuxEmulator")
+    }
+}

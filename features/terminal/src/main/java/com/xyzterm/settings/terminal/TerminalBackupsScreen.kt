@@ -110,7 +110,7 @@ fun TerminalBackupsScreen() {
             title = strings.close_sessions_for_backup.getString(),
             msg = strings.close_sessions_for_backup_msg.getString(),
             okRes = strings.close_sessions,
-            onCancel = onCancelled,
+            onCancel = { onCancelled() },
             onOk = {
                 service.closeAllSessionsForBackup()
                 refreshTrigger++
