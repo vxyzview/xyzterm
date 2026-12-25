@@ -1,57 +1,93 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-label="xyzterm - a real Debian Linux shell in your pocket">
   <title>xyzterm - a real Debian Linux shell in your pocket</title>
-  <desc>Transparent Material 3 Expressive banner for xyzterm: a warm terracotta app mark, bold wordmark, solid tonal feature chips and a live Debian shell snippet.</desc>
+  <desc>Transparent Material 3 Expressive banner for xyzterm in the M3Y OmColor scheme: a tonal app mark, bold wordmark, solid tonal feature chips and a live Debian shell snippet.</desc>
 
-  <!-- No background plate: the README page shows through. All fills are solid
-       tonal colors chosen to stay legible on both light and dark pages. -->
+  <!--
+    M3Y OmColor palette (core/main/src/main/java/com/xyzterm/theme/PreBuiltThemes.kt):
+    primary #D4AB88, primaryContainer #4E463A, onPrimaryContainer #F5EBE0,
+    secondary #D3C4B4, secondaryContainer #42372B, tertiary #9CCFD8,
+    tertiaryContainer #1E4D52, onTertiaryContainer #BCEBF0.
+    The background is transparent; the light-scheme colors mirror OmColor's lightScheme.
+  -->
+  <style>
+    .primary { fill: #D4AB88; }
+    .on-primary { fill: #362F25; }
+    .primary-container { fill: #4E463A; }
+    .on-primary-container { fill: #F5EBE0; }
+    .secondary { fill: #D3C4B4; }
+    .secondary-container { fill: #42372B; }
+    .on-secondary-container { fill: #EFE0D0; }
+    .tertiary { fill: #9CCFD8; }
+    .on-tertiary-container { fill: #BCEBF0; }
+    .tertiary-container { fill: #1E4D52; }
+    .stroke-primary { fill: none; stroke: #D4AB88; }
+    .stroke-tertiary { fill: none; stroke: #9CCFD8; }
+    .stroke-on-primary-container { fill: none; stroke: #F5EBE0; }
 
-  <!-- App mark: a large expressive squircle with one tighter corner. -->
-  <path d="M78 84 H128 Q160 84 160 116 V180 Q160 196 144 196 H64 Q48 196 48 180 V112 Q48 84 78 84 Z" fill="#B0764F"/>
-  <circle cx="151" cy="93" r="10" fill="#2E7D85"/>
-  <g fill="none" stroke="#FFF7F0" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    @media (prefers-color-scheme: light) {
+      .primary { fill: #675E51; }
+      .on-primary { fill: #FFFFFF; }
+      .primary-container { fill: #F5EBE0; }
+      .on-primary-container { fill: #362F25; }
+      .secondary { fill: #635B4F; }
+      .secondary-container { fill: #EFE0D0; }
+      .on-secondary-container { fill: #2C2217; }
+      .tertiary { fill: #4A5F70; }
+      .on-tertiary-container { fill: #001D33; }
+      .tertiary-container { fill: #D3E4F5; }
+      .stroke-primary { stroke: #675E51; }
+      .stroke-tertiary { stroke: #4A5F70; }
+      .stroke-on-primary-container { stroke: #362F25; }
+    }
+  </style>
+
+  <!-- App mark: an expressive squircle in OmColor's primary container. -->
+  <path class="primary-container" d="M78 84 H128 Q160 84 160 116 V180 Q160 196 144 196 H64 Q48 196 48 180 V112 Q48 84 78 84 Z"/>
+  <circle class="tertiary" cx="151" cy="93" r="10"/>
+  <g class="stroke-on-primary-container" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
     <path d="M84 123 L102 139 L84 155"/>
     <path d="M112 155 H136"/>
   </g>
 
   <!-- Wordmark and tagline. -->
   <g font-family="Outfit, 'Roboto Flex', 'Segoe UI', system-ui, sans-serif">
-    <text x="190" y="157" font-size="94" font-weight="800" fill="#B0764F" letter-spacing="-3.5">xyzterm</text>
-    <text x="194" y="203" font-size="25" font-weight="600" fill="#2E7D85">A real Debian Linux shell in your pocket.</text>
+    <text class="primary" x="190" y="157" font-size="94" font-weight="800" letter-spacing="-3.5">xyzterm</text>
+    <text class="tertiary" x="194" y="203" font-size="25" font-weight="600">A real Debian Linux shell in your pocket.</text>
   </g>
 
   <!-- Expressive two-tone rule. -->
-  <path d="M194 228 H548" fill="none" stroke="#B0764F" stroke-width="8" stroke-linecap="round"/>
-  <path d="M562 228 H632" fill="none" stroke="#2E7D85" stroke-width="8" stroke-linecap="round"/>
+  <path class="stroke-primary" d="M194 228 H548" stroke-width="8" stroke-linecap="round"/>
+  <path class="stroke-tertiary" d="M562 228 H632" stroke-width="8" stroke-linecap="round"/>
 
   <!-- Solid tonal feature chips (no translucent fills). -->
   <g font-family="Outfit, 'Roboto Flex', 'Segoe UI', system-ui, sans-serif" font-size="17" font-weight="700">
-    <rect x="194" y="254" width="156" height="42" rx="21" fill="#B0764F"/>
-    <text x="272" y="281" text-anchor="middle" fill="#FFF7F0">Debian arm64</text>
+    <rect class="primary" x="194" y="254" width="156" height="42" rx="21"/>
+    <text class="on-primary" x="272" y="281" text-anchor="middle">Debian arm64</text>
 
-    <rect x="362" y="254" width="116" height="42" rx="21" fill="#2E7D85"/>
-    <text x="420" y="281" text-anchor="middle" fill="#F5FBFC">tawcroot</text>
+    <rect class="tertiary-container" x="362" y="254" width="116" height="42" rx="21"/>
+    <text class="on-tertiary-container" x="420" y="281" text-anchor="middle">tawcroot</text>
 
-    <rect x="490" y="254" width="106" height="42" rx="21" fill="#F3E6D8"/>
-    <text x="543" y="281" text-anchor="middle" fill="#6E3D22">no root</text>
+    <rect class="secondary-container" x="490" y="254" width="106" height="42" rx="21"/>
+    <text class="on-secondary-container" x="543" y="281" text-anchor="middle">no root</text>
 
-    <rect x="608" y="254" width="146" height="42" rx="21" fill="#F3E6D8"/>
-    <text x="681" y="281" text-anchor="middle" fill="#6E3D22">no telemetry</text>
+    <rect class="secondary-container" x="608" y="254" width="146" height="42" rx="21"/>
+    <text class="on-secondary-container" x="681" y="281" text-anchor="middle">no telemetry</text>
 
-    <rect x="766" y="254" width="196" height="42" rx="21" fill="#F3E6D8"/>
-    <text x="864" y="281" text-anchor="middle" fill="#6E3D22">GPL-3.0-or-later</text>
+    <rect class="secondary-container" x="766" y="254" width="196" height="42" rx="21"/>
+    <text class="on-secondary-container" x="864" y="281" text-anchor="middle">GPL-3.0-or-later</text>
   </g>
 
   <!-- Terminal fragment: open composition, no enclosing panel. -->
-  <path d="M858 92 V208" fill="none" stroke="#2E7D85" stroke-width="6" stroke-linecap="round"/>
+  <path class="stroke-tertiary" d="M858 92 V208" stroke-width="6" stroke-linecap="round"/>
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="600">
-    <text x="880" y="116" fill="#2E7D85">xyz@localhost:~$</text>
-    <text x="1082" y="116" fill="#B0764F">uname -a</text>
-    <text x="880" y="150" fill="#B0764F">Linux xyzterm aarch64</text>
-    <text x="880" y="184" fill="#2E7D85">xyz@localhost:~$</text>
-    <rect x="1082" y="166" width="12" height="22" rx="4" fill="#B0764F"/>
+    <text class="tertiary" x="880" y="116">xyz@localhost:~$</text>
+    <text class="primary" x="1082" y="116">uname -a</text>
+    <text class="primary" x="880" y="150">Linux xyzterm aarch64</text>
+    <text class="tertiary" x="880" y="184">xyz@localhost:~$</text>
+    <rect class="primary" x="1082" y="166" width="12" height="22" rx="4"/>
   </g>
 
   <!-- Expressive open arcs in the corner. -->
-  <path d="M1088 260 A78 78 0 0 1 1162 184" fill="none" stroke="#B0764F" stroke-width="12" stroke-linecap="round"/>
-  <path d="M1094 286 A102 102 0 0 1 1190 184" fill="none" stroke="#2E7D85" stroke-width="8" stroke-linecap="round"/>
+  <path class="stroke-primary" d="M1088 260 A78 78 0 0 1 1162 184" stroke-width="12" stroke-linecap="round"/>
+  <path class="stroke-tertiary" d="M1094 286 A102 102 0 0 1 1190 184" stroke-width="8" stroke-linecap="round"/>
 </svg>
