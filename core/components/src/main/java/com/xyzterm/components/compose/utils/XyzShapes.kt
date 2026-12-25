@@ -8,19 +8,18 @@ import androidx.compose.ui.unit.dp
 /**
  * The structural shape scale for xyzterm.
  *
- * Controls, sheets and dialogs stay restrained through `MaterialTheme.shapes`; cards and icon tiles carry the xyzterm
- * signature - a soft rectangle with one tightened corner. Radii stay small on purpose: over-rounded containers expose
+ * Every shape uses the same radius on the left and right. Radii stay small on purpose: over-rounded containers expose
  * the background in their corners and read as holes, especially on edge-to-edge drawers and sheets.
  */
 object XyzShapes {
-    /** Standard card: 16dp corners with a tight 4dp top-end corner. */
-    val Card: Shape = RoundedCornerShape(topStart = 16.dp, topEnd = 4.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
+    /** Standard card. */
+    val Card: Shape = RoundedCornerShape(16.dp)
 
     /** Compact card used inside cards, dialogs and dense rows. */
-    val CardSmall: Shape = RoundedCornerShape(topStart = 12.dp, topEnd = 4.dp, bottomEnd = 12.dp, bottomStart = 12.dp)
+    val CardSmall: Shape = RoundedCornerShape(12.dp)
 
-    /** Leading icon tile: a small square with one clipped corner. */
-    val IconTile: Shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomEnd = 12.dp, bottomStart = 4.dp)
+    /** Leading icon tile. */
+    val IconTile: Shape = RoundedCornerShape(12.dp)
 
     /** Bottom sheet: only the top edge is rounded. */
     val Sheet: Shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)

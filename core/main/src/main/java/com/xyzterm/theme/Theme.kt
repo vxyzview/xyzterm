@@ -5,6 +5,7 @@ import android.util.LruCache
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -82,7 +83,7 @@ fun XyzTheme(
     // Stable instance: a fresh Shapes on every recomposition invalidates every
     // shape-reading composable in the tree. Restrained Material 3 scale: the
     // large radii were exposing the background in corners, so structural
-    // surfaces stay tight. The signature asymmetric card shape lives in XyzShapes.
+    // surfaces stay tight and symmetric, matching XyzShapes.
     val baseShapes = MaterialTheme.shapes
     val shapes =
         remember(baseShapes) {
@@ -104,7 +105,9 @@ fun XyzTheme(
             typography = rememberAppTypography(LocalContext.current),
             shapes = shapes,
         ) {
-            Surface(color = MaterialTheme.colorScheme.background) { content() }
+            CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge) {
+                Surface(color = MaterialTheme.colorScheme.background) { content() }
+            }
         }
     }
 }

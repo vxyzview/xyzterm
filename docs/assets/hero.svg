@@ -6,12 +6,12 @@
 
   <defs>
     <clipPath id="hero-frame">
-      <path d="M64,32 L1160,32 Q1168,32 1168,40 L1168,296 Q1168,328 1136,328 L64,328 Q32,328 32,296 L32,64 Q32,32 64,32 Z"/>
+      <path d="M64,32 L1136,32 Q1168,32 1168,64 L1168,296 Q1168,328 1136,328 L64,328 Q32,328 32,296 L32,64 Q32,32 64,32 Z"/>
     </clipPath>
   </defs>
 
-  <!-- Main card: soft 32px corners with the xyzterm tight top-end corner. -->
-  <path d="M64,32 L1160,32 Q1168,32 1168,40 L1168,296 Q1168,328 1136,328 L64,328 Q32,328 32,296 L32,64 Q32,32 64,32 Z" fill="#121110" stroke="#2A2520" stroke-width="1.5"/>
+  <!-- Main card: soft 32px corners, symmetric left and right. -->
+  <path d="M64,32 L1136,32 Q1168,32 1168,64 L1168,296 Q1168,328 1136,328 L64,328 Q32,328 32,296 L32,64 Q32,32 64,32 Z" fill="#121110" stroke="#2A2520" stroke-width="1.5"/>
 
   <g clip-path="url(#hero-frame)">
     <!-- Quiet tonal shapes keep the plate alive without competing with the wordmark. -->
