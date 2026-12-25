@@ -1,3 +1,5 @@
+@file:OptIn(androidx.benchmark.macro.ExperimentalMetricApi::class)
+
 package com.xyzterm.app.macrobenchmark
 
 import androidx.benchmark.macro.CompilationMode

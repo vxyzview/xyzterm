@@ -109,7 +109,7 @@ fun TerminalBackupsScreen() {
         }
         dialogRes(
             activity = activity,
-            title = strings.close_sessions_for_backup.getString(),
+            title = strings.close_sessions.getString(),
             msg = strings.close_sessions_for_backup_msg.getString(),
             okRes = strings.close_sessions,
             onCancel = { onCancelled() },

@@ -108,7 +108,7 @@
     <string name="backup_now">Back up now</string>
     <string name="close_sessions">Close sessions</string>
     <string name="close_sessions_for_backup">Close sessions for full backup</string>
-    <string name="close_sessions_for_backup_msg">Running shells will be closed so the full sandbox can be backed up. Saved session names reopen when you return to the terminal.</string>
+    <string name="close_sessions_for_backup_msg">Running shells will be closed so the sandbox can be backed up or restored. Saved session names reopen when you return to the terminal.</string>
     <string name="last_backup_status">Last backup: %1$s · %2$s</string>
     <string name="last_backup_failed">Last backup failed: %1$s</string>
     <string name="backup_error_passphrase">Auto-backup passphrase could not be read.</string>

@@ -297,7 +297,7 @@
     <string name="name_invalid_err">仅可使用字母、数字、点、短横线或下划线</string>
     <string name="close_sessions">关闭会话</string>
     <string name="close_sessions_for_backup">关闭会话以完整备份</string>
-    <string name="close_sessions_for_backup_msg">将关闭正在运行的 Shell，以便备份完整沙箱。返回终端时，已保存的会话名称会自动恢复。</string>
+    <string name="close_sessions_for_backup_msg">将关闭正在运行的 Shell，以便备份或恢复沙箱。返回终端时，已保存的会话名称会自动恢复。</string>
     <string name="last_backup_status">上次备份：%1$s · %2$s</string>
     <string name="last_backup_failed">上次备份失败：%1$s</string>
     <string name="backup_error_passphrase">无法读取自动备份密码短语。</string>
