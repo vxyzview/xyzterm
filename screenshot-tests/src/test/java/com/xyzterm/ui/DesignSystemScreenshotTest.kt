@@ -21,7 +21,9 @@ import com.xyzterm.components.SetupPrimaryAction
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.commands.global.TerminalActionCommands
+import com.xyzterm.commands.global.SettingsCommand
 import com.xyzterm.resources.Res
+import com.xyzterm.settings.Settings
 import com.xyzterm.settings.terminal.TerminalBackupsScreen
 import com.xyzterm.terminal.CommandPaletteContent
 import com.xyzterm.terminal.PaletteAction
@@ -33,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -45,6 +48,7 @@ class DesignSystemScreenshotTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         application = app
         Res.application = app
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
     }
 
     @Test
@@ -121,7 +125,7 @@ class DesignSystemScreenshotTest {
     @Test
     fun commandPalette() {
         val actions =
-            TerminalActionCommands.commands.map { command ->
+            (TerminalActionCommands.commands + SettingsCommand()).map { command ->
                 PaletteAction(command.getIcon(), command.getLabel()) {}
             }
         composeRule.setContent {
@@ -137,6 +141,8 @@ class DesignSystemScreenshotTest {
 
     @Test
     fun backupScreen() {
+        Settings.last_backup_at = 1_767_225_600_000L
+        Settings.last_backup_light = false
         composeRule.setContent {
             XyzTheme(darkTheme = true, dynamicColor = false) { TerminalBackupsScreen() }
         }
