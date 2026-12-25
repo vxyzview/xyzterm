@@ -76,7 +76,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: ./gradlew :macrobenchmark:connectedReleaseAndroidTest --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+          script: ./gradlew :macrobenchmark:connectedBenchmarkReleaseAndroidTest --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
 
       - name: Upload benchmark results
         if: always()

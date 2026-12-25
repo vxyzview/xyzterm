@@ -27,7 +27,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
-import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.commands.global.SettingsCommand
 import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.components.BrandHeader
@@ -140,12 +139,13 @@ class DesignSystemScreenshotTest {
 
     @Test
     fun commandPalette() {
+        val shortcuts = listOf("Ctrl+Shift+T", "Ctrl+Shift+F", null, null, null, null, "Ctrl+,")
         val actions =
-            (TerminalActionCommands.commands + SettingsCommand()).map { command ->
+            (TerminalActionCommands.commands + SettingsCommand()).mapIndexed { index, command ->
                 PaletteAction(
                     icon = command.getIcon(),
                     label = command.getLabel(),
-                    shortcut = KeybindingsManager.getKeyCombinationForCommand(command)?.getDisplayName(),
+                    shortcut = shortcuts.getOrNull(index),
                 ) {}
             }
         composeRule.setContent {

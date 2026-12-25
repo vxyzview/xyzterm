@@ -78,7 +78,7 @@ jobs:
           disable-animations: true
           script: |
             ./gradlew :app:generateBaselineProfile --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
-            ./gradlew :app:connectedDebugAndroidTest --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+            ./gradlew :app:connectedArm64DebugAndroidTest --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
 
       - name: Upload generated profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
