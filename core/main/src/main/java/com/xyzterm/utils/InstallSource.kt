@@ -11,8 +11,12 @@ fun PackageManager.installerPackageNameCompat(packageName: String): String? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         getInstallSourceInfo(packageName).installingPackageName
     } else {
-        getInstallerPackageName(packageName)
+        installerPackageNameLegacy(packageName)
     }
+
+@Suppress("DEPRECATION")
+private fun PackageManager.installerPackageNameLegacy(packageName: String): String? =
+    getInstallerPackageName(packageName)
 
 fun PackageManager.initiatingPackageNameCompat(packageName: String): String? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
