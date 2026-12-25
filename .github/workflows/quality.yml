@@ -99,8 +99,20 @@ jobs:
         with:
           name: unit-test-reports
           path: |
-            **/build/reports/tests
-            **/build/test-results
+            app/build/reports/tests
+            app/build/test-results
+            core/main/build/reports/tests
+            core/main/build/test-results
+            core/components/build/reports/tests
+            core/components/build/test-results
+            core/resources/build/reports/tests
+            core/resources/build/test-results
+            features/terminal/build/reports/tests
+            features/terminal/build/test-results
+            features/terminal/tawcroot/build/reports/tests
+            features/terminal/tawcroot/build/test-results
+            baselineprofile/build/reports/tests
+            baselineprofile/build/test-results
           if-no-files-found: ignore
 
   screenshots:

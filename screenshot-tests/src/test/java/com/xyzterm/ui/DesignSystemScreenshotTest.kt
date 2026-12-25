@@ -8,10 +8,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -178,7 +178,7 @@ class DesignSystemScreenshotTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Paste").assertIsDisplayed()
-        composeRule.onNodeWithText("New session").assertDoesNotExist()
+        assertTrue(composeRule.onAllNodesWithText("New session").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithText("Paste").performClick()
         composeRule.runOnIdle { assertTrue(clicked) }
     }
