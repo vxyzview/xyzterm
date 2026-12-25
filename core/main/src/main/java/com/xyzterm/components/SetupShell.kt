@@ -138,16 +138,6 @@ fun SetupStateHero(
     }
 }
 
-/** Three-step progress dots used by every setup screen. */
-@Composable
-fun SetupProgressLine(
-    step: Int,
-    modifier: Modifier = Modifier,
-    steps: Int = 3,
-) {
-    OnboardingProgressDots(step = step, modifier = modifier, steps = steps)
-}
-
 /** Frame shared by the non-onboarding setup states. */
 @Composable
 fun SetupShell(

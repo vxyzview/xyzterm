@@ -550,8 +550,6 @@ class Terminal : AppCompatActivity() {
         FilePermission.onRequestPermissionsResult(requestCode, grantResults, lifecycleScope, this)
     }
 
-    var progressText by mutableStateOf(strings.installing.getString())
-
     @OptIn(DelicateCoroutinesApi::class)
     @Composable
     fun TerminalScreenHost(context: Context) {
@@ -572,7 +570,6 @@ class Terminal : AppCompatActivity() {
             downloadedBytes = 0L
             totalBytes = 0L
             installed = false
-            progressText = strings.installing.getString()
             val alreadyInstalled = withContext(Dispatchers.IO) { isTerminalInstalled() }
             if (alreadyInstalled) installed = true
             checking = false
@@ -601,12 +598,6 @@ class Terminal : AppCompatActivity() {
                         withContext(Dispatchers.Main) {
                             downloadedBytes = copied
                             totalBytes = total
-                            progressText =
-                                if (total > 0) {
-                                    "${strings.installing.getString()} ${copied * 100 / total}%"
-                                } else {
-                                    strings.installing.getString()
-                                }
                         }
                     }
                 }
