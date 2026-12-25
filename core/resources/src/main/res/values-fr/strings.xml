@@ -220,6 +220,7 @@
     <plurals name="permission_allowed_count">
     <item quantity="one">%1$d sur %2$d autorisées</item>
     <item quantity="other">%1$d sur %2$d autorisées</item>
+    <item quantity="many">%1$d sur %2$d autorisées</item>
     </plurals>
 <string name="install_failed_no_space">Espace libre insuffisant. Libérez de la place et réessayez.</string>
     <string name="install_failed_missing_asset">Cet APK ne contient pas l\'environnement Linux. Réinstallez xyzterm.</string>

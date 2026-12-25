@@ -218,6 +218,7 @@
     <plurals name="permission_allowed_count">
     <item quantity="one">%1$d de %2$d permitidos</item>
     <item quantity="other">%1$d de %2$d permitidos</item>
+    <item quantity="many">%1$d de %2$d permitidos</item>
     </plurals>
 <string name="install_failed_no_space">No hay suficiente espacio libre. Libera almacenamiento e inténtalo de nuevo.</string>
     <string name="install_failed_missing_asset">Este APK no incluye el entorno Linux. Reinstala xyzterm.</string>

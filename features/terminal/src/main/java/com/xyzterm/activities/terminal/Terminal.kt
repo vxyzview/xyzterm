@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -561,7 +562,7 @@ class Terminal : AppCompatActivity() {
         var installed by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf("") }
-        var retryKey by remember { mutableStateOf(0) }
+        var retryKey by remember { mutableIntStateOf(0) }
         // Only the first run is "checking"; a Retry goes straight back to the progress UI.
         var checking by remember { mutableStateOf(true) }
 

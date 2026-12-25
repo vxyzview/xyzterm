@@ -695,9 +695,10 @@ object TerminalBackup {
     private fun allocatableBytes(dir: File): Long {
         val storage = application?.getSystemService(StorageManager::class.java)
         if (storage != null) {
-            runCatching {
-                return storage.getAllocatableBytes(storage.getUuidForPath(dir))
-            }
+            val bytes = runCatching {
+                storage.getAllocatableBytes(storage.getUuidForPath(dir))
+            }.getOrNull()
+            if (bytes != null) return bytes
         }
         return StatFs(dir.path).availableBytes
     }
