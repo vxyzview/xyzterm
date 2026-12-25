@@ -92,7 +92,8 @@ fun SettingsItem(
         val interactionSource = remember { MutableInteractionSource() }
         PreferenceTemplate(
             modifier =
-                modifier.pressScale()
+                modifier
+                    .pressScale()
                     .combinedClickable(
                         enabled = isEnabled,
                         indication = ripple(),

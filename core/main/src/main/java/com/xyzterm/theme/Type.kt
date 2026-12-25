@@ -168,8 +168,8 @@ fun generateTypography(fontFamily: FontFamily): Typography =
         .expressive()
 
 /**
- * Material 3 Expressive emphasizes the same type scale with heavier, tighter styles. The app already uses heavy
- * weights for its baseline scale; the emphasized variants lean on Black for the largest emphasis.
+ * Material 3 Expressive emphasizes the same type scale with heavier, tighter styles. The app already uses heavy weights
+ * for its baseline scale; the emphasized variants lean on Black for the largest emphasis.
  */
 private fun Typography.expressive(): Typography =
     copy(

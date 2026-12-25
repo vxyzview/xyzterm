@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -58,7 +59,6 @@ import com.xyzterm.terminal.SessionDrawerRow
 import com.xyzterm.terminal.SessionState
 import com.xyzterm.theme.XyzTheme
 import com.xyzterm.utils.application
-import androidx.compose.ui.res.painterResource
 import java.util.TimeZone
 import org.junit.Assert.assertTrue
 import org.junit.Before

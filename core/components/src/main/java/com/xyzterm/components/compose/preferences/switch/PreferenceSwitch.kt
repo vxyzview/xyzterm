@@ -50,7 +50,8 @@ fun PreferenceSwitch(
 
     PreferenceTemplate(
         modifier =
-            modifier.pressScale()
+            modifier
+                .pressScale()
                 .combinedClickable(
                     enabled = enabled,
                     indication = ripple(),
