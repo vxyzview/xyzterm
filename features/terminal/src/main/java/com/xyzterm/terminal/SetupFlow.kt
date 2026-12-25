@@ -404,7 +404,7 @@ fun InstallCopyingScreen(
             text = stringResource(strings.warn_dont_leave_setup),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Justify,
             modifier = Modifier.fillMaxWidth(),
         )
     }

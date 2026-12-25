@@ -56,7 +56,7 @@ fun EmptyState(
             style = MaterialTheme.typography.bodyLarge,
             color = color,
             modifier = Modifier.fillMaxWidth(0.8f),
-            textAlign = TextAlign.Center,
+            textAlign = TextAlign.Justify,
         )
         if (actionLabel != null && onAction != null) {
             Button(onClick = onAction, modifier = Modifier.semantics { role = Role.Button }) { Text(actionLabel) }
