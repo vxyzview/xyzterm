@@ -51,6 +51,8 @@ object Settings {
     var terminate_sessions_on_exit by CachedPreference("terminate_sessions_on_exit", false)
     var command_finished_notifications by CachedPreference("command_finished_notifications", false)
     var auto_backup by CachedPreference("auto_backup", false)
+    var auto_backup_interval_hours by CachedPreference("auto_backup_interval_hours", 6)
+    var auto_backup_keep by CachedPreference("auto_backup_keep", 3)
     var backup_tree_uri by CachedPreference("backup_tree_uri", "")
     var backup_mode by CachedPreference("backup_mode", "full")
     // Survives an LMK kill even if it happens milliseconds after the tap.
@@ -115,6 +117,7 @@ object Settings {
     // Long settings
     var last_version_code by CachedPreference("last_version_code", -1L)
     var last_backup_at by CachedPreference("last_backup_at", -1L)
+    var last_backup_error by CachedPreference("last_backup_error", "")
 }
 
 object Preference {

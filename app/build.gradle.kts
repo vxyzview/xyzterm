@@ -20,6 +20,7 @@ android {
     defaultConfig {
         applicationId = "com.xyzterm.app"
         minSdk = 29
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         targetSdk = 37
 
@@ -141,4 +142,7 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(project(":features:terminal"))
     baselineProfile(project(":baselineprofile"))
+
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.runner)
 }

@@ -35,18 +35,26 @@ class AutoBackupJobService : JobService() {
 
         fun schedule(context: Context) {
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
-            // Service teardown must not restart the six-hour period on every exit.
+            // Service teardown must not restart the configured period on every exit.
             if (scheduler.getPendingJob(JOB_ID) != null) return
+            val intervalHours = Settings.auto_backup_interval_hours.coerceIn(1, 24)
             val job =
                 JobInfo.Builder(JOB_ID, ComponentName(context, AutoBackupJobService::class.java))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_NONE)
                     .setRequiresBatteryNotLow(true)
                     .setRequiresStorageNotLow(true)
-                    .setPeriodic(6 * 60 * 60 * 1000L)
+                    .setPeriodic(intervalHours * 60 * 60 * 1000L)
                     .build()
             try {
                 scheduler.schedule(job)
             } catch (e: Exception) {}
+        }
+
+        fun reschedule(context: Context) {
+            cancel(context)
+            if (Settings.auto_backup) {
+                schedule(context)
+            }
         }
 
         fun cancel(context: Context) {

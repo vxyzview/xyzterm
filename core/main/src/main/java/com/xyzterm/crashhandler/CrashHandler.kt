@@ -31,11 +31,13 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         // killed, native follow-up), but files/crash.log stays readable.
         logErrorOrExit(ex)
 
+        var ignored = false
         runCatching {
             if (
                 ex.message.toString().contains(VIEW_SAVED_STATE) || ex.message.toString().contains(SCROLL_SAVED_STATE)
             ) {
                 Log.w("CrashHandler", "Ignoring crash")
+                ignored = true
                 return@runCatching
             }
 
@@ -45,6 +47,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             ) {
                 Log.w("CrashHandler", "Ignoring crash")
                 ex.printStackTrace()
+                ignored = true
                 return@runCatching
             }
 
@@ -76,28 +79,29 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         }
             .onFailure {
                 it.printStackTrace()
-                val previous = previousHandler
-                if (previous != null) {
-                    previous.uncaughtException(thread, ex)
-                } else {
-                    exitProcess(1)
-                }
             }
 
-        // Do not re-enter Looper.loop() in a retry loop: that keeps a corrupted
-        // process alive and can spin a thread per repeated failure. Show the crash
-        // screen and let the process die; the user can relaunch from there.
-        if (Looper.myLooper() != null) {
-            try {
+        if (ignored) {
+            // Deliberately ignored SavedState exceptions keep the old "stay alive"
+            // workaround; real crashes never take this path.
+            if (Looper.myLooper() != null) {
                 Looper.loop()
+            }
+            return
+        }
+
+        // Hand the real crash to the platform handler (or exit) so the corrupted
+        // process dies instead of spinning its main looper forever. CrashActivity
+        // runs in its own :crash process and remains visible.
+        val previous = previousHandler
+        if (previous != null) {
+            try {
+                previous.uncaughtException(thread, ex)
             } catch (t: Throwable) {
-                Thread {
-                    t.printStackTrace()
-                    logErrorOrExit(t)
-                }
-                    .start()
+                t.printStackTrace()
             }
         }
+        exitProcess(1)
     }
 
     fun logErrorOrExit(throwable: Throwable) {

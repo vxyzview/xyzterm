@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
@@ -34,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -49,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -130,6 +133,7 @@ internal fun SessionTabStrip(
 data class PaletteAction(
     val icon: com.xyzterm.icons.Icon,
     val label: String,
+    val shortcut: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -151,6 +155,13 @@ internal fun CommandPaletteSheet(
 /** The action list itself, without the bottom-sheet window, so it can be previewed and screenshot-tested. */
 @Composable
 fun CommandPaletteContent(actions: List<PaletteAction>) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val filtered =
+        if (query.isBlank()) {
+            actions
+        } else {
+            actions.filter { it.label.contains(query.trim(), ignoreCase = true) }
+        }
     Column(
         modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -171,7 +182,31 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
                 fontWeight = FontWeight.ExtraBold,
             )
         }
-        actions.forEach { action ->
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("command-palette-search"),
+            placeholder = { Text(stringResource(strings.search_actions)) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(strings.close))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = XyzShapes.Field,
+        )
+        if (filtered.isEmpty()) {
+            Text(
+                text = stringResource(strings.no_actions_found),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+            )
+        }
+        filtered.forEach { action ->
             Surface(
                 onClick = action.onClick,
                 shape = XyzShapes.CardSmall,
@@ -199,7 +234,16 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
                         text = action.label,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (!action.shortcut.isNullOrBlank()) {
+                        Text(
+                            text = action.shortcut,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
                 }
             }
         }

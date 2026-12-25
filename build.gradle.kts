@@ -93,4 +93,16 @@ subprojects {
             metricsDestination.set(layout.buildDirectory.dir("compose_metrics"))
         }
     }
+
+    // Keep the baseline warning-free: a new Kotlin or Android lint warning
+    // fails CI instead of silently accumulating.
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+        compilerOptions.allWarningsAsErrors.set(true)
+    }
+    plugins.withId("com.android.application") {
+        extensions.configure<com.android.build.api.dsl.ApplicationExtension> { lint { warningsAsErrors = true } }
+    }
+    plugins.withId("com.android.library") {
+        extensions.configure<com.android.build.api.dsl.LibraryExtension> { lint { warningsAsErrors = true } }
+    }
 }

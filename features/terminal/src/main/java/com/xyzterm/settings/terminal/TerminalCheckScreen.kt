@@ -139,64 +139,72 @@ fun TerminalCheckScreen() {
         },
     ) {
         checks.forEachIndexed { index, check ->
-            PreferenceGroup {
-                PreferenceTemplate(
-                    modifier = Modifier.clickable { checks[index] = check.copy(isExpanded = !check.isExpanded) },
-                    title = { Text(text = check.label, style = MaterialTheme.typography.bodyLarge) },
-                    startWidget = { StatusIcon(status = check.status) },
-                    endWidget = {
-                        val rotation by
-                            animateFloatAsState(
-                                targetValue = if (check.isExpanded) 90f else 0f,
-                                label = "ChevronRotation",
-                            )
+            TerminalCheckRow(
+                check = check,
+                onToggle = { checks[index] = check.copy(isExpanded = !check.isExpanded) },
+            )
+        }
+    }
+}
 
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                            contentDescription =
-                                stringResource(if (check.isExpanded) strings.collapse else strings.expand),
-                            modifier = Modifier.rotate(rotation).size(24.dp),
-                        )
-                    },
+/** One expandable terminal-health row; static so screenshot tests can render each status. */
+@Composable
+fun TerminalCheckRow(check: Check, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    PreferenceGroup(modifier = modifier) {
+        PreferenceTemplate(
+            modifier = Modifier.clickable(onClick = onToggle),
+            title = { Text(text = check.label, style = MaterialTheme.typography.bodyLarge) },
+            startWidget = { StatusIcon(status = check.status) },
+            endWidget = {
+                val rotation by
+                    animateFloatAsState(
+                        targetValue = if (check.isExpanded) 90f else 0f,
+                        label = "ChevronRotation",
+                    )
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = stringResource(if (check.isExpanded) strings.collapse else strings.expand),
+                    modifier = Modifier.rotate(rotation).size(24.dp),
                 )
+            },
+        )
 
-                if (check.isExpanded) {
-                    Box(
-                        modifier =
-                            Modifier.padding(horizontal = 16.dp)
-                                .padding(bottom = 12.dp)
-                                .fillMaxWidth()
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .padding(12.dp),
-                    ) {
-                        Column {
-                            if (check.logs.isEmpty()) {
-                                Text(
-                                    text = stringResource(strings.no_logs),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            } else {
-                                check.logs.forEach { log ->
-                                    Text(
-                                        text = if (log.startsWith(">")) log else "> $log",
-                                        style =
-                                            MaterialTheme.typography.bodySmall.copy(
-                                                fontFamily = FontFamily.Monospace,
-                                                lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                                            ),
-                                        color =
-                                            if (
-                                                log.contains("Error", ignoreCase = true) ||
-                                                    log.contains("Fail", ignoreCase = true) ||
-                                                    log.contains("Crash", ignoreCase = true)
-                                            )
-                                                MaterialTheme.colorScheme.error
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+        if (check.isExpanded) {
+            Box(
+                modifier =
+                    Modifier.padding(horizontal = 16.dp)
+                        .padding(bottom = 12.dp)
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .padding(12.dp),
+            ) {
+                Column {
+                    if (check.logs.isEmpty()) {
+                        Text(
+                            text = stringResource(strings.no_logs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        check.logs.forEach { log ->
+                            Text(
+                                text = if (log.startsWith(">")) log else "> $log",
+                                style =
+                                    MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+                                    ),
+                                color =
+                                    if (
+                                        log.contains("Error", ignoreCase = true) ||
+                                            log.contains("Fail", ignoreCase = true) ||
+                                            log.contains("Crash", ignoreCase = true)
                                     )
-                                }
-                            }
+                                        MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }

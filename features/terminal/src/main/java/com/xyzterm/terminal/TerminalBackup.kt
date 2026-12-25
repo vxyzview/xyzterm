@@ -13,6 +13,8 @@ import com.xyzterm.file.createFileIfNot
 import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxHomeDir
+import com.xyzterm.resources.getString
+import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.application
@@ -122,7 +124,6 @@ private data class SwapResult(
 
 /** Creates and prunes terminal environment backups (sandbox + user home). */
 object TerminalBackup {
-    private const val KEEP = 3
     private const val TAR_TIMEOUT_MINUTES = 10L
 
     // Paths are relative to localDir(): `sandbox` is the rootfs, `home` is the
@@ -246,7 +247,7 @@ object TerminalBackup {
             }
         }
 
-    /** Backs up the sandbox to a timestamped file in [backupDir], keeping the newest [KEEP] of each kind. */
+    /** Backs up the sandbox to a timestamped file in [backupDir], keeping the configured number of each kind. */
     suspend fun autoBackup(): Boolean {
         val phrase =
             when (val state = AutoBackupPassphrase.getState()) {
@@ -254,7 +255,10 @@ object TerminalBackup {
                 PassphraseState.NotSet -> null
                 // A sealed-but-unreadable passphrase must silently fail, not
                 // fall back to an unencrypted archive.
-                PassphraseState.Error -> return false
+                PassphraseState.Error -> {
+                    publishBackupError(strings.backup_error_passphrase.getString())
+                    return false
+                }
             }
         val dir = backupDir()
         dir.mkdirs()
@@ -270,7 +274,10 @@ object TerminalBackup {
         val typicalArchive =
             dir.listFiles { f -> isArchiveName(f.name) && isLightName(f.name) == light }?.maxOfOrNull { it.length() }
                 ?: if (light) (10L * 1024 * 1024) else (100L * 1024 * 1024)
-        if (allocatableBytes(dir) < typicalArchive * 3) return false
+        if (allocatableBytes(dir) < typicalArchive * 3) {
+            publishBackupError(strings.backup_error_no_space.getString())
+            return false
+        }
         val suffix = (if (light) ".light" else "") + if (phrase == null) ".tar.gz" else ".tar.gz.enc"
         // Keep the timestamp so pruning still keeps the newest KEEP archives;
         // the UUID makes concurrent/same-millisecond runs non-colliding.
@@ -281,12 +288,14 @@ object TerminalBackup {
         val partial = File(dir, "${target.name}.part")
         if (!create(partial, forceLight = light)) {
             partial.delete()
+            publishBackupError(strings.backup_error_create.getString())
             return false
         }
         // A session may have started while tar ran (create()'s check is one
         // moment in time): a full archive of a tree being written is torn.
         if (!light && SessionService.instance?.hasActiveWork() == true) {
             partial.delete()
+            publishBackupError(strings.backup_error_sessions.getString())
             return false
         }
         val finished =
@@ -298,14 +307,30 @@ object TerminalBackup {
         if (!finished) {
             partial.delete()
             target.delete()
+            publishBackupError(strings.backup_error_finalize.getString())
             return false
         }
         partial.delete()
         prune(dir, light)
-        Settings.last_backup_at = System.currentTimeMillis()
-        Settings.last_backup_light = light
+        publishBackupSuccess(light)
         copyToSafFolder(target)
         return true
+    }
+
+    suspend fun recordManualBackupSuccess() {
+        publishBackupSuccess(light = false)
+    }
+
+    private suspend fun publishBackupSuccess(light: Boolean) {
+        withContext(Dispatchers.Main.immediate) {
+            Settings.last_backup_at = System.currentTimeMillis()
+            Settings.last_backup_light = light
+            Settings.last_backup_error = ""
+        }
+    }
+
+    private suspend fun publishBackupError(message: String) {
+        withContext(Dispatchers.Main.immediate) { Settings.last_backup_error = message }
     }
 
     /**
@@ -335,9 +360,10 @@ object TerminalBackup {
 
     /** Keeps the newest [KEEP] archives of the same kind as the one just written. */
     private fun prune(dir: File, light: Boolean) {
+        val keep = Settings.auto_backup_keep.coerceIn(1, 20)
         dir.listFiles { f -> isArchiveName(f.name) && isLightName(f.name) == light }
             ?.sortedByDescending { it.lastModified() }
-            ?.drop(KEEP)
+            ?.drop(keep)
             ?.forEach { it.delete() }
     }
 

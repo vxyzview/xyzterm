@@ -1,3 +1,8 @@
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
@@ -18,12 +23,6 @@ android {
     buildFeatures {
         viewBinding = true
         compose = true
-    }
-
-    lint {
-        // Termux terminal-emulator v0.118.3 (latest stable) ships a 4 KB-aligned
-        // libtermux.so; there is no newer stable release to align it ourselves.
-        disable += "Aligned16KB"
     }
 
     compileOptions {
@@ -60,7 +59,96 @@ val downloadRootfs =
 
 tasks.named("preBuild") { dependsOn(downloadRootfs) }
 
+// Termux terminal-emulator v0.118.3 ships a 4 KB-aligned libtermux.so. Rebuild
+// the vendored JNI source with 16 KB ELF alignment and repack the AAR on the fly
+// so the shipped native library is compatible with 16 KB page-size devices.
+val termuxJniLibs = layout.buildDirectory.dir("termuxJniLibs")
+val buildTermuxJni =
+    tasks.register<Exec>("buildTermuxJni") {
+        group = "build"
+        description = "Builds libtermux.so with 16 KB segment alignment."
+        val ndkDirectory = androidComponents.sdkComponents.ndkDirectory.get().asFile
+        val outputDir = termuxJniLibs.get().asFile
+        val output = File(outputDir, "arm64-v8a/libtermux.so")
+        val source = layout.projectDirectory.file("src/main/jni/termux.c").asFile
+        inputs.file(source)
+        outputs.dir(outputDir)
+        doFirst { output.parentFile.mkdirs() }
+        commandLine(
+            File(
+                ndkDirectory,
+                "toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang",
+            ).absolutePath,
+            "-shared",
+            "-fPIC",
+            "-Os",
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-fno-stack-protector",
+            "-Wl,--gc-sections",
+            "-Wl,-z,max-page-size=16384",
+            "-o",
+            output.absolutePath,
+            source.absolutePath,
+            "-lm",
+            "-ldl",
+        )
+    }
+
+val termuxEmulatorAar =
+    configurations.create("termuxEmulatorAar") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+    }
+
+val patchedTermuxAar = layout.buildDirectory.file("patched/terminal-emulator-${libs.versions.termux.get()}.aar")
+
+val patchTermuxEmulator =
+    tasks.register("patchTermuxEmulator") {
+        group = "build"
+        description = "Replaces libtermux.so in the terminal-emulator AAR with the 16 KB-aligned build."
+        dependsOn(buildTermuxJni)
+        inputs.files(termuxEmulatorAar)
+        inputs.dir(termuxJniLibs)
+        outputs.file(patchedTermuxAar)
+        doLast {
+            val input = termuxEmulatorAar.files.single()
+            val output = patchedTermuxAar.get().asFile
+            val replacement = File(termuxJniLibs.get().asFile, "arm64-v8a/libtermux.so")
+            output.parentFile.mkdirs()
+            ZipInputStream(input.inputStream()).use { zin ->
+                ZipOutputStream(output.outputStream()).use { zout ->
+                    var entry = zin.nextEntry
+                    while (entry != null) {
+                        if (!entry.name.startsWith("jni/")) {
+                            val outEntry = ZipEntry(entry.name)
+                            outEntry.time = entry.time
+                            zout.putNextEntry(outEntry)
+                            zin.copyTo(zout)
+                            zout.closeEntry()
+                        }
+                        zin.closeEntry()
+                        entry = zin.nextEntry
+                    }
+                    zout.putNextEntry(ZipEntry("jni/arm64-v8a/libtermux.so"))
+                    replacement.inputStream().use { it.copyTo(zout) }
+                    zout.closeEntry()
+                }
+            }
+        }
+    }
+
+tasks.named("preBuild") { dependsOn(patchTermuxEmulator) }
+tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach { dependsOn(patchTermuxEmulator) }
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    dependsOn(patchTermuxEmulator)
+}
+
 dependencies {
+    add("termuxEmulatorAar", libs.termux.terminal.emulator.get())
+
     implementation(project(":core:main"))
     implementation(project(":core:components"))
     implementation(project(":core:resources"))
@@ -78,10 +166,10 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.compose.material.icons.core)
 
-    implementation(libs.termux.terminal.view)
-    implementation(libs.termux.terminal.emulator)
+    implementation(libs.termux.terminal.view) {
+        exclude(group = "com.github.termux.termux-app", module = "terminal-emulator")
+    }
+    implementation(files(patchedTermuxAar))
 
     testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.test.junit)
-    androidTestImplementation(libs.androidx.runner)
 }

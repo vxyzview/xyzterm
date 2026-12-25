@@ -68,6 +68,7 @@ respects your attention as much as your privacy.
 | --- | --- |
 | **Real Debian Linux, no root** | A tawcroot userspace rootfs (`arm64`), bundled inside the APK and installed on first launch. No privileged binaries, no unlocked bootloader, no warranty voided. |
 | **Full terminal emulator** | Configurable font, font size, cursor style, scrollback buffer and colors, with in-terminal scrollback search. |
+| **Searchable command palette** | Open terminal actions from one list, with a filter field and each action's current keyboard shortcut. |
 | **Extra-keys row** | ESC / CTRL / ALT / arrows / TAB / HOME / END / PGUP / PGDN one tap away, fully customizable in [Termux extra-keys JSON format](https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row) with live validation. |
 | **Hardware keyboard, mouse, gamepad** | Ctrl/Alt/Shift pass through, mouse reporting works in TUI apps, controller buttons map to Enter/Esc/Tab/Page keys. Default shortcuts are in [KEYBINDS.md](docs/KEYBINDS.md). |
 | **Clipboard, done safely** | Ctrl+Shift+C/V keybindings, multi-line pastes ask before running, huge scrollback is copied and shared through a file instead of crashing on a binder limit. |
@@ -76,11 +77,11 @@ respects your attention as much as your privacy.
 
 | Feature | What you get |
 | --- | --- |
-| **Multiple named sessions** | Add, rename, delete, switch from the drawer or the tab strip; sessions persist across restarts and survive backgrounding. |
+| **Multiple named sessions** | Add, rename, delete, switch from the drawer or the tab strip; sessions persist across restarts and survive backgrounding. Only the active saved shell starts on launch; saved sessions show their working directory and start when selected. |
 | **Snippets** | One-tap command chips with `$CWD`, `$CLIP` and `$DATE` expanded at insertion time. |
 | **SSH profiles** | Save `user@host:port` destinations and open a session running `ssh` with one tap. |
 | **Custom binds** | Expose any host folder inside the Debian environment at a guest path of your choosing (Settings → Terminal → Custom binds). |
-| **Backup & restore** | Export the whole sandbox as a `.tar.gz` (optionally encrypted), restore it on a new device, and auto-backup with pruning plus an optional SAF mirror that survives uninstall. Light mode backs up your home and the package list only. |
+| **Backup & restore** | Export the whole sandbox as a `.tar.gz` (optionally encrypted), restore it on a new device, and auto-backup with a configurable interval and retention plus an optional SAF mirror that survives uninstall. Light mode backs up your home and the package list only. |
 | **Package manager** | Run `apt-get update`, `apt-get upgrade` and `dpkg-query -l` from the settings UI and read the output in place. |
 | **Expose to other apps** | An optional SAF document provider lets file managers reach your home directory. |
 

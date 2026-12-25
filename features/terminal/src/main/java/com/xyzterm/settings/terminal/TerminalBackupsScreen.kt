@@ -1,6 +1,7 @@
 package com.xyzterm.settings.terminal
 
 import android.content.Intent
+import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -98,15 +99,7 @@ fun TerminalBackupsScreen() {
             }
     }
 
-    // Reading the sandbox while a shell writes to it produces a torn archive,
-    // so both backup paths refuse while sessions are live (restore does the same).
-    fun sessionsActive(): Boolean {
-        val active = SessionService.instance?.hasActiveWork() == true
-        if (active) toast(strings.backup_sessions_active)
-        return active
-    }
-
-    fun closeSessionsForBackup(onClosed: () -> Unit = {}) {
+    fun closeSessionsForBackup(onClosed: () -> Unit = {}, onCancelled: () -> Unit = {}) {
         val service = SessionService.instance
         if (service == null || !service.hasActiveWork()) {
             onClosed()
@@ -117,7 +110,7 @@ fun TerminalBackupsScreen() {
             title = strings.close_sessions_for_backup.getString(),
             msg = strings.close_sessions_for_backup_msg.getString(),
             okRes = strings.close_sessions,
-            onCancel = {},
+            onCancel = onCancelled,
             onOk = {
                 service.closeAllSessionsForBackup()
                 refreshTrigger++
@@ -126,8 +119,15 @@ fun TerminalBackupsScreen() {
         )
     }
 
-    fun launchExport(passphrase: String) {
-        if (sessionsActive()) return
+    fun withSessionsClosed(onReady: () -> Unit, onCancelled: () -> Unit = {}) {
+        if (SessionService.instance?.hasActiveWork() == true) {
+            closeSessionsForBackup(onReady, onCancelled)
+        } else {
+            onReady()
+        }
+    }
+
+    fun launchExportUnlocked(passphrase: String) {
         (activity as? SettingsActivity)?.fileManager?.let { fileManager ->
             fileManager.createNewFile(
                 mimeType = "application/octet-stream",
@@ -142,6 +142,7 @@ fun TerminalBackupsScreen() {
 
                     try {
                         val ok = TerminalBackup.create(targetFile)
+                        if (ok) TerminalBackup.recordManualBackupSuccess()
                         val toCopy =
                             if (!ok) {
                                 null
@@ -197,70 +198,71 @@ fun TerminalBackupsScreen() {
         }
     }
 
+    fun launchExport(passphrase: String) {
+        withSessionsClosed({ launchExportUnlocked(passphrase) })
+    }
+
+    fun startRestoreFromUri(uri: Uri) {
+        val loading = LoadingPopup(activity, null)
+        loading.show()
+
+        DefaultScope.launch(Dispatchers.IO) {
+            val fileObject = uri.toFileObject(expectedIsFile = true)
+
+            val tempFile = File.createTempFile("terminal-backup-", ".tar.gz", getTempDir())
+            var handedOff = false
+
+            try {
+                fileObject.getInputStream().use { inputStream ->
+                    FileOutputStream(tempFile).use { outputStream -> inputStream.copyTo(outputStream) }
+                }
+
+                if (BackupCrypto.isEncrypted(tempFile)) {
+                    handedOff = true
+                    withContext(Dispatchers.Main) {
+                        try {
+                            loading.hide()
+                        } catch (e: Exception) {}
+                        pendingRestoreFile = tempFile
+                        restorePassphrase = ""
+                    }
+                    return@launch
+                }
+
+                // Extraction happens into a staging dir inside restore();
+                // the live sandbox is only replaced on success.
+                val error = TerminalBackup.restore(tempFile)
+
+                withContext(Dispatchers.Main + NonCancellable) {
+                    try {
+                        loading.hide()
+                    } catch (e: Exception) {}
+                    if (error == null) {
+                        // Running sessions keep the old rootfs mapped.
+                        toast(strings.restart_required)
+                    } else {
+                        toast(strings.setup_failed.getFilledString(error))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main + NonCancellable) {
+                    try {
+                        loading.hide()
+                    } catch (e: Exception) {}
+                    toast(strings.setup_failed.getFilledString(e.message))
+                }
+            } finally {
+                if (!handedOff) withContext(NonCancellable) { tempFile.delete() }
+            }
+        }
+    }
+
     val restore =
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri == null) {
-                return@rememberLauncherForActivityResult
-            }
-            val activeSessions = SessionService.instance?.hasActiveWork() == true
-            if (activeSessions) {
-                toast(strings.restore_sessions_active)
-                return@rememberLauncherForActivityResult
-            }
-
-            val loading = LoadingPopup(activity, null)
-            loading.show()
-
-            DefaultScope.launch(Dispatchers.IO) {
-                val fileObject = uri.toFileObject(expectedIsFile = true)
-
-                val tempFile = File.createTempFile("terminal-backup-", ".tar.gz", getTempDir())
-                var handedOff = false
-
-                try {
-                    fileObject.getInputStream().use { inputStream ->
-                        FileOutputStream(tempFile).use { outputStream -> inputStream.copyTo(outputStream) }
-                    }
-
-                    if (BackupCrypto.isEncrypted(tempFile)) {
-                        handedOff = true
-                        withContext(Dispatchers.Main) {
-                            try {
-                                loading.hide()
-                            } catch (e: Exception) {}
-                            pendingRestoreFile = tempFile
-                            restorePassphrase = ""
-                        }
-                        return@launch
-                    }
-
-                    // Extraction happens into a staging dir inside restore();
-                    // the live sandbox is only replaced on success.
-                    val error = TerminalBackup.restore(tempFile)
-
-                    withContext(Dispatchers.Main + NonCancellable) {
-                        try {
-                            loading.hide()
-                        } catch (e: Exception) {}
-                        if (error == null) {
-                            // Running sessions keep the old rootfs mapped.
-                            toast(strings.restart_required)
-                        } else {
-                            toast(strings.setup_failed.getFilledString(error))
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    withContext(Dispatchers.Main + NonCancellable) {
-                        try {
-                            loading.hide()
-                        } catch (e: Exception) {}
-                        toast(strings.setup_failed.getFilledString(e.message))
-                    }
-                } finally {
-                    if (!handedOff) withContext(NonCancellable) { tempFile.delete() }
-                }
+            if (uri != null) {
+                withSessionsClosed({ startRestoreFromUri(uri) })
             }
         }
 
@@ -353,6 +355,15 @@ fun TerminalBackupsScreen() {
                 )
             }
 
+            if (Settings.last_backup_error.isNotEmpty()) {
+                Text(
+                    text = stringResource(strings.last_backup_failed, Settings.last_backup_error),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                )
+            }
+
             SettingsItem(
                 label = stringResource(strings.backup),
                 description = stringResource(strings.terminal_backup),
@@ -373,16 +384,46 @@ fun TerminalBackupsScreen() {
         PreferenceGroup(heading = stringResource(strings.auto_backup)) {
             SettingsItem(
                 label = stringResource(strings.auto_backup),
-                description = stringResource(strings.auto_backup_desc),
+                description =
+                    stringResource(
+                        strings.auto_backup_desc,
+                        Settings.auto_backup_interval_hours,
+                        Settings.auto_backup_keep,
+                    ),
                 default = Settings.auto_backup,
                 sideEffect = {
                     Settings.auto_backup = it
                     if (it) {
-                        AutoBackupJobService.schedule(context)
+                        AutoBackupJobService.reschedule(context)
                     } else {
                         AutoBackupJobService.cancel(context)
                     }
                 },
+            )
+
+            PreferenceList(
+                label = stringResource(strings.auto_backup_interval),
+                description = stringResource(strings.auto_backup_interval_desc),
+                items =
+                    listOf(1, 3, 6, 12, 24).map {
+                        it to stringResource(strings.auto_backup_interval_value, it)
+                    },
+                selectedItem = Settings.auto_backup_interval_hours,
+                onItemSelected = {
+                    Settings.auto_backup_interval_hours = it
+                    if (Settings.auto_backup) AutoBackupJobService.reschedule(context)
+                },
+            )
+
+            PreferenceList(
+                label = stringResource(strings.auto_backup_keep),
+                description = stringResource(strings.auto_backup_keep_desc),
+                items =
+                    listOf(1, 3, 5, 10).map {
+                        it to stringResource(strings.auto_backup_keep_value, it)
+                    },
+                selectedItem = Settings.auto_backup_keep,
+                onItemSelected = { Settings.auto_backup_keep = it },
             )
 
             PreferenceList(
@@ -442,34 +483,31 @@ fun TerminalBackupsScreen() {
                             okRes = strings.restore,
                             onCancel = {},
                             onOk = {
-                                // Same rule as the other restore screen: swapping the rootfs under
-                                // a live session silently strands that session's writes.
-                                val hasSessions = SessionService.instance?.hasActiveWork() == true
-                                if (hasSessions) {
-                                    toast(strings.restore_sessions_active)
-                                } else if (BackupCrypto.isEncrypted(backup)) {
+                                if (BackupCrypto.isEncrypted(backup)) {
                                     pendingEncrypted = backup
                                     passphrase = ""
                                 } else {
-                                    val loading = LoadingPopup(activity, null)
-                                    loading.show()
-                                    DefaultScope.launch(Dispatchers.IO) {
-                                        val error = runCatching {
-                                            TerminalBackup.restore(backup)
-                                        }
-                                            .getOrElse { it.message ?: "restore failed" }
-                                        withContext(Dispatchers.Main + NonCancellable) {
-                                            try {
-                                                loading.hide()
-                                            } catch (e: Exception) {}
-                                            if (error == null) {
-                                                // Running sessions keep the old rootfs mapped.
-                                                toast(strings.restart_required)
-                                            } else {
-                                                toast(strings.setup_failed.getFilledString(error))
+                                    withSessionsClosed {
+                                        val loading = LoadingPopup(activity, null)
+                                        loading.show()
+                                        DefaultScope.launch(Dispatchers.IO) {
+                                            val error = runCatching {
+                                                TerminalBackup.restore(backup)
                                             }
+                                                .getOrElse { it.message ?: "restore failed" }
+                                            withContext(Dispatchers.Main + NonCancellable) {
+                                                try {
+                                                    loading.hide()
+                                                } catch (e: Exception) {}
+                                                if (error == null) {
+                                                    // Running sessions keep the old rootfs mapped.
+                                                    toast(strings.restart_required)
+                                                } else {
+                                                    toast(strings.setup_failed.getFilledString(error))
+                                                }
+                                            }
+                                            refreshTrigger++
                                         }
-                                        refreshTrigger++
                                     }
                                 }
                             },
@@ -507,30 +545,32 @@ fun TerminalBackupsScreen() {
                 confirmEnabled = passphrase.isNotEmpty(),
                 isPassword = true,
                 onConfirm = {
-                    pendingEncrypted = null
                     val phrase = passphrase
-                    passphrase = ""
-                    DefaultScope.launch(Dispatchers.IO) {
-                        val loading = LoadingPopup(activity, null)
-                        withContext(Dispatchers.Main) { runCatching { loading.show() } }
-                        val plain = File.createTempFile("terminal-backup-decrypted-", ".tar.gz", getTempDir())
-                        val error = runCatching {
-                            BackupCrypto.decrypt(encryptedBackup, plain, phrase)
-                            TerminalBackup.restore(plain)
-                        }
-                            .getOrElse { it.message ?: "restore failed" }
-                        withContext(Dispatchers.Main + NonCancellable) {
-                            try {
-                                loading.hide()
-                            } catch (e: Exception) {}
-                            if (error == null) {
-                                toast(strings.restart_required)
-                            } else {
-                                toast(strings.setup_failed.getFilledString(error))
+                    withSessionsClosed {
+                        pendingEncrypted = null
+                        passphrase = ""
+                        DefaultScope.launch(Dispatchers.IO) {
+                            val loading = LoadingPopup(activity, null)
+                            withContext(Dispatchers.Main) { runCatching { loading.show() } }
+                            val plain = File.createTempFile("terminal-backup-decrypted-", ".tar.gz", getTempDir())
+                            val error = runCatching {
+                                BackupCrypto.decrypt(encryptedBackup, plain, phrase)
+                                TerminalBackup.restore(plain)
                             }
+                                .getOrElse { it.message ?: "restore failed" }
+                            withContext(Dispatchers.Main + NonCancellable) {
+                                try {
+                                    loading.hide()
+                                } catch (e: Exception) {}
+                                if (error == null) {
+                                    toast(strings.restart_required)
+                                } else {
+                                    toast(strings.setup_failed.getFilledString(error))
+                                }
+                            }
+                            withContext(NonCancellable) { plain.delete() }
+                            refreshTrigger++
                         }
-                        withContext(NonCancellable) { plain.delete() }
-                        refreshTrigger++
                     }
                 },
                 onDismiss = {
@@ -567,31 +607,33 @@ fun TerminalBackupsScreen() {
                 confirmEnabled = restorePassphrase.isNotEmpty(),
                 isPassword = true,
                 onConfirm = {
-                    pendingRestoreFile = null
                     val phrase = restorePassphrase
-                    restorePassphrase = ""
-                    DefaultScope.launch(Dispatchers.IO) {
-                        val loading = LoadingPopup(activity, null)
-                        withContext(Dispatchers.Main) { runCatching { loading.show() } }
-                        val plain = File.createTempFile("terminal-backup-decrypted-", ".tar.gz", getTempDir())
-                        val error = runCatching {
-                            BackupCrypto.decrypt(encryptedRestoreFile, plain, phrase)
-                            TerminalBackup.restore(plain)
-                        }
-                            .getOrElse { it.message ?: "restore failed" }
-                        withContext(Dispatchers.Main + NonCancellable) {
-                            try {
-                                loading.hide()
-                            } catch (e: Exception) {}
-                            if (error == null) {
-                                toast(strings.restart_required)
-                            } else {
-                                toast(strings.setup_failed.getFilledString(error))
+                    withSessionsClosed {
+                        pendingRestoreFile = null
+                        restorePassphrase = ""
+                        DefaultScope.launch(Dispatchers.IO) {
+                            val loading = LoadingPopup(activity, null)
+                            withContext(Dispatchers.Main) { runCatching { loading.show() } }
+                            val plain = File.createTempFile("terminal-backup-decrypted-", ".tar.gz", getTempDir())
+                            val error = runCatching {
+                                BackupCrypto.decrypt(encryptedRestoreFile, plain, phrase)
+                                TerminalBackup.restore(plain)
                             }
-                        }
-                        withContext(NonCancellable) {
-                            encryptedRestoreFile.delete()
-                            plain.delete()
+                                .getOrElse { it.message ?: "restore failed" }
+                            withContext(Dispatchers.Main + NonCancellable) {
+                                try {
+                                    loading.hide()
+                                } catch (e: Exception) {}
+                                if (error == null) {
+                                    toast(strings.restart_required)
+                                } else {
+                                    toast(strings.setup_failed.getFilledString(error))
+                                }
+                            }
+                            withContext(NonCancellable) {
+                                encryptedRestoreFile.delete()
+                                plain.delete()
+                            }
                         }
                     }
                 },

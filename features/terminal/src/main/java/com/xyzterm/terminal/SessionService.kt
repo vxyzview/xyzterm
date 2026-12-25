@@ -12,8 +12,10 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.lifecycleScope
 import com.termux.terminal.TerminalSession
@@ -33,9 +35,11 @@ import com.xyzterm.utils.XyzNotifications
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -56,17 +60,20 @@ class SessionService : Service() {
     private val sessionWorkDirs = ConcurrentHashMap<SessionId, SessionPwd>()
     // Saved shells that are listed but not spawned until the user selects them.
     private val dormantSessions = ConcurrentHashMap<SessionId, SessionPwd>()
+    // UI-observable transient states: a shell being spawned and the last spawn error.
+    private val sessionTracker = SessionStateTracker()
     // Serializes the check-then-create window so two deep links cannot spawn one id twice.
     private val sessionCreationMutex = Mutex()
-    val sessionList = mutableStateListOf<String>()
+    val sessionList: SnapshotStateList<String> get() = sessionTracker.sessionList
     var currentSession = mutableStateOf("main")
 
-    // Written on Main, read from backup threads (hasActiveWork): volatile so they see it.
-    @Volatile var restorePending = false
+    // Written on Main, read from backup threads (hasActiveWork).
+    var restorePending by mutableStateOf(false)
     // The active shell is usable before the remaining saved shells finish building.
     private var activePublished = false
     private val restoreCallbacks = mutableListOf<() -> Unit>()
     private val restoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var restoreJob: Job? = null
     private var daemonRunning = false
     @Volatile private var closingForBackup = false
 
@@ -118,7 +125,7 @@ class SessionService : Service() {
                             // drop it so this id gets a live session again instead of a corpse.
                             sessions.remove(id)
                             sessionWorkDirs.remove(id)
-                            sessionList.remove(id)
+                            sessionTracker.remove(id)
                         }
                     }
                 }
@@ -132,17 +139,36 @@ class SessionService : Service() {
             // A dormant session keeps its cwd across a lazy restore, and a session
             // closed for a backup can still be resumed at its saved cwd.
             val resumeCwd = cwd ?: dormantSessions.remove(id) ?: savedSessions()[id]
-            val info =
-                MkSession.createSession(activity, client, id, resumeCwd).let {
-                    val (session, pwd) = it
-                    sessions[id] = session
-                    sessionWorkDirs[id] = pwd
-                    if (id !in sessionList) sessionList.add(id)
-                    saveSession(id, pwd)
-                    updateNotification()
-                    SessionInfo(id, pwd, session)
+            withContext(Dispatchers.Main.immediate) {
+                sessionTracker.markStarting(id)
+            }
+            try {
+                val info =
+                    MkSession.createSession(activity, client, id, resumeCwd).let {
+                        val (session, pwd) = it
+                        withContext(Dispatchers.Main.immediate) {
+                            sessions[id] = session
+                            sessionWorkDirs[id] = pwd
+                            sessionTracker.markLive(id)
+                            saveSession(id, pwd)
+                            updateNotification()
+                        }
+                        SessionInfo(id, pwd, session)
+                    }
+                return info
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main.immediate) {
+                    sessionTracker.markFailed(
+                        id,
+                        e.message?.takeIf { it.isNotBlank() } ?: strings.error.getString(),
+                    )
                 }
-            return info
+                throw e
+            } finally {
+                withContext(Dispatchers.Main.immediate) { sessionTracker.clearStarting(id) }
+            }
         }
 
         fun getSession(id: SessionId): TerminalSession? {
@@ -166,7 +192,7 @@ class SessionService : Service() {
             // first frames of cold start. The terminal view defers attaching
             // until the current session is published below.
             restorePending = true
-            restoreScope.launch {
+            restoreJob = restoreScope.launch {
                 var activePublishedLocally = false
                 try {
                     // Spawn at most two saved shells at a time. tawcroot startup is
@@ -176,18 +202,32 @@ class SessionService : Service() {
                     val activeId = Preference.getString(ACTIVE_SESSION_KEY, "")
                     val ordered = saved.entries.sortedByDescending { it.key == activeId }
 
-                    suspend fun build(id: String, pwd: String) = gate.withPermit {
-                        runCatching {
-                            MkSession.createSession(
-                                activity,
-                                TerminalBackEnd(),
-                                id,
-                                pwd,
-                                consumePendingCommand = false,
-                            )
+                    suspend fun build(id: String, pwd: String): Pair<String, Pair<TerminalSession, String>>? {
+                        withContext(Dispatchers.Main.immediate) {
+                            sessionTracker.markStarting(id)
                         }
-                            .getOrNull()
-                            ?.let { id to it }
+                        return gate.withPermit {
+                            try {
+                                id to
+                                    MkSession.createSession(
+                                        activity,
+                                        TerminalBackEnd(),
+                                        id,
+                                        pwd,
+                                        consumePendingCommand = false,
+                                    )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main.immediate) {
+                                    sessionTracker.markFailed(
+                                        id,
+                                        e.message?.takeIf { it.isNotBlank() } ?: strings.error.getString(),
+                                    )
+                                }
+                                null
+                            }
+                        }
                     }
 
                     fun publish(built: Pair<String, Pair<TerminalSession, String>>) {
@@ -196,10 +236,11 @@ class SessionService : Service() {
                         if (!daemonRunning || closingForBackup || sessions.containsKey(id)) {
                             // Already created elsewhere or service stopped — drop the duplicate.
                             session.finishIfRunning()
+                            sessionTracker.clearStarting(id)
                         } else {
                             sessions[id] = session
                             sessionWorkDirs[id] = pwd
-                            if (id !in sessionList) sessionList.add(id)
+                            sessionTracker.markLive(id)
                         }
                     }
 
@@ -223,7 +264,7 @@ class SessionService : Service() {
                             publish(firstBuilt)
                             if (!restoreAll) {
                                 ordered.forEach { (id, _) ->
-                                    if (id !in sessionList) sessionList.add(id)
+                                    sessionTracker.ensureListed(id)
                                 }
                             }
                             if (sessionList.isNotEmpty()) {
@@ -243,6 +284,7 @@ class SessionService : Service() {
                             }
                         } else {
                             firstBuilt?.second?.first?.finishIfRunning()
+                            sessionTracker.clearStarting(first.key)
                         }
                         activePublished = true
                         activePublishedLocally = true
@@ -285,7 +327,7 @@ class SessionService : Service() {
             sessions[id]?.finishIfRunning()
             sessions.remove(id)
             dormantSessions.remove(id)
-            sessionList.remove(id)
+            sessionTracker.remove(id)
             sessionWorkDirs.remove(id)
             removeSession(id)
 
@@ -314,10 +356,7 @@ class SessionService : Service() {
                 dormantSessions[newId] = pwd
             }
 
-            val index = sessionList.indexOf(oldId)
-            if (index != -1) {
-                sessionList[index] = newId
-            }
+            sessionTracker.rename(oldId, newId)
 
             if (currentSession.value == oldId) {
                 currentSession.value = newId
@@ -340,7 +379,7 @@ class SessionService : Service() {
     private val notificationManager by lazy { getSystemService(NotificationManager::class.java) }
 
     /** True while shells are running or being restored - backups and restores must wait. */
-    fun hasActiveWork(): Boolean = restorePending || sessions.isNotEmpty()
+    fun hasActiveWork(): Boolean = restorePending || sessions.values.any { it.isRunning }
 
     /** Runs [callback] once the in-flight session restore has published, or immediately. */
     fun onRestored(callback: () -> Unit) {
@@ -448,7 +487,33 @@ class SessionService : Service() {
         stopSelf()
     }
 
-    fun isSessionLive(id: SessionId): Boolean = sessions.containsKey(id)
+    fun isSessionLive(id: SessionId): Boolean = sessions[id]?.isRunning == true
+
+    fun sessionState(id: SessionId): SessionState =
+        sessionTracker.state(id, sessions[id]?.isRunning == true)
+
+    fun sessionError(id: SessionId): String? = sessionTracker.error(id)
+
+    fun sessionCwd(id: SessionId): String? {
+        val session = sessions[id]
+        if (session != null) return TerminalLiveState.cwds[session] ?: sessionWorkDirs[id]
+        return dormantSessions[id] ?: savedSessions()[id]
+    }
+
+    fun hasDormantSessions(): Boolean = sessionList.any { sessionState(it) == SessionState.DORMANT }
+
+    fun closeDormantSessions() {
+        val ids = sessionList.filter { sessionState(it) == SessionState.DORMANT }
+        ids.forEach { id ->
+            dormantSessions.remove(id)
+            sessionTracker.remove(id)
+            removeSession(id)
+        }
+        if (currentSession.value !in sessionList && sessionList.isNotEmpty()) {
+            currentSession.value = sessionList.first()
+        }
+        updateNotification()
+    }
 
     /**
      * Stops every live shell so a full backup can run. The saved-session list and its working directories are kept, so
@@ -456,12 +521,15 @@ class SessionService : Service() {
      */
     fun closeAllSessionsForBackup() {
         closingForBackup = true
+        restoreJob?.cancel()
+        restoreJob = null
         suppressFinishedFeedbackFor(2_000L)
         sessions.values.forEach { it.finishIfRunning() }
         sessions.clear()
         sessionWorkDirs.clear()
-        sessionList.clear()
+        sessionTracker.sessionList.clear()
         dormantSessions.clear()
+        sessionTracker.clearTransient()
         restorePending = false
         if (daemonRunning) {
             daemonRunning = false
@@ -598,6 +666,7 @@ class SessionService : Service() {
         Preference.removeKey(SAVED_SESSIONS_KEY)
         Preference.removeKey(ACTIVE_SESSION_KEY)
         dormantSessions.clear()
+        sessionTracker.clearTransient()
     }
 
     private fun saveSession(id: SessionId, pwd: SessionPwd) {

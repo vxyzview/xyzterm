@@ -90,6 +90,11 @@
     <string name="session_empty">No sessions yet. Add one to start a shell.</string>
     <string name="session_running_short">Running</string>
     <string name="session_dormant">Saved</string>
+    <string name="session_starting">Starting…</string>
+    <string name="session_failed">Failed to start</string>
+    <string name="session_restoring">Restoring session…</string>
+    <string name="close_saved_sessions">Close saved sessions</string>
+    <string name="close_saved_sessions_confirm">Remove all saved sessions that are not running?</string>
     <string name="name_empty_err">Name cannot be empty</string>
     <string name="name_invalid_err">Use letters, numbers, dots, dashes or underscores only</string>
 <string name="installing">Installing…</string>
@@ -105,11 +110,23 @@
     <string name="close_sessions_for_backup">Close sessions for full backup</string>
     <string name="close_sessions_for_backup_msg">Running shells will be closed so the full sandbox can be backed up. Saved session names reopen when you return to the terminal.</string>
     <string name="last_backup_status">Last backup: %1$s · %2$s</string>
+    <string name="last_backup_failed">Last backup failed: %1$s</string>
+    <string name="backup_error_passphrase">Auto-backup passphrase could not be read.</string>
+    <string name="backup_error_no_space">Not enough free space for a backup.</string>
+    <string name="backup_error_create">The backup could not be created.</string>
+    <string name="backup_error_sessions">A session started during the backup. Try again.</string>
+    <string name="backup_error_finalize">The backup file could not be saved.</string>
     <string name="backup_passphrase">Passphrase</string>
 <string name="backup_encrypt">Encrypt exported backup</string>
     <string name="backup_unlock">Unlock backup</string>
     <string name="no_backups_yet">No backups yet</string>
-    <string name="auto_backup_desc">Back up the terminal environment when the service exits, keeping the last 3 backups</string>
+    <string name="auto_backup_desc">Back up the terminal environment in the background every %1$d hours, keeping the last %2$d backups</string>
+    <string name="auto_backup_interval">Auto-backup interval</string>
+    <string name="auto_backup_interval_desc">How often the background backup job runs</string>
+    <string name="auto_backup_interval_value">Every %1$d hours</string>
+    <string name="auto_backup_keep">Backups to keep</string>
+    <string name="auto_backup_keep_desc">Older automatic backups are pruned</string>
+    <string name="auto_backup_keep_value">%1$d backups</string>
     <string name="auto_backup_encrypt">Encrypt automatic backups</string>
     <string name="auto_backup_encrypt_desc">Passphrase kept in the device keystore. Leave empty to turn off.</string>
     <string name="success">Success</string>
@@ -341,6 +358,8 @@
 
     <!-- Terminal overlays -->
     <string name="actions">Actions</string>
+    <string name="search_actions">Search actions</string>
+    <string name="no_actions_found">No matching actions</string>
     <string name="paste">Paste</string>
     <string name="reset_font_size">Reset font size</string>
     <string name="search_scrollback">Search scrollback</string>

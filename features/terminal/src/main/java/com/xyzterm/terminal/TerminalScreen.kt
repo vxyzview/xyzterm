@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Delete
@@ -91,6 +92,7 @@ import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.activities.terminal.Terminal
 import com.xyzterm.commands.ActionContext
 import com.xyzterm.commands.CommandProvider
+import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.components.BrandHeader
 import com.xyzterm.components.EmptyState
@@ -200,7 +202,12 @@ fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Term
                 onDismiss = { showPalette = false },
                 actions =
                     (TerminalActionCommands.commands + CommandProvider.SettingsCommand).map { command ->
-                        PaletteAction(command.getIcon(), command.getLabel()) {
+                        PaletteAction(
+                            icon = command.getIcon(),
+                            label = command.getLabel(),
+                            shortcut =
+                                KeybindingsManager.getKeyCombinationForCommand(command)?.getDisplayName(),
+                        ) {
                             showPalette = false
                             if (command.isEnabled()) {
                                 command.performCommand(ActionContext(terminalActivity))
@@ -407,8 +414,16 @@ private fun ColumnScope.TerminalView(
 ) {
     val terminalOutputLabel = stringResource(strings.terminal_output)
     val scope = rememberCoroutineScope()
-    AndroidView(
-        factory = { context ->
+    val service = terminalActivity.sessionBinder?.get()?.getService()
+    val currentSessionId = service?.currentSession?.value
+    val currentState = if (service != null && currentSessionId != null) service.sessionState(currentSessionId) else null
+    val isRestoring = service == null || service.restorePending || currentState == SessionState.STARTING
+    Box(
+        modifier = Modifier.fillMaxWidth().weight(1f).semantics { contentDescription = terminalOutputLabel },
+        contentAlignment = Alignment.Center,
+    ) {
+        AndroidView(
+            factory = { context ->
             val client = TerminalBackEnd()
             TerminalView(context, null)
                 .apply {
@@ -506,9 +521,9 @@ private fun ColumnScope.TerminalView(
                         }
                     }
                 }
-        },
-        modifier = Modifier.fillMaxWidth().weight(1f).semantics { contentDescription = terminalOutputLabel },
-        update = { terminalView ->
+            },
+            modifier = Modifier.fillMaxSize(),
+            update = { terminalView ->
             val terminalColors =
                 if (isDarkMode) {
                     currentTheme.darkTerminalColors
@@ -521,8 +536,25 @@ private fun ColumnScope.TerminalView(
                 onSurfaceColor = onSurfaceColor,
                 terminalColors = terminalColors,
             )
-        },
-    )
+            },
+        )
+        if (isRestoring) {
+            Box(
+                modifier = Modifier.matchParentSize().background(MaterialTheme.colorScheme.surface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    LoadingIndicator()
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(strings.session_restoring),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** Resolves, creates and attaches the session for [view]'s lifecycle; called off the factory path. */
@@ -582,6 +614,115 @@ private suspend fun TerminalView.attachOrCreateSession(
     }
 }
 
+/** One session row in the terminal drawer; also rendered directly by screenshot tests. */
+@Composable
+fun SessionDrawerRow(
+    name: String,
+    state: SessionState,
+    selected: Boolean,
+    cwd: String?,
+    error: String?,
+    onSelect: () -> Unit,
+    onRename: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isLive = state == SessionState.LIVE
+    val isStarting = state == SessionState.STARTING
+    val isFailed = state == SessionState.FAILED
+    val foreground =
+        if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+
+    // Selection cross-fades instead of snapping, and rows animate in/out/reorder.
+    val rowColor by
+        animateColorAsState(
+            targetValue =
+                if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                },
+            label = "sessionRowColor",
+        )
+
+    // State stays legible through the dot and label; no bar beside the name.
+    Surface(
+        onClick = {
+            if (!isStarting) {
+                onSelect()
+            }
+        },
+        enabled = !isStarting,
+        shape = XyzShapes.CardSmall,
+        color = rowColor,
+        border = if (selected) null else cardBorder(),
+        modifier = modifier.fillMaxWidth().pressScale(),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(modifier = Modifier.width(16.dp))
+            Box(modifier = Modifier.size(8.dp).background(sessionAccent(name), CircleShape))
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f).padding(vertical = 10.dp)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = foreground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            when {
+                                isStarting -> strings.session_starting
+                                isFailed -> strings.session_failed
+                                selected -> strings.session_active
+                                isLive -> strings.session_running_short
+                                else -> strings.session_dormant
+                            },
+                        ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color =
+                        when {
+                            isFailed -> MaterialTheme.colorScheme.error
+                            selected -> foreground.copy(alpha = 0.75f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                )
+                val detail = if (isFailed) error else cwd
+                if (!detail.isNullOrBlank()) {
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color =
+                            if (isFailed) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            IconButton(
+                onClick = onRename,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = stringResource(strings.rename),
+                    tint = if (selected) foreground else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
     val scope = rememberCoroutineScope()
@@ -589,6 +730,7 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
     var showRenameDialog by rememberSaveable { mutableStateOf(false) }
     var showExitConfirm by rememberSaveable { mutableStateOf(false) }
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
+    var showCloseDormantConfirm by rememberSaveable { mutableStateOf(false) }
     var sessionToDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var sessionToRename by rememberSaveable { mutableStateOf("") }
     var renameValue by rememberSaveable { mutableStateOf("") }
@@ -724,86 +866,20 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                     modifier = Modifier.weight(1f),
                 ) {
                     items(sessions, key = { it }) { sessionId ->
-                        val isSelected = sessionId == service.currentSession.value
-                        val isLive = service.isSessionLive(sessionId)
-                        val foreground =
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-
-                        // Selection cross-fades instead of snapping, and rows animate in/out/reorder.
-                        val rowColor by
-                            animateColorAsState(
-                                targetValue =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainer
-                                    },
-                                label = "sessionRowColor",
-                            )
-
-                        // State stays legible through the dot and label; no bar beside the name.
-                        Surface(
-                            onClick = { scope.launch { terminalActivity.changeSession(sessionId) } },
-                            shape = XyzShapes.CardSmall,
-                            color = rowColor,
-                            border = if (isSelected) null else cardBorder(),
-                            modifier = Modifier.fillMaxWidth().animateItem().pressScale(),
-                        ) {
-                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Box(
-                                    modifier = Modifier.size(8.dp).background(sessionAccent(sessionId), CircleShape),
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f).padding(vertical = 10.dp)) {
-                                    Text(
-                                        text = sessionId,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = foreground,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text =
-                                            stringResource(
-                                                when {
-                                                    isSelected -> strings.session_active
-                                                    isLive -> strings.session_running_short
-                                                    else -> strings.session_dormant
-                                                },
-                                            ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color =
-                                            if (isSelected) {
-                                                foreground.copy(alpha = 0.75f)
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        sessionToRename = sessionId
-                                        renameValue = sessionId
-                                        renameError = null
-                                        showRenameDialog = true
-                                    },
-                                    modifier = Modifier.size(48.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Edit,
-                                        contentDescription = stringResource(strings.rename),
-                                        tint =
-                                            if (isSelected) foreground else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        }
+                        SessionDrawerRow(
+                            name = sessionId,
+                            state = service.sessionState(sessionId),
+                            selected = sessionId == service.currentSession.value,
+                            cwd = service.sessionCwd(sessionId),
+                            error = service.sessionError(sessionId),
+                            onSelect = { scope.launch { terminalActivity.changeSession(sessionId) } },
+                            onRename = {
+                                sessionToRename = sessionId
+                                renameValue = sessionId
+                                renameError = null
+                                showRenameDialog = true
+                            },
+                        )
                     }
                 }
             }
@@ -811,8 +887,19 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
 
         // ── Footer actions ─────────────────────────────────────────────
         val activeSession = service?.currentSession?.value
+        val hasDormantSessions = service?.hasDormantSessions() == true
 
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            if (hasDormantSessions) {
+                DrawerActionRow(
+                    icon = Icons.Default.Close,
+                    label = stringResource(strings.close_saved_sessions),
+                    onClick = { showCloseDormantConfirm = true },
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
             DrawerActionRow(
                 icon = Icons.Outlined.Delete,
                 label = stringResource(strings.delete_session),
@@ -897,6 +984,29 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
             },
             dismissButton = {
                 TextButton(onClick = { showExitConfirm = false }) { Text(text = stringResource(strings.cancel)) }
+            },
+        )
+    }
+
+    if (showCloseDormantConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCloseDormantConfirm = false },
+            title = { Text(text = stringResource(strings.close_saved_sessions)) },
+            text = { Text(text = stringResource(strings.close_saved_sessions_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCloseDormantConfirm = false
+                        service?.closeDormantSessions()
+                    },
+                ) {
+                    Text(text = stringResource(strings.close_sessions))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCloseDormantConfirm = false }) {
+                    Text(text = stringResource(strings.cancel))
+                }
             },
         )
     }
