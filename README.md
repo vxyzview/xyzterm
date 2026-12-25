@@ -224,7 +224,7 @@ The debug APK ends up at `out/debug/app-debug.apk`.
 | `app/` | The Android application: terminal UI, sessions, settings, packaging |
 | `features/terminal/` | The terminal feature - including the tawcroot engine under `features/terminal/tawcroot` |
 | `core/` | Shared Compose UI, settings and utilities |
-| `docs/` | [Contributing](docs/CONTRIBUTING.md), [keybinds](docs/KEYBINDS.md), assets |
+| `docs/` | [Contributing](docs/CONTRIBUTING.md), [keybinds](docs/KEYBINDS.md), hero image |
 | `fastlane/`, `fdroid/` | Store metadata |
 | `buildSrc/`, `gradle/` | Build logic and the version catalog |
 
