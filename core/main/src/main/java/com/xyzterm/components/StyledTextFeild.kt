@@ -96,8 +96,7 @@ fun StyledTextField(
         } else {
             TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines)
         }
-    val labelContent: (@Composable TextFieldLabelScope.() -> Unit)? =
-        label?.let { content -> { content() } }
+    val labelContent: (@Composable TextFieldLabelScope.() -> Unit)? = label?.let { content -> { content() } }
     val decorator =
         TextFieldDefaults.decorator(
             state = state,
