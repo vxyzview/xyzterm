@@ -4,8 +4,63 @@ All notable changes to xyzterm are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-The version lineage starts at 1.0.0 for this fresh release. Older builds used
-repeated versionCodes, so uninstall any previous xyzterm before installing.
+The version lineage starts at 1.0.0 for this fresh release. Pre-1.0.0 builds
+used repeated versionCodes, so uninstall those before installing. Updates from
+1.0.0 onward install in place.
+
+## [1.1.0] - 2026-12-26
+
+Completes the five-screen onboarding flow and carries the same Material 3
+Expressive language through the rest of the app.
+
+### Added
+
+- **Material 3 Expressive onboarding**: Terms → Permissions → Installing →
+  Success, with scroll-to-end acceptance, optional file-access and notification
+  cards, wavy terminal and check artwork, a wavy progress bar, flexible pill
+  buttons and a full-width Open terminal action.
+- **Shared onboarding design system** in `OnboardingComponents.kt`: fixed warm
+  dark palette, 40/34/44sp display type, three-step pill progress, organic wavy
+  blobs, Material 3 glyphs, chips and a progress bar with an end dot.
+- **App-wide Material 3 Expressive styling**: 8/12/16/24/32dp shape scale,
+  emphasized typography variants, MaterialShapes cookie icon tiles, flexible
+  `LargeFlexibleTopAppBar` / `MediumFlexibleTopAppBar`, press-scale feedback
+  on preference rows, and theme-aware system bar icon contrast.
+- **Screenshot and interaction coverage**: onboarding terms, permissions,
+  installing and success goldens; settings-hub phone and expanded goldens; an
+  empty-state golden; and Compose tests for the terms scroll gate, optional
+  permissions and Open terminal action.
+
+### Changed
+
+- The default `M3Y OmColor` dark scheme now matches onboarding: `#121110`
+  background, `#23201D` cards, `#D4AB88` accent and `#1E4D52` teal.
+- The platform theme now inherits `Theme.Material3Expressive.Light/Dark.NoActionBar`;
+  the typing scale uses Material 3 Expressive emphasis instead of justified text.
+- Package metadata reads use the API 33 `PackageInfoFlags` overloads, the
+  quick-settings tile uses `TileServiceCompat`, and primary storage uses
+  `StorageManager` on Android 11+. Legacy overloads are isolated to private
+  Android 10 / pre-Android 13 fallbacks.
+- Removed stale deprecation/ktlint suppressions, the unused `ZipFileObject`,
+  duplicate drawables, empty local folders and the unused `SetupSecondaryAction`.
+
+### Fixed
+
+- The onboarding Success screen is shown once after the first rootfs install;
+  returning users now go straight to the terminal (persisted `shown_success`).
+- Disabled preference rows no longer animate on press.
+- Setup previews now use the fixed dark app theme.
+- Command-palette and setup icons resolve from the intended `core/resources`
+  drawables.
+- Remaining compiler and Android lint warnings were cleaned; the build still
+  enforces `allWarningsAsErrors` and lint `warningsAsErrors`.
+
+### Verified
+
+- Android lint: no errors or warnings.
+- JVM unit tests: 166 tests, 0 failures.
+- Compose screenshot/UI tests: 21 tests, 0 failures.
+- Baseline Profile generation and connected arm64 debug smoke test.
 
 ## [1.0.0] - 2026-12-25
 
@@ -76,3 +131,4 @@ shell on Android with no root, no unlock and no telemetry.
 - Reproducible build verification and tawcroot host/Android builds.
 
 [1.0.0]: https://github.com/vxyzview/xyzterm/releases/tag/v1.0.0
+[1.1.0]: https://github.com/vxyzview/xyzterm/releases/tag/v1.1.0

@@ -13,6 +13,7 @@ Getting started
 
 Features
 - Real Debian Linux, no root — tawcroot userspace bundled for arm64 (Android 10+)
+- Material 3 Expressive interface with a guided first-run setup
 - Full terminal emulator — font, size, colors, cursor and extra-keys row
 - Multiple named sessions — add, rename, delete, switch; survive restarts
 - Terminal themes — AMOLED black and Material You dynamic color

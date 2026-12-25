@@ -29,6 +29,6 @@
 ## What is not supported
 
 - Installing on devices without an arm64-v8a engine (`arm64-v8a` only, Android 10+).
-- Upgrading from an older build without uninstalling first - the versioning
-  restarted at 1.0.0, so the `versionCode`s repeat.
+- Upgrading from a pre-1.0.0 build without uninstalling first - those builds
+  used repeated `versionCode`s. Builds from 1.0.0 onward install in place.
 - Rooted-system-specific setups: xyzterm is designed to need no root.

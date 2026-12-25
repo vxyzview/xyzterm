@@ -9,6 +9,7 @@ Debian Linux 的 rootfs 已打包在 APK 内，首次启动时在本地完成校
 
 功能特性
 - 真实 Debian Linux，无需 root——为 arm64 打包的 tawcroot 用户空间（Android 10+）
+- Material 3 Expressive 界面与引导式首次设置
 - 完整终端模拟器——可配置字体、字号、配色、光标和附加按键行
 - 多命名会话——添加、重命名、删除、切换；重启后依然保留
 - 终端主题——AMOLED 纯黑与 Material You 动态取色

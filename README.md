@@ -4,7 +4,7 @@
 
 <br />
 
-[![Latest release](https://img.shields.io/badge/release-v1.0.0-D4AB88?style=for-the-badge&labelColor=1A1816)](https://github.com/vxyzview/xyzterm/releases/tag/v1.0.0)
+[![Latest release](https://img.shields.io/badge/release-v1.1.0-D4AB88?style=for-the-badge&labelColor=1A1816)](https://github.com/vxyzview/xyzterm/releases/tag/v1.1.0)
 [![Android 10+](https://img.shields.io/badge/Android-10%2B-9CCFD8?style=for-the-badge&labelColor=1A1816)](https://www.android.com/)
 [![engine: tawcroot](https://img.shields.io/badge/engine-tawcroot-D4AB88?style=for-the-badge&labelColor=1A1816)](features/terminal/tawcroot/engine/tawcroot)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-D3C4B4?style=for-the-badge&labelColor=1A1816)](https://www.gnu.org/licenses/gpl-3.0.en.html)
@@ -100,7 +100,7 @@ respects your attention as much as your privacy.
 | Feature | What you get |
 | --- | --- |
 | **Terminal themes** | Including pure-black **AMOLED** and Android **dynamic color (Material You)**. |
-| **Material 3 Expressive** | Expressive motion, bold type and springy, tactile components throughout. |
+| **Material 3 Expressive** | Full five-screen onboarding flow and app-wide expressive shapes, emphasized type, flexible app bars, MaterialShapes icon tiles, motion and tactile components. |
 | **App-wide theming** | Light / dark / auto, multiple built-in themes. |
 | **Minimal by design** | Settings screens contain exactly what a terminal needs. Nothing else. |
 
@@ -157,7 +157,7 @@ Everything that can be checked is checked in CI:
 
 ## Get started
 
-1. **Install** [v1.0.0 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.0.0) — download the `arm64` APK (Android 10+ only in this engine) — or [build it yourself](#build).
+1. **Install** [v1.1.0 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.1.0) — download the `arm64` APK (Android 10+ only in this engine) — or [build it yourself](#build).
 2. **Open xyzterm** — the bundled Debian rootfs installs automatically on first launch (a one-time local setup, no download).
 3. **You're in a real Debian Linux shell.**
 

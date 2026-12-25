@@ -1,0 +1,7 @@
+xyzterm 1.1.0
+
+- New five-screen Material 3 Expressive onboarding: Terms, Permissions, Installing and Success
+- Terms require scrolling to the end; file access and notifications stay optional
+- The Success screen appears once after the first install
+- App-wide expressive shapes, emphasized type, flexible top app bars, cookie icon tiles and the onboarding-matched M3Y OmColor theme
+- Removed justified text, dead files, duplicate resources and stale warnings
