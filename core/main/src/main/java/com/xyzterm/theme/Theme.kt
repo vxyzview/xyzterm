@@ -1,5 +1,6 @@
 package com.xyzterm.theme
 
+import android.app.Activity
 import android.os.Build
 import android.util.LruCache
 import androidx.annotation.ChecksSdkIntAtLeast
@@ -14,12 +15,15 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import com.google.android.material.color.MaterialColors
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.isDarkTheme
@@ -57,6 +61,22 @@ fun XyzTheme(
     // between two non-dynamic themes leaves dynamicState false and the other keys
     // unchanged, so the remember block never re-runs and the scheme/holder stay stale.
     val themeId = currentTheme.value.id
+
+    val view = LocalView.current
+    DisposableEffect(view, darkTheme) {
+        val window = (view.context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val previousStatus = controller?.isAppearanceLightStatusBars
+        val previousNavigation = controller?.isAppearanceLightNavigationBars
+        controller?.isAppearanceLightStatusBars = !darkTheme
+        controller?.isAppearanceLightNavigationBars = !darkTheme
+        onDispose {
+            if (controller != null) {
+                if (previousStatus != null) controller.isAppearanceLightStatusBars = previousStatus
+                if (previousNavigation != null) controller.isAppearanceLightNavigationBars = previousNavigation
+            }
+        }
+    }
 
     val (colorScheme, themeHolder) =
         remember(darkThemeState, amoledState, dynamicState, themeId) {
