@@ -37,6 +37,7 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(project(":core:main"))
+    implementation(project(":core:components"))
     implementation(project(":core:resources"))
 
     testImplementation(platform(libs.androidx.compose.bom))
