@@ -1,6 +1,7 @@
 package com.xyzterm.ui
 
 import android.app.Application
+import android.view.ContextThemeWrapper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -8,7 +9,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -260,32 +264,36 @@ class DesignSystemScreenshotTest {
     @Test
     fun terminalHealthRows() {
         composeRule.setContent {
-            XyzTheme(darkTheme = true, dynamicColor = false) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        TerminalCheckRow(
-                            check = Check("Rootfs", CheckStatus.SUCCESS, run = { true }),
-                            onToggle = {},
-                        )
-                        TerminalCheckRow(
-                            check = Check("tawcroot", CheckStatus.LOADING, run = { true }),
-                            onToggle = {},
-                        )
-                        TerminalCheckRow(
-                            check =
-                                Check(
-                                    label = "Shell startup",
-                                    status = CheckStatus.FAILED,
-                                    logs = listOf("Error: exec failed", "Exit code 1"),
-                                    isExpanded = true,
-                                    run = { false },
-                                ),
-                            onToggle = {},
-                        )
-                        TerminalCheckRow(
-                            check = Check("Permissions", CheckStatus.PENDING, run = { true }),
-                            onToggle = {},
-                        )
+            val baseContext = LocalContext.current
+            val themedContext = remember { ContextThemeWrapper(baseContext, com.xyzterm.R.style.Theme_Karbon) }
+            CompositionLocalProvider(LocalContext provides themedContext) {
+                XyzTheme(darkTheme = true, dynamicColor = false) {
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            TerminalCheckRow(
+                                check = Check("Rootfs", CheckStatus.SUCCESS, run = { true }),
+                                onToggle = {},
+                            )
+                            TerminalCheckRow(
+                                check = Check("tawcroot", CheckStatus.LOADING, run = { true }),
+                                onToggle = {},
+                            )
+                            TerminalCheckRow(
+                                check =
+                                    Check(
+                                        label = "Shell startup",
+                                        status = CheckStatus.FAILED,
+                                        logs = listOf("Error: exec failed", "Exit code 1"),
+                                        isExpanded = true,
+                                        run = { false },
+                                    ),
+                                onToggle = {},
+                            )
+                            TerminalCheckRow(
+                                check = Check("Permissions", CheckStatus.PENDING, run = { true }),
+                                onToggle = {},
+                            )
+                        }
                     }
                 }
             }
