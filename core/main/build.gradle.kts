@@ -93,7 +93,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_25
     }
     kotlin { jvmToolchain(25) }
-
 }
 
 val runPrecompileScript =
