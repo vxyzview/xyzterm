@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContentPadding
 import androidx.compose.foundation.layout.size
@@ -403,7 +403,8 @@ fun OnboardingDeclineButton(
 fun OnboardingChip(text: String, modifier: Modifier = Modifier) {
     Box(
         modifier =
-            modifier.clip(RoundedCornerShape(12.dp))
+            modifier
+                .clip(RoundedCornerShape(12.dp))
                 .background(OnboardingColors.Card)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {

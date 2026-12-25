@@ -147,11 +147,7 @@ private fun TermsCard(
     color: Color = OnboardingColors.Card,
 ) {
     Column(
-        modifier =
-            Modifier.fillMaxWidth()
-                .clip(shape)
-                .background(color)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth().clip(shape).background(color).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(

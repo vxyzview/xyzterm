@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,17 +42,17 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.xyzterm.activities.settings.DisclaimerScreen
 import com.xyzterm.activities.terminal.Terminal
-import com.xyzterm.components.OnboardingChip
 import com.xyzterm.components.OnboardingCheckGlyph
+import com.xyzterm.components.OnboardingChip
 import com.xyzterm.components.OnboardingColors
 import com.xyzterm.components.OnboardingPermissionCard
+import com.xyzterm.components.OnboardingPrimaryButton
 import com.xyzterm.components.OnboardingProgressBar
 import com.xyzterm.components.OnboardingProgressDots
 import com.xyzterm.components.OnboardingPromptGlyph
 import com.xyzterm.components.OnboardingScaffold
 import com.xyzterm.components.OnboardingType
 import com.xyzterm.components.OnboardingWavyBlob
-import com.xyzterm.components.OnboardingPrimaryButton
 import com.xyzterm.file.FilePermission
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings

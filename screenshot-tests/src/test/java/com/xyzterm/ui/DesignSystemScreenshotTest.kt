@@ -26,8 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.xyzterm.activities.settings.DisclaimerScreen
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.xyzterm.activities.settings.DisclaimerScreen
 import com.xyzterm.commands.global.SettingsCommand
 import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.components.BrandHeader

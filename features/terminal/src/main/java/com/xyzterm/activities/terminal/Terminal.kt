@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,8 +67,8 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.InstallCopyingScreen
-import com.xyzterm.terminal.InstallSuccessScreen
 import com.xyzterm.terminal.InstallFailure
+import com.xyzterm.terminal.InstallSuccessScreen
 import com.xyzterm.terminal.RootfsInstaller
 import com.xyzterm.terminal.SessionService
 import com.xyzterm.terminal.SetupFlow
@@ -86,8 +85,6 @@ import com.xyzterm.terminal.rootfsAssetForAbi
 import com.xyzterm.terminal.terminalTextUri
 import com.xyzterm.terminal.terminalView
 import com.xyzterm.theme.XyzTheme
-import com.xyzterm.theme.onWarningSurface
-import com.xyzterm.theme.warningSurface
 import com.xyzterm.utils.AppDialogHost
 import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.toast
