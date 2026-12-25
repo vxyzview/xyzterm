@@ -40,6 +40,12 @@ val ktfmtConfiguration =
     configurations.create("ktfmt") {
         isCanBeConsumed = false
         isCanBeResolved = true
+        attributes {
+            attribute(
+                org.gradle.api.attributes.Bundling.BUNDLING_ATTRIBUTE,
+                objects.named(org.gradle.api.attributes.Bundling.SHADOWED),
+            )
+        }
     }
 
 dependencies { add("ktfmt", "org.jetbrains.kotlinx:ktfmt:0.65.1") }

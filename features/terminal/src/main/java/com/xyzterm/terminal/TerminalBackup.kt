@@ -1,7 +1,7 @@
 package com.xyzterm.terminal
 
 import android.os.StatFs
-import android.os.StorageManager
+import android.os.storage.StorageManager
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import androidx.core.net.toUri
