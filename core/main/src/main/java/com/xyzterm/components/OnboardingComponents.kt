@@ -354,7 +354,7 @@ fun OnboardingPrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(64.dp),
+        modifier = modifier.fillMaxWidth().height(64.dp),
         shape = shape,
         colors =
             ButtonDefaults.buttonColors(

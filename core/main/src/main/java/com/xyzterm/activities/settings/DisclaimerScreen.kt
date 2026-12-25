@@ -38,9 +38,9 @@ fun DisclaimerScreen(
 ) {
     val scrollState = rememberScrollState()
     // Accept becomes available only when the terms are scrolled to the end.
-    val canAccept by remember { derivedStateOf { !scrollState.canScrollForward } }
-    val atTop = scrollState.value == 0
-    val atEnd = !scrollState.canScrollForward
+    val atEnd by remember { derivedStateOf { !scrollState.canScrollForward } }
+    val atTop by remember { derivedStateOf { scrollState.value == 0 } }
+    val canAccept = atEnd
 
     val firstRiskShape =
         RoundedCornerShape(
