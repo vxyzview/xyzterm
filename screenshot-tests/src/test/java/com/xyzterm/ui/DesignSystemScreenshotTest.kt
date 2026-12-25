@@ -262,8 +262,14 @@ class DesignSystemScreenshotTest {
             XyzTheme(darkTheme = true, dynamicColor = false) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        TerminalCheckRow(check = Check("Rootfs", CheckStatus.SUCCESS), onToggle = {})
-                        TerminalCheckRow(check = Check("tawcroot", CheckStatus.LOADING), onToggle = {})
+                        TerminalCheckRow(
+                            check = Check("Rootfs", CheckStatus.SUCCESS, run = { true }),
+                            onToggle = {},
+                        )
+                        TerminalCheckRow(
+                            check = Check("tawcroot", CheckStatus.LOADING, run = { true }),
+                            onToggle = {},
+                        )
                         TerminalCheckRow(
                             check =
                                 Check(
@@ -271,10 +277,14 @@ class DesignSystemScreenshotTest {
                                     status = CheckStatus.FAILED,
                                     logs = listOf("Error: exec failed", "Exit code 1"),
                                     isExpanded = true,
+                                    run = { false },
                                 ),
                             onToggle = {},
                         )
-                        TerminalCheckRow(check = Check("Permissions", CheckStatus.PENDING), onToggle = {})
+                        TerminalCheckRow(
+                            check = Check("Permissions", CheckStatus.PENDING, run = { true }),
+                            onToggle = {},
+                        )
                     }
                 }
             }
