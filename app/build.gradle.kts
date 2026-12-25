@@ -46,6 +46,12 @@ android {
             ndk { abiFilters += "arm64-v8a" }
         }
     }
+
+    lint {
+        // tawcroot is arm64-v8a only; x86/x86_64 ChromeOS translation is not supported.
+        disable += "ChromeOsAbiSupport"
+    }
+
     sourceSets {
         getByName("arm64") { assets.directories.add("src/arm64/assets") }
     }

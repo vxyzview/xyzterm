@@ -38,9 +38,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Karbon"
         tools:targetApi="tiramisu">
-        <profileable
-            android:shell="true"
-            tools:targetApi="29" />
+        <profileable android:shell="true" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
