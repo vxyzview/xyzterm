@@ -394,7 +394,8 @@ class SessionService : Service() {
     private val notificationManager by lazy { getSystemService(NotificationManager::class.java) }
 
     /** True while shells are running or being restored - backups and restores must wait. */
-    fun hasActiveWork(): Boolean = restorePending || sessionTracker.hasStarting() || sessions.values.any { it.isRunning }
+    fun hasActiveWork(): Boolean =
+        restorePending || sessionTracker.hasStarting() || sessions.values.any { it.isRunning }
 
     /** Runs [callback] once the in-flight session restore has published, or immediately. */
     fun onRestored(callback: () -> Unit) {
