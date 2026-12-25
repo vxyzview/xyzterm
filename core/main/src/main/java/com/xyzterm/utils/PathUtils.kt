@@ -2,10 +2,24 @@ package com.xyzterm.utils
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract
+import java.io.File
 
 object PathUtils {
+    private fun primaryStorageRoot(context: Context): File =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            context.getSystemService(StorageManager::class.java)?.primaryStorageVolume?.directory
+                ?: primaryStorageRootLegacy()
+        } else {
+            primaryStorageRootLegacy()
+        }
+
+    @Suppress("DEPRECATION")
+    private fun primaryStorageRootLegacy(): File = Environment.getExternalStorageDirectory()
+
     fun Uri.toPath(): String {
         // internalConvertUriToPath already returns filesystem paths. Do not
         // rewrite "/document" anywhere in them: a real path like
@@ -22,7 +36,7 @@ object PathUtils {
                     return when {
                         docId.startsWith("primary:") -> {
                             // Internal storage
-                            "${Environment.getExternalStorageDirectory()}/${docId.substringAfter("primary:")}"
+                            "${primaryStorageRoot(context)}/${docId.substringAfter("primary:")}"
                         }
 
                         else -> {
@@ -41,7 +55,7 @@ object PathUtils {
                             val split = docId.split(":")
                             val type = split[0]
                             if ("primary".equals(type, ignoreCase = true)) {
-                                return "${Environment.getExternalStorageDirectory()}/${
+                                return "${primaryStorageRoot(context)}/${
                                     split.getOrElse(
                                         1,
                                     ) { "" }
@@ -62,7 +76,7 @@ object PathUtils {
                             // Without it, don't guess by name: the caller falls
                             // back to the SAF wrapper, which reads the picked
                             // document itself.
-                            return "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/"
+                            return "${primaryStorageRoot(context)}/${Environment.DIRECTORY_DOWNLOADS}/"
                         }
 
                         isMediaDocument(it) -> {
