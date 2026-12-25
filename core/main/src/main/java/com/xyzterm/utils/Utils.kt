@@ -97,8 +97,7 @@ fun Context.openUrl(url: String) {
 }
 
 fun origin(): String {
-    return application!!
-        .run { packageManager.installerPackageNameCompat(packageName).toString() }
+    return application!!.run { packageManager.installerPackageNameCompat(packageName).toString() }
 }
 
 fun copyToClipboard(label: String, text: String, showToast: Boolean = true) {
