@@ -23,7 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** Page title and explanation shared by the setup steps. */
+/** Page title and explanation used by the setup previews and screenshot tests. */
 @Composable
 fun SetupHeading(
     title: String,
@@ -44,7 +44,7 @@ fun SetupHeading(
     }
 }
 
-/** Tonal card shared by every setup step; the hairline keeps it legible on AMOLED. */
+/** Tonal card used by the setup previews and screenshot tests. */
 @Composable
 fun SetupCard(
     modifier: Modifier = Modifier,
@@ -70,20 +70,6 @@ fun SetupPrimaryAction(
         text = text,
         modifier = modifier.fillMaxWidth(),
         enabled = enabled,
-        onClick = onClick,
-    )
-}
-
-/** Quiet secondary action: never competes with [SetupPrimaryAction]. */
-@Composable
-fun SetupSecondaryAction(
-    text: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    OnboardingDeclineButton(
-        text = text,
-        modifier = modifier.fillMaxWidth(),
         onClick = onClick,
     )
 }
