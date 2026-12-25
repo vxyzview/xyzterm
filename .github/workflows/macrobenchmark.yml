@@ -76,7 +76,44 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: ./gradlew :macrobenchmark:connectedBenchmarkReleaseAndroidTest --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+          script: |
+            set +e
+            ./gradlew :macrobenchmark:connectedBenchmarkReleaseAndroidTest --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+            status=$?
+            mkdir -p macrobenchmark/build/outputs/androidTest-results/benchmarkData
+            adb pull /sdcard/Android/media/com.xyzterm.app.macrobenchmark/additional_test_output/com.xyzterm.app.macrobenchmark-benchmarkData.json macrobenchmark/build/outputs/androidTest-results/benchmarkData/ || true
+            exit $status
+
+      - name: Summarize benchmark results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, json, os
+          files = glob.glob("macrobenchmark/build/outputs/androidTest-results/benchmarkData/**/*benchmarkData.json", recursive=True)
+          if not files:
+              print("No benchmarkData.json was pulled from the emulator.")
+              raise SystemExit(0)
+          lines = ["| Benchmark | Metric | Median | Min | Max |", "| --- | --- | ---: | ---: | ---: |"]
+          for path in files:
+              data = json.load(open(path, encoding="utf-8"))
+              tests = data if isinstance(data, list) else [data]
+              for test in tests:
+                  name = test.get("methodName") or test.get("name") or "benchmark"
+                  metrics = test.get("metrics") or {}
+                  def walk(metric, prefix=""):
+                      if not isinstance(metric, dict):
+                          return
+                      if "median" in metric:
+                          lines.append(f"| {name} | {prefix} | {metric.get('median')} | {metric.get('minimum')} | {metric.get('maximum')} |")
+                          return
+                      for key, value in metric.items():
+                          walk(value, key if not prefix else f"{prefix}/{key}")
+                  for metric_name, metric in metrics.items():
+                      walk(metric, metric_name)
+          text = "\n".join(lines)
+          print(text)
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8").write(text + "\n")
+          PY
 
       - name: Upload benchmark results
         if: always()
@@ -85,5 +122,6 @@ jobs:
           name: macrobenchmark-results
           path: |
             macrobenchmark/build/outputs/androidTest-results/connected
+            macrobenchmark/build/outputs/androidTest-results/benchmarkData
             macrobenchmark/build/reports/androidTests/connected
           if-no-files-found: ignore
