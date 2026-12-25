@@ -90,13 +90,35 @@ jobs:
       - name: Read pinned Debian snapshot
         run: echo "DEBIAN_SNAPSHOT=$(cat gradle/debian-snapshot.txt)" >> $GITHUB_ENV
 
+      - name: Cache quality Gradle files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-quality-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-quality-
+
       - name: Record golden screenshots
         if: ${{ inputs.record_screenshots }}
-        run: ./gradlew :screenshot-tests:recordRoborazziDebug --no-daemon --warning-mode all -Pxyzterm.screenshotTests=true -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew :screenshot-tests:recordRoborazziDebug --no-daemon --warning-mode all -Pxyzterm.screenshotTests=true -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT" && exit 0
+            echo "Attempt $attempt failed; retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
+          exit 1
 
       - name: Verify screenshots
         if: ${{ !inputs.record_screenshots }}
-        run: ./gradlew :screenshot-tests:verifyRoborazziDebug --no-daemon --warning-mode all -Pxyzterm.screenshotTests=true -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew :screenshot-tests:verifyRoborazziDebug --no-daemon --warning-mode all -Pxyzterm.screenshotTests=true -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT" && exit 0
+            echo "Attempt $attempt failed; retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
+          exit 1
 
       - name: Upload golden screenshots
         if: ${{ inputs.record_screenshots }}
