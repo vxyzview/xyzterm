@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.xyzterm.DefaultScope
@@ -46,6 +47,7 @@ import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.file.toFileObject
 import com.xyzterm.resources.getFilledString
 import com.xyzterm.resources.getString
+import com.xyzterm.resources.plurals
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.AutoBackupJobService
@@ -119,9 +121,9 @@ fun TerminalBackupsScreen() {
         )
     }
 
-    fun withSessionsClosed(onReady: () -> Unit, onCancelled: () -> Unit = {}) {
+    fun withSessionsClosed(onReady: () -> Unit) {
         if (SessionService.instance?.hasActiveWork() == true) {
-            closeSessionsForBackup(onReady, onCancelled)
+            closeSessionsForBackup(onReady)
         } else {
             onReady()
         }
@@ -384,12 +386,7 @@ fun TerminalBackupsScreen() {
         PreferenceGroup(heading = stringResource(strings.auto_backup)) {
             SettingsItem(
                 label = stringResource(strings.auto_backup),
-                description =
-                    stringResource(
-                        strings.auto_backup_desc,
-                        Settings.auto_backup_interval_hours,
-                        Settings.auto_backup_keep,
-                    ),
+                description = stringResource(strings.auto_backup_desc),
                 default = Settings.auto_backup,
                 sideEffect = {
                     Settings.auto_backup = it
@@ -406,7 +403,7 @@ fun TerminalBackupsScreen() {
                 description = stringResource(strings.auto_backup_interval_desc),
                 items =
                     listOf(1, 3, 6, 12, 24).map {
-                        it to stringResource(strings.auto_backup_interval_value, it)
+                        it to pluralStringResource(plurals.auto_backup_interval_value, it, it)
                     },
                 selectedItem = Settings.auto_backup_interval_hours,
                 onItemSelected = {
@@ -420,7 +417,7 @@ fun TerminalBackupsScreen() {
                 description = stringResource(strings.auto_backup_keep_desc),
                 items =
                     listOf(1, 3, 5, 10).map {
-                        it to stringResource(strings.auto_backup_keep_value, it)
+                        it to pluralStringResource(plurals.auto_backup_keep_value, it, it)
                     },
                 selectedItem = Settings.auto_backup_keep,
                 onItemSelected = { Settings.auto_backup_keep = it },

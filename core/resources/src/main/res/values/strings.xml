@@ -120,13 +120,19 @@
 <string name="backup_encrypt">Encrypt exported backup</string>
     <string name="backup_unlock">Unlock backup</string>
     <string name="no_backups_yet">No backups yet</string>
-    <string name="auto_backup_desc">Back up the terminal environment in the background every %1$d hours, keeping the last %2$d backups</string>
+    <string name="auto_backup_desc">Back up the terminal environment in the background</string>
     <string name="auto_backup_interval">Auto-backup interval</string>
     <string name="auto_backup_interval_desc">How often the background backup job runs</string>
-    <string name="auto_backup_interval_value">Every %1$d hours</string>
     <string name="auto_backup_keep">Backups to keep</string>
     <string name="auto_backup_keep_desc">Older automatic backups are pruned</string>
-    <string name="auto_backup_keep_value">%1$d backups</string>
+    <plurals name="auto_backup_interval_value">
+        <item quantity="one">Every %d hour</item>
+        <item quantity="other">Every %d hours</item>
+    </plurals>
+    <plurals name="auto_backup_keep_value">
+        <item quantity="one">%d backup</item>
+        <item quantity="other">%d backups</item>
+    </plurals>
     <string name="auto_backup_encrypt">Encrypt automatic backups</string>
     <string name="auto_backup_encrypt_desc">Passphrase kept in the device keystore. Leave empty to turn off.</string>
     <string name="success">Success</string>
