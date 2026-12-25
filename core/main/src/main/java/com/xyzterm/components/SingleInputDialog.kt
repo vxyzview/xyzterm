@@ -99,7 +99,6 @@ fun SingleInputDialog(
                 } else {
                     OutlinedTextField(
                         state = state,
-                        singleLine = singleLineMode,
                         label = { Text(inputLabel) },
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                         isError = errorMessage != null,

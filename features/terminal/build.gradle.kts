@@ -35,10 +35,9 @@ private val DEBIAN_SUITE = "stable"
 private val DEBIAN_MIRROR = "https://deb.debian.org/debian"
 private val DEBIAN_SNAPSHOT_ARCHIVE = "https://snapshot.debian.org/archive/debian"
 
-val debianSnapshotProperty = providers.gradleProperty("xyzterm.debianSnapshot").orElse("")
-val resolvedDebianMirror = debianSnapshotProperty.map { snapshot ->
-    if (snapshot.isBlank()) DEBIAN_MIRROR else "$DEBIAN_SNAPSHOT_ARCHIVE/$snapshot"
-}
+val pinnedDebianSnapshot = providers.gradleProperty("xyzterm.debianSnapshot").orElse("").get()
+val resolvedDebianMirror =
+    if (pinnedDebianSnapshot.isBlank()) DEBIAN_MIRROR else "$DEBIAN_SNAPSHOT_ARCHIVE/$pinnedDebianSnapshot"
 
 val downloadRootfs =
     tasks.register<DownloadRootfsTask>("downloadRootfs") {
@@ -46,10 +45,12 @@ val downloadRootfs =
         description = "Bootstraps a vanilla Debian arm64 base rootfs into the app assets."
         debianSuite.set(DEBIAN_SUITE)
         debianMirror.set(resolvedDebianMirror)
-        debianSnapshot.set(debianSnapshotProperty)
+        debianSnapshot.set(pinnedDebianSnapshot)
         stagingDir.set(layout.buildDirectory.dir("rootfs"))
         arm64AssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm64/assets/terminal"))
-        outputs.cacheIf("cache only pinned Debian snapshots") { debianSnapshotProperty.get().isNotBlank() }
+        outputs.cacheIf("cache only pinned Debian snapshots") { task ->
+            (task as DownloadRootfsTask).debianSnapshot.get().isNotBlank()
+        }
     }
 
 tasks.named("preBuild") { dependsOn(downloadRootfs) }
