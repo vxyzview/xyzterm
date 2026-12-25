@@ -697,7 +697,8 @@ object TerminalBackup {
         if (storage != null) {
             val bytes = runCatching {
                 storage.getAllocatableBytes(storage.getUuidForPath(dir))
-            }.getOrNull()
+            }
+                .getOrNull()
             if (bytes != null) return bytes
         }
         return StatFs(dir.path).availableBytes
