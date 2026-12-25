@@ -34,7 +34,7 @@ fun BrandHeader(modifier: Modifier = Modifier) {
         Row(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(
                 modifier = Modifier.size(56.dp),
-                shape = XyzShapes.IconTile,
+                shape = XyzShapes.cookieShape(),
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Box(contentAlignment = Alignment.Center) {

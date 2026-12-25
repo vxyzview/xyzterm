@@ -81,18 +81,17 @@ fun XyzTheme(
         }
 
     // Stable instance: a fresh Shapes on every recomposition invalidates every
-    // shape-reading composable in the tree. Restrained Material 3 scale: the
-    // large radii were exposing the background in corners, so structural
-    // surfaces stay tight and symmetric, matching XyzShapes.
+    // shape-reading composable in the tree. Material 3 Expressive shape scale:
+    // soft, large radii for cards, sheets and dialogs, matching XyzShapes.
     val baseShapes = MaterialTheme.shapes
     val shapes =
         remember(baseShapes) {
             baseShapes.copy(
-                extraSmall = RoundedCornerShape(4.dp),
-                small = RoundedCornerShape(8.dp),
-                medium = RoundedCornerShape(12.dp),
-                large = RoundedCornerShape(16.dp),
-                extraLarge = RoundedCornerShape(20.dp),
+                extraSmall = RoundedCornerShape(8.dp),
+                small = RoundedCornerShape(12.dp),
+                medium = RoundedCornerShape(16.dp),
+                large = RoundedCornerShape(24.dp),
+                extraLarge = RoundedCornerShape(32.dp),
             )
         }
 

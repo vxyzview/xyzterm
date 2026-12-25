@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.pressScale
 
 /**
  * A Preference that provides a two-state toggleable option.
@@ -49,23 +50,24 @@ fun PreferenceSwitch(
 
     PreferenceTemplate(
         modifier =
-            modifier.combinedClickable(
-                enabled = enabled,
-                indication = ripple(),
-                onLongClick = {
-                    if (onLongClick != null) {
-                        onLongClick()
-                    }
-                },
-                interactionSource = interactionSource,
-                onClick = {
-                    if (onClick != null) {
-                        onClick()
-                    } else {
-                        onCheckedChange(!checked)
-                    }
-                },
-            ),
+            modifier.pressScale()
+                .combinedClickable(
+                    enabled = enabled,
+                    indication = ripple(),
+                    onLongClick = {
+                        if (onLongClick != null) {
+                            onLongClick()
+                        }
+                    },
+                    interactionSource = interactionSource,
+                    onClick = {
+                        if (onClick != null) {
+                            onClick()
+                        } else {
+                            onCheckedChange(!checked)
+                        }
+                    },
+                ),
         contentModifier = Modifier.fillMaxHeight().padding(vertical = 16.dp).padding(start = 16.dp),
         title = { Text(fontWeight = FontWeight.Bold, text = label) },
         description = {

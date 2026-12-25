@@ -67,7 +67,7 @@ fun PreferenceCategory(
         startWidget = {
             Surface(
                 modifier = Modifier.size(46.dp),
-                shape = XyzShapes.IconTile,
+                shape = XyzShapes.cookieShape(),
                 color =
                     if (isSelected) {
                         MaterialTheme.colorScheme.primaryContainer

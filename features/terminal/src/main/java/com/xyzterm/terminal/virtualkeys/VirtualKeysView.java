@@ -163,7 +163,7 @@ public final class VirtualKeysView extends GridLayout {
     private GradientDrawable createKeyBackground(int color) {
         GradientDrawable background = new GradientDrawable();
         background.setShape(GradientDrawable.RECTANGLE);
-        background.setCornerRadius(getResources().getDisplayMetrics().density * 10f);
+        background.setCornerRadius(getResources().getDisplayMetrics().density * 16f);
         background.setColor(color);
         return background;
     }

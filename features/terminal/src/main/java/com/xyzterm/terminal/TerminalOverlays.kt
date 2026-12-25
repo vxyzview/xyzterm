@@ -35,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -60,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.xyzterm.activities.terminal.Terminal
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.components.compose.utils.cardBorder
+import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.icons.XyzIcon
 import com.xyzterm.resources.strings
 import kotlinx.coroutines.CoroutineScope
@@ -182,7 +182,7 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
                 fontWeight = FontWeight.ExtraBold,
             )
         }
-        OutlinedTextField(
+        TextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("command-palette-search"),
@@ -197,6 +197,13 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
             },
             singleLine = true,
             shape = XyzShapes.Field,
+            colors =
+                TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
         )
         if (filtered.isEmpty()) {
             Text(
@@ -211,14 +218,14 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
                 onClick = action.onClick,
                 shape = XyzShapes.CardSmall,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).pressScale(),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        shape = XyzShapes.IconTile,
+                        shape = XyzShapes.cookieShape(),
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier.size(42.dp),
                     ) {

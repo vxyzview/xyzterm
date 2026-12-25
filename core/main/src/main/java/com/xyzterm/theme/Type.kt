@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.xyzterm.theme
 
 import android.content.Context
@@ -13,7 +15,6 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.xyzterm.R
 import com.xyzterm.settings.Settings
@@ -42,7 +43,7 @@ fun rememberAppTypography(context: Context): Typography {
 }
 
 /*
- * Overrides the default typo
+ * Overrides the default typography with the app's bold, rounded Material 3 Expressive scale.
  */
 val Typography = generateTypography(LegacyOutfitFontFamily)
 
@@ -164,24 +165,27 @@ fun generateTypography(fontFamily: FontFamily): Typography =
                     letterSpacing = 0.01.sp,
                 ),
         )
-        .justified()
+        .expressive()
 
-/** Shared Material 3 text styles align to both edges by default. */
-private fun Typography.justified(): Typography =
+/**
+ * Material 3 Expressive emphasizes the same type scale with heavier, tighter styles. The app already uses heavy
+ * weights for its baseline scale; the emphasized variants lean on Black for the largest emphasis.
+ */
+private fun Typography.expressive(): Typography =
     copy(
-        displayLarge = displayLarge.copy(textAlign = TextAlign.Justify),
-        displayMedium = displayMedium.copy(textAlign = TextAlign.Justify),
-        displaySmall = displaySmall.copy(textAlign = TextAlign.Justify),
-        headlineLarge = headlineLarge.copy(textAlign = TextAlign.Justify),
-        headlineMedium = headlineMedium.copy(textAlign = TextAlign.Justify),
-        headlineSmall = headlineSmall.copy(textAlign = TextAlign.Justify),
-        titleLarge = titleLarge.copy(textAlign = TextAlign.Justify),
-        titleMedium = titleMedium.copy(textAlign = TextAlign.Justify),
-        titleSmall = titleSmall.copy(textAlign = TextAlign.Justify),
-        bodyLarge = bodyLarge.copy(textAlign = TextAlign.Justify),
-        bodyMedium = bodyMedium.copy(textAlign = TextAlign.Justify),
-        bodySmall = bodySmall.copy(textAlign = TextAlign.Justify),
-        labelLarge = labelLarge.copy(textAlign = TextAlign.Justify),
-        labelMedium = labelMedium.copy(textAlign = TextAlign.Justify),
-        labelSmall = labelSmall.copy(textAlign = TextAlign.Justify),
+        displayLargeEmphasized = displayLarge.copy(fontWeight = FontWeight.Black),
+        displayMediumEmphasized = displayMedium.copy(fontWeight = FontWeight.Black),
+        displaySmallEmphasized = displaySmall.copy(fontWeight = FontWeight.Black),
+        headlineLargeEmphasized = headlineLarge.copy(fontWeight = FontWeight.Black),
+        headlineMediumEmphasized = headlineMedium.copy(fontWeight = FontWeight.Black),
+        headlineSmallEmphasized = headlineSmall.copy(fontWeight = FontWeight.Black),
+        titleLargeEmphasized = titleLarge.copy(fontWeight = FontWeight.Black),
+        titleMediumEmphasized = titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+        titleSmallEmphasized = titleSmall.copy(fontWeight = FontWeight.Bold),
+        bodyLargeEmphasized = bodyLarge.copy(fontWeight = FontWeight.Medium),
+        bodyMediumEmphasized = bodyMedium.copy(fontWeight = FontWeight.Medium),
+        bodySmallEmphasized = bodySmall.copy(fontWeight = FontWeight.Medium),
+        labelLargeEmphasized = labelLarge.copy(fontWeight = FontWeight.Bold),
+        labelMediumEmphasized = labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        labelSmallEmphasized = labelSmall.copy(fontWeight = FontWeight.SemiBold),
     )

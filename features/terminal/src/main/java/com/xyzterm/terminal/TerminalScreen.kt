@@ -264,13 +264,13 @@ private fun DrawerActionRow(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(modifier = Modifier.size(42.dp), shape = XyzShapes.IconTile, color = tileColor) {
+            Surface(modifier = Modifier.size(44.dp), shape = XyzShapes.cookieShape(), color = tileColor) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = onTileColor,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
@@ -312,7 +312,7 @@ private fun TerminalTopBar(
         // which shell is attached, in a tonal pill that never grows a border.
         title = {
             Surface(
-                shape = XyzShapes.Field,
+                shape = XyzShapes.Pill,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Row(

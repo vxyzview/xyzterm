@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.components.compose.preferences.switch.PreferenceSwitch
+import com.xyzterm.components.compose.utils.pressScale
 
 @Composable
 fun BasicToggle(
@@ -91,13 +92,14 @@ fun SettingsItem(
         val interactionSource = remember { MutableInteractionSource() }
         PreferenceTemplate(
             modifier =
-                modifier.combinedClickable(
-                    enabled = isEnabled,
-                    indication = ripple(),
-                    interactionSource = interactionSource,
-                    onLongClick = onLongClick,
-                    onClick = { onClick?.invoke() ?: sideEffect?.invoke(false) },
-                ),
+                modifier.pressScale()
+                    .combinedClickable(
+                        enabled = isEnabled,
+                        indication = ripple(),
+                        interactionSource = interactionSource,
+                        onLongClick = onLongClick,
+                        onClick = { onClick?.invoke() ?: sideEffect?.invoke(false) },
+                    ),
             contentModifier = Modifier.fillMaxHeight().padding(vertical = 16.dp).padding(start = 16.dp),
             title = { Text(text = label) },
             description = {

@@ -31,13 +31,18 @@ import com.xyzterm.activities.settings.DisclaimerScreen
 import com.xyzterm.commands.global.SettingsCommand
 import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.components.BrandHeader
+import com.xyzterm.components.EmptyState
 import com.xyzterm.components.SetupCard
 import com.xyzterm.components.SetupHeading
 import com.xyzterm.components.SetupPrimaryAction
 import com.xyzterm.components.SingleInputDialog
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
+import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.preferences.base.ProvideIsExpandedScreen
+import com.xyzterm.components.compose.preferences.category.PreferenceCategory
 import com.xyzterm.resources.Res
+import com.xyzterm.resources.drawables
 import com.xyzterm.settings.Settings
 import com.xyzterm.settings.terminal.Check
 import com.xyzterm.settings.terminal.CheckStatus
@@ -53,6 +58,7 @@ import com.xyzterm.terminal.SessionDrawerRow
 import com.xyzterm.terminal.SessionState
 import com.xyzterm.theme.XyzTheme
 import com.xyzterm.utils.application
+import androidx.compose.ui.res.painterResource
 import java.util.TimeZone
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -98,6 +104,55 @@ class DesignSystemScreenshotTest {
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/settings_cards_light.png")
+    }
+
+    @Test
+    fun settingsHub() {
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                ProvideIsExpandedScreen {
+                    PreferenceLayout(label = "Settings", backArrowVisible = true) {
+                        BrandHeader()
+                        PreferenceGroup(heading = "Preferences") {
+                            PreferenceCategory(
+                                label = "App",
+                                description = "Appearance and behavior",
+                                iconResource = drawables.android,
+                                onNavigate = {},
+                                endWidget = { Text("›") },
+                            )
+                            PreferenceCategory(
+                                label = "Themes",
+                                description = "Colors and dark mode",
+                                iconResource = drawables.palette,
+                                onNavigate = {},
+                                endWidget = { Text("›") },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/settings_hub.png")
+    }
+
+    @Test
+    fun emptyState() {
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    EmptyState(
+                        painter = painterResource(drawables.terminal),
+                        text = "No sessions yet",
+                        actionLabel = "New session",
+                        onAction = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/empty_state.png")
     }
 
     @Test

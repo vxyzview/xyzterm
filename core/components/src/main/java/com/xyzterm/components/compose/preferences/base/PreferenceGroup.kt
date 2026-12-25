@@ -60,13 +60,13 @@ fun PreferenceGroupHeading(heading: String?, modifier: Modifier = Modifier) {
         ) {
             Box(
                 modifier =
-                    Modifier.size(width = 4.dp, height = 18.dp)
+                    Modifier.size(width = 5.dp, height = 20.dp)
                         .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill),
             )
             Spacer(modifier = Modifier.size(10.dp))
             Text(
                 text = heading,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.semantics { this.heading() },

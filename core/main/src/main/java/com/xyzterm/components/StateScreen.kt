@@ -37,9 +37,9 @@ fun EmptyState(
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Expressive hero tile: the icon sits in a soft tonal squircle.
+        // Expressive hero tile: the icon sits in a soft Material 3 cookie shape.
         Surface(
-            shape = com.xyzterm.components.compose.utils.XyzShapes.Card,
+            shape = com.xyzterm.components.compose.utils.XyzShapes.heroShape(),
             color = MaterialTheme.colorScheme.secondaryContainer,
         ) {
             Box(modifier = Modifier.size(96.dp), contentAlignment = Alignment.Center) {
@@ -56,7 +56,7 @@ fun EmptyState(
             style = MaterialTheme.typography.bodyLarge,
             color = color,
             modifier = Modifier.fillMaxWidth(0.8f),
-            textAlign = TextAlign.Justify,
+            textAlign = TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {
             Button(onClick = onAction, modifier = Modifier.semantics { role = Role.Button }) { Text(actionLabel) }
