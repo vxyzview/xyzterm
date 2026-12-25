@@ -1,9 +1,5 @@
 <div align="center">
 
-<img src="docs/assets/xyzterm-icon.png" width="88" alt="xyzterm app icon" />
-
-<br />
-
 <img src="docs/assets/xyzterm-banner-top.webp" width="100%" alt="xyzterm - A real Debian Linux shell in your pocket" />
 
 <br />
@@ -223,7 +219,7 @@ The debug APK ends up at `out/debug/app-debug.apk`.
 | `app/` | The Android application: terminal UI, sessions, settings, packaging |
 | `features/terminal/` | The terminal feature — including the tawcroot engine under `features/terminal/tawcroot` |
 | `core/` | Shared Compose UI, settings and utilities |
-| `docs/` | [Contributing](docs/CONTRIBUTING.md), [keybinds](docs/KEYBINDS.md), brand icon and banners |
+| `docs/` | [Contributing](docs/CONTRIBUTING.md), [keybinds](docs/KEYBINDS.md), brand banners |
 | `fastlane/`, `fdroid/` | Store metadata |
 | `buildSrc/`, `gradle/` | Build logic and the version catalog |
 
