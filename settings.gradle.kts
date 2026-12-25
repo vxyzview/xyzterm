@@ -13,8 +13,15 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // Check JitPack first for the two GitHub-hosted groups so Maven Central
+        // cannot rate-limit or shadow them.
+        maven("https://jitpack.io") {
+            content {
+                includeGroup("com.github.termux.termux-app")
+                includeGroup("com.github.anrwatchdog")
+            }
+        }
         mavenCentral()
-        maven("https://jitpack.io")
     }
 }
 
