@@ -167,6 +167,7 @@ object UpdateManager {
 
     /** True when the release APK is signed with the same key as the installed app. */
     private fun signatureMatches(apkPath: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
         val app = application ?: return false
         val pm = app.packageManager
         val installed =

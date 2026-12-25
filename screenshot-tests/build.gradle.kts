@@ -27,6 +27,7 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            all { it.jvmArgs("--enable-native-access=ALL-UNNAMED") }
         }
     }
 }

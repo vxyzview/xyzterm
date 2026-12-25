@@ -57,10 +57,15 @@ class CrashActivity : ComponentActivity() {
     companion object {
         fun Context.isModified(): Boolean {
             val signatures =
-                packageManager
-                    .getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
-                    .signingInfo
-                    ?.apkContentsSigners
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    packageManager
+                        .getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+                        .signingInfo
+                        ?.apkContentsSigners
+                } else {
+                    // The app itself requires API 29; older library consumers cannot verify signatures.
+                    null
+                }
 
             if (signatures == null) {
                 return true
