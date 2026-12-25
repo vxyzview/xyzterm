@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Launcher glyph: a terminal prompt (chevron + underscore), one flat color.
-  108x108 adaptive-icon canvas. The group is centered by its visual bounds,
-  including the round caps (half the 10dp stroke): x 30..78, y 35..73, so its
-  center is exactly 54,54. Everything stays inside the 66dp safe circle.
+  108x108 adaptive-icon canvas. The glyph matches the xyzterm 512px brand icon:
+  x 17.5..90, y 25.5..82.5 including the round caps of the 15dp stroke.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -12,15 +11,15 @@
     android:viewportHeight="108">
     <path
         android:fillColor="@android:color/transparent"
-        android:pathData="M35,40 L49,54 L35,68"
+        android:pathData="M25,33 L46,54 L25,75"
         android:strokeColor="#FFD4AB88"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeWidth="10" />
+        android:strokeWidth="15" />
     <path
         android:fillColor="@android:color/transparent"
-        android:pathData="M55,68 H73"
+        android:pathData="M56,75 H82"
         android:strokeColor="#FFD4AB88"
         android:strokeLineCap="round"
-        android:strokeWidth="10" />
+        android:strokeWidth="15" />
 </vector>

@@ -151,6 +151,7 @@ jobs:
           - **Real Debian Linux on Android** through tawcroot (seccomp `RET_TRAP` + in-process `SIGSYS`; no ptrace, no root).
           - **Material 3 Expressive UI** with the M3Y OmColor default theme, expressive shape scale, emphasized typography, flexible top app bars, MaterialShapes cookie icon tiles, state-based text fields and RTL support while the terminal grid stays LTR.
           - **Five-screen onboarding flow** from Terms to Success: scroll-to-end consent, optional file-access and notification cards, wavy install progress, and a one-time Open terminal completion screen.
+          - **Fresh brand identity**: new app icon and README top/bottom banners matching the onboarding palette.
           - **Terminal workflow**: lazy session restore, opt-in restore-all, command-palette actions shared with hardware keybindings (`Ctrl+Shift+T`, `Ctrl+Shift+F`), scrollback search, snippets and extra keys.
           - **Backups**: full/light backups, auto-backup, SAF export and encryption, an explicit close-sessions flow for full backups while shells are running, and last-backup status.
           - **Terminal health** diagnostics with Copy report and Retry.

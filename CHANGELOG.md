@@ -30,6 +30,8 @@ Expressive language through the rest of the app.
   installing and success goldens; settings-hub phone and expanded goldens; an
   empty-state golden; and Compose tests for the terms scroll gate, optional
   permissions and Open terminal action.
+- **Brand update**: new xyzterm app icon (adaptive, monochrome and store icon)
+  and README top/bottom banners matching the onboarding palette.
 
 ### Changed
 
@@ -37,6 +39,7 @@ Expressive language through the rest of the app.
   background, `#23201D` cards, `#D4AB88` accent and `#1E4D52` teal.
 - The platform theme now inherits `Theme.Material3Expressive.Light/Dark.NoActionBar`;
   the typing scale uses Material 3 Expressive emphasis instead of justified text.
+- Version bumped to `1.1.0` with `BASE_VERSION_CODE = 2` (arm64 versionCode 3).
 - Package metadata reads use the API 33 `PackageInfoFlags` overloads, the
   quick-settings tile uses `TileServiceCompat`, and primary storage uses
   `StorageManager` on Android 11+. Legacy overloads are isolated to private
