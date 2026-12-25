@@ -145,19 +145,20 @@ jobs:
           cat > "$NOTES_FILE" <<'RELEASE_NOTES'
           ## xyzterm __VERSION__
 
-          ### Changed
-          - Faster shell: the default prompt no longer runs starship on every command (it still does when you bring your own starship config), and the one-time Debian setup batches its permission fixes and shows dpkg's progress.
-          - Engine: tawcroot (seccomp + SIGSYS in a single process) replaces the previous ptrace-based engine.
-          - Terminal backups now include tawcroot's hardlink store, and uninstalling clears it.
+          A real Debian Linux shell in your pocket: no root, no unlock, no custom ROM, no telemetry.
 
-          ### Fixed
-          - Terminal: the device timezone without prompting, base users seeded before the guest runs, shell scripts surviving updates, a Debian PATH and a guest TMPDIR, starting in $HOME, and bind mount points for external storage.
-          - The Amber theme crashing the terminal on apply; notification colors tracking the theme; crash stack traces persisted to `crash.log`.
+          ### Highlights
+          - **Real Debian Linux on Android** through tawcroot (seccomp `RET_TRAP` + in-process `SIGSYS`; no ptrace, no root).
+          - **Material 3 Expressive UI** with the M3Y OmColor default theme, symmetric shapes, justified text, state-based text fields and RTL support while the terminal grid stays LTR.
+          - **Terminal workflow**: lazy session restore, opt-in restore-all, command-palette actions shared with hardware keybindings (`Ctrl+Shift+T`, `Ctrl+Shift+F`), scrollback search, snippets and extra keys.
+          - **Backups**: full/light backups, auto-backup, SAF export and encryption, an explicit close-sessions flow for full backups while shells are running, and last-backup status.
+          - **Terminal health** diagnostics with Copy report and Retry.
+          - **Measured Baseline Profile** generated on an emulator, a pinned Debian snapshot, and zero-warning lint/screenshot CI.
 
           ### Requirements and install
           - Android 10+ (`minSdk 29`), `arm64-v8a` only (tawcroot has no 32-bit ARM engine).
           - Install `xyzterm-__VERSION__-arm64.apk`. The Debian rootfs is bundled and staged locally on first launch; there is no download.
-          - Coming from a pre-1.0 build, uninstall it first: its versionCodes repeat.
+          - Uninstall any previous xyzterm build first: this fresh 1.0.0 lineage repeats older versionCodes.
 
           Licensed under GPL-3.0-or-later. Built from source on GitHub Actions.
           RELEASE_NOTES

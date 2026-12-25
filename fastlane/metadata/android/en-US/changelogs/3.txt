@@ -1,6 +1,0 @@
-xyzterm 1.0.1
-
-- Fixes from a whole-repo audit: safer backup/restore, settings import, SSH profiles, paste confirmation
-- Rust proot engine: seccomp ordering, SIGSYS rewrites, netlink routes, statx and Thumb fixes
-- New Amber theme
-- Simpler first-run/setup flow

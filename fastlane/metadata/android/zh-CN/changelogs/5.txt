@@ -1,6 +1,0 @@
-xyzterm 1.0.2
-
-- 更快的终端：默认提示符不再在每条命令后启动 starship（仅在使用你自己的 starship 配置时）
-- 更快的首次 Debian 安装，并显示进度
-- Rust proot：LTO 构建、O(1) 系统调用分发、滚动缓冲搜索按需进行
-- 终端修复：时区、PATH、TMPDIR、更新后保留 Shell 脚本、未指定目录时从 $HOME 启动

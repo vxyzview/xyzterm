@@ -6,10 +6,9 @@ plugins {
 }
 
 // One number to bump per release; each ABI flavor gets a stable offset from it.
-// The versioning restarted at 1.0.0 (the earlier tags and releases were
-// deleted): these versionCodes repeat the old lineage, so installing over an
-// old build needs an uninstall first.
-private val BASE_VERSION_CODE = 4
+// Fresh v1.0.0 lineage: the arm64 flavor uses versionCode 2. Older builds repeat
+// these versionCodes, so uninstall any previous xyzterm before installing.
+private val BASE_VERSION_CODE = 1
 
 android {
     namespace = "com.xyzterm.app"
@@ -26,7 +25,7 @@ android {
 
         // versioning
         versionCode = BASE_VERSION_CODE
-        versionName = "1.0.2"
+        versionName = "1.0.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

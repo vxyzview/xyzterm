@@ -1,6 +1,7 @@
-xyzterm 1.0.1
+xyzterm 1.0.0
 
-- 全仓库审计后的修复：更安全的备份/恢复、设置导入、SSH 配置与粘贴确认
-- Rust proot 引擎：seccomp 顺序、SIGSYS 重写、netlink 路由、statx 与 Thumb 修复
-- 新增 Amber 主题
-- 更简洁的首次启动/安装流程
+- 通过 tawcroot 在 Android 上运行真正的 Debian Linux：无需 root、无需解锁、无遥测
+- 仅支持 arm64-v8a，Android 10 及以上
+- Material 3 Expressive 界面，默认 M3Y OmColor 配色，圆角对称、文字两端对齐并支持 RTL
+- 非当前会话按需恢复、命令面板与快捷键统一、完整备份流程和终端健康诊断
+- 实测 Baseline Profile、固定 Debian 快照，以及零警告的 lint 与截图测试 CI

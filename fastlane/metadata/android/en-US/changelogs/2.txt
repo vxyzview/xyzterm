@@ -1,6 +1,7 @@
-xyzterm 1.0.1
+xyzterm 1.0.0
 
-- Fixes from a whole-repo audit: safer backup/restore, settings import, SSH profiles, paste confirmation
-- Rust proot engine: seccomp ordering, SIGSYS rewrites, netlink routes, statx and Thumb fixes
-- New Amber theme
-- Simpler first-run/setup flow
+- Real Debian Linux on Android with tawcroot: no root, no unlock, no telemetry
+- arm64-v8a only, Android 10+
+- Material 3 Expressive UI with M3Y OmColor, symmetric shapes, justified text and RTL support
+- Lazy session restore, command palette/keybindings, full backup flow and terminal health diagnostics
+- Measured Baseline Profile, pinned Debian snapshot and zero-warning lint/screenshot CI
