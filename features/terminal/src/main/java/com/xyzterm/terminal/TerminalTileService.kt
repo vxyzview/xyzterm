@@ -1,6 +1,5 @@
 package com.xyzterm.terminal
 
-import android.app.PendingIntent
 import android.content.Intent
 import android.service.quicksettings.TileService
 import androidx.core.service.quicksettings.PendingIntentActivityWrapper
@@ -18,7 +17,7 @@ class TerminalTileService : TileService() {
                 this,
                 0,
                 intent,
-                PendingIntent.FLAG_IMMUTABLE,
+                0,
                 false,
             ),
         )
