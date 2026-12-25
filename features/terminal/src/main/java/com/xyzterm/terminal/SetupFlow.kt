@@ -53,8 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,8 +77,8 @@ import com.xyzterm.components.SetupSecondaryAction
 import com.xyzterm.components.SetupShell
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.file.FilePermission
-import com.xyzterm.resources.strings
 import com.xyzterm.resources.plurals
+import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.formatFileSize
 import kotlinx.coroutines.launch

@@ -82,8 +82,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.toColorInt
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.toColorInt
 import com.termux.terminal.TerminalColors
 import com.termux.terminal.TextStyle
 import com.termux.view.TerminalView
@@ -980,8 +980,7 @@ private fun TerminalView.applyTerminalColors(onSurfaceColor: Int, surfaceColor: 
     mEmulator?.mColors?.reset()
 
     val cursorColor =
-        terminalColors.getProperty("cursor")?.let { runCatching { it.toColorInt() }.getOrNull() }
-            ?: onSurfaceColor
+        terminalColors.getProperty("cursor")?.let { runCatching { it.toColorInt() }.getOrNull() } ?: onSurfaceColor
 
     mEmulator?.mColors?.mCurrentColors?.apply {
         set(TextStyle.COLOR_INDEX_FOREGROUND, onSurfaceColor)

@@ -14,14 +14,14 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.xyzterm.commands.global.SettingsCommand
+import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.components.BrandHeader
 import com.xyzterm.components.SetupCard
 import com.xyzterm.components.SetupHeading
 import com.xyzterm.components.SetupPrimaryAction
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
-import com.xyzterm.commands.global.TerminalActionCommands
-import com.xyzterm.commands.global.SettingsCommand
 import com.xyzterm.resources.Res
 import com.xyzterm.settings.Settings
 import com.xyzterm.settings.terminal.TerminalBackupsScreen
@@ -29,13 +29,13 @@ import com.xyzterm.terminal.CommandPaletteContent
 import com.xyzterm.terminal.PaletteAction
 import com.xyzterm.theme.XyzTheme
 import com.xyzterm.utils.application
+import java.util.TimeZone
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
