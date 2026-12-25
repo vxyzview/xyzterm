@@ -1,6 +1,7 @@
 package com.xyzterm.ui
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -19,7 +20,11 @@ import com.xyzterm.components.SetupHeading
 import com.xyzterm.components.SetupPrimaryAction
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.resources.Res
+import com.xyzterm.settings.terminal.TerminalBackupsScreen
+import com.xyzterm.terminal.CommandPaletteContent
+import com.xyzterm.terminal.PaletteAction
 import com.xyzterm.theme.XyzTheme
 import com.xyzterm.utils.application
 import org.junit.Before
@@ -111,5 +116,31 @@ class DesignSystemScreenshotTest {
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/brand_header.png")
+    }
+
+    @Test
+    fun commandPalette() {
+        val actions =
+            TerminalActionCommands.commands.map { command ->
+                PaletteAction(command.getIcon(), command.getLabel()) {}
+            }
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Box(modifier = Modifier.padding(16.dp)) { CommandPaletteContent(actions) }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/command_palette.png")
+    }
+
+    @Test
+    fun backupScreen() {
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) { TerminalBackupsScreen() }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/backup_screen.png")
     }
 }

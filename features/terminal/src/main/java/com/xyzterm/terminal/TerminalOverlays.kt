@@ -127,7 +127,7 @@ internal fun SessionTabStrip(
     }
 }
 
-internal data class PaletteAction(
+data class PaletteAction(
     val icon: com.xyzterm.icons.Icon,
     val label: String,
     val onClick: () -> Unit,
@@ -144,56 +144,62 @@ internal fun CommandPaletteSheet(
         shape = XyzShapes.Sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        CommandPaletteContent(actions)
+    }
+}
+
+/** The action list itself, without the bottom-sheet window, so it can be previewed and screenshot-tested. */
+@Composable
+fun CommandPaletteContent(actions: List<PaletteAction>) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier =
+                    Modifier.size(width = 5.dp, height = 24.dp)
+                        .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = stringResource(strings.actions),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
+        actions.forEach { action ->
+            Surface(
+                onClick = action.onClick,
+                shape = XyzShapes.CardSmall,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             ) {
-                Box(
-                    modifier =
-                        Modifier.size(width = 5.dp, height = 24.dp)
-                            .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill),
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = stringResource(strings.actions),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
-            actions.forEach { action ->
-                Surface(
-                    onClick = action.onClick,
-                    shape = XyzShapes.CardSmall,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Surface(
+                        shape = XyzShapes.IconTile,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.size(42.dp),
                     ) {
-                        Surface(
-                            shape = XyzShapes.IconTile,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.size(42.dp),
-                        ) {
-                            XyzIcon(
-                                icon = action.icon,
-                                contentDescription = null,
-                                modifier = Modifier.padding(10.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Text(
-                            text = action.label,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                        XyzIcon(
+                            icon = action.icon,
+                            contentDescription = null,
+                            modifier = Modifier.padding(10.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Text(
+                        text = action.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
