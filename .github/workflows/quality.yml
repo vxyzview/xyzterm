@@ -36,12 +36,38 @@ jobs:
       - name: Run Android lint
         run: ./gradlew lintDebug --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
 
+      - name: Print lint reports
+        if: always()
+        run: |
+          for f in \
+            app/build/reports/lint-results-debug.txt \
+            core/main/build/reports/lint-results-debug.txt \
+            core/components/build/reports/lint-results-debug.txt \
+            core/resources/build/reports/lint-results-debug.txt \
+            features/terminal/build/reports/lint-results-debug.txt \
+            features/terminal/tawcroot/build/reports/lint-results-debug.txt \
+            baselineprofile/build/reports/lint-results-debug.txt \
+            macrobenchmark/build/reports/lint-results-debug.txt; do
+            if [ -f "$f" ]; then
+              echo "===== $f ====="
+              cat "$f"
+            fi
+          done
+
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: lint-reports
-          path: "**/build/reports/lint-results-*.html"
+          path: |
+            app/build/reports/lint-results-debug.html
+            core/main/build/reports/lint-results-debug.html
+            core/components/build/reports/lint-results-debug.html
+            core/resources/build/reports/lint-results-debug.html
+            features/terminal/build/reports/lint-results-debug.html
+            features/terminal/tawcroot/build/reports/lint-results-debug.html
+            baselineprofile/build/reports/lint-results-debug.html
+            macrobenchmark/build/reports/lint-results-debug.html
           if-no-files-found: ignore
 
   screenshots:
