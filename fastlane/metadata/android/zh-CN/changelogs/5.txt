@@ -1,0 +1,6 @@
+xyzterm 1.1.2
+
+- 移除已弃用的 Settings.System.HAPTIC_FEEDBACK_ENABLED 读取，触感反馈改由系统偏好处理
+- 修复 Expressive XML 主题在 Android 13 上导致的崩溃
+- 缩小自适应应用图标并同步商店图标
+- 重新设计 README

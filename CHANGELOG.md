@@ -8,6 +8,23 @@ The version lineage starts at 1.0.0 for this fresh release. Pre-1.0.0 builds
 used repeated versionCodes, so uninstall those before installing. Updates from
 1.0.0 onward install in place.
 
+## [1.1.2] - 2026-12-26
+
+### Fixed
+
+- Removed the deprecated `Settings.System.HAPTIC_FEEDBACK_ENABLED` lookup from
+  the virtual-keys view.
+`View.performHapticFeedback` now lets the platform apply the user's
+  touch-feedback preference, which also clears the Java compiler deprecation
+  note for `VirtualKeysView`.
+- Version bumped to `1.1.2` with `BASE_VERSION_CODE = 4` (arm64 versionCode 5).
+
+### Verified
+
+- Android lint: no errors or warnings.
+- JVM unit tests: 166 tests, 0 failures.
+- Compose screenshot/UI tests: 21 tests, 0 failures.
+
 ## [1.1.1] - 2026-12-26
 
 Hotfix for the 1.1.0 platform theme change.
@@ -158,3 +175,4 @@ shell on Android with no root, no unlock and no telemetry.
 [1.0.0]: https://github.com/vxyzview/xyzterm/releases/tag/v1.0.0
 [1.1.0]: https://github.com/vxyzview/xyzterm/releases/tag/v1.1.0
 [1.1.1]: https://github.com/vxyzview/xyzterm/releases/tag/v1.1.1
+[1.1.2]: https://github.com/vxyzview/xyzterm/releases/tag/v1.1.2
