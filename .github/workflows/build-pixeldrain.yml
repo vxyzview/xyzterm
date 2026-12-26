@@ -126,14 +126,18 @@ jobs:
     name: Publish to PixelDrain
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Download APKs
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: apk-arm64
-          path: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # gh run download avoids the Node Buffer() deprecation warning from
+        # actions/download-artifact's bundled code.
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name apk-arm64 --dir apk
 
       - name: Set Commit Hash
         run: echo "COMMIT_HASH=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
