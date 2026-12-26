@@ -1,6 +1,7 @@
 package com.xyzterm.file
 
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.xyzterm.utils.application
 import java.io.BufferedReader
@@ -22,7 +23,7 @@ class UriWrapper : FileObject {
         get() {
             if (_file == null) {
                 _file =
-                    Uri.parse(uri).getDocumentFile(isTree)
+                    uri.toUri().getDocumentFile(isTree)
                         ?: throw IllegalArgumentException("cannot resolve document uri: $uri")
             }
             return _file!!
