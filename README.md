@@ -10,7 +10,7 @@
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-D3C4B4?style=for-the-badge&labelColor=1A1816)](https://www.gnu.org/licenses/gpl-3.0.en.html)
 
 [![F-Droid pending](https://img.shields.io/badge/F--Droid-pending-FFB4AB?style=flat-square&labelColor=1A1816)](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/46623)
-[![UI: Material 3 Expressive](https://img.shields.io/badge/ui-Material%203%20Expressive-D4AB88?style=flat-square&labelColor=1A1816)](#look--feel)
+[![UI: Material 3 Expressive](https://img.shields.io/badge/ui-Material%203%20Expressive-D4AB88?style=flat-square&labelColor=1A1816)](#design-language)
 [![Architecture: arm64-v8a](https://img.shields.io/badge/arch-arm64--v8a-9CCFD8?style=flat-square&labelColor=1A1816)](#the-engine-tawcroot)
 [![CI](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml/badge.svg?style=flat-square)](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml)
 [![tawcroot engine](https://github.com/vxyzview/xyzterm/actions/workflows/tawcroot.yml/badge.svg?style=flat-square)](https://github.com/vxyzview/xyzterm/actions/workflows/tawcroot.yml)
@@ -40,11 +40,12 @@
 <div align="center">
 <p>
   <a href="#what-is-xyzterm"><b>What it is</b></a> ·
+  <a href="#design-language"><b>Design</b></a> ·
   <a href="#highlights"><b>Highlights</b></a> ·
-  <a href="#the-engine-tawcroot"><b>The engine</b></a> ·
+  <a href="#the-engine-tawcroot"><b>Engine</b></a> ·
   <a href="#get-started"><b>Get started</b></a> ·
   <a href="#build"><b>Build</b></a> ·
-  <a href="#repository-layout"><b>Layout</b></a> ·
+  <a href="#quality"><b>Quality</b></a> ·
   <a href="#privacy"><b>Privacy</b></a>
 </p>
 </div>
@@ -55,9 +56,9 @@
 environment through **[tawcroot](https://github.com/wmww/tawc)** — no root, no unlock,
 no custom ROM — with a full terminal emulator on top.
 
-Tap the icon and you are in a shell. No code editor, no file manager, no extension
-marketplace — nothing between you and the command line. A pocket Linux box that
-respects your attention as much as your privacy.
+Tap the icon and you are in a shell.
+No code editor, no file manager, no extension marketplace — nothing between you and the command line.
+A pocket Linux box that respects your attention as much as your privacy.
 
 > **The shell is the product.**
 > Everything else stays out of the way.
@@ -67,6 +68,40 @@ respects your attention as much as your privacy.
 | The sandbox engine | **tawcroot**, a freestanding C engine using seccomp + `SIGSYS` — see [the engine](#the-engine-tawcroot) |
 | The app | Kotlin, Jetpack Compose, Material 3 Expressive |
 | The guest system | **Debian**, bundled for arm64 and installed on first launch |
+
+---
+
+## Design language
+
+xyzterm uses one visual system from the first launch screen to the last settings page: **Material 3 Expressive**, with a warm dark palette that stays legible on OLED and adapts to light mode.
+
+| Token | Value |
+| --- | --- |
+| Background | `#121110` Onyx |
+| Card surface | `#23201D` Espresso |
+| Primary accent | `#D4AB88` Sand |
+| Secondary text | `#D3C4B4` Linen |
+| Teal surface | `#1E4D52` |
+| Sky accent | `#9CCFD8` |
+| Primary text | `#E6E1DA` Cloud |
+| Shape scale | `8 / 12 / 16 / 24 / 32 dp` |
+| Cards | `24 dp` |
+| Sheets, dialogs, fields | `28 dp` |
+| Motion | `MotionScheme.expressive()` |
+| Icon tiles | MaterialShapes `Cookie9Sided` / `Cookie12Sided` |
+
+The Compose theme uses `MaterialExpressiveTheme` with emphasized type variants, flexible top app bars, springy press feedback and expressive shape tokens.
+The platform XML theme stays on `Theme.Material3` so platform widgets remain stable on older Android versions.
+
+### Onboarding flow
+
+| Screen | What it does |
+| --- | --- |
+| **1 — Terms** | Four risk cards with a clear scroll-to-end gate and a disabled Accept button until reading is complete. |
+| **2 — Terms read** | The teal “Your consent” card appears at the end; the hint switches to “You’ve reached the end” and Accept unlocks. |
+| **3 — Permissions** | Optional File access and Notifications cards, each with a tapped/granted state; Continue works without granting either. |
+| **4 — Installing** | Wavy terminal artwork, a live wavy progress bar and an “Installing…” status. |
+| **5 — Success** | The completion mark, summary chips and a full-width **Open terminal** action. Shown once after the first install. |
 
 ---
 
@@ -115,19 +150,23 @@ respects your attention as much as your privacy.
 
 ---
 
-<div align="center">
-<h2 id="the-engine-tawcroot">The engine: tawcroot</h2>
-<p>Debian runs without root because tawcroot makes it so — a single-process, freestanding C engine.</p>
-</div>
+## The engine: tawcroot
 
-[tawcroot](https://github.com/wmww/tawc) is a userspace `chroot` built on
-seccomp `RET_TRAP` and an in-process `SIGSYS` handler (the
-"systrap" technique) instead of `ptrace`: one process, no tracer round trips.
-It translates paths through bindings, fakes root identity and what Android would not
-allow, emulates hardlinks through a link store, provides `/dev/shm` over
-memfds, brokers SysV IPC, and loads the guest ELF in-process. The engine is vendored
-under [`features/terminal/tawcroot/engine/tawcroot`](features/terminal/tawcroot/engine/tawcroot)
-from [wmww/tawc](https://github.com/wmww/tawc) (MIT).
+[tawcroot](https://github.com/wmww/tawc) is a userspace `chroot` built on seccomp `RET_TRAP` and an in-process `SIGSYS` handler (the “systrap” technique) instead of `ptrace`: one process, no tracer round trips.
+It translates paths through bindings, fakes root identity and what Android would not allow, emulates hardlinks through a link store, provides `/dev/shm` over memfds, brokers SysV IPC, and loads the guest ELF in-process.
+The engine is vendored under [`features/terminal/tawcroot/engine/tawcroot`](features/terminal/tawcroot/engine/tawcroot) from [wmww/tawc](https://github.com/wmww/tawc) (MIT).
+
+```text
+┌──────────────────────────────────────────────┐
+│  Compose UI · Material 3 Expressive        │
+├──────────────────────────────────────────────┤
+│  Termux terminal-view + terminal-emulator  │
+├──────────────────────────────────────────────┤
+│  tawcroot engine (C)                       │
+├──────────────────────────────────────────────┤
+│  Debian arm64 rootfs · bundled in the APK  │
+└──────────────────────────────────────────────┘
+```
 
 | | |
 | --- | --- |
@@ -157,9 +196,12 @@ Everything that can be checked is checked in CI:
 
 ## Get started
 
-1. **Install** [v1.1.1 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.1.1) — download the `arm64` APK (Android 10+ only in this engine) — or [build it yourself](#build).
-2. **Open xyzterm** — the bundled Debian rootfs installs automatically on first launch (a one-time local setup, no download).
-3. **You're in a real Debian Linux shell.**
+1.
+**Install** [v1.1.1 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.1.1) — download the `arm64` APK (Android 10+ only in this engine) — or [build it yourself](#build).
+2.
+**Open xyzterm** — the bundled Debian rootfs installs automatically on first launch (a one-time local setup, no download).
+3.
+**You're in a real Debian Linux shell.**
 
 ```sh
 apt-get update && apt-get upgrade   # if that's your thing
@@ -172,7 +214,8 @@ apt-get update && apt-get upgrade   # if that's your thing
 - Run `setup-vanilla` in the shell to install python3, pip, venv, Node.js, npm, ripgrep, fd, uv, ffmpeg, ImageMagick, git, gh, openssh-client and build-essential (needs network, a few minutes)
 - Long-press / drawer (<kbd>☰</kbd>) manages sessions — spin up one per project
 - The gear icon opens terminal settings: fonts, cursor, scrollback, backups
-- Broken your extra-keys JSON? The editor validates live and *Reset all* restores defaults
+- Broken your extra-keys JSON?
+The editor validates live and *Reset all* restores defaults
 
 </details>
 
@@ -196,7 +239,8 @@ The APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
 <details>
 <summary><b>Option 2 — Build with Docker</b></summary>
 
-No Android SDK or JDK 25 installed? Build in a container:
+No Android SDK or JDK 25 installed?
+Build in a container:
 
 ```bash
 DOCKER_BUILDKIT=1 docker build --target export-stage --output ./out .
@@ -208,7 +252,8 @@ The debug APK ends up at `out/debug/app-debug.apk`.
 
 > Releases on GitHub Actions are built reproducibly — see [`reproducible.yml`](.github/workflows/reproducible.yml) to verify a release APK against source.
 
-> Release and PR workflows pin the bundled Debian rootfs to the snapshot in [`gradle/debian-snapshot.txt`](gradle/debian-snapshot.txt); local builds follow the current Debian stable suite. Pass `-Pxyzterm.debianSnapshot=YYYYMMDDTHHMMSSZ` to reproduce a pinned rootfs.
+> Release and PR workflows pin the bundled Debian rootfs to the snapshot in [`gradle/debian-snapshot.txt`](gradle/debian-snapshot.txt); local builds follow the current Debian stable suite.
+Pass `-Pxyzterm.debianSnapshot=YYYYMMDDTHHMMSSZ` to reproduce a pinned rootfs.
 
 ---
 
@@ -240,8 +285,8 @@ The debug APK ends up at `out/debug/app-debug.apk`.
 
 > **Your shell is your business.**
 
-xyzterm is built for the privacy-first crowd. It is licensed **GPL-3.0-or-later**
-and contains **no telemetry** and **no third-party analytics**.
+xyzterm is built for the privacy-first crowd.
+It is licensed **GPL-3.0-or-later** and contains **no telemetry** and **no third-party analytics**.
 
 ---
 
@@ -266,12 +311,15 @@ and contains **no telemetry** and **no third-party analytics**.
 
 Copyright © 2026 vxyzview.
 
-Distributed under the [GNU General Public License v3.0](LICENSE), inherited from the upstream [Xed-Editor](https://github.com/Xed-Editor/Xed-Editor) project. See [COPYRIGHT](COPYRIGHT) for the copyright notice.
+Distributed under the [GNU General Public License v3.0](LICENSE), inherited from the upstream [Xed-Editor](https://github.com/Xed-Editor/Xed-Editor) project.
+See [COPYRIGHT](COPYRIGHT) for the copyright notice.
 
 The vendored tawcroot engine is licensed under the MIT License; see [`features/terminal/tawcroot/engine/LICENSE.MIT`](features/terminal/tawcroot/engine/LICENSE.MIT).
 
 <div align="center">
 
-<img src="docs/assets/xyzterm-banner-bottom.webp" width="100%" alt="Your shell is your business. Support on Ko-fi. GPL-3.0-or-later." />
+<img src="docs/assets/xyzterm-banner-bottom.webp" width="100%" alt="Your shell is your business.
+Support on Ko-fi.
+GPL-3.0-or-later." />
 
 </div>

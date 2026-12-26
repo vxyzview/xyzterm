@@ -22,6 +22,7 @@ Hotfix for the 1.1.0 platform theme change.
   expressive shapes and emphasized typography.
 - Reduced the adaptive launcher glyph and matching store icon to stay inside the icon safe zone.
 - Kept the supplied top and bottom README banners as static WebP images.
+- Redesigned the README with a Material 3 Expressive design-language section, onboarding flow overview, architecture diagram and tighter feature tables.
 
 ### Verified
 
