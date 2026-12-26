@@ -152,7 +152,7 @@ internal fun pasteFromClipboard(emulator: TerminalEmulator, context: Context) {
     val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
     val item = clipboard.primaryClip?.getItemAt(0) ?: return
     val text = item.text?.toString()
-    if (text != null) {
+    if (!text.isNullOrEmpty()) {
         pasteConfirmed(emulator, text)
         return
     }
@@ -190,6 +190,9 @@ internal suspend fun terminalTextUri(
 
 /** Off-main scope for /proc reads and clipboard streams; never block the UI thread on I/O. */
 private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+/** Incremented on every copy: a slow large-copy write must not replace a newer clipboard entry. */
+@Volatile private var clipboardCopyGeneration = 0L
 
 class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
     private var lastCwdPollAt = 0L
@@ -257,6 +260,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
     override fun onCopyTextToClipboard(session: TerminalSession, text: String) {
         val context = terminalView.get()?.context ?: return
         val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+        val generation = ++clipboardCopyGeneration
         // Small selections stay real text so other apps can paste them normally;
         // only oversized scrollback needs the URI workaround.
         if (text.length <= CLIPBOARD_TEXT_LIMIT) {
@@ -265,8 +269,11 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
         }
         ioScope.launch {
             val uri = terminalTextUri(context, text) ?: return@launch
+            if (clipboardCopyGeneration != generation) return@launch
             withContext(Dispatchers.Main) {
-                clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "Terminal", uri))
+                if (clipboardCopyGeneration == generation) {
+                    clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "Terminal", uri))
+                }
             }
         }
     }

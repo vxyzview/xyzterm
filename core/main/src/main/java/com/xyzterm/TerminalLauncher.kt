@@ -32,5 +32,5 @@ object TerminalLauncher {
 
 /** Lets core settings code re-arm terminal background jobs without depending on :features:terminal. */
 object TerminalBackgroundWork {
-    var rescheduleAutoBackup: ((Context) -> Unit)? = null
+    @Volatile var rescheduleAutoBackup: ((Context) -> Unit)? = null
 }
