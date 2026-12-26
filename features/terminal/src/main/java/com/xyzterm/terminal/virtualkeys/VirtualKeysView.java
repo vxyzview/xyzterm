@@ -5,7 +5,6 @@ import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.util.AttributeSet;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
@@ -537,12 +536,8 @@ public final class VirtualKeysView extends GridLayout {
                 return;
         }
 
-        if (Settings.System.getInt(
-                getContext().getContentResolver(), Settings.System.HAPTIC_FEEDBACK_ENABLED, 0)
-                != 0) {
-
-            button.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-        }
+        // The platform applies the user's touch-feedback setting to performHapticFeedback.
+        button.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
     }
 
     private void onAnyVirtualKeyButtonClick(
