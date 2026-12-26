@@ -71,6 +71,14 @@ class SessionService : Service() {
 
     // Written on Main, read from backup threads (hasActiveWork).
     var restorePending by mutableStateOf(false)
+    // Bumped whenever sessions start, stop or are removed, so screens that call
+    // hasActiveWork() observe the change.
+    private var sessionStateVersion by mutableStateOf(0)
+
+    fun notifySessionStateChanged() {
+        sessionStateVersion++
+    }
+
     // The active shell is usable before the remaining saved shells finish building.
     private var activePublished = false
     private val restoreCallbacks = mutableListOf<() -> Unit>()
@@ -128,6 +136,7 @@ class SessionService : Service() {
                             sessions.remove(id)
                             sessionWorkDirs.remove(id)
                             sessionTracker.remove(id)
+                            notifySessionStateChanged()
                         }
                     }
                 }
@@ -162,6 +171,7 @@ class SessionService : Service() {
                                     sessionTracker.markLive(id)
                                     saveSession(id, pwd)
                                     updateNotification()
+                                    notifySessionStateChanged()
                                     true
                                 }
                             }
@@ -179,10 +189,14 @@ class SessionService : Service() {
                         id,
                         e.message?.takeIf { it.isNotBlank() } ?: strings.error.getString(),
                     )
+                    notifySessionStateChanged()
                 }
                 throw e
             } finally {
-                withContext(Dispatchers.Main.immediate) { sessionTracker.clearStarting(id) }
+                withContext(Dispatchers.Main.immediate) {
+                    sessionTracker.clearStarting(id)
+                    notifySessionStateChanged()
+                }
             }
         }
 
@@ -257,6 +271,7 @@ class SessionService : Service() {
                             sessionWorkDirs[id] = pwd
                             sessionTracker.markLive(id)
                         }
+                        notifySessionStateChanged()
                     }
 
                     // Frame the saved list up front. With lazy restore only the
@@ -300,6 +315,7 @@ class SessionService : Service() {
                         } else {
                             firstBuilt?.second?.first?.finishIfRunning()
                             sessionTracker.clearStarting(first.key)
+                            notifySessionStateChanged()
                         }
                         activePublished = true
                         activePublishedLocally = true
@@ -324,6 +340,7 @@ class SessionService : Service() {
                     withContext(Dispatchers.Main) {
                         restorePending = false
                         activePublished = false
+                        notifySessionStateChanged()
                         if (!activePublishedLocally) {
                             val callbacks = restoreCallbacks.toList()
                             restoreCallbacks.clear()
@@ -345,6 +362,7 @@ class SessionService : Service() {
             sessionTracker.remove(id)
             sessionWorkDirs.remove(id)
             removeSession(id)
+            notifySessionStateChanged()
 
             if (sessions.isEmpty()) {
                 stopSelf()
@@ -387,6 +405,7 @@ class SessionService : Service() {
             saveSession(newId, pwd)
 
             updateNotification()
+            notifySessionStateChanged()
         }
     }
 
@@ -394,8 +413,11 @@ class SessionService : Service() {
     private val notificationManager by lazy { getSystemService(NotificationManager::class.java) }
 
     /** True while shells are running or being restored - backups and restores must wait. */
-    fun hasActiveWork(): Boolean =
-        restorePending || sessionTracker.hasStarting() || sessions.values.any { it.isRunning }
+    fun hasActiveWork(): Boolean {
+        // Reading the version makes composable callers recompose when a session changes.
+        val version = sessionStateVersion
+        return version >= 0 && (restorePending || sessionTracker.hasStarting() || sessions.values.any { it.isRunning })
+    }
 
     /** Runs [callback] once the in-flight session restore has published, or immediately. */
     fun onRestored(callback: () -> Unit) {
@@ -528,6 +550,7 @@ class SessionService : Service() {
             currentSession.value = sessionList.first()
         }
         updateNotification()
+        notifySessionStateChanged()
     }
 
     /**
@@ -552,6 +575,7 @@ class SessionService : Service() {
         notificationHandler.removeCallbacks(notificationRunnable)
         stopForeground(android.app.Service.STOP_FOREGROUND_REMOVE)
         stopSelf()
+        notifySessionStateChanged()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

@@ -6,6 +6,7 @@ import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.xyzterm.exec.SandboxEnv
+import com.xyzterm.exec.TerminalCommand
 import com.xyzterm.exec.pendingCommand
 import com.xyzterm.file.child
 import com.xyzterm.file.localBinDir
@@ -29,6 +30,26 @@ object MkSession {
      */
     internal fun launcherCommandLine(sandbox: String, exe: String, args: Array<String>): String =
         sandboxCommandLine(sandbox, sandboxCommandLine(exe, *args))
+
+    /** The executable and argv used to start a session: interactive, direct, or sandboxed. */
+    internal data class ShellLaunch(val shell: String, val args: Array<String>)
+
+    internal fun shellLaunchFor(command: TerminalCommand?, sandboxSH: String, sandbox: Boolean): ShellLaunch =
+        when {
+            command == null -> {
+                // An empty argument list means an interactive shell (failsafe mode): "sh -c"
+                // without a command string exits immediately.
+                ShellLaunch("/system/bin/sh", if (sandbox) arrayOf("-c", sandboxSH) else arrayOf())
+            }
+            // A direct command is an executable, not a shell: pass its arguments unchanged.
+            !command.sandbox -> ShellLaunch(command.exe, command.args)
+            else ->
+                // Two shells parse this: see launcherCommandLine().
+                ShellLaunch(
+                    "/system/bin/sh",
+                    arrayOf("-c", launcherCommandLine(sandboxSH, command.exe, command.args)),
+                )
+        }
 
     /** Everything the [TerminalSession] constructor needs, assembled off the main thread. */
     private class Prepared(
@@ -92,37 +113,15 @@ object MkSession {
         setupTerminalFiles()
 
         val sandboxSH = localBinDir(context).child("sandbox")
-
-        val args: Array<String>
-
-        val shell =
-            if (command == null) {
-                args =
-                    if (Settings.sandbox) {
-                        arrayOf(sandboxSH.absolutePath)
-                    } else {
-                        arrayOf()
-                    }
-                "/system/bin/sh"
-            } else if (command.sandbox.not()) {
-                args = command.args
-                command.exe
-            } else {
-                // Two shells parse this: see launcherCommandLine().
-                args = arrayOf(launcherCommandLine(sandboxSH.absolutePath, command.exe, command.args))
-
-                "/system/bin/sh"
-            }
+        val launch = shellLaunchFor(command, sandboxSH.absolutePath, Settings.sandbox)
 
         if (consumePendingCommand && pendingCommand === command) pendingCommand = null
 
         return Prepared(
             workingDir = workingDir,
             processCwd = localDir(context).absolutePath,
-            shell = shell,
-            // An empty argument list means an interactive shell (failsafe mode, or a command with no
-            // arguments): "sh -c" without a command string exits immediately.
-            args = if (args.isEmpty()) arrayOf() else arrayOf("-c", *args),
+            shell = launch.shell,
+            args = launch.args,
             env = env,
         )
     }

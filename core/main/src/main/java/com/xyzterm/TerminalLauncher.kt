@@ -1,6 +1,7 @@
 package com.xyzterm
 
 import android.app.Activity
+import android.content.Context
 
 object TerminalLauncher {
     // A delegate function to launch the terminal activity dynamically
@@ -11,7 +12,6 @@ object TerminalLauncher {
             exe: String,
             args: Array<String>,
             id: String,
-            terminatePreviousSession: Boolean,
             workingDir: String?,
             env: Array<String>,
         ) -> Unit)? =
@@ -23,21 +23,14 @@ object TerminalLauncher {
         exe: String,
         args: Array<String> = arrayOf(),
         id: String,
-        terminatePreviousSession: Boolean = true,
         workingDir: String? = null,
         env: Array<String> = arrayOf(),
     ) {
-        handler?.invoke(activity, sandbox, exe, args, id, terminatePreviousSession, workingDir, env)
+        handler?.invoke(activity, sandbox, exe, args, id, workingDir, env)
     }
 }
 
-object SandboxedProcessRegistry {
-    // A delegate function to spawn a sandboxed tawcroot process dynamically
-    var provider:
-        (suspend (
-            command: List<String>,
-            workingDir: String?,
-            excludeMounts: List<String>,
-        ) -> Process)? =
-        null
+/** Lets core settings code re-arm terminal background jobs without depending on :features:terminal. */
+object TerminalBackgroundWork {
+    var rescheduleAutoBackup: ((Context) -> Unit)? = null
 }

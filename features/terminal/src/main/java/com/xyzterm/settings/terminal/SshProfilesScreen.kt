@@ -59,7 +59,7 @@ import com.xyzterm.utils.toast
 @Composable
 fun SshProfilesScreen(navController: NavController) {
     val activity = LocalActivity.current as? AppCompatActivity
-    var profiles by remember { mutableStateOf(decodeSshProfiles(Settings.ssh_profiles)) }
+    var profiles by remember(Settings.ssh_profiles) { mutableStateOf(decodeSshProfiles(Settings.ssh_profiles)) }
     var editing by remember { mutableStateOf<SshProfile?>(null) }
     var showEditor by remember { mutableStateOf(false) }
 
@@ -79,7 +79,6 @@ fun SshProfilesScreen(navController: NavController) {
             exe = "ssh",
             args = sshArgs(profile).toTypedArray(),
             id = sshSessionId(profile),
-            terminatePreviousSession = false,
         )
     }
 

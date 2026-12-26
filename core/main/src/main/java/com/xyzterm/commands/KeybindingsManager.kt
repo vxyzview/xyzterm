@@ -5,6 +5,7 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.keybinds.KeyUtils
 import com.xyzterm.utils.application
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.serialization.Serializable
@@ -44,53 +45,80 @@ data class KeyCombination(
     }
 }
 
-object KeybindingsManager {
-    private val keybindingsFile = application!!.filesDir.resolve("keybindings.json")
+private val keybindingsJson = Json {
+    ignoreUnknownKeys = true
+    allowTrailingComma = true
+}
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        allowTrailingComma = true
+private val keybindingsSerializer = MapSerializer(String.serializer(), KeyCombination.serializer())
+
+internal fun parseKeybindings(content: String): Map<String, KeyCombination> = runCatching {
+    keybindingsJson.decodeFromString(keybindingsSerializer, content)
+}
+    .getOrDefault(emptyMap())
+
+internal fun encodeKeybindings(bindings: Map<String, KeyCombination>): String =
+    keybindingsJson.encodeToString(keybindingsSerializer, bindings)
+
+/** Merges command defaults with user overrides: a custom bind replaces its command's default and wins ties. */
+internal fun mergeKeybindings(
+    defaults: List<Pair<String, KeyCombination?>>,
+    custom: Map<String, KeyCombination>,
+): Map<KeyCombination, String> {
+    val map = mutableMapOf<KeyCombination, String>()
+    for ((commandId, defaultKey) in defaults) {
+        if (commandId in custom) continue
+        defaultKey?.let { map[it] = commandId }
     }
-    private val serializer = MapSerializer(String.serializer(), KeyCombination.serializer())
+    // Custom binds go last so the user's key is never shadowed by another
+    // command's default combination.
+    custom.forEach { (commandId, keyCombination) -> map[keyCombination] = commandId }
+    return map
+}
 
-    private val customKeybinds = mutableMapOf<String, KeyCombination>()
+object KeybindingsManager {
+    private val lock = Any()
 
-    private var _keybindMap: MutableMap<KeyCombination, String>? = null
-    private val keybindMap: MutableMap<KeyCombination, String>
-        get() {
-            if (_keybindMap == null) {
-                _keybindMap = buildKeybindMap()
+    @Volatile private var customKeybinds: Map<String, KeyCombination> = emptyMap()
+
+    private var _keybindMap: Map<KeyCombination, String>? = null
+    private val keybindMap: Map<KeyCombination, String>
+        get() =
+            synchronized(lock) {
+                _keybindMap ?: buildKeybindMap().also { _keybindMap = it }
             }
 
-            return _keybindMap!!
-        }
-
     fun invalidate() {
-        _keybindMap = null
+        synchronized(lock) { _keybindMap = null }
     }
 
     fun saveKeybindings() {
+        val file = keybindingsFile()
+        val snapshot = synchronized(lock) { customKeybinds }
         // Write beside the target and replace by rename so a crash mid-write
         // cannot leave a half-written keybindings file behind.
-        val temp = Files.createTempFile(keybindingsFile.parentFile!!.toPath(), "keybindings-", ".tmp")
+        val temp = Files.createTempFile(file.parentFile!!.toPath(), "keybindings-", ".tmp")
         try {
-            Files.write(temp, json.encodeToString(serializer, customKeybinds).toByteArray())
-            Files.move(temp, keybindingsFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            Files.write(temp, encodeKeybindings(snapshot).toByteArray())
+            Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } finally {
             Files.deleteIfExists(temp)
         }
     }
 
     fun loadKeybindings() {
-        if (!keybindingsFile.exists()) return
+        val file = keybindingsFile()
+        if (!file.exists()) return
 
-        val content = runCatching { keybindingsFile.readText() }.getOrNull() ?: return
+        val content = runCatching { file.readText() }.getOrNull() ?: return
         if (content.isEmpty()) return
 
-        customKeybinds.clear()
         // A corrupt file is left untouched; bad binds must not break startup.
-        runCatching { json.decodeFromString(serializer, content) }.onSuccess { customKeybinds.putAll(it) }
-        invalidate()
+        val parsed = parseKeybindings(content)
+        synchronized(lock) {
+            customKeybinds = parsed
+            _keybindMap = null
+        }
     }
 
     fun conflictsWithExisting(keyCombination: KeyCombination, command: Command): Boolean {
@@ -98,38 +126,36 @@ object KeybindingsManager {
     }
 
     fun resetCustomKey(commandId: String) {
-        customKeybinds.remove(commandId)
+        synchronized(lock) {
+            customKeybinds = customKeybinds - commandId
+            _keybindMap = null
+        }
         saveKeybindings()
-        invalidate()
     }
 
     fun resetAllKeys() {
-        customKeybinds.clear()
+        synchronized(lock) {
+            customKeybinds = emptyMap()
+            _keybindMap = null
+        }
         saveKeybindings()
-        invalidate()
     }
 
     fun editCustomKey(commandId: String, keyCombination: KeyCombination) {
-        customKeybinds[commandId] = keyCombination
-        saveKeybindings()
-        invalidate()
-    }
-
-    private fun buildKeybindMap(): MutableMap<KeyCombination, String> {
-        val map = mutableMapOf<KeyCombination, String>()
-
-        for (command in CommandProvider.commandList) {
-            if (command.id in customKeybinds) continue
-
-            command.defaultKeybinds?.let { map[it] = command.id }
+        synchronized(lock) {
+            customKeybinds = customKeybinds + (commandId to keyCombination)
+            _keybindMap = null
         }
-
-        // Custom binds go last so a user's key is never shadowed by another
-        // command's default combination.
-        customKeybinds.forEach { (commandId, keyCombination) -> map[keyCombination] = commandId }
-
-        return map
+        saveKeybindings()
     }
+
+    private fun keybindingsFile(): File = application!!.filesDir.resolve("keybindings.json")
+
+    private fun buildKeybindMap(): Map<KeyCombination, String> =
+        mergeKeybindings(
+            defaults = CommandProvider.commandList.map { it.id to it.defaultKeybinds },
+            custom = customKeybinds,
+        )
 
     fun getKeyCombinationForCommand(command: Command): KeyCombination? {
         return customKeybinds[command.id] ?: command.defaultKeybinds

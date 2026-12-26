@@ -36,7 +36,9 @@ object SandboxEnv {
                 "DEFAULT_SHELL" to Settings.default_shell,
                 "SANDBOX" to Settings.sandbox.toString(),
                 "LOCAL" to localDir(context).absolutePath,
-                "PRIVATE_DIR" to context.filesDir.parentFile!!.absolutePath,
+                // Narrowed to the guest-visible local tree: the parent of filesDir
+                // also holds shared_prefs and other app-private data.
+                "PRIVATE_DIR" to localDir(context).absolutePath,
                 "EXT_HOME" to sandboxHomeDir(context).absolutePath,
                 "LD_LIBRARY_PATH" to localLibDir(context).absolutePath,
                 // The guest's own /tmp, not the host temp dir: dpkg maintainer

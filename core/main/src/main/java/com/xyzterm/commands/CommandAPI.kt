@@ -37,53 +37,6 @@ abstract class Command {
         action(context)
     }
 
-    fun copy(
-        id: String = this.id,
-        prefix: String? = this.prefix,
-        label: () -> String = { this.getLabel() },
-        action: (ActionContext) -> Unit = { ctx -> this.action(ctx) },
-        isEnabled: () -> Boolean = { this.isEnabled() },
-        isSupported: () -> Boolean = { this.isSupported() },
-        icon: () -> Icon = { this.getIcon() },
-        preferText: Boolean = this.preferText,
-        childCommands: List<Command> = this.childCommands,
-        childSearchPlaceholder: () -> String? = { this.getChildSearchPlaceholder() },
-        sectionId: Int = this.sectionId,
-        defaultKeybinds: KeyCombination? = this.defaultKeybinds,
-        repeatOnHold: Boolean = this.repeatOnHold,
-        onLongClick: (ActionContext) -> Boolean = { ctx -> this.onLongClick(ctx) },
-    ): Command {
-        return object : Command() {
-            override val id: String = id
-
-            override val prefix: String? = prefix
-
-            override fun getLabel(): String = label()
-
-            override fun action(context: ActionContext) = action(context)
-
-            override fun isEnabled(): Boolean = isEnabled()
-
-            override fun isSupported(): Boolean = isSupported()
-
-            override fun getIcon(): Icon = icon()
-
-            override val preferText: Boolean = preferText
-
-            override val childCommands: List<Command> = childCommands
-
-            override fun getChildSearchPlaceholder(): String? = childSearchPlaceholder()
-
-            override val sectionId: Int = sectionId
-
-            override val defaultKeybinds: KeyCombination? = defaultKeybinds
-
-            override val repeatOnHold: Boolean = repeatOnHold
-
-            override fun onLongClick(context: ActionContext): Boolean = onLongClick(context)
-        }
-    }
-
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (javaClass != other?.javaClass) return false

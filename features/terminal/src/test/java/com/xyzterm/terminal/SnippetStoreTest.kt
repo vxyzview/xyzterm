@@ -63,4 +63,28 @@ class SnippetStoreTest {
         assertFalse(SnippetStore.isSafeToAutoRun("it's", null))
         assertFalse(SnippetStore.isSafeToAutoRun(null, "\$(reboot)"))
     }
+
+    @Test
+    fun `a marker inserted by cwd is not expanded again`() {
+        assertEquals("cd /home/\$CLIP", SnippetStore.expand("cd \$CWD", "/home/\$CLIP", "x", date))
+    }
+
+    @Test
+    fun `unused clipboard and cwd values do not block auto-run`() {
+        assertTrue(SnippetStore.canAutoRun("pwd", "/home/my dir", "hello world"))
+    }
+
+    @Test
+    fun `referenced unsafe values block auto-run`() {
+        assertFalse(SnippetStore.canAutoRun("cd \$CWD", "/home/my dir", null))
+        assertFalse(SnippetStore.canAutoRun("echo \$CLIP", "/home", "a b"))
+        assertFalse(SnippetStore.canAutoRun("echo \$CLIP", "/home", null))
+        assertFalse(SnippetStore.canAutoRun("cd \$CWD", "/", null))
+    }
+
+    @Test
+    fun `referenced safe values allow auto-run`() {
+        assertTrue(SnippetStore.canAutoRun("cd \$CWD", "/home/user", null))
+        assertTrue(SnippetStore.canAutoRun("echo \$CLIP", "/home", "token"))
+    }
 }

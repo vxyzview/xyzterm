@@ -9,7 +9,6 @@ import com.xyzterm.commands.ToolbarConfiguration
 import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.commands.global.TerminalCommand
 import com.xyzterm.exec.pendingCommand
-import com.xyzterm.exec.sandboxProcess
 import com.xyzterm.extension.api.DynamicRoute
 import com.xyzterm.feature.Feature
 import com.xyzterm.feature.FeatureToggle
@@ -103,14 +102,13 @@ class TerminalFeature : Feature {
         routes.forEach { SettingsRegistry.registerRoute(it) }
 
         // Register TerminalLauncher handler
-        TerminalLauncher.handler = { activity, sandbox, exe, args, id, terminatePreviousSession, workingDir, env ->
+        TerminalLauncher.handler = { activity, sandbox, exe, args, id, workingDir, env ->
             pendingCommand =
                 com.xyzterm.exec.TerminalCommand(
                     sandbox = sandbox,
                     exe = exe,
                     args = args,
                     id = id,
-                    terminatePreviousSession = terminatePreviousSession,
                     workingDir = workingDir,
                     env = env,
                 )
@@ -123,10 +121,7 @@ class TerminalFeature : Feature {
             }
         }
 
-        // Register SandboxedProcessRegistry provider
-        SandboxedProcessRegistry.provider = { command, workingDir, excludeMounts ->
-            sandboxProcess(excludeMounts, workingDir = workingDir, command = command)
-        }
+        TerminalBackgroundWork.rescheduleAutoBackup = { context -> AutoBackupJobService.reschedule(context) }
 
         // Register global command
         CommandProvider.registerCommand(TerminalCommand)
@@ -146,7 +141,7 @@ class TerminalFeature : Feature {
         routes.clear()
 
         TerminalLauncher.handler = null
-        SandboxedProcessRegistry.provider = null
+        TerminalBackgroundWork.rescheduleAutoBackup = null
         CommandProvider.unregisterCommand(TerminalCommand)
         TerminalActionCommands.commands.forEach { CommandProvider.unregisterCommand(it) }
         ToolbarConfiguration.removeGlobalToolbarCommand(TerminalCommand)

@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ThemeScreen(navController: NavController, modifier: Modifier = Modifier) {
     val showDayNightBottomSheet = remember { mutableStateOf(false) }
-    val amoledState = remember { mutableStateOf(Settings.amoled) }
+    val amoledState = remember(Settings.amoled) { mutableStateOf(Settings.amoled) }
     val darkTheme = isDarkTheme(LocalContext.current)
 
     PreferenceLayout(label = stringResource(strings.themes)) {

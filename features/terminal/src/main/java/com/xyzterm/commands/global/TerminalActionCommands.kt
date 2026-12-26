@@ -1,6 +1,5 @@
 package com.xyzterm.commands.global
 
-import android.content.ClipboardManager
 import android.content.Intent
 import android.view.KeyEvent
 import androidx.compose.material.icons.Icons
@@ -22,7 +21,7 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.TerminalUiActions
-import com.xyzterm.terminal.pasteConfirmed
+import com.xyzterm.terminal.pasteFromClipboard
 import com.xyzterm.terminal.terminalView
 import com.xyzterm.utils.dpToPx
 
@@ -92,16 +91,8 @@ private object PasteCommand : GlobalCommand() {
 
     override fun action(context: ActionContext) {
         val view = terminalView.get() ?: return
-        val text =
-            view.context
-                .getSystemService(ClipboardManager::class.java)
-                ?.primaryClip
-                ?.getItemAt(0)
-                ?.text
-                ?.toString()
-                .orEmpty()
         val emulator = view.mEmulator ?: return
-        if (text.isNotEmpty()) pasteConfirmed(emulator, text)
+        pasteFromClipboard(emulator, view.context)
     }
 }
 

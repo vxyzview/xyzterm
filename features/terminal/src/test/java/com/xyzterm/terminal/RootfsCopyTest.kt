@@ -1,7 +1,12 @@
 package com.xyzterm.terminal
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -84,5 +89,43 @@ class RootfsCopyTest {
         assertNotNull(result.error)
         // The remaining entries are still consumed, so a producer never deadlocks.
         assertEquals(listOf<Byte>(2), good.readBytes().toList())
+    }
+
+    private fun zipStream(name: String, payload: ByteArray): ZipInputStream {
+        val bytes =
+            ByteArrayOutputStream().use { out ->
+                ZipOutputStream(out).use { zip ->
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(payload)
+                    zip.closeEntry()
+                }
+                out.toByteArray()
+            }
+        return ZipInputStream(ByteArrayInputStream(bytes))
+    }
+
+    @Test
+    fun `reading up to a limit keeps the rest of the entry in the stream`() {
+        val payload = ByteArray(10) { it.toByte() }
+        val zip = zipStream("f", payload)
+        try {
+            assertNotNull(zip.nextEntry)
+            assertEquals(listOf<Byte>(0, 1, 2, 3), zip.readEntryUpTo(4, ByteArray(16)).toList())
+            assertEquals(listOf<Byte>(4, 5, 6, 7, 8, 9), zip.readBytes().toList())
+        } finally {
+            zip.close()
+        }
+    }
+
+    @Test
+    fun `reading up to a larger limit returns the whole small entry`() {
+        val payload = ByteArray(5) { (it + 1).toByte() }
+        val zip = zipStream("f", payload)
+        try {
+            assertNotNull(zip.nextEntry)
+            assertEquals(payload.toList(), zip.readEntryUpTo(16, ByteArray(16)).toList())
+        } finally {
+            zip.close()
+        }
     }
 }

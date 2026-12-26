@@ -147,22 +147,46 @@ internal fun pasteConfirmed(emulator: TerminalEmulator, text: String) {
     }
 }
 
-internal fun terminalTextUri(
+/** Pastes the clipboard into [emulator], reading oversized content URIs off the main thread. */
+internal fun pasteFromClipboard(emulator: TerminalEmulator, context: Context) {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+    val item = clipboard.primaryClip?.getItemAt(0) ?: return
+    val text = item.text?.toString()
+    if (text != null) {
+        pasteConfirmed(emulator, text)
+        return
+    }
+    val uri = item.uri ?: return
+    ioScope.launch {
+        val pasted =
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }
+                .getOrNull() ?: return@launch
+        withContext(Dispatchers.Main) {
+            val current = terminalView.get()?.mEmulator ?: return@withContext
+            pasteConfirmed(current, pasted)
+        }
+    }
+}
+
+internal suspend fun terminalTextUri(
     context: Context,
     text: String,
-): Uri? {
-    val dir = File(context.cacheDir, "terminal-text").apply { mkdirs() }
-    // Only prune stale files: an in-flight share or earlier clipboard item must
-    // keep pointing at the text it was created with.
-    val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
-    dir.listFiles()?.forEach { file -> if (file.lastModified() < cutoff) file.delete() }
-    return runCatching {
-        val file = File.createTempFile("scrollback-", ".txt", dir)
-        file.writeText(text)
-        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+): Uri? =
+    withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "terminal-text").apply { mkdirs() }
+        // Only prune stale files: an in-flight share or earlier clipboard item must
+        // keep pointing at the text it was created with.
+        val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
+        dir.listFiles()?.forEach { file -> if (file.lastModified() < cutoff) file.delete() }
+        runCatching {
+            val file = File.createTempFile("scrollback-", ".txt", dir)
+            file.writeText(text)
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        }
+            .getOrNull()
     }
-        .getOrNull()
-}
 
 /** Off-main scope for /proc reads and clipboard streams; never block the UI thread on I/O. */
 private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -217,6 +241,7 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
     override fun onSessionFinished(finishedSession: TerminalSession) {
         TerminalLiveState.titles.remove(finishedSession)
         TerminalLiveState.cwds.remove(finishedSession)
+        SessionService.instance?.notifySessionStateChanged()
         if (SystemClock.uptimeMillis() <= suppressFinishedFeedbackUntil) return
         val status = finishedSession.getExitStatus()
         val message =
@@ -238,35 +263,18 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
             clipboard.setPrimaryClip(ClipData.newPlainText("Terminal", text))
             return
         }
-        val uri = terminalTextUri(context, text) ?: return
-        clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "Terminal", uri))
+        ioScope.launch {
+            val uri = terminalTextUri(context, text) ?: return@launch
+            withContext(Dispatchers.Main) {
+                clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "Terminal", uri))
+            }
+        }
     }
 
     override fun onPasteTextFromClipboard(session: TerminalSession?) {
         val view = terminalView.get() ?: return
         val emulator = view.mEmulator ?: return
-        val clipboard = view.context.getSystemService(ClipboardManager::class.java)
-        val item = clipboard?.primaryClip?.getItemAt(0) ?: return
-        val text = item.text?.toString()
-        if (text != null) {
-            pasteConfirmed(emulator, text)
-            return
-        }
-        // Large copies are a content URI: reading it can block, keep it off main.
-        val uri = item.uri ?: return
-        val context = view.context
-        ioScope.launch {
-            val pasted =
-                runCatching {
-                    val stream = context.contentResolver.openInputStream(uri)
-                    stream?.bufferedReader()?.use { it.readText() }
-                }
-                    .getOrNull() ?: return@launch
-            withContext(Dispatchers.Main) {
-                val emulator = terminalView.get()?.mEmulator ?: return@withContext
-                pasteConfirmed(emulator, pasted)
-            }
-        }
+        pasteFromClipboard(emulator, view.context)
     }
 
     override fun onBell(session: TerminalSession) {
@@ -545,19 +553,8 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
             val view = terminalView.get()
             when (keyCode) {
                 KeyEvent.KEYCODE_V -> {
-                    val clip =
-                        view
-                            ?.context
-                            ?.getSystemService(ClipboardManager::class.java)
-                            ?.primaryClip
-                            ?.getItemAt(0)
-                            ?.text
-                            ?.toString()
-                            .orEmpty()
                     val emulator = view?.mEmulator
-                    if (clip.isNotEmpty() && emulator != null) {
-                        pasteConfirmed(emulator, clip)
-                    }
+                    if (emulator != null) pasteFromClipboard(emulator, view.context)
                     return true
                 }
                 KeyEvent.KEYCODE_C -> {

@@ -8,7 +8,6 @@ data class TerminalCommand(
     val exe: String,
     val args: Array<String> = arrayOf(),
     val id: String,
-    val terminatePreviousSession: Boolean = true,
     val workingDir: String? = null,
     val env: Array<String> = arrayOf(),
 ) {

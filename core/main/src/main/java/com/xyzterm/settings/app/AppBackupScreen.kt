@@ -7,6 +7,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.stringResource
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
+import com.xyzterm.TerminalBackgroundWork
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
@@ -128,6 +129,9 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                 // does not update them; without this they stay stale until
                                 // the process restarts.
                                 FeatureRegistry.syncToggles()
+                                // The restored auto_backup/interval values must reach
+                                // JobScheduler, not only SharedPreferences.
+                                TerminalBackgroundWork.rescheduleAutoBackup?.invoke(activity.applicationContext)
 
                                 // Update theme in the UI if the setting changed
                                 withContext(Dispatchers.Main) {
@@ -148,6 +152,7 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                         if (v != null) Preference.put(entry.key, v)
                                     }
                                     FeatureRegistry.syncToggles()
+                                    TerminalBackgroundWork.rescheduleAutoBackup?.invoke(activity.applicationContext)
                                 }
                                 toast(strings.import_failed)
                             }

@@ -658,6 +658,8 @@ object TerminalBackup {
                     // Toggles are plain preferences, not CachedPreferences, so
                     // put() does not update their in-memory state.
                     FeatureRegistry.syncToggles()
+                    // A restored auto_backup/interval must reach JobScheduler too.
+                    AutoBackupJobService.reschedule(application!!)
                 }
                 keybindingsSnapshot?.let { text ->
                     application!!.filesDir.resolve("keybindings.json").writeText(text)

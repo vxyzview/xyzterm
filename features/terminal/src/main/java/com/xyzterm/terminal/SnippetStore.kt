@@ -10,6 +10,8 @@ import org.json.JSONObject
 data class Snippet(val label: String, val command: String)
 
 object SnippetStore {
+    private val PLACEHOLDER = Regex("""\$(?:DATE|CWD|CLIP)""")
+
     /**
      * Expands the insertion-time variables $CWD, $CLIP and $DATE. There is no escape for a literal marker; the commands
      * are shell text where these tokens are far more useful than they are likely to appear by accident. Use
@@ -17,13 +19,19 @@ object SnippetStore {
      */
     fun expand(command: String, cwd: String?, clipboard: String?, date: Date = Date()): String {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(date)
-        // $DATE first: a clipboard that itself contains "$DATE" must not be
-        // rewritten. Control characters are dropped from the substituted
-        // values: an embedded newline would run a second command without Enter.
-        return command
-            .replace("\$DATE", stamp)
-            .replace("\$CWD", withoutControls(cwd.orEmpty()))
-            .replace("\$CLIP", withoutControls(clipboard.orEmpty()))
+        val cleanCwd = withoutControls(cwd.orEmpty())
+        val cleanClipboard = withoutControls(clipboard.orEmpty())
+        // One pass: a value that itself contains a marker (for example a directory
+        // named "$CLIP") is inserted literally and never expanded again. Control
+        // characters are dropped from the substituted values: an embedded newline
+        // would run a second command without Enter.
+        return PLACEHOLDER.replace(command) { match ->
+            when (match.value) {
+                "\$DATE" -> stamp
+                "\$CWD" -> cleanCwd
+                else -> cleanClipboard
+            }
+        }
     }
 
     private fun withoutControls(value: String): String = value.filterNot { it.isISOControl() }
@@ -35,6 +43,24 @@ object SnippetStore {
      */
     fun isSafeToAutoRun(vararg values: String?): Boolean = values.all { value ->
         value.orEmpty().all { it.isLetterOrDigit() || it in "/._:@%+=,-" }
+    }
+
+    /**
+     * True when tapping a snippet can safely run it in one tap: every value the snippet actually references must be
+     * known and free of shell syntax. A cwd of "/" means the live directory was not resolved, so $CWD must not be
+     * expanded either.
+     */
+    fun canAutoRun(command: String, cwd: String?, clipboard: String?): Boolean {
+        val values = mutableListOf<String>()
+        if (command.contains("\$CWD")) {
+            if (cwd == null || cwd == "/") return false
+            values += cwd
+        }
+        if (command.contains("\$CLIP")) {
+            val clip = clipboard ?: return false
+            values += clip
+        }
+        return isSafeToAutoRun(*values.toTypedArray())
     }
 
     fun decode(json: String): List<Snippet> = runCatching {

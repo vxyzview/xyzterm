@@ -120,11 +120,13 @@ private fun ValueSliderImpl(
         }
 
     // Flush pending debounced writes when leaving the screen, otherwise the
-    // last drag is silently dropped.
+    // last drag is silently dropped. Nothing is written when the slider was
+    // never changed.
     DisposableEffect(Unit) {
         onDispose {
+            val pending = job?.isActive == true
             job?.cancel()
-            onValueChanged(sliderPosition)
+            if (pending) onValueChanged(sliderPosition)
         }
     }
 

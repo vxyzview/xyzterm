@@ -50,34 +50,43 @@ internal object BackupCrypto {
     }
 
     fun decrypt(encrypted: File, target: File, passphrase: String) {
-        encrypted.inputStream().use { input ->
-            val magic = readExact(input, MAGIC.length) ?: error("not an encrypted backup")
-            val iterations =
-                when {
-                    magic.contentEquals(MAGIC_V2.toByteArray()) ->
-                        ByteBuffer.wrap(readExact(input, 4) ?: error("truncated backup")).int
-                    magic.contentEquals(MAGIC.toByteArray()) -> ITERATIONS
-                    else -> error("not an encrypted backup")
+        // GCM only authenticates in doFinal(): write to a sibling and move it into
+        // place after the tag check, so a wrong passphrase never leaves plaintext at target.
+        val temp = File(target.parentFile, "${target.name}.tmp")
+        try {
+            encrypted.inputStream().use { input ->
+                val magic = readExact(input, MAGIC.length) ?: error("not an encrypted backup")
+                val iterations =
+                    when {
+                        magic.contentEquals(MAGIC_V2.toByteArray()) ->
+                            ByteBuffer.wrap(readExact(input, 4) ?: error("truncated backup")).int
+                        magic.contentEquals(MAGIC.toByteArray()) -> ITERATIONS
+                        else -> error("not an encrypted backup")
+                    }
+                check(iterations == ITERATIONS || iterations == ITERATIONS_V2) { "unsupported backup iterations" }
+                val salt = readExact(input, SALT_BYTES) ?: error("truncated backup")
+                val iv = readExact(input, IV_BYTES) ?: error("truncated backup")
+                val cipher =
+                    Cipher.getInstance("AES/GCM/NoPadding").apply {
+                        init(Cipher.DECRYPT_MODE, key(passphrase, salt, iterations), GCMParameterSpec(TAG_BITS, iv))
+                    }
+                // Not CipherInputStream: it swallows the AEAD tag failure, so a
+                // wrong passphrase would look like a truncated archive. doFinal()
+                // throws on a wrong key or a damaged file.
+                temp.outputStream().use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        cipher.update(buffer, 0, read)?.let { out.write(it) }
+                    }
+                    out.write(cipher.doFinal())
                 }
-            check(iterations == ITERATIONS || iterations == ITERATIONS_V2) { "unsupported backup iterations" }
-            val salt = readExact(input, SALT_BYTES) ?: error("truncated backup")
-            val iv = readExact(input, IV_BYTES) ?: error("truncated backup")
-            val cipher =
-                Cipher.getInstance("AES/GCM/NoPadding").apply {
-                    init(Cipher.DECRYPT_MODE, key(passphrase, salt, iterations), GCMParameterSpec(TAG_BITS, iv))
-                }
-            // Not CipherInputStream: it swallows the AEAD tag failure, so a
-            // wrong passphrase would look like a truncated archive. doFinal()
-            // throws on a wrong key or a damaged file.
-            target.outputStream().use { out ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    cipher.update(buffer, 0, read)?.let { out.write(it) }
-                }
-                out.write(cipher.doFinal())
             }
+            check(temp.renameTo(target)) { "could not write decrypted backup" }
+        } catch (t: Throwable) {
+            temp.delete()
+            throw t
         }
     }
 

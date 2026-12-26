@@ -407,8 +407,14 @@ private fun newSession(
     val binder = terminalActivity.sessionBinder?.get() ?: return
     if (terminalView.get() == null) return
     scope.launch {
-        val info = binder.createNumberedSession(TerminalBackEnd(), terminalActivity)
-        terminalActivity.changeSession(info.id)
+        try {
+            val info = binder.createNumberedSession(TerminalBackEnd(), terminalActivity)
+            terminalActivity.changeSession(info.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            toast(e.message ?: strings.error.getString())
+        }
     }
 }
 

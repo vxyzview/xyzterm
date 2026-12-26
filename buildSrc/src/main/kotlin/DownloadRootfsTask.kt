@@ -1,11 +1,11 @@
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URI
-import java.nio.file.Files
-import java.nio.file.attribute.BasicFileAttributes
-import java.nio.file.SimpleFileVisitor
 import java.nio.file.FileVisitResult
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.PosixFilePermission
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.zip.ZipEntry
@@ -32,20 +32,19 @@ private val TRIMMABLE =
 
 /**
  * Builds a vanilla Debian base rootfs for the shipped ABI with the official `debootstrap` tool, fetched from the
- * official Debian mirror, and ships the extracted tree as a zip + manifest so the app never runs tar or the
- * sandbox engine on first launch.
+ * official Debian mirror, and ships the extracted tree as a zip + manifest so the app never runs tar or the sandbox
+ * engine on first launch.
  *
  * The suite is a floating alias (`stable`) by default, so local builds get the latest Debian stable. Release and PR
  * workflows pass `-Pxyzterm.debianSnapshot=<timestamp>` to pin snapshot.debian.org, which makes the bundled rootfs
  * reproducible. The extra packages are Debian's `starship`, `ca-certificates` and `nano`.
  *
- * Only debootstrap's first (foreign) stage runs: it downloads and extracts the base .debs without executing any
- * target binaries, so it works for every architecture on any build host. debootstrap itself insists on running as
- * root even for the foreign stage, so the task invokes it through passwordless `sudo` when the build user is not
- * root (GitHub Actions runners qualify) and hands the tree back to the build user afterwards. The dpkg database
- * that the second stage would create is generated from the extracted packages instead (see
- * [registerDpkgDatabase]); maintainer scripts are copied into place but not run. On the device,
- * `dpkg --configure -a` finishes the setup natively if wanted.
+ * Only debootstrap's first (foreign) stage runs: it downloads and extracts the base .debs without executing any target
+ * binaries, so it works for every architecture on any build host. debootstrap itself insists on running as root even
+ * for the foreign stage, so the task invokes it through passwordless `sudo` when the build user is not root (GitHub
+ * Actions runners qualify) and hands the tree back to the build user afterwards. The dpkg database that the second
+ * stage would create is generated from the extracted packages instead (see [registerDpkgDatabase]); maintainer scripts
+ * are copied into place but not run. On the device, `dpkg --configure -a` finishes the setup natively if wanted.
  */
 @CacheableTask
 abstract class DownloadRootfsTask : DefaultTask() {
@@ -178,7 +177,9 @@ abstract class DownloadRootfsTask : DefaultTask() {
         val zip = File(assets, "rootfs-$abi.zip")
         ZipOutputStream(FileOutputStream(zip)).use { out ->
             Files.walk(tree.toPath()).use { paths ->
-                paths.iterator().let { it ->
+                // Sorted so the manifest and zip entry order do not depend on the
+                // filesystem's directory order (the build is advertised as reproducible).
+                paths.sorted().iterator().let { it ->
                     while (it.hasNext()) {
                         val path = it.next()
                         val rel = tree.toPath().relativize(path).toString().replace(File.separatorChar, '/')
@@ -196,10 +197,10 @@ abstract class DownloadRootfsTask : DefaultTask() {
                         totalBytes += size
                         when (kind) {
                             "d" -> manifest.append("D\t").append(rel).append('\t').append(mode)
-                            "l" -> manifest.append("L\t").append(rel).append('\t').append(mode).append('\t')
-                                .append(target)
-                            else -> manifest.append("F\t").append(rel).append('\t').append(mode).append('\t')
-                                .append(size)
+                            "l" ->
+                                manifest.append("L\t").append(rel).append('\t').append(mode).append('\t').append(target)
+                            else ->
+                                manifest.append("F\t").append(rel).append('\t').append(mode).append('\t').append(size)
                         }
                         manifest.append('\n')
                         entryCount++
@@ -223,15 +224,14 @@ abstract class DownloadRootfsTask : DefaultTask() {
     }
 
     /**
-     * Populates the dpkg database for a foreign-bootstrap tree, the way `dpkg --unpack` would: a status entry and
-     * an info directory (file list, conffiles, md5sums, maintainer scripts) per package, constructed from the
-     * .debs debootstrap left in the apt cache. Scripts are copied, not run, so package state is
-     * "install ok unpacked" until the device configures them.
+     * Populates the dpkg database for a foreign-bootstrap tree, the way `dpkg --unpack` would: a status entry and an
+     * info directory (file list, conffiles, md5sums, maintainer scripts) per package, constructed from the .debs
+     * debootstrap left in the apt cache. Scripts are copied, not run, so package state is "install ok unpacked" until
+     * the device configures them.
      */
     private fun registerDpkgDatabase(tree: File, staging: File) {
         val archives = File(tree, "var/cache/apt/archives")
-        val debs =
-            archives.listFiles { f -> f.isFile && f.extension == "deb" }?.sortedBy { it.name }.orEmpty()
+        val debs = archives.listFiles { f -> f.isFile && f.extension == "deb" }?.sortedBy { it.name }.orEmpty()
         check(debs.isNotEmpty()) { "debootstrap left no .deb archives to register" }
         val infoDir = File(tree, "var/lib/dpkg/info").apply { mkdirs() }
         val status = StringBuilder()
@@ -256,8 +256,7 @@ abstract class DownloadRootfsTask : DefaultTask() {
                     ?: error("no Package field in ${deb.name}")
             val lines = control.trimEnd('\n').lines()
             val pkgIndex = lines.indexOfFirst { it.startsWith("Package:") }
-            val entry =
-                lines.take(pkgIndex + 1) + "Status: install ok unpacked" + lines.drop(pkgIndex + 1)
+            val entry = lines.take(pkgIndex + 1) + "Status: install ok unpacked" + lines.drop(pkgIndex + 1)
             status.append(entry.joinToString("\n")).append("\n\n")
 
             ctrlDir
@@ -286,29 +285,21 @@ abstract class DownloadRootfsTask : DefaultTask() {
 
     /**
      * The ca-certificates bundle is normally generated by the package's postinst (`update-ca-certificates`), which
-     * cannot run on the build host. Concatenate the shipped Mozilla certs the same way so HTTPS works out of the
-     * box; `dpkg --configure -a` on the device remains free to regenerate it.
+     * cannot run on the build host. Concatenate the shipped Mozilla certs the same way so HTTPS works out of the box;
+     * `dpkg --configure -a` on the device remains free to regenerate it.
      */
     private fun generateCaBundle(tree: File) {
         val certsDir = File(tree, "usr/share/ca-certificates")
         val conf = File(tree, "etc/ca-certificates.conf")
         val listed =
             if (conf.isFile) {
-                conf
-                    .readLines()
-                    .map { it.trim() }
-                    .filter { it.startsWith("mozilla/") }
-                    .map { File(certsDir, it) }
+                conf.readLines().map { it.trim() }.filter { it.startsWith("mozilla/") }.map { File(certsDir, it) }
             } else {
                 emptyList()
             }
-        val certs =
-            listed.ifEmpty {
-                certsDir
-                    .walkTopDown()
-                    .filter { it.isFile && it.extension == "crt" }
-                    .toList()
-            }
+        val certs = listed.ifEmpty {
+            certsDir.walkTopDown().filter { it.isFile && it.extension == "crt" }.toList()
+        }
         if (certs.none { it.isFile }) return
         val bundle = File(tree, "etc/ssl/certs/ca-certificates.crt")
         bundle.parentFile.mkdirs()
@@ -323,8 +314,8 @@ abstract class DownloadRootfsTask : DefaultTask() {
     }
 
     /**
-     * Ships the optional `setup-vanilla` command inside the rootfs at /usr/local/bin: the base system stays
-     * vanilla, and the user installs the common toolset on demand by running it in the shell.
+     * Ships the optional `setup-vanilla` command inside the rootfs at /usr/local/bin: the base system stays vanilla,
+     * and the user installs the common toolset on demand by running it in the shell.
      */
     private fun installSetupScript(tree: File) {
         val scriptFile = File(tree, "usr/local/bin/setup-vanilla")
@@ -337,8 +328,8 @@ abstract class DownloadRootfsTask : DefaultTask() {
     private fun hasGpgv(): Boolean = probe("command -v gpgv >/dev/null")
 
     /**
-     * debootstrap refuses to run as a non-root user. Returns true when the build should go through passwordless
-     * sudo instead (the norm on GitHub Actions runners); fails with guidance when neither applies.
+     * debootstrap refuses to run as a non-root user. Returns true when the build should go through passwordless sudo
+     * instead (the norm on GitHub Actions runners); fails with guidance when neither applies.
      */
     private fun needsSudo(): Boolean {
         val uid = runCatching { runChecked(listOf("id", "-u"), null).trim() }.getOrNull() ?: return false
@@ -369,9 +360,9 @@ internal fun compareVersionNumbers(a: String, b: String): Int {
 }
 
 /**
- * Downloads the official debootstrap package (arch-independent shell tooling) from the mirror's pool and unpacks
- * it, returning the script and its DEBOOTSTRAP_DIR. Same pattern as the static apk-tools download this replaces:
- * the build host only needs sh, tar, ar and perl, all standard on the CI image.
+ * Downloads the official debootstrap package (arch-independent shell tooling) from the mirror's pool and unpacks it,
+ * returning the script and its DEBOOTSTRAP_DIR. Same pattern as the static apk-tools download this replaces: the build
+ * host only needs sh, tar, ar and perl, all standard on the CI image.
  */
 private fun installDebootstrap(mirror: String, workDir: File): Pair<File, File> {
     val pool = "$mirror/pool/main/d/debootstrap/"
@@ -410,8 +401,7 @@ private fun runChecked(command: List<String>, dir: File?): String {
     val output = process.inputStream.bufferedReader().use { it.readText() }
     val code = process.waitFor()
     check(code == 0) {
-        "${command.first()} failed (exit $code): ${command.drop(1).joinToString(" ")}\n" +
-            output.takeLast(4000)
+        "${command.first()} failed (exit $code): ${command.drop(1).joinToString(" ")}\n" + output.takeLast(4000)
     }
     return output
 }

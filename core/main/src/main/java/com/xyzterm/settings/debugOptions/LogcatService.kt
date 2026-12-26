@@ -43,31 +43,8 @@ class LogcatService : Service() {
         private const val CHANNEL_ID = "logcat_service_channel"
         private const val NOTIFICATION_ID = 99
 
-        val logcatLogs = mutableStateListOf<String>()
-
-        private val _logFlow = MutableSharedFlow<String>(extraBufferCapacity = 512)
-        val logFlow = _logFlow.asSharedFlow()
-
-        fun start(context: Context) {
-            val intent = Intent(context, LogcatService::class.java)
-            // A foreground service must be started with startForegroundService.
-            // From a background process the OS may refuse; never crash the caller.
-            try {
-                ContextCompat.startForegroundService(context, intent)
-            } catch (e: Exception) {}
-        }
-
-        fun stop(context: Context) {
-            val intent = Intent(context, LogcatService::class.java)
-            context.stopService(intent)
-        }
-    }
-
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    private fun shouldCaptureLog(line: String): Boolean {
-        // Filter out known noisy system verbose logs; everything else is captured.
-        val noisyKeywords =
+        // Built once: shouldCaptureLog runs for every logcat line.
+        private val NOISY_KEYWORDS =
             listOf(
                 "ViewRootImpl",
                 "Choreographer",
@@ -92,7 +69,32 @@ class LogcatService : Service() {
                 "RemoteInputConnectionImpl",
                 "AssistStructure",
             )
-        return line.isNotEmpty() && !noisyKeywords.any { line.contains(it, ignoreCase = true) }
+
+        val logcatLogs = mutableStateListOf<String>()
+
+        private val _logFlow = MutableSharedFlow<String>(extraBufferCapacity = 512)
+        val logFlow = _logFlow.asSharedFlow()
+
+        fun start(context: Context) {
+            val intent = Intent(context, LogcatService::class.java)
+            // A foreground service must be started with startForegroundService.
+            // From a background process the OS may refuse; never crash the caller.
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: Exception) {}
+        }
+
+        fun stop(context: Context) {
+            val intent = Intent(context, LogcatService::class.java)
+            context.stopService(intent)
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun shouldCaptureLog(line: String): Boolean {
+        // Filter out known noisy system verbose logs; everything else is captured.
+        return line.isNotEmpty() && !NOISY_KEYWORDS.any { line.contains(it, ignoreCase = true) }
     }
 
     override fun onCreate() {

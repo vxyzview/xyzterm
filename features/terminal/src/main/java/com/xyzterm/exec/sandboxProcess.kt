@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.util.Log
 import com.xyzterm.feature.FeatureRegistry
 import com.xyzterm.file.localBinDir
+import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.settings.Settings
@@ -74,13 +75,13 @@ private fun buildSystemBindings(): List<Binding> {
         // exposed every volume and a second route to the same files.
         bind("/sdcard")
         // Sandbox mode deliberately does not expose raw /data: the guest reaches
-        // its own files through the app-private dir binding below, while other
-        // apps' private dirs (and /data/adb on rooted devices) stay invisible.
+        // only its own local tree (rootfs, home, scripts, store), while app
+        // settings, backups and other apps' private dirs stay invisible.
         // Failsafe (non-sandbox) mode keeps the legacy full-/data binding.
         if (!Settings.sandbox) {
             bind("/data")
         }
-        bind(application!!.filesDir.parentFile!!.absolutePath)
+        bind(localDir().absolutePath)
         bind("/dev")
         bind("/proc")
         bind("/system")

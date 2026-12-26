@@ -7,30 +7,15 @@ fun File.child(fileName: String): File {
 }
 
 /**
- * Like [child], but rejects path-traversal segments (`..`, `/`, `\`, `.`). Guards callers that build paths from
- * untrusted names (e.g. session ids from a BROWSABLE deep link). Throws IllegalArgumentException on a bad segment.
+ * True when [fileName] is a single path segment: not empty, not `.` or `..`, and contains no slash or backslash. Guards
+ * callers that build paths from untrusted names.
  */
 fun isSafeFileName(fileName: String): Boolean =
     fileName.isNotEmpty() && fileName != "." && fileName != ".." && !fileName.contains('/') && !fileName.contains('\\')
 
-fun File.childSafe(fileName: String): File {
-    require(isSafeFileName(fileName)) { "invalid path segment: $fileName" }
-    return File(this, fileName)
-}
-
 fun File.createFileIfNot(): File {
     if (parentFile?.exists()?.not() == true) {
         parentFile!!.mkdirs()
-    }
-    if (exists().not()) {
-        createNewFile()
-    }
-    return this
-}
-
-suspend fun FileObject.createFileIfNot(): FileObject {
-    if (getParentFile()?.exists()?.not() == true) {
-        getParentFile()!!.mkdirs()
     }
     if (exists().not()) {
         createNewFile()
@@ -52,11 +37,4 @@ fun File.createDirIfNot(): File {
 fun File.deleteSafely(): Boolean {
     if (java.nio.file.Files.isSymbolicLink(toPath()) || !isDirectory) return delete()
     return listFiles()?.all { it.deleteSafely() } != false && delete()
-}
-
-suspend fun FileObject.createDirIfNot(): FileObject {
-    if (exists().not()) {
-        mkdirs()
-    }
-    return this
 }

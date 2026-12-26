@@ -107,13 +107,15 @@ internal suspend fun copyRootfsEntries(
     RootfsCopyResult(copied, failure.get() ?: producerError)
 }
 
-/** The bytes of the current zip entry, read in [buffer] chunks. */
-internal fun ZipInputStream.readEntryData(buffer: ByteArray): ByteArray {
+/** Reads at most [limit] bytes of the current zip entry; the rest stays in the stream. */
+internal fun ZipInputStream.readEntryUpTo(limit: Int, buffer: ByteArray): ByteArray {
     val out = ByteArrayOutputStream()
-    var read = read(buffer)
-    while (read != -1) {
+    var remaining = limit
+    while (remaining > 0) {
+        val read = read(buffer, 0, minOf(buffer.size, remaining))
+        if (read == -1) break
         out.write(buffer, 0, read)
-        read = read(buffer)
+        remaining -= read
     }
     return out.toByteArray()
 }

@@ -299,12 +299,13 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
         if (screen == null || query.length < 2) {
             matches = emptyList()
         } else {
-            // Snapshot and scan off the UI thread: both are O(scrollback) and used to run on main.
-            val (text, active) =
+            // The emulator is main-thread only (TerminalView resizes the buffer from
+            // onSizeChanged), so take the snapshot here and scan the copy off the UI thread.
+            val (text, active) = screen.getTranscriptText() to screen.getActiveTranscriptRows()
+            matches =
                 withContext(Dispatchers.Default) {
-                    screen.getTranscriptText() to screen.getActiveTranscriptRows()
+                    findScrollbackMatches(text, active, query)
                 }
-            matches = findScrollbackMatches(text, active, query)
         }
         index = 0
     }

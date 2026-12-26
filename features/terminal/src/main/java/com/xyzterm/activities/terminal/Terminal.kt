@@ -245,18 +245,20 @@ class Terminal : AppCompatActivity() {
 
     private fun shareTerminalText(view: TerminalView) {
         val text = terminalTextForMenu(view)?.takeIf { it.isNotBlank() } ?: return
-        val uri = terminalTextUri(this, text) ?: return
-        val intent =
-            Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                // Many text/plain targets still read EXTRA_TEXT only.
-                if (text.length <= 200_000) putExtra(Intent.EXTRA_TEXT, text)
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        startActivity(
-            Intent.createChooser(intent, strings.share.getString()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-        )
+        lifecycleScope.launch {
+            val uri = terminalTextUri(this@Terminal, text) ?: return@launch
+            val intent =
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    // Many text/plain targets still read EXTRA_TEXT only.
+                    if (text.length <= 200_000) putExtra(Intent.EXTRA_TEXT, text)
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            startActivity(
+                Intent.createChooser(intent, strings.share.getString()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+        }
     }
 
     override fun onResume() {
@@ -353,12 +355,18 @@ class Terminal : AppCompatActivity() {
                 when (action) {
                     "new-session" ->
                         lifecycleScope.launch(Dispatchers.Main) {
-                            if (!hasSessionRoom()) {
-                                toast(strings.session_limit_reached)
-                                return@launch
+                            try {
+                                if (!hasSessionRoom()) {
+                                    toast(strings.session_limit_reached)
+                                    return@launch
+                                }
+                                val info = binder.createNumberedSession(TerminalBackEnd(), this@Terminal)
+                                this@Terminal.changeSession(info.id)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                toast(e.message ?: strings.error.getString())
                             }
-                            val info = binder.createNumberedSession(TerminalBackEnd(), this@Terminal)
-                            this@Terminal.changeSession(info.id)
                         }
 
                     "settings" -> startActivity(Intent(this, SettingsActivity::class.java))
@@ -368,7 +376,7 @@ class Terminal : AppCompatActivity() {
             "session" -> {
                 val name = uri.lastPathSegment?.trim().orEmpty()
                 // ponytail: deep-link session name is attacker-controlled; reject traversal
-                // and special segments before they reach MkSession.childSafe / deleteRecursively.
+                // and special segments before they become a session id.
                 if (!isValidSessionName(name)) return
                 val command = uri.getQueryParameter("cmd")?.takeIf { isValidDeepLinkCommand(it) }
                 // ponytail: internal notifications never carry cmd, so a cmd link is

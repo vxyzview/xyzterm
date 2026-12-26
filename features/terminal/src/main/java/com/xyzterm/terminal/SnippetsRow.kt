@@ -55,13 +55,7 @@ fun SnippetsRow() {
                     // reviews the line and presses Enter). A referenced value
                     // that is missing expands to nothing, which can turn
                     // "rm -rf $CWD/*" into "rm -rf /*": never auto-run then.
-                    val valuesKnown =
-                        (!snippet.command.contains("\$CWD") || cwd != null) &&
-                            (!snippet.command.contains("\$CLIP") || clipboard != null)
-                    // A cwd of "/" means the live directory was never resolved; expanding there turns
-                    // "rm -rf $CWD/*" into "rm -rf //*", so never auto-run it.
-                    val enter =
-                        if (valuesKnown && cwd != "/" && SnippetStore.isSafeToAutoRun(cwd, clipboard)) "\n" else ""
+                    val enter = if (SnippetStore.canAutoRun(snippet.command, cwd, clipboard)) "\n" else ""
                     session.write(command + enter)
                     // Jump back to the live line so the effect is visible.
                     view.setTopRow(0)

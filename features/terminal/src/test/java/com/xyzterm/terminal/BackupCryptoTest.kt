@@ -73,7 +73,10 @@ class BackupCryptoTest {
             try {
                 BackupCrypto.decrypt(encrypted, restored, "wrong")
                 throw AssertionError("a wrong passphrase must throw")
-            } catch (expected: javax.crypto.AEADBadTagException) {}
+            } catch (expected: javax.crypto.AEADBadTagException) {
+                assertTrue(!restored.exists())
+                assertTrue(dir.listFiles().orEmpty().none { it.name.endsWith(".tmp") })
+            }
         } finally {
             dir.deleteRecursively()
         }
@@ -97,7 +100,10 @@ class BackupCryptoTest {
             try {
                 BackupCrypto.decrypt(cut, File(dir, "restored"), "phrase")
                 throw AssertionError("a truncated backup must throw")
-            } catch (expected: javax.crypto.AEADBadTagException) {}
+            } catch (expected: javax.crypto.AEADBadTagException) {
+                assertTrue(!File(dir, "restored").exists())
+                assertTrue(dir.listFiles().orEmpty().none { it.name.endsWith(".tmp") })
+            }
         } finally {
             dir.deleteRecursively()
         }
