@@ -587,7 +587,8 @@ private suspend fun TerminalView.attachOrCreateSession(
             service.awaitRestored()
             val commandId = pending.id
             service.currentSession.value = commandId
-            binder.getSession(commandId) ?: binder.createSession(commandId, client, terminalActivity).session
+            binder.getSession(commandId)?.takeIf { it.isRunning }
+                ?: binder.createSession(commandId, client, terminalActivity).session
         } else {
             val binder = terminalActivity.sessionBinder?.get() ?: return
             val service = binder.getService()

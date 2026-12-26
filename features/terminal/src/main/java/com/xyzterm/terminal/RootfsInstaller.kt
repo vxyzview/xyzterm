@@ -122,10 +122,11 @@ object RootfsInstaller {
         // delete their targets. A marker means this tree was fully installed once: heal it in
         // place (the copy below overwrites every manifest file) instead of destroying apt state
         // and user config.
-        // The hardlink store is part of the install: stale tokens must not
-        // survive into a rootfs that is about to be written.
-        tawcrootStoreDir(root).deleteSafely()
         if (shouldReplaceRootfs(root, marker)) {
+            // The whole rootfs is replaced, so its link tokens are gone too.
+            // A heal in place keeps the store: `tawcroot:link:<token>`
+            // symlinks in the kept tree still need their link objects.
+            tawcrootStoreDir(root).deleteSafely()
             if (root.exists()) root.deleteSafely()
         }
         root.mkdirs()

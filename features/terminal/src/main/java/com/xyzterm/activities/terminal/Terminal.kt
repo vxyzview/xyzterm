@@ -190,14 +190,17 @@ class Terminal : AppCompatActivity() {
     /** Opens the session for [command] now that a view is attached; the command is one-shot. */
     private fun runPendingCommand(command: TerminalCommand) {
         val binder = sessionBinder?.get() ?: return
-        if (!hasSessionRoom()) {
+        // Replacing a finished session with the same id adds no new session row.
+        if (binder.getSession(command.id) == null && !hasSessionRoom()) {
             pendingCommand = null
             toast(strings.session_limit_reached)
             return
         }
         lifecycleScope.launch(Dispatchers.Main) {
             try {
-                if (binder.getSession(command.id) == null) {
+                // A finished shell stays in the map until the user closes it, but a
+                // launcher command must reattach to a live shell or spawn a fresh one.
+                if (binder.getSession(command.id)?.isRunning != true) {
                     binder.createSession(command.id, TerminalBackEnd(), this@Terminal)
                 }
                 changeSession(command.id)
@@ -398,8 +401,11 @@ class Terminal : AppCompatActivity() {
                 }
                 lifecycleScope.launch(Dispatchers.Main) {
                     try {
-                        if (name !in binder.getService().sessionList) {
-                            if (!hasSessionRoom()) {
+                        val service = binder.getService()
+                        val needsCreate =
+                            name !in service.sessionList || (command != null && !service.isSessionLive(name))
+                        if (needsCreate) {
+                            if (name !in service.sessionList && !hasSessionRoom()) {
                                 toast(strings.session_limit_reached)
                                 return@launch
                             }
