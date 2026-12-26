@@ -62,12 +62,12 @@ fun TopBar(
         if (backArrowVisible) {
             FilledTonalIconButton(
                 onClick = { backDispatcher?.onBackPressed() },
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = navigateUp,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         }

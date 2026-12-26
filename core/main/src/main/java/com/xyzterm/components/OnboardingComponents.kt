@@ -1,7 +1,7 @@
 package com.xyzterm.components
 
-import android.app.Activity
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -13,193 +13,80 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContentPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.resources.strings
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
-
-/** Fixed dark palette for the onboarding flow, matching the showcase design. */
-object OnboardingColors {
-    val Background = Color(0xFF121110)
-    val Content = Color(0xFFE6E1DA)
-    val Muted = Color(0xFFD3C4B4)
-    val Card = Color(0xFF23201D)
-    val Inactive = Color(0xFF4E463A)
-    val Accent = Color(0xFFD4AB88)
-    val OnAccent = Color(0xFF362F25)
-    val Decline = Color(0xFF42372B)
-    val OnDecline = Color(0xFFEFE0D0)
-    val Disabled = Color(0xFF2C2824)
-    val OnDisabled = Color(0xFF8F877E)
-    val Teal = Color(0xFF1E4D52)
-    val LightBlue = Color(0xFF9CCFD8)
-    val GrantedLabel = Color(0xFFBCEBF0)
-    val CheckStroke = Color(0xFF00363B)
-    val PlusStroke = Color(0xFFF5EBE0)
-}
-
-/** Type scale used by the onboarding screens. */
-object OnboardingType {
-    private val family = FontFamily.SansSerif
-
-    val pageTitle =
-        TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 40.sp,
-            lineHeight = 42.sp,
-            letterSpacing = (-0.5).sp,
-        )
-    val installTitle =
-        TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 34.sp,
-            lineHeight = 36.sp,
-            letterSpacing = (-0.5).sp,
-        )
-    val successTitle =
-        TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 44.sp,
-            lineHeight = 46.sp,
-            letterSpacing = (-0.5).sp,
-        )
-    val intro =
-        TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.Normal,
-            fontSize = 16.sp,
-            lineHeight = 23.sp,
-        )
-    val cardTitle =
-        TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
-            lineHeight = 21.sp,
-        )
-    val cardBody =
-        TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.Normal,
-            fontSize = 13.sp,
-            lineHeight = 19.sp,
-        )
-    val button =
-        TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            lineHeight = 22.sp,
-        )
-    val hint =
-        TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.Normal,
-            fontSize = 13.sp,
-            lineHeight = 19.sp,
-        )
-    val status =
-        TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
-            lineHeight = 19.sp,
-        )
-    val progressLabel =
-        TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.Normal,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-        )
-    val chip =
-        TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-        )
-}
 
 /**
- * Full-screen onboarding frame: fixed dark background, insets, 20dp side padding and the 16dp vertical rhythm from the
- * showcase.
+ * Full-screen onboarding frame: themed surface, window insets, a comfortable 20dp side gutter and a 16dp vertical
+ * rhythm. Content is capped at 600dp so setup screens stay readable on tablets.
  */
 @Composable
 fun OnboardingScaffold(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = (view.context as? Activity)?.window
-        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        val previousStatus = controller?.isAppearanceLightStatusBars
-        val previousNavigation = controller?.isAppearanceLightNavigationBars
-        controller?.isAppearanceLightStatusBars = false
-        controller?.isAppearanceLightNavigationBars = false
-        onDispose {
-            if (controller != null) {
-                if (previousStatus != null) controller.isAppearanceLightStatusBars = previousStatus
-                if (previousNavigation != null) controller.isAppearanceLightNavigationBars = previousNavigation
-            }
-        }
-    }
-
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = OnboardingColors.Background,
-        contentColor = OnboardingColors.Content,
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Column(
-            modifier =
-                Modifier.fillMaxSize()
-                    .safeContentPadding()
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            content = content,
-        )
+        Box(
+            modifier = Modifier.fillMaxSize().safeContentPadding(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                modifier =
+                    Modifier.widthIn(max = 600.dp)
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                content = content,
+            )
+        }
     }
 }
 
-/** Three-step pill progress indicator: only the current step is the wide pill. */
+/** Expressive step rail: completed/current steps are tonal pills, and the step label sits at the trailing edge. */
 @Composable
 fun OnboardingProgressDots(
     step: Int,
@@ -208,226 +95,181 @@ fun OnboardingProgressDots(
 ) {
     val label = stringResource(strings.setup_step, step)
     Row(
-        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = label },
+        modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = label },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(steps) { index ->
+            val isCurrent = index == step - 1
+            val isReached = index <= step - 1
+            val width by
+                animateDpAsState(
+                    targetValue = if (isCurrent) 36.dp else 12.dp,
+                    animationSpec =
+                        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                    label = "setupStepWidth",
+                )
             Box(
                 modifier =
                     Modifier.height(8.dp)
-                        .size(width = if (index == step - 1) 40.dp else 8.dp, height = 8.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .width(width)
+                        .clip(XyzShapes.Pill)
                         .background(
-                            if (index <= step - 1) {
-                                OnboardingColors.Accent
-                            } else {
-                                OnboardingColors.Inactive
+                            when {
+                                isCurrent -> MaterialTheme.colorScheme.primary
+                                isReached -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                else -> MaterialTheme.colorScheme.surfaceContainerHighest
                             },
                         ),
             )
         }
+        Spacer(modifier = Modifier.weight(1f))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
+/** Organic hero tile built from a Material 3 Expressive cookie shape. */
 @Composable
-fun OnboardingWavyBlob(
+fun OnboardingHeroMark(
     modifier: Modifier = Modifier,
-    color: Color,
-    lobes: Int = 9,
-    phase: Float = 0f,
-    content: @Composable BoxScope.() -> Unit = {},
+    containerColor: Color = MaterialTheme.colorScheme.tertiaryContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onTertiaryContainer,
+    content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val base = minOf(size.width, size.height) / 2f * 0.92f
-            val amplitude = 0.07f
-            val path = Path()
-            val steps = 240
-            for (index in 0..steps) {
-                val angle = (index.toFloat() / steps) * (2f * PI.toFloat())
-                val radius =
-                    base *
-                        (1f +
-                            amplitude * sin(lobes * angle + phase) +
-                            amplitude * 0.3f * sin((lobes * 2 - 1) * angle + 0.7f))
-                val x = cx + cos(angle) * radius
-                val y = cy + sin(angle) * radius
-                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            path.close()
-            drawPath(path, color)
-        }
-        content()
+    Surface(
+        modifier = modifier,
+        shape = XyzShapes.heroShape(),
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Box(contentAlignment = Alignment.Center, content = content)
     }
 }
 
-/** The `>_` terminal prompt glyph inside the installing blob. */
+/** The `>_` terminal prompt glyph used as the setup mark. */
 @Composable
-fun OnboardingPromptGlyph(modifier: Modifier = Modifier, color: Color = OnboardingColors.Accent) {
+fun OnboardingPromptGlyph(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onTertiaryContainer,
+) {
     Canvas(modifier = modifier) {
-        val scale = size.minDimension / 208f
+        val w = size.width
+        val h = size.height
+        val s = size.minDimension
         val path =
             Path().apply {
-                moveTo(70f * scale, 78f * scale)
-                lineTo(98f * scale, 104f * scale)
-                lineTo(70f * scale, 130f * scale)
-                moveTo(108f * scale, 134f * scale)
-                lineTo(142f * scale, 134f * scale)
+                moveTo(w * 0.33f, h * 0.35f)
+                lineTo(w * 0.47f, h * 0.50f)
+                lineTo(w * 0.33f, h * 0.65f)
+                moveTo(w * 0.53f, h * 0.66f)
+                lineTo(w * 0.69f, h * 0.66f)
             }
         drawPath(
             path = path,
             color = color,
-            style =
-                Stroke(
-                    width = 12f * scale,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                ),
+            style = Stroke(width = s * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
 }
 
-/** The check mark used by the permissions and success blobs. */
-@Composable
-fun OnboardingCheckGlyph(
-    modifier: Modifier = Modifier,
-    color: Color = OnboardingColors.CheckStroke,
-) {
-    Canvas(modifier = modifier) {
-        val s = size.minDimension
-        val path =
-            Path().apply {
-                moveTo(0.32f * s, 0.51f * s)
-                lineTo(0.45f * s, 0.64f * s)
-                lineTo(0.69f * s, 0.38f * s)
-            }
-        drawPath(
-            path = path,
-            color = color,
-            style =
-                Stroke(
-                    width = 0.078f * s,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                ),
-        )
-    }
-}
-
-/** The plus glyph used by ungranted permission blobs. */
-@Composable
-fun OnboardingPlusGlyph(
-    modifier: Modifier = Modifier,
-    color: Color = OnboardingColors.PlusStroke,
-) {
-    Canvas(modifier = modifier) {
-        val s = size.minDimension
-        drawLine(
-            color = color,
-            start = Offset(0.5f * s, 0.333f * s),
-            end = Offset(0.5f * s, 0.667f * s),
-            strokeWidth = 0.0625f * s,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = color,
-            start = Offset(0.333f * s, 0.5f * s),
-            end = Offset(0.667f * s, 0.5f * s),
-            strokeWidth = 0.0625f * s,
-            cap = StrokeCap.Round,
-        )
-    }
-}
-
-/** Full-width primary action, 64dp tall with the showcase's 32dp pill shape. */
+/** Full-width primary action, 60dp tall, with the Material 3 Expressive shape-morphing pill button. */
 @Composable
 fun OnboardingPrimaryButton(
     text: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(32.dp),
     onClick: () -> Unit,
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(64.dp),
-        shape = shape,
-        colors =
-            ButtonDefaults.buttonColors(
-                containerColor = OnboardingColors.Accent,
-                contentColor = OnboardingColors.OnAccent,
-                disabledContainerColor = OnboardingColors.Disabled,
-                disabledContentColor = OnboardingColors.OnDisabled,
-            ),
+        modifier = modifier.fillMaxWidth().height(60.dp),
         contentPadding = PaddingValues(horizontal = 28.dp),
     ) {
         Text(
             text = text,
-            style = OnboardingType.button,
+            style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
         )
     }
 }
 
-/** The quieter Decline action: fixed-width pill, 64dp tall. */
+/** The quieter paired action on the terms screen. */
 @Composable
 fun OnboardingDeclineButton(
     text: String,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Button(
+    FilledTonalButton(
         onClick = onClick,
-        modifier = modifier.height(64.dp),
-        shape = RoundedCornerShape(32.dp),
-        colors =
-            ButtonDefaults.buttonColors(
-                containerColor = OnboardingColors.Decline,
-                contentColor = OnboardingColors.OnDecline,
-            ),
-        contentPadding = PaddingValues(horizontal = 28.dp),
+        modifier = modifier.height(60.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp),
     ) {
         Text(
             text = text,
-            style = OnboardingType.button,
+            style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
         )
     }
 }
 
 @Composable
-fun OnboardingChip(text: String, modifier: Modifier = Modifier) {
-    Box(
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(OnboardingColors.Card)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+fun OnboardingChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+) {
+    Surface(
+        modifier = modifier,
+        shape = XyzShapes.Pill,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
-        Text(text = text, style = OnboardingType.chip, color = OnboardingColors.Content)
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (icon != null) {
+                Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+            Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
     }
 }
 
-/** One optional permission card: wavy check/plus blob, title, description and tap/granted status. */
+/** One optional permission card: organic leading mark, title, description and tap/granted status. */
 @Composable
 fun OnboardingPermissionCard(
     title: String,
     description: String,
     granted: Boolean,
-    shape: Shape,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    shape: Shape = XyzShapes.Card,
 ) {
     Surface(
         onClick = onClick,
         enabled = !granted,
         shape = shape,
-        color = if (granted) OnboardingColors.Teal else OnboardingColors.Card,
-        contentColor = OnboardingColors.Content,
+        color =
+            if (granted) {
+                MaterialTheme.colorScheme.tertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
+        contentColor =
+            if (granted) {
+                MaterialTheme.colorScheme.onTertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        border = if (granted) null else cardBorder(),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -435,15 +277,28 @@ fun OnboardingPermissionCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            OnboardingWavyBlob(
+            Surface(
                 modifier = Modifier.size(48.dp),
-                color = if (granted) OnboardingColors.LightBlue else OnboardingColors.Inactive,
-                lobes = 10,
+                shape = XyzShapes.cookieShape(),
+                color =
+                    if (granted) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
+                contentColor =
+                    if (granted) {
+                        MaterialTheme.colorScheme.onTertiary
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
             ) {
-                if (granted) {
-                    OnboardingCheckGlyph(modifier = Modifier.matchParentSize())
-                } else {
-                    OnboardingPlusGlyph(modifier = Modifier.matchParentSize())
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (granted) Icons.Rounded.Check else Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
             Column(
@@ -452,73 +307,87 @@ fun OnboardingPermissionCard(
             ) {
                 Text(
                     text = title,
-                    style = OnboardingType.cardTitle,
-                    color = OnboardingColors.Content,
+                    style = MaterialTheme.typography.titleMedium,
+                    color =
+                        if (granted) MaterialTheme.colorScheme.onTertiaryContainer
+                        else MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = description,
-                    style = OnboardingType.cardBody,
-                    color = OnboardingColors.Muted,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color =
+                        if (granted) {
+                            MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.82f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                 )
                 Text(
                     text = stringResource(if (granted) strings.permission_granted else strings.permission_not_granted),
-                    style = OnboardingType.status,
-                    color = if (granted) OnboardingColors.GrantedLabel else OnboardingColors.Accent,
+                    style = MaterialTheme.typography.labelLarge,
+                    color =
+                        if (granted) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
                 )
             }
         }
     }
 }
 
-/** Wavy progress line with the straight remaining track and the small end dot from the showcase. */
+/** Material 3 Expressive wavy progress bar with a live percentage badge. */
 @Composable
 fun OnboardingProgressBar(progress: Float?, modifier: Modifier = Modifier) {
     val animated by
         animateFloatAsState(
-            targetValue = (progress ?: 0.35f).coerceIn(0f, 1f),
-            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+            targetValue = (progress ?: 0f).coerceIn(0f, 1f),
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
             label = "onboardingProgress",
         )
     val description = stringResource(strings.installing)
-    Canvas(
-        modifier = modifier.height(24.dp).semantics { contentDescription = description },
-    ) {
-        val strokeWidth = 7.dp.toPx()
-        val y = size.height / 2f
-        val start = 4.dp.toPx()
-        val end = size.width - 4.dp.toPx()
-        drawLine(
-            color = OnboardingColors.Inactive,
-            start = Offset(start, y),
-            end = Offset(end, y),
-            strokeWidth = strokeWidth,
-            cap = StrokeCap.Round,
-        )
-
-        val progressEnd = start + (end - start) * animated
-        val wave = Path()
-        wave.moveTo(start, y)
-        val segment = 20.dp.toPx()
-        val controlOffset = 10.dp.toPx()
-        var x = start
-        var up = true
-        while (x < progressEnd) {
-            val next = minOf(x + segment, progressEnd)
-            val controlX = (x + next) / 2f
-            val controlY = y + if (up) -controlOffset else controlOffset
-            wave.quadraticTo(controlX, controlY, next, y)
-            x = next
-            up = !up
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (progress == null) {
+            LinearWavyProgressIndicator(
+                modifier =
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp).semantics {
+                        contentDescription = description
+                    },
+            )
+        } else {
+            LinearWavyProgressIndicator(
+                progress = { animated },
+                modifier =
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp).semantics {
+                        contentDescription = description
+                        progressBarRangeInfo = ProgressBarRangeInfo(animated, 0f..1f)
+                    },
+            )
         }
-        drawPath(
-            path = wave,
-            color = OnboardingColors.Accent,
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-        drawCircle(
-            color = OnboardingColors.Accent,
-            radius = 3.dp.toPx(),
-            center = Offset(end, y),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+            if (progress != null) {
+                Surface(
+                    shape = XyzShapes.Pill,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        text = "${(animated * 100).toInt().coerceIn(0, 100)}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
     }
 }

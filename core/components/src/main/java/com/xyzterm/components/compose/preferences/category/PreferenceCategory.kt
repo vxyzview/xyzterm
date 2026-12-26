@@ -57,22 +57,9 @@ fun PreferenceCategory(
                 .pressScale(
                     enabled = enabled,
                 ),
-        verticalPadding = 14.dp,
-        title = {
-            Text(
-                text = label,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
-        },
-        description = {
-            if (description != null) {
-                Text(text = description)
-            }
-        },
         startWidget = {
             Surface(
-                modifier = Modifier.size(46.dp),
+                modifier = Modifier.size(48.dp),
                 shape = XyzShapes.cookieShape(),
                 color =
                     if (isSelected) {
@@ -86,7 +73,7 @@ fun PreferenceCategory(
                         Icon(
                             painter = painterResource(id = iconResource),
                             contentDescription = null,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(24.dp),
                             tint =
                                 if (isSelected) {
                                     MaterialTheme.colorScheme.onPrimaryContainer
@@ -99,6 +86,18 @@ fun PreferenceCategory(
                         startWidget()
                     }
                 }
+            }
+        },
+        title = {
+            Text(
+                text = label,
+                fontWeight = FontWeight.Bold,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        description = {
+            if (description != null) {
+                Text(text = description)
             }
         },
         endWidget = { endWidget?.let { it() } },

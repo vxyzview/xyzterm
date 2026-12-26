@@ -3,22 +3,21 @@ package com.xyzterm.settings.editor
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -27,11 +26,16 @@ import androidx.compose.ui.unit.dp
 import com.xyzterm.DefaultScope
 import com.xyzterm.components.InfoBlock
 import com.xyzterm.components.ResetButton
-import com.xyzterm.components.compose.preferences.base.LocalIsExpandedScreen
-import com.xyzterm.components.compose.preferences.base.PreferenceScaffold
+import com.xyzterm.components.SettingsItem
+import com.xyzterm.components.XyzIconTile
+import com.xyzterm.components.compose.preferences.base.PreferenceGroup
+import com.xyzterm.components.compose.preferences.base.PreferenceLayout
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.file.child
 import com.xyzterm.file.isSafeFileName
 import com.xyzterm.file.sandboxDir
+import com.xyzterm.resources.drawables
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.DEFAULT_TERMINAL_FONT_PATH
@@ -111,9 +115,10 @@ fun TerminalFontScreen() {
             },
         )
 
-    PreferenceScaffold(
+    val effectivePath = fontPath.ifEmpty { DEFAULT_TERMINAL_FONT_PATH }
+
+    PreferenceLayout(
         label = stringResource(strings.manage_terminal_font),
-        isExpandedScreen = LocalIsExpandedScreen.current,
         actions = {
             // Only way back to the bundled default once a custom font is set.
             ResetButton {
@@ -124,31 +129,50 @@ fun TerminalFontScreen() {
                 fontPath = ""
             }
         },
-    ) { paddingValues ->
-        Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-            if (etcFontExists) {
-                InfoBlock(
-                    icon = { Icon(Icons.Outlined.Warning, contentDescription = null) },
-                    text = stringResource(strings.terminal_font_warning),
-                    warning = true,
+    ) {
+        if (etcFontExists) {
+            InfoBlock(
+                icon = { Icon(Icons.Outlined.Warning, contentDescription = null) },
+                text = stringResource(strings.terminal_font_warning),
+                warning = true,
+            )
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            shape = XyzShapes.Card,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = cardBorder(),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(strings.font_preview),
+                    fontFamily = previewTypeface?.let { FontFamily(it) },
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = effectivePath,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
 
-            Text(
-                text = stringResource(strings.font_preview),
-                fontFamily = previewTypeface?.let { FontFamily(it) },
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(16.dp),
-            )
-
-            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { filePickerLauncher.launch("font/*") }) { Text(stringResource(strings.open)) }
-            }
-
-            Text(
-                text = fontPath.ifEmpty { DEFAULT_TERMINAL_FONT_PATH },
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 16.dp),
+        PreferenceGroup(heading = stringResource(strings.manage_terminal_font)) {
+            SettingsItem(
+                label = stringResource(strings.choose_font),
+                description = stringResource(strings.manage_terminal_font_desc),
+                showSwitch = false,
+                default = false,
+                startWidget = {
+                    XyzIconTile(iconRes = drawables.palette, contentDescription = null)
+                },
+                sideEffect = { filePickerLauncher.launch("font/*") },
             )
         }
     }

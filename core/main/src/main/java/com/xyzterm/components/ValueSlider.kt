@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.preferences.base.LocalInPreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.components.compose.utils.cardBorder
@@ -130,12 +131,8 @@ private fun ValueSliderImpl(
         }
     }
 
-    Surface(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        shape = XyzShapes.Card,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = cardBorder(),
-    ) {
+    val inGroup = LocalInPreferenceGroup.current
+    val content: @Composable () -> Unit = {
         Column {
             PreferenceTemplate(
                 title = { Text(fontWeight = FontWeight.Bold, text = label) },
@@ -151,39 +148,51 @@ private fun ValueSliderImpl(
                 enabled = enabled,
                 applyPaddings = false,
                 carded = false,
-                modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
-            ) {
-                Surface(
-                    modifier = Modifier.padding(start = 12.dp),
-                    shape = XyzShapes.Pill,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ) {
-                    Text(
-                        sliderPosition.toString(),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
+                contentModifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp),
+                endWidget = {
+                    Surface(
+                        modifier = Modifier.padding(start = 12.dp, end = 20.dp),
+                        shape = XyzShapes.Pill,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Text(
+                            text = sliderPosition.toString(),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                },
+            )
+            Slider(
+                state = sliderState,
+                onValueChange = {
+                    sliderState.value = it
+                    sliderPosition = valueMapper(it)
 
-            PreferenceTemplate(title = {}, carded = false) {
-                Slider(
-                    state = sliderState,
-                    onValueChange = {
-                        sliderState.value = it
-                        sliderPosition = valueMapper(it)
+                    job?.cancel()
+                    job = scope.launch {
+                        delay(debounce.milliseconds)
+                        onValueChanged(sliderPosition)
+                    }
+                },
+                enabled = enabled,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+            )
+        }
+    }
 
-                        job?.cancel()
-                        job = scope.launch {
-                            delay(debounce.milliseconds)
-                            onValueChanged(sliderPosition)
-                        }
-                    },
-                    enabled = enabled,
-                )
-            }
+    if (inGroup) {
+        content()
+    } else {
+        Surface(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            shape = XyzShapes.Card,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = cardBorder(),
+        ) {
+            content()
         }
     }
 }

@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +58,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xyzterm.activities.terminal.Terminal
+import com.xyzterm.components.EmptyState
+import com.xyzterm.components.Keycap
+import com.xyzterm.components.OnboardingPromptGlyph
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.components.compose.utils.pressScale
@@ -72,7 +76,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun sessionAccent(name: String): Color {
     val scheme = MaterialTheme.colorScheme
-    val palette = listOf(scheme.primary, scheme.tertiary, scheme.secondary, scheme.error)
+    val palette = listOf(scheme.primary, scheme.tertiary, scheme.secondary)
     val index = ((name.hashCode() % palette.size) + palette.size) % palette.size
     return palette[index]
 }
@@ -108,7 +112,14 @@ internal fun SessionTabStrip(
                 onClick = {
                     if (!selected) scope.launch { terminalActivity.changeSession(sessionId) }
                 },
-                label = { Text(sessionId, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = {
+                    Text(
+                        text = sessionId,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 leadingIcon = {
                     Box(modifier = Modifier.size(8.dp).background(sessionAccent(sessionId), CircleShape))
                 },
@@ -119,6 +130,7 @@ internal fun SessionTabStrip(
                         labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ),
             )
         }
@@ -146,7 +158,7 @@ internal fun CommandPaletteSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = XyzShapes.Sheet,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         CommandPaletteContent(actions)
     }
@@ -164,28 +176,36 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
         }
     Column(
         modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 10.dp),
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(
-                modifier =
-                    Modifier.size(width = 5.dp, height = 24.dp)
-                        .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = XyzShapes.cookieShape(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    OnboardingPromptGlyph(
+                        modifier = Modifier.size(26.dp),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
             Text(
                 text = stringResource(strings.actions),
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
             )
         }
         TextField(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("command-palette-search"),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("command-palette-search"),
             placeholder = { Text(stringResource(strings.search_actions)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
@@ -206,50 +226,54 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
                 ),
         )
         if (filtered.isEmpty()) {
-            Text(
+            EmptyState(
+                painter = rememberVectorPainter(Icons.Default.Search),
                 text = stringResource(strings.no_actions_found),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                actionLabel = stringResource(strings.clear_search),
+                onAction = { query = "" },
             )
-        }
-        filtered.forEach { action ->
-            Surface(
-                onClick = action.onClick,
-                shape = XyzShapes.CardSmall,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).pressScale(),
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                filtered.forEach { action ->
                     Surface(
-                        shape = XyzShapes.cookieShape(),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.size(42.dp),
+                        onClick = action.onClick,
+                        shape = XyzShapes.CardSmall,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = cardBorder(),
+                        modifier = Modifier.fillMaxWidth().pressScale(),
                     ) {
-                        XyzIcon(
-                            icon = action.icon,
-                            contentDescription = null,
-                            modifier = Modifier.padding(10.dp),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Text(
-                        text = action.label,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (!action.shortcut.isNullOrBlank()) {
-                        Text(
-                            text = action.shortcut,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = XyzShapes.cookieShape(),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                XyzIcon(
+                                    icon = action.icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(11.dp),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Text(
+                                text = action.label,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!action.shortcut.isNullOrBlank()) {
+                                Keycap(text = action.shortcut, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -315,10 +339,9 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
         shape = XyzShapes.Field,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = cardBorder(),
-        tonalElevation = 2.dp,
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 2.dp).heightIn(min = 56.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp).heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextField(
@@ -338,11 +361,17 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
                 keyboardActions = KeyboardActions(onSearch = { jump(1) }),
             )
             if (matches.isNotEmpty()) {
-                Text(
-                    text = "${index + 1}/${matches.size}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Surface(
+                    shape = XyzShapes.Pill,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        text = "${index + 1}/${matches.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
             }
             IconButton(onClick = { jump(-1) }, enabled = matches.isNotEmpty()) {
                 Icon(Icons.Default.KeyboardArrowUp, stringResource(strings.previous))

@@ -1,10 +1,15 @@
 package com.xyzterm.components
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -12,14 +17,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.cardBorder
+import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 
@@ -35,6 +42,7 @@ fun <T> PreferenceList(
     enabled: Boolean = true,
 ) {
     var showDialog by remember { mutableStateOf(false) }
+    val selectedLabel = items.firstOrNull { it.first == selectedItem }?.second
 
     SettingsItem(
         modifier = modifier,
@@ -44,6 +52,22 @@ fun <T> PreferenceList(
         default = false,
         sideEffect = { showDialog = true },
         isEnabled = enabled,
+        endWidget = {
+            selectedLabel?.let {
+                Surface(
+                    shape = XyzShapes.Pill,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        maxLines = 1,
+                    )
+                }
+            }
+        },
     )
 
     if (showDialog) {
@@ -51,28 +75,60 @@ fun <T> PreferenceList(
 
         AlertDialog(
             onDismissRequest = { showDialog = false },
-            title = { Text(text = label) },
+            shape = XyzShapes.Dialog,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+            },
             text = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items.forEach { (item, string) ->
-                        PreferenceTemplate(
+                        val isSelected = tempSelectedItem == item
+                        Surface(
+                            onClick = { tempSelectedItem = item },
                             modifier =
-                                Modifier.clip(MaterialTheme.shapes.large)
-                                    .clickable { tempSelectedItem = item }
+                                Modifier.fillMaxWidth()
                                     .semantics {
                                         role = Role.RadioButton
-                                        selected = tempSelectedItem == item
-                                    },
-                            title = { Text(text = string) },
-                            startWidget = { RadioButton(selected = tempSelectedItem == item, onClick = null) },
-                            verticalPadding = 12.dp,
-                            carded = false,
-                        )
+                                        selected = isSelected
+                                    }
+                                    .pressScale(),
+                            shape = XyzShapes.CardSmall,
+                            color =
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                },
+                            contentColor =
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            border = if (isSelected) null else cardBorder(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                RadioButton(selected = isSelected, onClick = null)
+                                Text(
+                                    text = string,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
                     }
                 }
             },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         showDialog = false
                         onItemSelected(tempSelectedItem)

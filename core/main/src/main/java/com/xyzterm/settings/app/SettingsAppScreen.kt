@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -24,6 +24,7 @@ import com.xyzterm.activities.settings.SettingsRoutes
 import com.xyzterm.components.BasicToggle
 import com.xyzterm.components.NextScreenCard
 import com.xyzterm.components.SettingsItem
+import com.xyzterm.components.XyzIconTile
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.feature.FeatureRegistry
@@ -43,9 +44,10 @@ fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) 
                 default = false,
                 endWidget = {
                     Icon(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(start = 8.dp),
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
                 sideEffect = { navController.navigate(SettingsRoutes.LanguageScreen.route) },
@@ -105,9 +107,10 @@ fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) 
                     default = false,
                     endWidget = {
                         Icon(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(start = 8.dp),
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     },
                     sideEffect = {
@@ -132,10 +135,11 @@ fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) 
                         }
                     },
                     startWidget = {
-                        Icon(
-                            painter = painterResource(toggle.iconRes),
+                        XyzIconTile(
+                            iconRes = toggle.iconRes,
                             contentDescription = stringResource(toggle.nameRes),
-                            modifier = Modifier.padding(start = 16.dp),
+                            size = 40.dp,
+                            iconSize = 20.dp,
                         )
                     },
                 )

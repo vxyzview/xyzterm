@@ -1,6 +1,9 @@
 package com.xyzterm.settings.app
 
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -11,6 +14,7 @@ import com.xyzterm.DocumentProvider
 import com.xyzterm.TerminalBackgroundWork
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.components.SettingsItem
+import com.xyzterm.components.XyzIconTile
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.feature.FeatureRegistry
@@ -40,6 +44,9 @@ fun AppBackupScreen(activity: SettingsActivity) {
                 description = stringResource(id = strings.settings_backup_desc),
                 showSwitch = false,
                 default = false,
+                startWidget = {
+                    XyzIconTile(icon = Icons.Default.Share, contentDescription = null)
+                },
                 sideEffect = {
                     activity.fileManager.createNewFile(
                         "application/json",
@@ -71,6 +78,9 @@ fun AppBackupScreen(activity: SettingsActivity) {
                 description = stringResource(id = strings.settings_restore_desc),
                 showSwitch = false,
                 default = false,
+                startWidget = {
+                    XyzIconTile(icon = Icons.Default.Refresh, contentDescription = null)
+                },
                 sideEffect = {
                     activity.fileManager.requestOpenFile("application/json") { uri ->
                         if (uri == null) return@requestOpenFile

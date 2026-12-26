@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,6 +40,8 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -232,9 +235,10 @@ private fun InputPanel(content: @Composable ColumnScope.() -> Unit) {
         // Expressive top corners: the panel reads as a tray docked to the bottom edge.
         shape = XyzShapes.Sheet,
         color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = cardBorder(),
     ) {
-        Column(content = content)
+        Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), content = content)
     }
 }
 
@@ -267,10 +271,15 @@ private fun DrawerActionRow(
         border = cardBorder(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(modifier = Modifier.size(44.dp), shape = XyzShapes.cookieShape(), color = tileColor) {
+            Surface(
+                modifier = Modifier.size(44.dp),
+                shape = XyzShapes.cookieShape(),
+                color = tileColor,
+                contentColor = onTileColor,
+            ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
@@ -280,10 +289,10 @@ private fun DrawerActionRow(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 color = labelColor,
                 modifier = Modifier.weight(1f),
             )
@@ -320,11 +329,12 @@ private fun TerminalTopBar(
             Surface(
                 shape = XyzShapes.Pill,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(start = 14.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     // Solid while live, flashes amber for 2s when the shell
                     // rings the bell (e.g. a background job finished).
@@ -349,7 +359,7 @@ private fun TerminalTopBar(
                         )
                     Box(
                         modifier =
-                            Modifier.size(8.dp).background(dotColor, CircleShape).semantics {
+                            Modifier.size(10.dp).background(dotColor, CircleShape).semantics {
                                 contentDescription = sessionStateLabel
                             },
                     )
@@ -360,14 +370,14 @@ private fun TerminalTopBar(
         navigationIcon = {
             FilledTonalIconButton(
                 onClick = { scope.launch { drawerState.open() } },
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(48.dp),
             ) {
-                Icon(Icons.Default.Menu, stringResource(strings.drawer), modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.Menu, stringResource(strings.drawer), modifier = Modifier.size(24.dp))
             }
         },
         actions = {
-            FilledTonalIconButton(onClick = onOpenPalette, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.MoreVert, stringResource(strings.more_options), modifier = Modifier.size(20.dp))
+            FilledTonalIconButton(onClick = onOpenPalette, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.MoreVert, stringResource(strings.more_options), modifier = Modifier.size(24.dp))
             }
         },
     )
@@ -380,11 +390,11 @@ private fun SessionTitle(terminalActivity: Terminal) {
     val session = binder?.getSession(name)
     val liveTitle = session?.let { TerminalLiveState.titles[it] }
     val cwd = session?.let { TerminalLiveState.cwds[it] }
-    Column {
+    Column(modifier = Modifier.widthIn(max = 200.dp)) {
         Text(
             text = liveTitle?.takeIf { it.isNotBlank() } ?: name,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -392,6 +402,7 @@ private fun SessionTitle(terminalActivity: Terminal) {
             Text(
                 text = cwd,
                 style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -663,7 +674,18 @@ fun SessionDrawerRow(
             label = "sessionRowColor",
         )
 
-    // State stays legible through the dot and label; no bar beside the name.
+    val statusColor =
+        when {
+            isFailed -> MaterialTheme.colorScheme.error
+            isStarting -> MaterialTheme.colorScheme.tertiary
+            isLive -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.outline
+        }
+    val avatarColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
+    val onAvatarColor =
+        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+
+    // State stays legible through the avatar ring and label; no bar beside the name.
     Surface(
         onClick = {
             if (!isStarting) {
@@ -676,14 +698,40 @@ fun SessionDrawerRow(
         border = if (selected) null else cardBorder(),
         modifier = modifier.fillMaxWidth().pressScale(enabled = !isStarting),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(modifier = Modifier.width(16.dp))
-            Box(modifier = Modifier.size(8.dp).background(sessionAccent(name), CircleShape))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.size(44.dp)) {
+                Surface(
+                    modifier = Modifier.matchParentSize(),
+                    shape = XyzShapes.cookieShape(),
+                    color = avatarColor,
+                    contentColor = onAvatarColor,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = name.take(1).uppercase().ifBlank { ">" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Box(
+                    modifier =
+                        Modifier.align(Alignment.BottomEnd)
+                            .size(14.dp)
+                            .background(rowColor, CircleShape)
+                            .padding(3.dp)
+                            .background(statusColor, CircleShape),
+                )
+            }
             Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f).padding(vertical = 10.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(vertical = 2.dp)) {
                 Text(
                     text = name,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = foreground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -699,11 +747,11 @@ fun SessionDrawerRow(
                                 else -> strings.session_dormant
                             },
                         ),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     color =
                         when {
-                            isFailed -> MaterialTheme.colorScheme.error
-                            selected -> foreground.copy(alpha = 0.75f)
+                            isFailed && !selected -> MaterialTheme.colorScheme.error
+                            selected -> foreground.copy(alpha = 0.8f)
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                 )
@@ -713,10 +761,10 @@ fun SessionDrawerRow(
                         text = detail,
                         style = MaterialTheme.typography.labelSmall,
                         color =
-                            if (isFailed) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                            when {
+                                isFailed && !selected -> MaterialTheme.colorScheme.error
+                                selected -> foreground.copy(alpha = 0.72f)
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -731,7 +779,7 @@ fun SessionDrawerRow(
                     imageVector = Icons.Outlined.Edit,
                     contentDescription = stringResource(strings.rename),
                     tint = if (selected) foreground else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -800,8 +848,10 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
         }
     }
 
+    val sessions = service?.sessionList.orEmpty()
+
     Column(modifier = Modifier.fillMaxSize()) {
-        BrandHeader()
+        BrandHeader(modifier = Modifier.padding(top = 8.dp))
 
         // ── Settings entry ─────────────────────────────────────────────
         DrawerActionRow(
@@ -814,35 +864,42 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
 
         // ── Sessions ───────────────────────────────────────────────────
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier =
-                        Modifier.size(width = 4.dp, height = 18.dp)
-                            .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill),
-                )
-                Spacer(modifier = Modifier.width(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = stringResource(strings.sessions),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
                 )
+                if (service != null && sessions.isNotEmpty()) {
+                    Surface(
+                        shape = XyzShapes.Pill,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Text(
+                            text = sessions.size.toString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        )
+                    }
+                }
             }
 
             FilledTonalButton(
                 onClick = { newSession(terminalActivity, scope) },
-                contentPadding = PaddingValues(horizontal = 12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
-                    contentDescription = stringResource(strings.add_session),
-                    modifier = Modifier.size(16.dp),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(text = stringResource(strings.add_session), style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -852,7 +909,6 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                 LoadingIndicator()
             }
         } else {
-            val sessions = service.sessionList.orEmpty()
             if (sessions.isEmpty()) {
                 Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     EmptyState(
@@ -904,15 +960,16 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
         val activeSession = service?.currentSession?.value
         val hasDormantSessions = service?.hasDormantSessions() == true
 
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (hasDormantSessions) {
                 DrawerActionRow(
                     icon = Icons.Default.Close,
                     label = stringResource(strings.close_saved_sessions),
                     onClick = { showCloseDormantConfirm = true },
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
             }
 
             DrawerActionRow(
@@ -929,8 +986,6 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                 labelColor = MaterialTheme.colorScheme.error,
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
-
             DrawerActionRow(
                 icon = Icons.AutoMirrored.Filled.ExitToApp,
                 label = stringResource(strings.logout),
@@ -943,8 +998,6 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                     }
                 },
             )
-
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 
@@ -954,20 +1007,24 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                 showDeleteConfirm = false
                 sessionToDelete = null
             },
+            shape = XyzShapes.Dialog,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(text = stringResource(strings.delete_session)) },
             text = { Text(text = stringResource(strings.delete_session_confirm)) },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         showDeleteConfirm = false
                         sessionToDelete?.let { deleteSession(it) }
                         sessionToDelete = null
                     },
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
                 ) {
-                    Text(
-                        text = stringResource(strings.delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    Text(text = stringResource(strings.delete))
                 }
             },
             dismissButton = {
@@ -986,9 +1043,11 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
     if (showExitConfirm) {
         AlertDialog(
             onDismissRequest = { showExitConfirm = false },
+            shape = XyzShapes.Dialog,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(text = stringResource(strings.confirm_exit)) },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         showExitConfirm = false
                         service?.actionExit()
@@ -1006,10 +1065,12 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
     if (showCloseDormantConfirm) {
         AlertDialog(
             onDismissRequest = { showCloseDormantConfirm = false },
+            shape = XyzShapes.Dialog,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(text = stringResource(strings.close_saved_sessions)) },
             text = { Text(text = stringResource(strings.close_saved_sessions_confirm)) },
             confirmButton = {
-                TextButton(
+                Button(
                     onClick = {
                         showCloseDormantConfirm = false
                         service?.closeDormantSessions()

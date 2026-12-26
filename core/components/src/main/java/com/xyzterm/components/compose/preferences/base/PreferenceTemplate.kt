@@ -17,11 +17,9 @@ package com.xyzterm.components.compose.preferences.base
  */
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.LocalContentColor
@@ -40,7 +38,12 @@ import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.components.compose.utils.addIf
 import com.xyzterm.components.compose.utils.cardBorder
 
-/** A template used to create most preference-related components in the Preference UI. */
+/**
+ * A template used to create most preference-related components in the Preference UI.
+ *
+ * Inside a [PreferenceGroup] the row is transparent and fills the group card; on its own it becomes a 28dp tonal card
+ * with the app's standard 16dp side inset.
+ */
 @Composable
 fun PreferenceTemplate(
     title: @Composable () -> Unit,
@@ -48,7 +51,7 @@ fun PreferenceTemplate(
     contentModifier: Modifier = Modifier,
     enabled: Boolean = true,
     applyPaddings: Boolean = true,
-    horizontalPadding: Dp = 18.dp,
+    horizontalPadding: Dp = 20.dp,
     verticalPadding: Dp = 16.dp,
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     carded: Boolean = true,
@@ -56,12 +59,12 @@ fun PreferenceTemplate(
     startWidget: (@Composable () -> Unit)? = null,
     endWidget: (@Composable () -> Unit)? = null,
 ) {
+    val inGroup = LocalInPreferenceGroup.current
     val row: @Composable () -> Unit = {
         Row(
             verticalAlignment = verticalAlignment,
             modifier =
                 modifier
-                    .height(IntrinsicSize.Min)
                     .semantics(mergeDescendants = true) {}
                     .fillMaxWidth()
                     .addIf(applyPaddings) { padding(horizontal = horizontalPadding, vertical = verticalPadding) },
@@ -69,7 +72,7 @@ fun PreferenceTemplate(
             startWidget?.let {
                 startWidget()
                 if (applyPaddings) {
-                    Spacer(modifier = Modifier.requiredWidth(14.dp))
+                    Spacer(modifier = Modifier.requiredWidth(16.dp))
                 }
             }
             Row(
@@ -79,7 +82,7 @@ fun PreferenceTemplate(
                 Column(Modifier.weight(1f)) {
                     CompositionLocalProvider(
                         LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-                        LocalTextStyle provides MaterialTheme.typography.titleSmall,
+                        LocalTextStyle provides MaterialTheme.typography.titleMedium,
                     ) {
                         title()
                     }
@@ -93,14 +96,14 @@ fun PreferenceTemplate(
             }
             endWidget?.let {
                 if (applyPaddings) {
-                    Spacer(modifier = Modifier.requiredWidth(14.dp))
+                    Spacer(modifier = Modifier.requiredWidth(12.dp))
                 }
                 endWidget()
             }
         }
     }
 
-    if (carded) {
+    if (carded && !inGroup) {
         Surface(
             modifier = Modifier.padding(horizontal = 16.dp),
             shape = XyzShapes.Card,
@@ -110,6 +113,6 @@ fun PreferenceTemplate(
             row()
         }
     } else {
-        Column { row() }
+        row()
     }
 }

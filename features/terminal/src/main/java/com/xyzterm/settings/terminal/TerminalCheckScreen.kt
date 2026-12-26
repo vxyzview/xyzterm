@@ -32,10 +32,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.icons.LucideCircleQuestionMark
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
@@ -152,8 +155,14 @@ fun TerminalCheckScreen() {
 fun TerminalCheckRow(check: Check, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     PreferenceGroup(modifier = modifier) {
         PreferenceTemplate(
-            modifier = Modifier.clickable(onClick = onToggle),
-            title = { Text(text = check.label, style = MaterialTheme.typography.bodyLarge) },
+            modifier = Modifier.clickable(onClick = onToggle).pressScale(),
+            title = {
+                Text(
+                    text = check.label,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
             startWidget = { StatusIcon(status = check.status) },
             endWidget = {
                 val rotation by
@@ -173,12 +182,11 @@ fun TerminalCheckRow(check: Check, onToggle: () -> Unit, modifier: Modifier = Mo
         if (check.isExpanded) {
             Box(
                 modifier =
-                    Modifier.padding(horizontal = 16.dp)
-                        .padding(bottom = 12.dp)
+                    Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
                         .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .padding(12.dp),
+                        .clip(XyzShapes.CardSmall)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(14.dp),
             ) {
                 Column {
                     if (check.logs.isEmpty()) {

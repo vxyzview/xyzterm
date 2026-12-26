@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,17 +45,14 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.xyzterm.activities.settings.DisclaimerScreen
 import com.xyzterm.activities.terminal.Terminal
-import com.xyzterm.components.OnboardingCheckGlyph
 import com.xyzterm.components.OnboardingChip
-import com.xyzterm.components.OnboardingColors
+import com.xyzterm.components.OnboardingHeroMark
 import com.xyzterm.components.OnboardingPermissionCard
 import com.xyzterm.components.OnboardingPrimaryButton
 import com.xyzterm.components.OnboardingProgressBar
 import com.xyzterm.components.OnboardingProgressDots
 import com.xyzterm.components.OnboardingPromptGlyph
 import com.xyzterm.components.OnboardingScaffold
-import com.xyzterm.components.OnboardingType
-import com.xyzterm.components.OnboardingWavyBlob
 import com.xyzterm.file.FilePermission
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
@@ -170,51 +169,34 @@ fun OnboardingPermissionsScreen(
     onNotificationsClick: () -> Unit,
     onContinue: () -> Unit,
 ) {
-    val firstCardShape =
-        RoundedCornerShape(
-            topStart = 28.dp,
-            topEnd = 28.dp,
-            bottomEnd = 6.dp,
-            bottomStart = 6.dp,
-        )
-    val secondCardShape =
-        RoundedCornerShape(
-            topStart = 6.dp,
-            topEnd = 6.dp,
-            bottomEnd = 28.dp,
-            bottomStart = 28.dp,
-        )
-
     OnboardingScaffold {
         OnboardingProgressDots(step = 2)
 
         Text(
             text = stringResource(strings.permission_heading),
-            style = OnboardingType.pageTitle,
-            color = OnboardingColors.Content,
+            style = MaterialTheme.typography.headlineLargeEmphasized,
+            color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
             text = stringResource(strings.permission_desc),
-            style = OnboardingType.intro,
-            color = OnboardingColors.Muted,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             OnboardingPermissionCard(
                 title = stringResource(strings.permission_storage),
                 description = stringResource(strings.permission_storage_desc),
                 granted = storageGranted,
-                shape = firstCardShape,
                 onClick = onStorageClick,
             )
             OnboardingPermissionCard(
                 title = stringResource(strings.permission_notifications),
                 description = stringResource(strings.permission_notifications_desc),
                 granted = notificationsGranted,
-                shape = secondCardShape,
                 onClick = onNotificationsClick,
             )
         }
@@ -235,36 +217,32 @@ fun InstallCopyingScreen(progress: Float?) {
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
         ) {
-            OnboardingWavyBlob(
-                modifier = Modifier.size(208.dp),
-                color = OnboardingColors.Inactive,
-                lobes = 9,
-            ) {
-                OnboardingPromptGlyph(modifier = Modifier.matchParentSize())
+            OnboardingHeroMark(modifier = Modifier.size(208.dp)) {
+                OnboardingPromptGlyph(
+                    modifier = Modifier.size(120.dp),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
             }
-            Text(
-                text = stringResource(strings.install_heading),
-                style = OnboardingType.installTitle,
-                color = OnboardingColors.Content,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(strings.install_desc),
-                style = OnboardingType.intro,
-                color = OnboardingColors.Muted,
-                textAlign = TextAlign.Center,
-            )
-            OnboardingProgressBar(
-                progress = progress,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 25.dp),
-            )
-            Text(
-                text = stringResource(strings.installing),
-                style = OnboardingType.progressLabel,
-                color = OnboardingColors.LightBlue,
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(strings.install_heading),
+                    style = MaterialTheme.typography.headlineMediumEmphasized,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(strings.install_desc),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            OnboardingProgressBar(progress = progress, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -276,34 +254,49 @@ fun InstallSuccessScreen(onOpenTerminal: () -> Unit) {
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
         ) {
-            OnboardingWavyBlob(
-                modifier = Modifier.size(232.dp),
-                color = OnboardingColors.LightBlue,
-                lobes = 10,
-            ) {
-                OnboardingCheckGlyph(modifier = Modifier.matchParentSize())
+            OnboardingHeroMark(modifier = Modifier.size(232.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(104.dp),
+                )
             }
-            Text(
-                text = stringResource(strings.install_success_title),
-                style = OnboardingType.successTitle,
-                color = OnboardingColors.Content,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(strings.install_success_desc),
-                style = OnboardingType.intro,
-                color = OnboardingColors.Muted,
-                textAlign = TextAlign.Center,
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(strings.install_success_title),
+                    style = MaterialTheme.typography.displaySmallEmphasized,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(strings.install_success_desc),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OnboardingChip(text = stringResource(strings.install_success_no_root))
-                OnboardingChip(text = stringResource(strings.install_success_no_telemetry))
-                OnboardingChip(text = stringResource(strings.install_success_arm64))
+                OnboardingChip(
+                    text = stringResource(strings.install_success_no_root),
+                    icon = Icons.Rounded.Check,
+                )
+                OnboardingChip(
+                    text = stringResource(strings.install_success_no_telemetry),
+                    icon = Icons.Rounded.Check,
+                )
+                OnboardingChip(
+                    text = stringResource(strings.install_success_arm64),
+                    icon = Icons.Rounded.Check,
+                )
             }
         }
         OnboardingPrimaryButton(

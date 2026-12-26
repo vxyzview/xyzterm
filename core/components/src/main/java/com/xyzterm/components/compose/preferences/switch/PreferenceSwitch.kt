@@ -1,15 +1,11 @@
 package com.xyzterm.components.compose.preferences.switch
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -69,7 +65,9 @@ fun PreferenceSwitch(
                         }
                     },
                 ),
-        contentModifier = Modifier.fillMaxHeight().padding(vertical = 16.dp).padding(start = 16.dp),
+        contentModifier = Modifier.fillMaxHeight(),
+        horizontalPadding = 20.dp,
+        verticalPadding = 14.dp,
         title = { Text(fontWeight = FontWeight.Bold, text = label) },
         description = {
             description?.let {
@@ -84,17 +82,8 @@ fun PreferenceSwitch(
         endWidget = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 endWidget?.invoke()
-                if (onClick != null) {
-                    Spacer(
-                        modifier =
-                            Modifier.height(32.dp)
-                                .width(1.dp)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.outlineVariant),
-                    )
-                }
                 Switch(
-                    modifier = Modifier.padding(all = 16.dp).height(24.dp),
+                    modifier = Modifier.padding(start = 8.dp),
                     checked = checked,
                     onCheckedChange = onCheckedChange,
                     enabled = enabled,
@@ -110,6 +99,5 @@ fun PreferenceSwitch(
             }
         },
         enabled = enabled,
-        applyPaddings = false,
     )
 }

@@ -58,14 +58,18 @@ class LoadingPopup(private val activity: AppCompatActivity?, hideAfterMillis: Lo
         if (DialogHost.loadings.none { it.id == id }) {
             DialogHost.pushLoading(
                 DialogRequest(id = id, createdAt = System.currentTimeMillis(), cancelable = false) {
-                    Surface(shape = XyzShapes.Dialog, tonalElevation = 1.dp) {
+                    Surface(
+                        shape = XyzShapes.Dialog,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ) {
                         Row(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            LoadingIndicator(modifier = Modifier.size(48.dp).padding(8.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = message.value, style = MaterialTheme.typography.bodyMedium)
+                            LoadingIndicator(modifier = Modifier.size(48.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(text = message.value, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 },

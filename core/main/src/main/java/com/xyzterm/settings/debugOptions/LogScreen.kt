@@ -6,11 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +30,8 @@ import androidx.core.net.toUri
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.components.compose.preferences.base.LocalIsExpandedScreen
 import com.xyzterm.components.compose.preferences.base.PreferenceScaffold
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.crashhandler.CrashHandler.logErrorOrExit
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
@@ -87,25 +89,38 @@ fun LogScreen(
             }
         },
     ) { paddingValues ->
-        Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-            Surface {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
-                        toolbarButtons()
-                    }
-
-                    HorizontalDivider()
-                }
+        Column(
+            modifier = Modifier.fillMaxSize().padding(paddingValues).padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = XyzShapes.Card,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = cardBorder(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    content = toolbarButtons,
+                )
             }
 
-            SelectionContainer {
-                Text(
-                    text = logs,
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+            Surface(
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp),
+                shape = XyzShapes.Card,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = cardBorder(),
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = logs,
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
     }

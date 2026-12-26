@@ -1,26 +1,24 @@
 package com.xyzterm.settings.keybinds
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -33,11 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,17 +46,17 @@ import com.xyzterm.commands.CommandProvider
 import com.xyzterm.commands.KeyCombination
 import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.components.InfoBlock
+import com.xyzterm.components.Keycap
 import com.xyzterm.components.ResetButton
-import com.xyzterm.components.compose.preferences.base.PreferenceLayoutLazyColumn
+import com.xyzterm.components.XyzIconTile
+import com.xyzterm.components.compose.preferences.base.PreferenceGroup
+import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
-import com.xyzterm.icons.Error
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.icons.XyzIcon
-import com.xyzterm.icons.XyzIcons
-import com.xyzterm.resources.drawables
 import com.xyzterm.resources.strings
-import com.xyzterm.theme.Typography
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KeybindingsScreen() {
     var editCommandKeybinds by remember { mutableStateOf<Command?>(null) }
@@ -67,7 +67,7 @@ fun KeybindingsScreen() {
     // (this screen re-recomposes on key/theme changes). Sort once.
     val filteredCommands = remember(commands) { commands.sortedBy { it.getLabel() } }
 
-    PreferenceLayoutLazyColumn(
+    PreferenceLayout(
         label = stringResource(id = strings.keybindings),
         backArrowVisible = true,
         actions = {
@@ -77,12 +77,14 @@ fun KeybindingsScreen() {
             }
         },
     ) {
-        item { InfoBlock(text = stringResource(id = strings.keybinds_info)) }
+        InfoBlock(text = stringResource(id = strings.keybinds_info))
 
-        items(filteredCommands, key = { it.id }) { command ->
-            val keyCombination by
-                remember(refreshTrigger) { derivedStateOf { KeybindingsManager.getKeyCombinationForCommand(command) } }
-            Box(modifier = Modifier.animateItem()) {
+        PreferenceGroup(heading = stringResource(id = strings.keybindings)) {
+            filteredCommands.forEach { command ->
+                val keyCombination by
+                    remember(refreshTrigger) {
+                        derivedStateOf { KeybindingsManager.getKeyCombinationForCommand(command) }
+                    }
                 KeybindItem(
                     command = command,
                     keyCombination = keyCombination,
@@ -91,8 +93,6 @@ fun KeybindingsScreen() {
                 }
             }
         }
-
-        item { Spacer(modifier = Modifier.height(16.dp)) }
     }
 
     editCommandKeybinds?.let { command ->
@@ -119,38 +119,44 @@ fun KeybindItem(
     promptKeybinds: (Command) -> Unit,
 ) {
     PreferenceTemplate(
-        modifier = Modifier.clickable(onClick = { promptKeybinds(command) }),
-        verticalPadding = 8.dp,
-        horizontalPadding = 24.dp,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        modifier = Modifier.clickable(role = Role.Button) { promptKeybinds(command) }.pressScale(),
+        startWidget = {
+            XyzIconTile {
                 XyzIcon(
                     icon = command.getIcon(),
-                    modifier = Modifier.padding(end = 8.dp).size(20.dp),
-                    contentDescription = command.getLabel(),
+                    modifier = Modifier.size(22.dp),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
-
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        command.prefix?.let { Text(text = "$it: ", color = MaterialTheme.colorScheme.primary) }
-                        Text(
-                            text = command.getLabel(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                    }
+            }
+        },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                command.prefix?.let {
+                    Text(
+                        text = "$it: ",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    )
                 }
+                Text(
+                    text = command.getLabel(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
             }
         },
         endWidget = {
-            Text(
-                text = keyCombination?.getDisplayName() ?: stringResource(strings.none_set),
-                fontFamily = FontFamily.Monospace,
-                style = Typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            if (keyCombination != null) {
+                Keycap(text = keyCombination.getDisplayName())
+            } else {
+                Text(
+                    text = stringResource(strings.none_set),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
     )
 }
@@ -173,13 +179,19 @@ fun EditKeybindsDialog(command: Command, onSubmit: (KeyCombination?) -> Unit, on
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = command.getLabel()) },
+        shape = XyzShapes.Dialog,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(text = command.getLabel(), style = MaterialTheme.typography.headlineSmall) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text = stringResource(strings.press_key))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(strings.press_key),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 TextField(
                     modifier =
-                        Modifier.focusRequester(focusRequester).onPreviewKeyEvent { keyEvent ->
+                        Modifier.fillMaxWidth().focusRequester(focusRequester).onPreviewKeyEvent { keyEvent ->
                             // Do not allow only modifier key as shortcut (Ctrl, Alt and Shift has to be combined)
                             if (KeyUtils.isModifierKey(keyEvent)) {
                                 return@onPreviewKeyEvent true
@@ -208,61 +220,60 @@ fun EditKeybindsDialog(command: Command, onSubmit: (KeyCombination?) -> Unit, on
                         }
                     },
                     trailingIcon = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
+                        IconButton(onClick = { keyCombination = null }) {
                             Icon(
-                                modifier = Modifier.combinedClickable(onClick = { keyCombination = null }),
-                                painter = painterResource(drawables.close),
+                                imageVector = Icons.Filled.Close,
                                 contentDescription = stringResource(strings.close),
-                                tint = MaterialTheme.colorScheme.onSurface,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (hasConflict) {
-                                Icon(
-                                    XyzIcons.Error,
-                                    stringResource(strings.error),
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            }
                         }
                     },
                     maxLines = 1,
-                    textStyle = Typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                    singleLine = true,
+                    shape = XyzShapes.Field,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    colors =
+                        TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                 )
 
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        enabled = keyCombination != null,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ModifierChip(
+                        label = stringResource(strings.ctrl),
                         checked = keyCombination?.ctrl == true,
-                        onCheckedChange = { keyCombination = keyCombination?.let { it.copy(ctrl = !it.ctrl) } },
-                    )
-                    Text(stringResource(strings.ctrl))
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Checkbox(
                         enabled = keyCombination != null,
+                    ) { checked ->
+                        keyCombination = keyCombination?.copy(ctrl = checked)
+                    }
+                    ModifierChip(
+                        label = stringResource(strings.shift),
                         checked = keyCombination?.shift == true,
-                        onCheckedChange = { keyCombination = keyCombination?.let { it.copy(shift = !it.shift) } },
-                    )
-                    Text(stringResource(strings.shift))
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Checkbox(
                         enabled = keyCombination != null,
+                    ) { checked ->
+                        keyCombination = keyCombination?.copy(shift = checked)
+                    }
+                    ModifierChip(
+                        label = stringResource(strings.alt),
                         checked = keyCombination?.alt == true,
-                        onCheckedChange = { keyCombination = keyCombination?.let { it.copy(alt = !it.alt) } },
-                    )
-                    Text(stringResource(strings.alt))
+                        enabled = keyCombination != null,
+                    ) { checked ->
+                        keyCombination = keyCombination?.copy(alt = checked)
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 enabled = !hasConflict,
                 onClick = {
                     onSubmit(keyCombination)
@@ -273,5 +284,21 @@ fun EditKeybindsDialog(command: Command, onSubmit: (KeyCombination?) -> Unit, on
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(strings.cancel)) } },
+    )
+}
+
+@Composable
+private fun ModifierChip(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    FilterChip(
+        selected = checked,
+        enabled = enabled,
+        onClick = { onCheckedChange(!checked) },
+        label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+        shape = XyzShapes.Pill,
     )
 }

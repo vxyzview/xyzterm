@@ -2,6 +2,7 @@ package com.xyzterm.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.AlertDialog
@@ -20,6 +21,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.icons.Error
 import com.xyzterm.icons.XyzIcons
@@ -80,10 +82,10 @@ fun SingleInputDialog(
             onFinish()
         },
         shape = XyzShapes.Dialog,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        title = { Text(text = title) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(text = title, style = MaterialTheme.typography.headlineSmall) },
         text = {
-            Column {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 if (isPassword) {
                     OutlinedSecureTextField(
                         state = state,

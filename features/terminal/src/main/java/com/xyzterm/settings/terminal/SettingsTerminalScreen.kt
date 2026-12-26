@@ -3,13 +3,20 @@ package com.xyzterm.settings.terminal
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.navigation.NavController
 import com.termux.terminal.TerminalEmulator
 import com.xyzterm.DefaultScope
@@ -21,15 +28,19 @@ import com.xyzterm.components.PreferenceList
 import com.xyzterm.components.RoundedValueSlider
 import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.SteppedValueSlider
+import com.xyzterm.components.XyzIconTile
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
+import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.components.compose.preferences.switch.PreferenceSwitch
+import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.file.child
 import com.xyzterm.file.deleteSafely
 import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
 import com.xyzterm.file.localLibDir
 import com.xyzterm.file.sandboxDir
+import com.xyzterm.resources.drawables
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
@@ -65,33 +76,37 @@ fun SettingsTerminalScreen(navController: NavController) {
         PreferenceGroup(heading = stringResource(strings.appearance)) {
             NextScreenCard(
                 label = stringResource(strings.appearance),
-                description = stringResource(strings.terminal_desc),
+                description = stringResource(strings.terminal_hub_appearance_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalAppearance,
+                iconRes = drawables.palette,
             )
         }
         PreferenceGroup(heading = stringResource(strings.input)) {
             NextScreenCard(
                 label = stringResource(strings.input),
-                description = stringResource(strings.terminal_desc),
+                description = stringResource(strings.terminal_hub_input_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalInput,
+                iconRes = drawables.keyboard,
             )
         }
         PreferenceGroup(heading = stringResource(strings.user_data)) {
             NextScreenCard(
                 label = stringResource(strings.user_data),
-                description = stringResource(strings.terminal_desc),
+                description = stringResource(strings.terminal_hub_data_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalData,
+                iconRes = drawables.refresh,
             )
         }
         PreferenceGroup(heading = stringResource(strings.advanced)) {
             NextScreenCard(
                 label = stringResource(strings.advanced),
-                description = stringResource(strings.terminal_desc),
+                description = stringResource(strings.terminal_hub_advanced_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalAdvanced,
+                iconRes = drawables.build,
             )
         }
     }
@@ -148,6 +163,7 @@ fun TerminalAdvancedSettings(navController: NavController) {
                 description = stringResource(strings.terminal_health_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalCheck,
+                iconRes = drawables.build,
             )
         }
     }
@@ -176,6 +192,7 @@ fun TerminalAppearanceSettings(navController: NavController) {
                 description = stringResource(strings.manage_terminal_font_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalFontScreen,
+                iconRes = drawables.palette,
             )
 
             PreferenceList(
@@ -218,6 +235,7 @@ fun TerminalDataSettings(navController: NavController) {
                 description = stringResource(strings.manage_backups_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalBackups,
+                iconRes = drawables.refresh,
             )
 
             NextScreenCard(
@@ -225,6 +243,7 @@ fun TerminalDataSettings(navController: NavController) {
                 description = stringResource(strings.custom_binds_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalBinds,
+                iconRes = drawables.terminal,
             )
 
             NextScreenCard(
@@ -232,6 +251,7 @@ fun TerminalDataSettings(navController: NavController) {
                 description = stringResource(strings.ssh_profiles_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalSshProfiles,
+                iconRes = drawables.terminal,
             )
 
             NextScreenCard(
@@ -239,52 +259,66 @@ fun TerminalDataSettings(navController: NavController) {
                 description = stringResource(strings.package_manager_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalPackages,
+                iconRes = drawables.build,
             )
 
-            SettingsItem(
-                label = stringResource(strings.uninstall),
-                default = false,
-                description = stringResource(strings.uninstall_terminal),
-                showSwitch = false,
-                sideEffect = {
-                    dialogRes(
-                        activity = activity,
-                        title = strings.attention.getString(),
-                        msg = strings.uninstall_terminal_warning.getString(),
-                        onCancel = {},
-                        okRes = strings.delete,
-                        onOk = {
-                            // Deleting the rootfs under live shells strands them on deleted files.
-                            if (SessionService.instance?.hasActiveWork() == true) {
-                                toast(strings.uninstall_sessions_active)
-                                return@dialogRes
-                            }
-                            DefaultScope.launch(Dispatchers.IO) {
-                                val loading = LoadingPopup(activity, null)
-                                withContext(Dispatchers.Main) { runCatching { loading.show() } }
-                                try {
-                                    // deleteSafely: the trees contain symlinks (guest paths,
-                                    // user links to shared storage); deleting through them
-                                    // would wipe their targets.
-                                    localBinDir().deleteSafely()
-                                    localLibDir().deleteSafely()
-                                    val root = sandboxDir()
-                                    root.deleteSafely()
-                                    tawcrootStoreDir(root).deleteSafely()
-                                    localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").delete()
-                                } catch (e: Exception) {}
-                                resetTerminalFiles()
-                                SessionService.instance?.clearSavedSessions()
-                                withContext(Dispatchers.Main + NonCancellable) {
-                                    try {
-                                        loading.hide()
-                                    } catch (e: Exception) {}
-                                    toast(strings.success)
-                                }
-                            }
-                        },
+            PreferenceTemplate(
+                modifier =
+                    Modifier.clickable(role = Role.Button) {
+                            dialogRes(
+                                activity = activity,
+                                title = strings.attention.getString(),
+                                msg = strings.uninstall_terminal_warning.getString(),
+                                onCancel = {},
+                                okRes = strings.delete,
+                                onOk = {
+                                    // Deleting the rootfs under live shells strands them on deleted files.
+                                    if (SessionService.instance?.hasActiveWork() == true) {
+                                        toast(strings.uninstall_sessions_active)
+                                        return@dialogRes
+                                    }
+                                    DefaultScope.launch(Dispatchers.IO) {
+                                        val loading = LoadingPopup(activity, null)
+                                        withContext(Dispatchers.Main) { runCatching { loading.show() } }
+                                        try {
+                                            // deleteSafely: the trees contain symlinks (guest paths,
+                                            // user links to shared storage); deleting through them
+                                            // would wipe their targets.
+                                            localBinDir().deleteSafely()
+                                            localLibDir().deleteSafely()
+                                            val root = sandboxDir()
+                                            root.deleteSafely()
+                                            tawcrootStoreDir(root).deleteSafely()
+                                            localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").delete()
+                                        } catch (e: Exception) {}
+                                        resetTerminalFiles()
+                                        SessionService.instance?.clearSavedSessions()
+                                        withContext(Dispatchers.Main + NonCancellable) {
+                                            try {
+                                                loading.hide()
+                                            } catch (e: Exception) {}
+                                            toast(strings.success)
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        .pressScale(),
+                startWidget = {
+                    XyzIconTile(
+                        icon = Icons.Outlined.Delete,
+                        contentDescription = null,
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     )
                 },
+                title = {
+                    Text(
+                        text = stringResource(strings.uninstall),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                },
+                description = { Text(stringResource(strings.uninstall_terminal)) },
             )
         }
     }
@@ -309,6 +343,7 @@ fun TerminalInputSettings(navController: NavController) {
                 description = stringResource(strings.change_extra_keys_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalExtraKeys,
+                iconRes = drawables.keyboard,
             )
 
             NextScreenCard(
@@ -316,6 +351,7 @@ fun TerminalInputSettings(navController: NavController) {
                 description = stringResource(strings.manage_snippets_desc),
                 navController = navController,
                 route = SettingsRoutes.TerminalSnippets,
+                iconRes = drawables.terminal,
             )
 
             SettingsItem(

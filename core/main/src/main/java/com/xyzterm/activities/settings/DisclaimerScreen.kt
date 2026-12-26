@@ -1,14 +1,17 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.xyzterm.activities.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -16,18 +19,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.xyzterm.components.OnboardingColors
 import com.xyzterm.components.OnboardingDeclineButton
 import com.xyzterm.components.OnboardingPrimaryButton
 import com.xyzterm.components.OnboardingProgressDots
 import com.xyzterm.components.OnboardingScaffold
-import com.xyzterm.components.OnboardingType
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 
@@ -39,86 +39,84 @@ fun DisclaimerScreen(
     val scrollState = rememberScrollState()
     // Accept becomes available only when the terms are scrolled to the end.
     val atEnd by remember { derivedStateOf { !scrollState.canScrollForward } }
-    val atTop by remember { derivedStateOf { scrollState.value == 0 } }
     val canAccept = atEnd
-
-    val firstRiskShape =
-        RoundedCornerShape(
-            topStart = if (atTop) 28.dp else 6.dp,
-            topEnd = if (atTop) 28.dp else 6.dp,
-            bottomEnd = 6.dp,
-            bottomStart = 6.dp,
-        )
-    val middleShape = RoundedCornerShape(6.dp)
-    val lastRiskShape =
-        RoundedCornerShape(
-            topStart = 6.dp,
-            topEnd = 6.dp,
-            bottomEnd = if (atEnd) 28.dp else 6.dp,
-            bottomStart = if (atEnd) 28.dp else 6.dp,
-        )
 
     OnboardingScaffold {
         OnboardingProgressDots(step = 1)
 
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = stringResource(strings.terms_title),
-                style = OnboardingType.pageTitle,
-                color = OnboardingColors.Content,
+                style = MaterialTheme.typography.headlineLargeEmphasized,
+                color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
                 text = stringResource(strings.disclaimer_read_carefully),
-                style = OnboardingType.intro,
-                color = OnboardingColors.Muted,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                shape = XyzShapes.Card,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = cardBorder(),
             ) {
-                TermsCard(
-                    title = stringResource(strings.data_loss_risk),
-                    body = stringResource(strings.data_loss_risk_content),
-                    shape = firstRiskShape,
-                )
-                TermsCard(
-                    title = stringResource(strings.terminal_risks),
-                    body = stringResource(strings.terminal_risks_content),
-                    shape = middleShape,
-                )
-                TermsCard(
-                    title = stringResource(strings.no_warranty),
-                    body = stringResource(strings.no_warranty_content),
-                    shape = middleShape,
-                )
-                TermsCard(
-                    title = stringResource(strings.not_liable),
-                    body = stringResource(strings.not_liable_content),
-                    shape = lastRiskShape,
-                )
-                TermsCard(
-                    title = stringResource(strings.consent_title),
-                    body = stringResource(strings.consent_statement),
-                    shape = RoundedCornerShape(28.dp),
-                    color = OnboardingColors.Teal,
-                )
+                Column {
+                    TermsRow(
+                        title = stringResource(strings.data_loss_risk),
+                        body = stringResource(strings.data_loss_risk_content),
+                    )
+                    TermsDivider()
+                    TermsRow(
+                        title = stringResource(strings.terminal_risks),
+                        body = stringResource(strings.terminal_risks_content),
+                    )
+                    TermsDivider()
+                    TermsRow(
+                        title = stringResource(strings.no_warranty),
+                        body = stringResource(strings.no_warranty_content),
+                    )
+                    TermsDivider()
+                    TermsRow(
+                        title = stringResource(strings.not_liable),
+                        body = stringResource(strings.not_liable_content),
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(strings.consent_title),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = stringResource(strings.consent_statement),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
             }
         }
 
         Text(
             text = stringResource(if (canAccept) strings.terms_ready else strings.terms_scroll_hint),
-            style = OnboardingType.hint,
-            color = if (canAccept) OnboardingColors.LightBlue else OnboardingColors.Muted,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (canAccept) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OnboardingDeclineButton(
@@ -128,7 +126,6 @@ fun DisclaimerScreen(
             OnboardingPrimaryButton(
                 text = stringResource(strings.i_accept),
                 enabled = canAccept,
-                shape = RoundedCornerShape(if (canAccept) 32.dp else 18.dp),
                 modifier = Modifier.weight(1f),
                 onClick = {
                     Settings.shown_disclaimer = true
@@ -140,25 +137,29 @@ fun DisclaimerScreen(
 }
 
 @Composable
-private fun TermsCard(
-    title: String,
-    body: String,
-    shape: Shape,
-    color: Color = OnboardingColors.Card,
-) {
+private fun TermsDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    )
+}
+
+@Composable
+private fun TermsRow(title: String, body: String) {
     Column(
-        modifier = Modifier.fillMaxWidth().clip(shape).background(color).padding(horizontal = 20.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = title,
-            style = OnboardingType.cardTitle,
-            color = OnboardingColors.Content,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = body,
-            style = OnboardingType.cardBody,
-            color = OnboardingColors.Muted,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

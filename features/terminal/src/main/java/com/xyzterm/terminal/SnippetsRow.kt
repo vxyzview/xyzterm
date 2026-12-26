@@ -3,6 +3,7 @@ package com.xyzterm.terminal
 import android.content.ClipboardManager
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.settings.Settings
@@ -33,8 +35,8 @@ fun SnippetsRow() {
         modifier =
             Modifier.fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         snippets.forEach { snippet ->
             SuggestionChip(
@@ -60,12 +62,26 @@ fun SnippetsRow() {
                     // Jump back to the live line so the effect is visible.
                     view.setTopRow(0)
                 },
-                label = { Text(snippet.label, maxLines = 1) },
+                label = {
+                    Text(
+                        text = snippet.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                },
                 shape = XyzShapes.Pill,
                 colors =
                     SuggestionChipDefaults.suggestionChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ),
+                border =
+                    SuggestionChipDefaults.suggestionChipBorder(
+                        enabled = true,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             )
         }
     }

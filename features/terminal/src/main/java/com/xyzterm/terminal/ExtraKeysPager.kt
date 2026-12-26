@@ -1,23 +1,26 @@
 package com.xyzterm.terminal
 
 import android.view.KeyEvent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -26,14 +29,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -49,10 +55,11 @@ import com.xyzterm.terminal.virtualkeys.VirtualKeysListener
 import com.xyzterm.terminal.virtualkeys.VirtualKeysView
 import com.xyzterm.utils.toast
 import java.lang.ref.WeakReference
+import kotlinx.coroutines.launch
 
 /**
  * The two-page input area under the terminal: page 0 is the extra-keys row, page 1 a quick text-input field. Swipe
- * between them.
+ * between them, or use the two expressive pill tabs below the pager.
  */
 @Composable
 fun ExtraKeysPager(onSurfaceColor: Int) {
@@ -74,6 +81,7 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
     if (!showExtraKeys) return
 
     val pagerState = rememberPagerState(pageCount = { 2 })
+    val scope = rememberCoroutineScope()
     val keyRowHeight = (extraKeysRowCount * 52).coerceAtLeast(52).dp
     val extraKeysLabel = stringResource(strings.extra_keys)
     val keyBackground = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
@@ -151,8 +159,21 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                     var text by rememberSaveable { mutableStateOf("") }
                     val focusRequester = remember { FocusRequester() }
 
+                    fun send() {
+                        if (text.isEmpty()) {
+                            // Dispatch enter key events if text is empty
+                            val eventDown = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+                            val eventUp = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
+                            terminalView.get()?.dispatchKeyEvent(eventDown)
+                            terminalView.get()?.dispatchKeyEvent(eventUp)
+                        } else {
+                            terminalView.get()?.currentSession?.write(text)
+                            text = ""
+                        }
+                    }
+
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(keyRowHeight),
+                        modifier = Modifier.fillMaxWidth().height(keyRowHeight).padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         TextField(
@@ -166,25 +187,24 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                                 TextFieldDefaults.colors(
                                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
                                 ),
+                            trailingIcon = {
+                                FilledIconButton(
+                                    onClick = { send() },
+                                    modifier = Modifier.padding(end = 6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Send,
+                                        contentDescription = stringResource(strings.send),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions =
-                                KeyboardActions(
-                                    onDone = {
-                                        if (text.isEmpty()) {
-                                            // Dispatch enter key events if text is empty
-                                            val eventDown = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
-                                            val eventUp = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
-                                            terminalView.get()?.dispatchKeyEvent(eventDown)
-                                            terminalView.get()?.dispatchKeyEvent(eventUp)
-                                        } else {
-                                            terminalView.get()?.currentSession?.write(text)
-                                            text = ""
-                                        }
-                                    },
-                                ),
-                            modifier =
-                                Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(focusRequester),
+                            keyboardActions = KeyboardActions(onDone = { send() }),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRequester(focusRequester),
                         )
                     }
 
@@ -193,32 +213,44 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
             }
         }
 
-        // 2-page indicator (mirrors the pager above): the active page stretches into a pill, so the swipeable
-        // quick-text page is easy to notice and the current page is obvious at a glance.
+        // Two labeled pill tabs that mirror the pager: much clearer than dots, and tappable on their own.
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            repeat(2) { i ->
-                val pageLabel = stringResource(strings.pager_page).format(i + 1, 2)
-                val selected = i == pagerState.currentPage
-                val dotWidth by animateDpAsState(targetValue = if (selected) 16.dp else 6.dp, label = "pagerDotWidth")
-                val dotColor by
-                    animateColorAsState(
-                        targetValue =
+            val labels = listOf(stringResource(strings.extra_keys), stringResource(strings.input))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(2) { index ->
+                    val selected = pagerState.currentPage == index
+                    Surface(
+                        shape = XyzShapes.Pill,
+                        color =
                             if (selected) {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.colorScheme.primaryContainer
                             } else {
-                                MaterialTheme.colorScheme.outlineVariant
+                                Color.Transparent
                             },
-                        label = "pagerDotColor",
-                    )
-                Box(
-                    Modifier.padding(horizontal = 3.dp)
-                        .size(width = dotWidth, height = 6.dp)
-                        .background(dotColor, CircleShape)
-                        .semantics { contentDescription = pageLabel },
-                )
+                        contentColor =
+                            if (selected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        modifier =
+                            Modifier.selectable(
+                                selected = selected,
+                                role = Role.Tab,
+                                onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                            ),
+                    ) {
+                        Text(
+                            text = labels[index],
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
+                }
             }
         }
     }

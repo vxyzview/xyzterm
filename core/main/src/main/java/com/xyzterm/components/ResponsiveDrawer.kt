@@ -36,7 +36,7 @@ private val EdgeSwipeWidth = 24.dp
 fun getDrawerWidth(): Dp {
     val density = LocalDensity.current
     val widthPx = LocalWindowInfo.current.containerSize.width
-    val width = with(density) { (widthPx * 0.83f).toDp() }
+    val width = with(density) { (widthPx * 0.86f).toDp() }
     // A modal drawer is a side panel, not a page: stop growing on tablets.
     return width.coerceAtMost(420.dp)
 }
@@ -56,6 +56,7 @@ fun ResponsiveDrawer(
         remember(screenWidthDp, Settings.desktop_mode) {
             Settings.desktop_mode && screenWidthDp >= Breakpoints.PermanentDrawerWidth
         }
+    val drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
 
     if (isPermanentDrawer) {
         PermanentNavigationDrawer(
@@ -65,7 +66,8 @@ fun ResponsiveDrawer(
                 PermanentDrawerSheet(
                     windowInsets = if (fullscreen) WindowInsets() else DrawerDefaults.windowInsets,
                     drawerShape = XyzShapes.Sidebar,
-                    drawerContainerColor = MaterialTheme.colorScheme.surface,
+                    drawerContainerColor = drawerContainerColor,
+                    drawerContentColor = MaterialTheme.colorScheme.onSurface,
                     content = sheetContent,
                 )
             },
@@ -111,8 +113,9 @@ fun ResponsiveDrawer(
                 ModalDrawerSheet(
                     windowInsets = if (fullscreen) WindowInsets() else DrawerDefaults.windowInsets,
                     modifier = Modifier.width(getDrawerWidth()),
-                    drawerShape = XyzShapes.Sidebar,
-                    drawerContainerColor = MaterialTheme.colorScheme.surface,
+                    drawerShape = XyzShapes.Drawer,
+                    drawerContainerColor = drawerContainerColor,
+                    drawerContentColor = MaterialTheme.colorScheme.onSurface,
                     content = sheetContent,
                 )
             },

@@ -182,7 +182,11 @@ fun dialog(
     val id = DialogHost.nextId()
     DialogHost.push(
         DialogRequest(id = id, createdAt = System.currentTimeMillis(), cancelable = cancelable) {
-            Surface(shape = XyzShapes.Dialog, tonalElevation = 1.dp) {
+            Surface(
+                shape = XyzShapes.Dialog,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
                 DialogContent(
                     title = title,
                     msg = msg,
@@ -226,7 +230,12 @@ private fun DialogContent(
         }
 
         Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            Text(text = msg, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 24.dp))
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 24.dp),
+            )
         }
 
         Row(

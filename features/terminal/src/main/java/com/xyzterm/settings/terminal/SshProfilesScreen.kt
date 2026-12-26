@@ -11,14 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,13 +30,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.xyzterm.TerminalLauncher
 import com.xyzterm.components.InfoBlock
-import com.xyzterm.components.SettingsItem
+import com.xyzterm.components.XyzIconTile
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
@@ -83,34 +86,38 @@ fun SshProfilesScreen(navController: NavController) {
     }
 
     PreferenceLayout(label = stringResource(strings.ssh_profiles), backArrowVisible = true) {
+        if (profiles.isEmpty()) {
+            InfoBlock(
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                },
+                text = stringResource(strings.ssh_no_profiles),
+            )
+        }
+
         PreferenceGroup(heading = stringResource(strings.ssh_profiles)) {
-            if (profiles.isEmpty()) {
-                InfoBlock(text = stringResource(strings.ssh_no_profiles))
-            }
             profiles.forEach { profile ->
                 PreferenceTemplate(
-                    modifier = Modifier.clickable { connect(profile) }.pressScale(),
-                    verticalPadding = 14.dp,
+                    modifier = Modifier.clickable(role = Role.Button) { connect(profile) }.pressScale(),
+                    startWidget = {
+                        XyzIconTile(icon = Icons.Default.PlayArrow, contentDescription = null)
+                    },
                     title = {
                         Text(
                             text = profile.name.ifBlank { sshTarget(profile) },
                             fontWeight = FontWeight.Bold,
                         )
                     },
-                    description = { Text("${sshTarget(profile)}:${profile.port.ifBlank { "22" }}") },
-                    startWidget = {
-                        Surface(
-                            modifier = Modifier.padding(end = 16.dp),
-                            shape = XyzShapes.cookieShape(),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.padding(10.dp),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
+                    description = {
+                        Text(
+                            text = "${sshTarget(profile)}:${profile.port.ifBlank { "22" }}",
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     },
                     endWidget = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -138,15 +145,23 @@ fun SshProfilesScreen(navController: NavController) {
                 )
             }
 
-            SettingsItem(
-                label = stringResource(strings.ssh_add_profile),
-                description = stringResource(strings.ssh_profiles_desc),
-                showSwitch = false,
-                default = false,
-                sideEffect = {
-                    editing = null
-                    showEditor = true
+            PreferenceTemplate(
+                modifier =
+                    Modifier.clickable(role = Role.Button) {
+                            editing = null
+                            showEditor = true
+                        }
+                        .pressScale(),
+                startWidget = {
+                    XyzIconTile(
+                        icon = Icons.Outlined.Add,
+                        contentDescription = null,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
                 },
+                title = { Text(stringResource(strings.ssh_add_profile), fontWeight = FontWeight.Bold) },
+                description = { Text(stringResource(strings.ssh_profiles_desc)) },
             )
         }
     }
@@ -180,9 +195,14 @@ private fun SshProfileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(strings.ssh_add_profile)) },
+        shape = XyzShapes.Dialog,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(stringResource(strings.ssh_add_profile), style = MaterialTheme.typography.headlineSmall) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 OutlinedTextField(
                     value = host,
                     onValueChange = { host = it },
@@ -193,35 +213,44 @@ private fun SshProfileDialog(
                         if (host.isNotBlank() && !isValidSshHost(host.trim())) {
                             { Text(stringResource(strings.name_invalid_err)) }
                         } else null,
+                    shape = XyzShapes.Field,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = user,
-                    onValueChange = { user = it },
-                    label = { Text(stringResource(strings.ssh_username)) },
-                    singleLine = true,
-                    isError = !isValidSshUser(user.trim()),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = port,
-                    onValueChange = { port = it.filter(Char::isDigit) },
-                    label = { Text(stringResource(strings.ssh_port)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = user,
+                        onValueChange = { user = it },
+                        label = { Text(stringResource(strings.ssh_username)) },
+                        singleLine = true,
+                        isError = !isValidSshUser(user.trim()),
+                        shape = XyzShapes.Field,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                        modifier = Modifier.weight(1.4f),
+                    )
+                    OutlinedTextField(
+                        value = port,
+                        onValueChange = { port = it.filter(Char::isDigit) },
+                        label = { Text(stringResource(strings.ssh_port)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = XyzShapes.Field,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(strings.name)) },
                     singleLine = true,
+                    shape = XyzShapes.Field,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 enabled = isValidSshProfile(SshProfile(name, user, host, port)),
                 onClick = {
                     onSave(

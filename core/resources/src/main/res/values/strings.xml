@@ -7,7 +7,9 @@
 <string name="wait">Please wait…</string>
     <string name="report_issue">Report issue</string>
     <string name="copy">Copy</string>
-<string name="settings">Settings</string>
+    <string name="settings">Settings</string>
+    <string name="preferences">Preferences</string>
+    <string name="about_and_support">About &amp; support</string>
     <string name="search">Search</string>
 <string name="rename">Rename</string>
 <string name="delete">Delete</string>
@@ -60,6 +62,10 @@
     <string name="dynamic_colors_desc">Use your wallpaper\'s colors (Material You)</string>
     <string name="app_desc">General application settings</string>
 <string name="terminal_desc">General terminal settings</string>
+    <string name="terminal_hub_appearance_desc">Font, text size, cursor and screen</string>
+    <string name="terminal_hub_input_desc">Extra keys, snippets, clipboard and gamepad</string>
+    <string name="terminal_hub_data_desc">Backups, binds, SSH profiles and packages</string>
+    <string name="terminal_hub_advanced_desc">Failsafe, default shell, notifications and diagnostics</string>
     <string name="unknown_error">Unknown error</string>
 <string name="light_mode">Light</string>
     <string name="dark_mode">Dark</string>
@@ -81,6 +87,7 @@
     <string name="update_download_failed">Failed to download the update</string>
     <string name="update_signature_mismatch">The release build is signed with a different key than the installed app, so it cannot be installed over it. Uninstall the current app first, or build from source.</string>
 <string name="input">Input</string>
+<string name="send">Send</string>
 <string name="warning">Warning</string>
 <string name="ignore">Ignore</string>
 <string name="sessions">Sessions</string>
@@ -257,6 +264,7 @@
     <string name="smart_toolbar_desc">Hide the toolbar when editing to free up screen space</string>
 <string name="manage_terminal_font">Manage terminal fonts</string>
     <string name="manage_terminal_font_desc">Choose, import or reset the terminal font</string>
+    <string name="choose_font">Choose font file</string>
     <string name="snippet_empty">No snippets yet. Add one to insert it into the terminal with a tap.</string>
     <string name="terminal_font_warning">The terminal font file at \'etc/font.ttf\' overrides the custom font set below. Delete the file in the terminal sandbox to apply the custom fonts.</string>
 <string name="view_github">View on GitHub</string>

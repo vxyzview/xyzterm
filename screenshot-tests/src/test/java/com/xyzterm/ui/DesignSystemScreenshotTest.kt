@@ -177,7 +177,11 @@ class DesignSystemScreenshotTest {
 
     @Test
     fun onboardingTerms() {
-        composeRule.setContent { DisclaimerScreen(onAccept = {}, onDecline = {}) }
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                DisclaimerScreen(onAccept = {}, onDecline = {})
+            }
+        }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/onboarding_terms.png")
     }
@@ -185,13 +189,15 @@ class DesignSystemScreenshotTest {
     @Test
     fun onboardingPermissions() {
         composeRule.setContent {
-            OnboardingPermissionsScreen(
-                storageGranted = true,
-                notificationsGranted = false,
-                onStorageClick = {},
-                onNotificationsClick = {},
-                onContinue = {},
-            )
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                OnboardingPermissionsScreen(
+                    storageGranted = true,
+                    notificationsGranted = false,
+                    onStorageClick = {},
+                    onNotificationsClick = {},
+                    onContinue = {},
+                )
+            }
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/onboarding_permissions.png")
@@ -199,14 +205,18 @@ class DesignSystemScreenshotTest {
 
     @Test
     fun onboardingInstalling() {
-        composeRule.setContent { InstallCopyingScreen(progress = 0.72f) }
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) { InstallCopyingScreen(progress = 0.72f) }
+        }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/onboarding_installing.png")
     }
 
     @Test
     fun onboardingSuccess() {
-        composeRule.setContent { InstallSuccessScreen(onOpenTerminal = {}) }
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) { InstallSuccessScreen(onOpenTerminal = {}) }
+        }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/onboarding_success.png")
     }

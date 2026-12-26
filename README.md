@@ -73,7 +73,7 @@ A pocket Linux box that respects your attention as much as your privacy.
 
 ## Design language
 
-xyzterm uses one visual system from the first launch screen to the last settings page: **Material 3 Expressive**, with a warm dark palette that stays legible on OLED and adapts to light mode.
+xyzterm uses one visual system from the first launch screen to the last settings page: **Material 3 Expressive**, with a warm dark palette that stays legible on OLED and adapts to light mode and Material You wallpaper colors.
 
 | Token | Value |
 | --- | --- |
@@ -84,24 +84,30 @@ xyzterm uses one visual system from the first launch screen to the last settings
 | Teal surface | `#1E4D52` |
 | Sky accent | `#9CCFD8` |
 | Primary text | `#E6E1DA` Cloud |
-| Shape scale | `8 / 12 / 16 / 24 / 32 dp` |
-| Cards | `24 dp` |
-| Sheets, dialogs, fields | `28 dp` |
+| Shape scale | `10 / 14 / 20 / 28 / 36 dp` |
+| Cards and grouped lists | `28 dp` |
+| Sheets | `32 dp` top corners |
+| Dialogs | `32 dp` |
+| Fields | `28 dp` |
+| Modal drawer | `32 dp` on the content-facing edge |
 | Motion | `MotionScheme.expressive()` |
-| Icon tiles | MaterialShapes `Cookie9Sided` / `Cookie12Sided` |
+| Icon tiles | MaterialShapes `Cookie6Sided` / `Cookie9Sided` / `Cookie12Sided` |
 
-The Compose theme uses `MaterialExpressiveTheme` with emphasized type variants, flexible top app bars, springy press feedback and expressive shape tokens.
+The Compose theme uses `MaterialExpressiveTheme` with emphasized type variants, `MotionScheme.expressive()` spring motion, flexible top app bars, shape-morphing buttons and toggles, wavy progress indicators and tactile press feedback.
+Settings are organized as single grouped tonal cards rather than a stack of separate rows, and the same token set drives onboarding, the terminal shell, the session drawer, the command palette, dialogs and the crash screen.
 The platform XML theme stays on `Theme.Material3` so platform widgets remain stable on older Android versions.
 
 ### Onboarding flow
 
 | Screen | What it does |
 | --- | --- |
-| **1 — Terms** | Four risk cards with a clear scroll-to-end gate and a disabled Accept button until reading is complete. |
-| **2 — Terms read** | The teal “Your consent” card appears at the end; the hint switches to “You’ve reached the end” and Accept unlocks. |
-| **3 — Permissions** | Optional File access and Notifications cards, each with a tapped/granted state; Continue works without granting either. |
-| **4 — Installing** | Wavy terminal artwork, a live wavy progress bar and an “Installing…” status. |
-| **5 — Success** | The completion mark, summary chips and a full-width **Open terminal** action. Shown once after the first install. |
+| **1 — Terms** | One grouped terms card with four risk sections and a teal consent block; a scroll-to-end gate keeps Accept disabled until the terms are read. |
+| **2 — Terms read** | The consent block is reached; the hint switches to “You’ve reached the end” and Accept unlocks. |
+| **3 — Permissions** | Optional File access and Notifications cards with organic MaterialShapes icon tiles and a granted state; Continue works without granting either. |
+| **4 — Installing** | A cookie-shaped prompt hero, a Material 3 wavy progress bar with a live percentage badge and an “Installing…” status. |
+| **5 — Success** | A check mark in a hero cookie shape, summary chips and a full-width **Open terminal** action. Shown once after the first install. |
+
+The theme picker shows live miniature scheme previews for Dynamic colors and every built-in theme, uses expressive toggle buttons for light / dark / auto mode, and a grouped list for the rest of the settings.
 
 ---
 

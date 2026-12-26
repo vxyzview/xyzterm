@@ -3,11 +3,12 @@ package com.xyzterm.settings.terminal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,14 +25,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.EmptyState
 import com.xyzterm.components.InfoBlock
-import com.xyzterm.components.compose.preferences.base.PreferenceLayoutLazyColumn
+import com.xyzterm.components.XyzIconTile
+import com.xyzterm.components.compose.preferences.base.PreferenceGroup
+import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.exec.Binding
 import com.xyzterm.exec.UserBindings
+import com.xyzterm.resources.drawables
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 
@@ -47,7 +54,7 @@ fun UserBindingsScreen() {
         refreshTrigger++
     }
 
-    PreferenceLayoutLazyColumn(
+    PreferenceLayout(
         label = stringResource(strings.custom_binds),
         backArrowVisible = true,
         fab = {
@@ -58,36 +65,50 @@ fun UserBindingsScreen() {
             )
         },
     ) {
-        item { InfoBlock(text = stringResource(strings.bind_warning), warning = true) }
-
-        items(bindings, key = { it }) { binding ->
-            PreferenceTemplate(
-                verticalPadding = 16.dp,
-                title = { Text(text = binding.outside, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                description = {
-                    Text(
-                        text = binding.inside ?: binding.outside,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                },
-                endWidget = {
-                    IconButton(onClick = { persist(bindings.toMutableList().apply { remove(binding) }) }) {
-                        Icon(imageVector = Icons.Outlined.Delete, contentDescription = stringResource(strings.delete))
-                    }
-                },
-            )
-        }
+        InfoBlock(text = stringResource(strings.bind_warning), warning = true)
 
         if (bindings.isEmpty()) {
-            item {
-                EmptyState(
-                    painter = rememberVectorPainter(Icons.Outlined.Add),
-                    text = stringResource(strings.custom_binds_empty),
-                    actionLabel = stringResource(strings.bind_add),
-                    onAction = { showAddDialog = true },
-                )
+            EmptyState(
+                painter = rememberVectorPainter(Icons.Outlined.Add),
+                text = stringResource(strings.custom_binds_empty),
+                actionLabel = stringResource(strings.bind_add),
+                onAction = { showAddDialog = true },
+            )
+        } else {
+            PreferenceGroup(heading = stringResource(strings.custom_binds)) {
+                bindings.forEach { binding ->
+                    PreferenceTemplate(
+                        startWidget = {
+                            XyzIconTile(iconRes = drawables.terminal, contentDescription = null)
+                        },
+                        title = {
+                            Text(
+                                text = binding.outside,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        description = {
+                            Text(
+                                text = "→ ${binding.inside ?: binding.outside}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        endWidget = {
+                            IconButton(onClick = { persist(bindings.toMutableList().apply { remove(binding) }) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = stringResource(strings.delete),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                    )
+                }
             }
         }
     }
@@ -118,9 +139,14 @@ private fun BindEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(strings.bind_add)) },
+        shape = XyzShapes.Dialog,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(stringResource(strings.bind_add), style = MaterialTheme.typography.headlineSmall) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 OutlinedTextField(
                     value = hostPath,
                     onValueChange = {
@@ -130,6 +156,8 @@ private fun BindEditDialog(
                     label = { Text(stringResource(strings.bind_host_path)) },
                     singleLine = true,
                     isError = error != null,
+                    shape = XyzShapes.Field,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -140,19 +168,21 @@ private fun BindEditDialog(
                     },
                     label = { Text(stringResource(strings.bind_guest_path)) },
                     singleLine = true,
+                    shape = XyzShapes.Field,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (error != null) {
                     Text(
                         text = stringResource(error!!),
                         color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 enabled = hostPath.isNotBlank(),
                 onClick = {
                     val outside = hostPath.trim()

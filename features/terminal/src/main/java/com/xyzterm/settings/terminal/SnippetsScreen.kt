@@ -4,11 +4,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,12 +27,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.EmptyState
 import com.xyzterm.components.InfoBlock
-import com.xyzterm.components.compose.preferences.base.PreferenceLayoutLazyColumn
+import com.xyzterm.components.OnboardingPromptGlyph
+import com.xyzterm.components.XyzIconTile
+import com.xyzterm.components.compose.preferences.base.PreferenceGroup
+import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.Snippet
@@ -56,7 +65,7 @@ fun SnippetsScreen() {
         refreshTrigger++
     }
 
-    PreferenceLayoutLazyColumn(
+    PreferenceLayout(
         label = stringResource(strings.manage_snippets),
         backArrowVisible = true,
         fab = {
@@ -67,37 +76,51 @@ fun SnippetsScreen() {
             )
         },
     ) {
-        item { InfoBlock(text = stringResource(strings.manage_snippets_desc)) }
-
-        items(snippets, key = { it }) { snippet ->
-            val index = snippets.indexOf(snippet)
-            PreferenceTemplate(
-                modifier = Modifier.clickable(onClick = { editIndex = index }),
-                title = { Text(text = snippet.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                description = {
-                    Text(
-                        text = snippet.command,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                },
-                endWidget = {
-                    IconButton(onClick = { persist(snippets.toMutableList().apply { removeAt(index) }) }) {
-                        Icon(imageVector = Icons.Outlined.Delete, contentDescription = stringResource(strings.delete))
-                    }
-                },
-            )
-        }
+        InfoBlock(text = stringResource(strings.manage_snippets_desc))
 
         if (snippets.isEmpty()) {
-            item {
-                EmptyState(
-                    painter = rememberVectorPainter(Icons.Outlined.Add),
-                    text = stringResource(strings.snippet_empty),
-                    actionLabel = stringResource(strings.snippet_add),
-                    onAction = { showAddDialog = true },
-                )
+            EmptyState(
+                painter = rememberVectorPainter(Icons.Outlined.Add),
+                text = stringResource(strings.snippet_empty),
+                actionLabel = stringResource(strings.snippet_add),
+                onAction = { showAddDialog = true },
+            )
+        } else {
+            PreferenceGroup(heading = stringResource(strings.manage_snippets)) {
+                snippets.forEachIndexed { index, snippet ->
+                    PreferenceTemplate(
+                        modifier = Modifier.clickable(role = Role.Button) { editIndex = index }.pressScale(),
+                        startWidget = {
+                            XyzIconTile(contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+                                OnboardingPromptGlyph(
+                                    modifier = Modifier.size(24.dp),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        },
+                        title = {
+                            Text(text = snippet.label, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        },
+                        description = {
+                            Text(
+                                text = snippet.command,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        endWidget = {
+                            IconButton(onClick = { persist(snippets.toMutableList().apply { removeAt(index) }) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = stringResource(strings.delete),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                    )
+                }
             }
         }
     }
@@ -139,14 +162,25 @@ private fun SnippetEditDialog(initial: Snippet?, onDismiss: () -> Unit, onSave: 
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (initial == null) strings.snippet_add else strings.manage_snippets)) },
+        shape = XyzShapes.Dialog,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = stringResource(if (initial == null) strings.snippet_add else strings.manage_snippets),
+                style = MaterialTheme.typography.headlineSmall,
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
                     label = { Text(stringResource(strings.snippet_label)) },
                     singleLine = true,
+                    shape = XyzShapes.Field,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -154,12 +188,14 @@ private fun SnippetEditDialog(initial: Snippet?, onDismiss: () -> Unit, onSave: 
                     onValueChange = { command = it },
                     label = { Text(stringResource(strings.snippet_command)) },
                     singleLine = true,
+                    shape = XyzShapes.Field,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 enabled = label.isNotBlank() && command.isNotBlank(),
                 onClick = { onSave(label.trim(), command.trim()) },
             ) {

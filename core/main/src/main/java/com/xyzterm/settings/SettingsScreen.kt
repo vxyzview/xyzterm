@@ -1,18 +1,18 @@
 package com.xyzterm.settings
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -51,12 +51,19 @@ fun SettingsScreen(navController: NavController) {
     val entries = remember { settingsEntries() }
 
     PreferenceLayout(label = stringResource(id = strings.settings), backArrowVisible = true) {
-        // Tonal search field: no outline competing with the settings cards.
+        // Tonal search field: no outline competing with the grouped settings cards.
         TextField(
             value = query,
             onValueChange = { query = it },
-            label = { Text(stringResource(strings.search)) },
+            placeholder = { Text(stringResource(strings.search)) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(strings.clear_search))
+                    }
+                }
+            },
             singleLine = true,
             shape = XyzShapes.Field,
             colors =
@@ -68,9 +75,8 @@ fun SettingsScreen(navController: NavController) {
                 ),
             modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
         )
-        Spacer(modifier = Modifier.height(12.dp))
+
         BrandHeader()
-        Spacer(modifier = Modifier.height(8.dp))
 
         if (query.isBlank()) {
             Categories(navController)
@@ -90,7 +96,6 @@ fun SettingsScreen(navController: NavController) {
                             modifier =
                                 Modifier.semantics { role = Role.Button }
                                     .clickable { navController.navigate(entry.route) { launchSingleTop = true } },
-                            verticalPadding = 14.dp,
                             title = { Text(entry.label) },
                             description = { Text(entry.description) },
                             endWidget = { Chevron() },
@@ -104,7 +109,7 @@ fun SettingsScreen(navController: NavController) {
 
 @Composable
 private fun Categories(navController: NavController) {
-    PreferenceGroup {
+    PreferenceGroup(heading = stringResource(strings.preferences)) {
         PreferenceCategory(
             label = stringResource(id = strings.app),
             description = stringResource(id = strings.app_desc),
@@ -152,35 +157,35 @@ private fun Categories(navController: NavController) {
         }
     }
 
-    PreferenceGroup {
+    PreferenceGroup(heading = stringResource(strings.about_and_support)) {
         PreferenceCategory(
             label = stringResource(id = strings.about),
             description = stringResource(id = strings.about_desc),
+            endWidget = { Chevron() },
+            onNavigate = { navController.navigate(SettingsRoutes.About.route) { launchSingleTop = true } },
             startWidget = {
                 Icon(
                     imageVector = Icons.Outlined.Info,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(24.dp),
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             },
-            endWidget = { Chevron() },
-            onNavigate = { navController.navigate(SettingsRoutes.About.route) { launchSingleTop = true } },
         )
 
         PreferenceCategory(
             label = stringResource(id = strings.support),
             description = stringResource(id = strings.support_desc),
+            endWidget = { Chevron() },
+            onNavigate = { navController.navigate(SettingsRoutes.Support.route) { launchSingleTop = true } },
             startWidget = {
                 Icon(
                     imageVector = if (Settings.donated) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(24.dp),
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             },
-            endWidget = { Chevron() },
-            onNavigate = { navController.navigate(SettingsRoutes.Support.route) { launchSingleTop = true } },
         )
     }
 }
@@ -191,6 +196,6 @@ private fun Chevron() {
         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(24.dp),
+        modifier = Modifier.padding(start = 8.dp).size(24.dp),
     )
 }

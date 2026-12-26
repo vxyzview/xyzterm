@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -18,21 +19,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.PackageInfoCompat
 import com.xyzterm.BuildConfig
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.crashhandler.CrashHandler.logErrorOrExit
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
@@ -143,13 +148,20 @@ class CrashActivity : ComponentActivity() {
                     AppDialogHost()
 
                     Scaffold(
+                        containerColor = MaterialTheme.colorScheme.background,
                         topBar = {
-                            Column {
-                                val mainThreadCrashed = remember(intent) { isMainThreadCrashed() }
+                            val mainThreadCrashed = remember(intent) { isMainThreadCrashed() }
 
+                            Column {
                                 TopAppBar(
+                                    colors =
+                                        TopAppBarDefaults.topAppBarColors(
+                                            containerColor = MaterialTheme.colorScheme.background,
+                                            scrolledContainerColor = MaterialTheme.colorScheme.background,
+                                        ),
                                     navigationIcon = {
-                                        IconButton(
+                                        FilledTonalIconButton(
+                                            modifier = Modifier.size(48.dp),
                                             onClick = {
                                                 if (mainThreadCrashed) {
                                                     try {
@@ -173,10 +185,16 @@ class CrashActivity : ComponentActivity() {
                                                         Icons.AutoMirrored.Filled.ArrowBack
                                                     },
                                                 contentDescription = strings.close.getString(),
+                                                modifier = Modifier.size(24.dp),
                                             )
                                         }
                                     },
-                                    title = { Text(strings.error.getString()) },
+                                    title = {
+                                        Text(
+                                            text = strings.error.getString(),
+                                            style = MaterialTheme.typography.titleLarge,
+                                        )
+                                    },
                                     actions = {
                                         TextButton(
                                             onClick = {
@@ -201,19 +219,29 @@ class CrashActivity : ComponentActivity() {
                                         }
                                     },
                                 )
-                                HorizontalDivider()
                             }
                         },
                     ) { paddingValues ->
-                        SelectionContainer {
-                            Text(
-                                text = crashText,
-                                modifier =
-                                    Modifier.fillMaxSize().padding(paddingValues).verticalScroll(rememberScrollState()),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
+                        Surface(
+                            modifier =
+                                Modifier.fillMaxSize()
+                                    .padding(paddingValues)
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            shape = XyzShapes.Card,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = cardBorder(),
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = crashText,
+                                    modifier =
+                                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                                    lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
                 }

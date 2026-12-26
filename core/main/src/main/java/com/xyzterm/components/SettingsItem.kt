@@ -4,7 +4,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -101,7 +100,9 @@ fun SettingsItem(
                         onLongClick = onLongClick,
                         onClick = { onClick?.invoke() ?: sideEffect?.invoke(false) },
                     ),
-            contentModifier = Modifier.fillMaxHeight().padding(vertical = 16.dp).padding(start = 16.dp),
+            contentModifier = Modifier.fillMaxHeight(),
+            horizontalPadding = 20.dp,
+            verticalPadding = 14.dp,
             title = { Text(text = label) },
             description = {
                 description?.let {
@@ -113,7 +114,6 @@ fun SettingsItem(
                 }
             },
             enabled = isEnabled,
-            applyPaddings = false,
             endWidget = endWidget,
             startWidget = startWidget,
         )

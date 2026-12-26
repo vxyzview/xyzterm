@@ -1,16 +1,16 @@
 package com.xyzterm.settings.terminal
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -28,8 +28,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.ResetButton
+import com.xyzterm.components.XyzIconTile
 import com.xyzterm.components.compose.preferences.base.LocalIsExpandedScreen
 import com.xyzterm.components.compose.preferences.base.PreferenceScaffold
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.cardBorder
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.DEFAULT_TERMINAL_EXTRA_KEYS
@@ -62,53 +65,78 @@ fun TerminalExtraKeys() {
             }
         },
     ) { paddingValues ->
-        Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-            Row(
-                modifier =
-                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.fillMaxSize().padding(paddingValues).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = XyzShapes.Card,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                border = cardBorder(),
             ) {
-                Text(
-                    stringResource(strings.see_termux_extra_keys),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = { context.openUrl("https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row") },
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(drawables.open_in_new),
-                        contentDescription = stringResource(strings.open),
+                    XyzIconTile(
+                        iconRes = drawables.keyboard,
+                        contentDescription = null,
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary,
                     )
+                    Text(
+                        text = stringResource(strings.see_termux_extra_keys),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilledTonalIconButton(
+                        onClick = { context.openUrl("https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row") },
+                    ) {
+                        Icon(
+                            painter = painterResource(drawables.open_in_new),
+                            contentDescription = stringResource(strings.open),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
-            HorizontalDivider()
 
-            TextField(
-                value = text,
-                onValueChange = {
-                    text = it
-                    Settings.terminal_extra_keys = it
-                },
-                isError = jsonError != null,
-                supportingText = {
-                    if (jsonError != null) {
-                        Text(stringResource(strings.invalid_terminal_extra_keys))
-                    }
-                },
-                // Transparent container: the default opaque fill turns the
-                // whole editor into a dark slab that hides the page behind it.
-                colors =
-                    TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                    ),
+            Surface(
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            )
+                shape = XyzShapes.Card,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = cardBorder(),
+            ) {
+                TextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        Settings.terminal_extra_keys = it
+                    },
+                    isError = jsonError != null,
+                    supportingText = {
+                        if (jsonError != null) {
+                            Text(stringResource(strings.invalid_terminal_extra_keys))
+                        }
+                    },
+                    placeholder = { Text("[[\"ESC\",\"CTRL\",\"ALT\"],[\"HOME\",\"END\"]]") },
+                    colors =
+                        TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent,
+                            errorContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            errorIndicatorColor = Color.Transparent,
+                        ),
+                    modifier = Modifier.fillMaxSize().padding(8.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                )
+            }
         }
     }
 }

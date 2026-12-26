@@ -1,7 +1,10 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.xyzterm.settings.about
 
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,17 +28,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import com.xyzterm.BuildConfig
+import com.xyzterm.components.Keycap
 import com.xyzterm.components.SettingsItem
+import com.xyzterm.components.XyzIconTile
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
@@ -61,92 +71,59 @@ fun AboutScreen() {
     PreferenceLayout(label = stringResource(id = strings.about), backArrowVisible = true) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Surface(
-                shape = XyzShapes.Card,
+                shape = XyzShapes.heroShape(),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(112.dp),
+                modifier = Modifier.size(128.dp),
             ) {
-                AsyncImage(
-                    model = appIcon,
-                    contentDescription = null,
-                    modifier = Modifier.padding(8.dp).fillMaxSize(),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    AsyncImage(
+                        model = appIcon,
+                        contentDescription = null,
+                        modifier = Modifier.padding(14.dp).fillMaxSize(),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
                 text = stringResource(strings.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMediumEmphasized,
             )
 
-            Text(
-                text = versionName.toString().uppercase(),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Surface(
+                shape = XyzShapes.Pill,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            ) {
+                Text(
+                    text = versionName.toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
         }
 
         PreferenceGroup(heading = stringResource(strings.developer)) {
             PreferenceTemplate(
-                title = {
-                    Text(
-                        text = stringResource(strings.developer_name),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                startWidget = {
+                    XyzIconTile(icon = Icons.Outlined.Person, contentDescription = null)
                 },
-            )
-
-            SettingsItem(
-                label = stringResource(id = strings.github),
-                description = "vxyzview/xyzterm",
-                isEnabled = true,
-                showSwitch = false,
-                default = false,
-                endWidget = {
-                    Icon(
-                        modifier = Modifier.padding(16.dp),
-                        painter = painterResource(drawables.open_in_new),
-                        contentDescription = null,
-                    )
-                },
-                sideEffect = {
-                    val url = "https://github.com/vxyzview/xyzterm"
-                    val intent = Intent(Intent.ACTION_VIEW).apply { data = url.toUri() }
-                    context.startActivity(intent)
-                },
+                title = { Text(stringResource(strings.developer_name), fontWeight = FontWeight.Bold) },
+                description = { Text("vxyzview/xyzterm") },
             )
         }
 
         PreferenceGroup(heading = stringResource(strings.build_info)) {
-            // Tap-to-copy build info. The copy action lives on a normal tap so
-            // TalkBack announces a real button (a single tap does something) instead
-            // of a dead "button" whose action was hidden behind a long-press.
-            PreferenceTemplate(
-                modifier = Modifier.clickable { copyToClipboard(versionName.toString()) },
-                title = {
-                    Text(text = stringResource(id = strings.version), style = MaterialTheme.typography.titleMedium)
-                },
-                description = { Text(text = versionName.toString(), style = MaterialTheme.typography.titleSmall) },
-            )
-
-            PreferenceTemplate(
-                modifier = Modifier.clickable { copyToClipboard(versionCode.toString()) },
-                title = {
-                    Text(text = stringResource(id = strings.version_code), style = MaterialTheme.typography.titleMedium)
-                },
-                description = { Text(text = versionCode.toString(), style = MaterialTheme.typography.titleSmall) },
-            )
-
-            PreferenceTemplate(
-                modifier = Modifier.clickable { copyToClipboard(BuildConfig.GIT_SHORT_COMMIT_HASH) },
-                title = {
-                    Text(text = stringResource(id = strings.git_commit), style = MaterialTheme.typography.titleMedium)
-                },
-                description = {
-                    Text(text = BuildConfig.GIT_SHORT_COMMIT_HASH, style = MaterialTheme.typography.titleSmall)
-                },
+            CopyInfoRow(label = stringResource(strings.version), value = versionName.toString())
+            CopyInfoRow(label = stringResource(strings.version_code), value = versionCode.toString())
+            CopyInfoRow(
+                label = stringResource(strings.git_commit),
+                value = BuildConfig.GIT_SHORT_COMMIT_HASH,
             )
         }
 
@@ -188,10 +165,11 @@ fun AboutScreen() {
             }
 
             PreferenceTemplate(
-                title = {
-                    Text(text = stringResource(strings.github_stars), style = MaterialTheme.typography.titleMedium)
+                startWidget = {
+                    XyzIconTile(icon = Icons.Rounded.Star, contentDescription = null)
                 },
-                description = { Text(text = stars.value, style = MaterialTheme.typography.titleSmall) },
+                title = { Text(stringResource(strings.github_stars), fontWeight = FontWeight.Bold) },
+                endWidget = { Keycap(text = stars.value) },
             )
 
             SettingsItem(
@@ -200,11 +178,15 @@ fun AboutScreen() {
                 isEnabled = true,
                 showSwitch = false,
                 default = false,
+                startWidget = {
+                    XyzIconTile(iconRes = drawables.github, contentDescription = null)
+                },
                 endWidget = {
                     Icon(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(start = 8.dp),
                         painter = painterResource(drawables.open_in_new),
                         contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
                 sideEffect = {
@@ -215,4 +197,13 @@ fun AboutScreen() {
             )
         }
     }
+}
+
+@Composable
+private fun CopyInfoRow(label: String, value: String) {
+    PreferenceTemplate(
+        modifier = Modifier.clickable(role = Role.Button) { copyToClipboard(value) }.pressScale(),
+        title = { Text(text = label, fontWeight = FontWeight.Bold) },
+        endWidget = { Keycap(text = value) },
+    )
 }
