@@ -29,5 +29,5 @@ fun Int.getQuantityString(quantity: Int, vararg args: Any?, context: Context = R
 }
 
 fun String.fillPlaceholders(vararg args: Any?): String {
-    return String.format(this, args)
+    return String.format(this, *args)
 }
