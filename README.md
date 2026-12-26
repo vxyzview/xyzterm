@@ -8,6 +8,14 @@ A terminal-only Android app that runs a real **Debian Linux** userland through *
 [![Android](https://img.shields.io/badge/android-10%2B-D4AB88?style=flat-square&labelColor=1A1816)](#install)
 [![Architecture](https://img.shields.io/badge/arch-arm64--v8a-D4AB88?style=flat-square&labelColor=1A1816)](#install)
 
+## Showcase
+
+<a href="https://github.com/vxyzview/xyzterm/releases/download/v1.0.0/xyzterm-showcase.mp4" title="Watch the full xyzterm showcase video">
+  <img src="docs/assets/xyzterm-showcase.gif" width="100%" alt="xyzterm showcase — a real Debian shell, sessions and Material You themes" />
+</a>
+
+[Watch the full showcase video](https://github.com/vxyzview/xyzterm/releases/download/v1.0.0/xyzterm-showcase.mp4)
+
 ## Overview
 
 xyzterm is a pocket Linux shell: a full terminal emulator on top of a Debian `arm64` rootfs bundled inside the APK. The rootfs is installed on first launch without a network connection. There is no code editor, file manager, or extension marketplace.
@@ -153,3 +161,5 @@ Distributed under the [GNU General Public License v3.0](LICENSE), inherited from
 The vendored tawcroot engine is licensed under the MIT License; see [`features/terminal/tawcroot/engine/LICENSE.MIT`](features/terminal/tawcroot/engine/LICENSE.MIT).
 
 Support: [ko-fi.com/vxyzview](https://ko-fi.com/vxyzview)
+
+<img src="docs/assets/xyzterm-banner-bottom.webp" width="100%" alt="Your shell is your business. Support on Ko-fi. GPL-3.0-or-later." />
