@@ -7,6 +7,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.stringResource
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
+import com.xyzterm.DocumentProvider
 import com.xyzterm.TerminalBackgroundWork
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.components.SettingsItem
@@ -18,8 +19,11 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.DEVICE_BOUND_SETTINGS
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
+import com.xyzterm.settings.language.setAppLanguage
 import com.xyzterm.utils.toast
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -74,6 +78,7 @@ fun AppBackupScreen(activity: SettingsActivity) {
                             // Snapshot current settings before any wipe so a failed
                             // restore can roll back instead of leaving them half-cleared.
                             val snapshot = Preference.getAll()
+                            val oldLocale = Locale.forLanguageTag(Settings.current_lang)
                             var wiped = false
                             try {
                                 val type = object : TypeToken<Map<String, Any>>() {}.type
@@ -133,12 +138,17 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                 // JobScheduler, not only SharedPreferences.
                                 TerminalBackgroundWork.rescheduleAutoBackup?.invoke(activity.applicationContext)
 
-                                // Update theme in the UI if the setting changed
-                                withContext(Dispatchers.Main) {
-                                    AppCompatDelegate.setDefaultNightMode(Settings.theme_mode)
-                                }
-
                                 toast(strings.import_successful)
+                                // Theme, language and the exposed SAF home are runtime state too.
+                                // NonCancellable: a language change may recreate the activity.
+                                withContext(Dispatchers.Main + NonCancellable) {
+                                    AppCompatDelegate.setDefaultNightMode(Settings.theme_mode)
+                                    DocumentProvider.setDocumentProviderEnabled(
+                                        activity.applicationContext,
+                                        Settings.expose_home_dir,
+                                    )
+                                    setAppLanguage(Locale.forLanguageTag(Settings.current_lang), oldLocale)
+                                }
                             } catch (e: Exception) {
                                 e.printStackTrace()
                                 // ponytail: roll back to the pre-restore snapshot only if the
@@ -153,6 +163,14 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                     }
                                     FeatureRegistry.syncToggles()
                                     TerminalBackgroundWork.rescheduleAutoBackup?.invoke(activity.applicationContext)
+                                    withContext(Dispatchers.Main + NonCancellable) {
+                                        AppCompatDelegate.setDefaultNightMode(Settings.theme_mode)
+                                        DocumentProvider.setDocumentProviderEnabled(
+                                            activity.applicationContext,
+                                            Settings.expose_home_dir,
+                                        )
+                                        setAppLanguage(Locale.forLanguageTag(Settings.current_lang), oldLocale)
+                                    }
                                 }
                                 toast(strings.import_failed)
                             }

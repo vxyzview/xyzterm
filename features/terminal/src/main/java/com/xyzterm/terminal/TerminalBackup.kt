@@ -5,6 +5,7 @@ import android.os.storage.StorageManager
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
+import com.xyzterm.DocumentProvider
 import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.exec.ShellUtils
 import com.xyzterm.feature.FeatureRegistry
@@ -17,14 +18,17 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
+import com.xyzterm.settings.language.setAppLanguage
 import com.xyzterm.utils.application
 import com.xyzterm.utils.getTempDir
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -637,34 +641,47 @@ object TerminalBackup {
                 val restoredStore = restoreKind == RestoreKind.V2_SANDBOX_HOME && stagedStoreExists
                 if (restoreKind != RestoreKind.LIGHT && !restoredStore) storeTarget.deleteSafely()
 
-                // Every swap succeeded, so the restored tree is authoritative. Old
-                // copies stay in place on any error to keep a rollback possible.
-                // deleteSafely: the old trees may link outside the sandbox.
-                // Only this restore's rollbacks: an older .old may be the last copy
-                // left by a failed restore and is not ours to delete.
-                rollbacks.forEach { it.deleteSafely() }
-
                 // Newer archives carry a settings/keybindings snapshot. Older ones simply
                 // skip this step, so restoring them stays backwards compatible.
                 settingsSnapshot?.let { text ->
-                    BackupSettings.restore(
-                        text,
-                        BackupSettings.schemaFromClasses(
-                            Preference.preferenceTypes + FeatureRegistry.toggleTypes(),
-                        ),
-                    ) { key, value ->
-                        Preference.put(key, value)
+                    val oldLocale = Locale.forLanguageTag(Settings.current_lang)
+                    try {
+                        BackupSettings.restore(
+                            text,
+                            BackupSettings.schemaFromClasses(
+                                Preference.preferenceTypes + FeatureRegistry.toggleTypes(),
+                            ),
+                        ) { key, value ->
+                            Preference.put(key, value)
+                        }
+                        // Toggles are plain preferences, not CachedPreferences, so
+                        // put() does not update their in-memory state.
+                        FeatureRegistry.syncToggles()
+                        // A restored auto_backup/interval must reach JobScheduler too.
+                        AutoBackupJobService.reschedule(application!!)
+                        // The language and the exposed SAF home are runtime state, not only preferences.
+                        withContext(Dispatchers.Main.immediate) {
+                            DocumentProvider.setDocumentProviderEnabled(application!!, Settings.expose_home_dir)
+                            setAppLanguage(Locale.forLanguageTag(Settings.current_lang), oldLocale)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("TerminalBackup", "settings restore failed", e)
                     }
-                    // Toggles are plain preferences, not CachedPreferences, so
-                    // put() does not update their in-memory state.
-                    FeatureRegistry.syncToggles()
-                    // A restored auto_backup/interval must reach JobScheduler too.
-                    AutoBackupJobService.reschedule(application!!)
                 }
                 keybindingsSnapshot?.let { text ->
-                    application!!.filesDir.resolve("keybindings.json").writeText(text)
-                    KeybindingsManager.loadKeybindings()
+                    if (!KeybindingsManager.replaceKeybindings(text)) {
+                        Log.w("TerminalBackup", "keybindings restore failed")
+                    }
                 }
+
+                // Every swap succeeded, so the restored tree is authoritative. Metadata failures above are logged,
+                // not reported as a failed restore: the tree has already been replaced and cannot be rolled back.
+                // deleteSafely: the old trees may link outside the sandbox.
+                // Only this restore's rollbacks: an older .old may be the last copy left by a failed restore and is
+                // not ours to delete.
+                rollbacks.forEach { it.deleteSafely() }
 
                 localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").createFileIfNot()
                 null

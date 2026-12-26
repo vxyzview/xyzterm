@@ -93,13 +93,30 @@ object KeybindingsManager {
     }
 
     fun saveKeybindings() {
-        val file = keybindingsFile()
         val snapshot = synchronized(lock) { customKeybinds }
+        writeKeybindings(encodeKeybindings(snapshot))
+    }
+
+    /**
+     * Atomically replaces the stored keybindings with [content] and reloads them. Returns false when the file could not
+     * be written; the current binds stay loaded in that case.
+     */
+    fun replaceKeybindings(content: String): Boolean =
+        try {
+            writeKeybindings(content)
+            loadKeybindings()
+            true
+        } catch (e: Exception) {
+            false
+        }
+
+    private fun writeKeybindings(content: String) {
+        val file = keybindingsFile()
         // Write beside the target and replace by rename so a crash mid-write
         // cannot leave a half-written keybindings file behind.
         val temp = Files.createTempFile(file.parentFile!!.toPath(), "keybindings-", ".tmp")
         try {
-            Files.write(temp, encodeKeybindings(snapshot).toByteArray())
+            Files.write(temp, content.toByteArray())
             Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } finally {
             Files.deleteIfExists(temp)
