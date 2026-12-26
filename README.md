@@ -1,3 +1,5 @@
+<img src="docs/assets/xyzterm-banner-top.webp" width="100%" alt="xyzterm - A real Debian Linux shell in your pocket" />
+
 # xyzterm
 
 A terminal-only Android app that runs a real **Debian Linux** userland through **[tawcroot](https://github.com/wmww/tawc)** — no root, no unlocked bootloader, no custom ROM.
