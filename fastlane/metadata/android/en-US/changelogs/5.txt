@@ -1,6 +1,0 @@
-xyzterm 1.1.2
-
-- Removed the deprecated Settings.System.HAPTIC_FEEDBACK_ENABLED lookup; haptics now use the platform touch-feedback preference
-- Fixed the Android 13 crash from the Expressive XML theme
-- Smaller adaptive app icon and matching store icon
-- Redesigned README

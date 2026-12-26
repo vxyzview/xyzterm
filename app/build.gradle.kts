@@ -8,7 +8,7 @@ plugins {
 // One number to bump per release; each ABI flavor gets a stable offset from it.
 // Fresh v1.0.0 lineage: the arm64 flavor uses BASE_VERSION_CODE + 1. Pre-1.0.0
 // builds repeat these versionCodes, so uninstall those before installing.
-private val BASE_VERSION_CODE = 4
+private val BASE_VERSION_CODE = 5
 
 android {
     namespace = "com.xyzterm.app"
@@ -26,7 +26,7 @@ android {
 
         // versioning
         versionCode = BASE_VERSION_CODE
-        versionName = "1.1.2"
+        versionName = "1.1.3"
         vectorDrawables { useSupportLibrary = true }
     }
 

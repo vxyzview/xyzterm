@@ -30,9 +30,9 @@ Builds:
       - yes
     prebuild:
       - sed -r '/signingConfigs.getByName/d' -i build.gradle.kts
-  - versionName: 1.1.2
-    versionCode: 5
-    commit: v1.1.2
+  - versionName: 1.1.3
+    versionCode: 6
+    commit: v1.1.3
     Architecture: arm64-v8a
     subdir: app
     gradle:
@@ -44,5 +44,5 @@ AllowedAPKSigningKeys: f665fa36963b20cec9954399d2213331be522aca035ebf56cfa5a6abd
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 1.1.2
-CurrentVersionCode: 5
+CurrentVersion: 1.1.3
+CurrentVersionCode: 6

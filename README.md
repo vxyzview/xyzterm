@@ -4,7 +4,7 @@
 
 <br />
 
-[![Latest release](https://img.shields.io/badge/release-v1.1.2-D4AB88?style=for-the-badge&labelColor=1A1816)](https://github.com/vxyzview/xyzterm/releases/tag/v1.1.2)
+[![Latest release](https://img.shields.io/badge/release-v1.1.3-D4AB88?style=for-the-badge&labelColor=1A1816)](https://github.com/vxyzview/xyzterm/releases/tag/v1.1.3)
 [![Android 10+](https://img.shields.io/badge/Android-10%2B-9CCFD8?style=for-the-badge&labelColor=1A1816)](https://www.android.com/)
 [![engine: tawcroot](https://img.shields.io/badge/engine-tawcroot-D4AB88?style=for-the-badge&labelColor=1A1816)](features/terminal/tawcroot/engine/tawcroot)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-D3C4B4?style=for-the-badge&labelColor=1A1816)](https://www.gnu.org/licenses/gpl-3.0.en.html)
@@ -196,7 +196,7 @@ Everything that can be checked is checked in CI:
 
 ## Get started
 
-1. **Install** [v1.1.2 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.1.2) — download the `arm64` APK (Android 10+ only in this engine) — or [build it yourself](#build).
+1. **Install** [v1.1.3 from GitHub Releases](https://github.com/vxyzview/xyzterm/releases/tag/v1.1.3) — download the `arm64` APK (Android 10+ only in this engine) — or [build it yourself](#build).
 2. **Open xyzterm** — the bundled Debian rootfs installs automatically on first launch (a one-time local setup, no download).
 3. **You're in a real Debian Linux shell.**
 
