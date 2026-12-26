@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -73,7 +74,7 @@ class SessionService : Service() {
     var restorePending by mutableStateOf(false)
     // Bumped whenever sessions start, stop or are removed, so screens that call
     // hasActiveWork() observe the change.
-    private var sessionStateVersion by mutableStateOf(0)
+    private var sessionStateVersion by mutableIntStateOf(0)
 
     fun notifySessionStateChanged() {
         sessionStateVersion++
