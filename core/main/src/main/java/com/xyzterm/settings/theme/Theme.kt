@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -55,7 +56,6 @@ import com.xyzterm.theme.ThemeHolder
 import com.xyzterm.theme.builtInThemes
 import com.xyzterm.theme.currentTheme
 import com.xyzterm.theme.lime
-import com.xyzterm.utils.isDarkTheme
 import kotlinx.coroutines.launch
 
 private enum class ThemeModeOption {
@@ -67,7 +67,7 @@ private enum class ThemeModeOption {
 @Composable
 fun ThemeScreen(@Suppress("UNUSED_PARAMETER") navController: NavController, modifier: Modifier = Modifier) {
     val amoledState = remember(Settings.amoled) { mutableStateOf(Settings.amoled) }
-    val darkTheme = isDarkTheme(androidx.compose.ui.platform.LocalContext.current)
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val isDynamic = Settings.theme == DYNAMIC_THEME_ID
     val selectedThemeId = Settings.theme
 

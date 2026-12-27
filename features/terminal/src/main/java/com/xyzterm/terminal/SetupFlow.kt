@@ -322,10 +322,10 @@ fun InstallSuccessScreen(onOpenTerminal: () -> Unit) {
         ) {
             OnboardingWavyBlob(
                 modifier = Modifier.size(232.dp),
-                color = OnboardingColors.LightBlue,
+                color = OnboardingColors.Teal,
                 lobes = 12,
             ) {
-                OnboardingCheckGlyph(modifier = Modifier.matchParentSize())
+                OnboardingCheckGlyph(modifier = Modifier.matchParentSize(), color = OnboardingColors.LightBlue)
             }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),

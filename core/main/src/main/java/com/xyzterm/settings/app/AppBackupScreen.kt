@@ -58,7 +58,7 @@ fun AppBackupScreen(activity: SettingsActivity) {
         val scope = rememberCoroutineScope()
         val gson = remember { GsonBuilder().setPrettyPrinting().create() }
 
-        PreferenceGroup(heading = stringResource(strings.backup)) {
+        PreferenceGroup {
             SettingsItem(
                 label = stringResource(id = strings.backup),
                 description = stringResource(id = strings.settings_backup_desc),

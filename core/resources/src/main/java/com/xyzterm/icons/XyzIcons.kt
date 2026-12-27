@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
  */
 private fun strokeIcon(
     name: String,
-    build: ImageVector.Builder.() -> Unit,
+    content: ImageVector.Builder.() -> Unit,
 ): ImageVector =
     ImageVector.Builder(
             name = name,
@@ -26,7 +26,7 @@ private fun strokeIcon(
             viewportHeight = 24f,
         )
         .apply {
-            build()
+            content()
         }
         .build()
 

@@ -767,11 +767,9 @@ private fun PreferenceTemplateRow(
     label: String,
     description: String,
     onClick: () -> Unit,
-    containerModifier: Modifier = Modifier,
 ) {
     com.xyzterm.components.compose.preferences.base.PreferenceTemplate(
         modifier = Modifier.clickable(onClick = onClick),
-        containerModifier = containerModifier,
         title = { Text(text = label) },
         description = { Text(text = description) },
         startWidget = {
@@ -829,10 +827,11 @@ private fun BackupItem(
     val size = remember(backup.absolutePath) { Formatter.formatShortFileSize(context, backup.length()) }
     val isLight = backup.name.contains(".light.")
     val isEncrypted = BackupCrypto.isEncrypted(backup)
-    val mode = context.getString(if (isLight) strings.backup_mode_light else strings.backup_mode_full)
+    val mode = stringResource(if (isLight) strings.backup_mode_light else strings.backup_mode_full)
+    val encryptedLabel = stringResource(strings.encrypted_label)
     val details = buildString {
         append(size).append(" · ").append(mode)
-        if (isEncrypted) append(" · ").append(context.getString(strings.encrypted_label))
+        if (isEncrypted) append(" · ").append(encryptedLabel)
     }
 
     com.xyzterm.components.compose.preferences.base.PreferenceTemplate(

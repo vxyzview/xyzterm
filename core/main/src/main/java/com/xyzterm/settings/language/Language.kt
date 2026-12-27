@@ -17,8 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,9 +43,7 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.application
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 // Data class to hold locale with its availability status
 data class LocaleInfo(val locale: Locale, val isInstalled: Boolean, val displayName: String)
@@ -56,25 +52,16 @@ data class LocaleInfo(val locale: Locale, val isInstalled: Boolean, val displayN
 fun LanguageScreen(@Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier) {
     val context = LocalContext.current
 
-    // Single state for processed locale data
-    val localeInfoList = remember { mutableStateOf<List<LocaleInfo>?>(null) }
     val currentLocale = LocalConfiguration.current.locales[0]
-
-    // Load and process locales once
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            val supportedLocales = readSupportedLocales(context)
-            val installedTags = application?.resources?.assets?.locales?.toSet() ?: emptySet()
-
-            // Process all data at once
-            val processed = supportedLocales.map { locale ->
-                LocaleInfo(
-                    locale = locale,
-                    isInstalled = installedTags.contains(locale.toLanguageTag()),
-                    displayName = locale.getDisplayLanguage(locale).replaceFirstChar { it.uppercase() },
-                )
-            }
-            localeInfoList.value = processed
+    val locales = remember {
+        val supportedLocales = readSupportedLocales(context)
+        val installedTags = application?.resources?.assets?.locales?.toSet() ?: emptySet()
+        supportedLocales.map { locale ->
+            LocaleInfo(
+                locale = locale,
+                isInstalled = installedTags.contains(locale.toLanguageTag()),
+                displayName = locale.getDisplayLanguage(locale).replaceFirstChar { it.uppercase() },
+            )
         }
     }
 
@@ -123,18 +110,15 @@ fun LanguageScreen(@Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier) 
         )
 
         PreferenceGroup(modifier = Modifier.padding(top = 16.dp)) {
-            val locales = localeInfoList.value
             val selectedLocaleInfo =
                 remember(currentLocale, locales) {
-                    locales?.let { list ->
-                        // Exact match (e.g. "en-US")
-                        list.find { it.locale.toLanguageTag() == currentLocale.toLanguageTag() }
-                            // Fallback to language match (e.g. "en")
-                            ?: list.find { it.locale.language == currentLocale.language }
-                    }
+                    // Exact match (e.g. "en-US")
+                    locales.find { it.locale.toLanguageTag() == currentLocale.toLanguageTag() }
+                        // Fallback to language match (e.g. "en")
+                        ?: locales.find { it.locale.language == currentLocale.language }
                 }
 
-            if (locales != null) {
+            run {
                 locales.forEach { localeInfo ->
                     val selected = selectedLocaleInfo == localeInfo
                     PreferenceTemplate(
@@ -162,28 +146,19 @@ fun LanguageScreen(@Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier) 
                         enabled = localeInfo.isInstalled,
                     )
                 }
-            } else {
-                PreferenceTemplate(
-                    title = { Text(text = stringResource(strings.loading)) },
-                    enabled = false,
-                )
             }
         }
     }
 }
 
-// Extract function outside composable to avoid recreation
-private suspend fun readSupportedLocales(context: Context): List<Locale> =
-    withContext(Dispatchers.IO) {
-        runCatching {
-            context.assets.open("supported_locales.json").use { stream ->
-                val json = stream.bufferedReader().use { it.readText() }
-                val localeStrings: List<String> = Gson().fromJson(json, object : TypeToken<List<String>>() {}.type)
-                localeStrings.map { Locale.forLanguageTag(it) }
-            }
-        }
-            .getOrElse { emptyList() }
+private fun readSupportedLocales(context: Context): List<Locale> = runCatching {
+    context.assets.open("supported_locales.json").use { stream ->
+        val json = stream.bufferedReader().use { it.readText() }
+        val localeStrings: List<String> = Gson().fromJson(json, object : TypeToken<List<String>>() {}.type)
+        localeStrings.map { Locale.forLanguageTag(it) }
     }
+}
+    .getOrElse { emptyList() }
 
 fun setAppLanguage(locale: Locale, oldLocale: Locale) {
     val appLocale = LocaleListCompat.create(locale)

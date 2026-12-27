@@ -39,16 +39,16 @@ import kotlinx.coroutines.launch
 @Composable
 fun SteppedValueSlider(
     label: String,
-    description: String? = null,
-    singleLineDescription: Boolean = false,
-    enabled: Boolean = true,
     min: Int,
     max: Int,
     default: Int,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    singleLineDescription: Boolean = false,
+    enabled: Boolean = true,
     stepSize: Int = 1,
     debounce: Long = 300,
     shape: Shape = XyzShapes.Card,
-    modifier: Modifier = Modifier,
     onValueChanged: (Int) -> Unit,
 ) =
     ValueSliderImpl(
@@ -70,16 +70,16 @@ fun SteppedValueSlider(
 @Composable
 fun RoundedValueSlider(
     label: String,
-    description: String? = null,
-    singleLineDescription: Boolean = false,
-    enabled: Boolean = true,
     min: Int,
     max: Int,
     default: Int,
     stepSize: Int,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    singleLineDescription: Boolean = false,
+    enabled: Boolean = true,
     debounce: Long = 300,
     shape: Shape = XyzShapes.Card,
-    modifier: Modifier = Modifier,
     onValueChanged: (Int) -> Unit,
 ) {
     val sliderMin = roundedSliderMin(min)
@@ -116,17 +116,17 @@ private fun roundedSliderMin(min: Int): Int {
 @Composable
 private fun ValueSliderImpl(
     label: String,
-    description: String? = null,
-    singleLineDescription: Boolean = false,
-    enabled: Boolean = true,
     min: Int,
     max: Int,
     default: Int,
     steps: Int,
     valueMapper: (Float) -> Int,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    singleLineDescription: Boolean = false,
+    enabled: Boolean = true,
     debounce: Long = 300,
     shape: Shape = XyzShapes.Card,
-    modifier: Modifier = Modifier,
     onValueChanged: (Int) -> Unit,
 ) {
     val scope = rememberCoroutineScope()

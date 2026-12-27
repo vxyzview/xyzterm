@@ -64,29 +64,31 @@ fun UserBindingsScreen() {
         backArrowVisible = true,
         verticalArrangement = Arrangement.spacedBy(2.dp),
         fab = {
-            Surface(
-                onClick = { showAddDialog = true },
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shadowElevation = 6.dp,
-                modifier = Modifier.height(56.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 20.dp, end = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+            if (bindings.isNotEmpty()) {
+                Surface(
+                    onClick = { showAddDialog = true },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.height(56.dp),
                 ) {
-                    Icon(
-                        imageVector = XyzIcons.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Text(
-                        text = stringResource(strings.bind_add),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
+                    Row(
+                        modifier = Modifier.padding(start = 20.dp, end = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = XyzIcons.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Text(
+                            text = stringResource(strings.bind_add),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
                 }
             }
         },

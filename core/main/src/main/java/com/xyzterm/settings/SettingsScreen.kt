@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -43,6 +45,7 @@ import com.xyzterm.feature.FeatureRegistry
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.getFilledString
 import com.xyzterm.resources.getString
+import com.xyzterm.resources.plurals
 import com.xyzterm.resources.strings
 import com.xyzterm.utils.getPackageInfoCompat
 
@@ -56,7 +59,25 @@ fun SettingsScreen(navController: NavController) {
             runCatching { context.packageManager.getPackageInfoCompat(context.packageName, 0).versionName }.getOrNull()
         }
 
-    PreferenceLayout(label = stringResource(id = strings.settings), backArrowVisible = true) {
+    PreferenceLayout(
+        label = stringResource(id = strings.settings),
+        backArrowVisible = true,
+        bottomBar = {
+            if (query.isBlank()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "${stringResource(strings.app_name)} ${versionName.orEmpty()}".trim(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        },
+    ) {
         XyzSearchField(
             value = query,
             onValueChange = { query = it },
@@ -68,15 +89,6 @@ fun SettingsScreen(navController: NavController) {
 
         if (query.isBlank()) {
             Categories(navController)
-            Spacer(modifier = Modifier.height(40.dp))
-            Text(
-                text = "${stringResource(strings.app_name)} ${versionName.orEmpty()}".trim(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(modifier = Modifier.height(16.dp))
         } else {
             val results = filterSettings(entries, query)
             if (results.isEmpty()) {
@@ -117,7 +129,7 @@ fun SettingsScreen(navController: NavController) {
                 }
             } else {
                 PreferenceGroup(
-                    heading = stringResource(strings.search_results_count, results.size),
+                    heading = pluralStringResource(plurals.search_results_count, results.size, results.size),
                 ) {
                     results.forEach { entry ->
                         PreferenceTemplate(

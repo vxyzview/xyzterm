@@ -317,7 +317,6 @@
     <string name="session_running">会话正在运行</string>
     <string name="session_attention">会话需要关注</string>
     <string name="pager_page">第 %1$d 页，共 %2$d 页</string>
-    <string name="search_results_count">%d 个结果</string>
     <string name="no_results">没有匹配的设置。</string>
     <string name="clear_search">清除搜索</string>
     <string name="install_failed">设置无法完成。请检查可用空间后重试。</string>
@@ -423,8 +422,13 @@
     <string name="encrypted_label">已加密</string>
     <string name="wake_lock_on_tap_to_open">屏幕常亮开启 · 点击打开</string>
     <string name="tap_to_open">点击打开</string>
-    <string name="n_running">%d 个运行中</string>
     <string name="update_cant_install">无法安装更新</string>
     <string name="unexpected_crash">发生了意外崩溃</string>
     <string name="setup_could_not_finish">设置无法完成</string>
+    <plurals name="search_results_count">
+        <item quantity="other">%d 个结果</item>
+    </plurals>
+    <plurals name="n_running">
+        <item quantity="other">%d 个运行中</item>
+    </plurals>
 </resources>

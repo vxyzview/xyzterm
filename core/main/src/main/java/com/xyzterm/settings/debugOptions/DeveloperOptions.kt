@@ -16,7 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,16 +63,16 @@ fun DeveloperOptions(
 ) {
     val activity = LocalActivity.current
 
-    val usedMemory = remember { mutableStateOf(0L) }
-    val totalMemory = remember { mutableStateOf(1L) }
+    val usedMemory = remember { mutableLongStateOf(0L) }
+    val totalMemory = remember { mutableLongStateOf(1L) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             while (isActive) {
                 delay(300.milliseconds)
                 val runtime = Runtime.getRuntime()
-                usedMemory.value = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
-                totalMemory.value = runtime.maxMemory() / (1024 * 1024)
+                usedMemory.longValue = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
+                totalMemory.longValue = runtime.maxMemory() / (1024 * 1024)
             }
         }
     }
@@ -118,7 +118,7 @@ fun DeveloperOptions(
                         style = MaterialTheme.typography.rowTitle,
                     )
                     Text(
-                        text = "${usedMemory.value}/${totalMemory.value}MB",
+                        text = "${usedMemory.longValue}/${totalMemory.longValue}MB",
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.bodyMedium,
@@ -126,7 +126,10 @@ fun DeveloperOptions(
                     )
                 }
                 val fraction =
-                    (usedMemory.value.toFloat() / totalMemory.value.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                    (usedMemory.longValue.toFloat() / totalMemory.longValue.coerceAtLeast(1L).toFloat()).coerceIn(
+                        0f,
+                        1f,
+                    )
                 LinearWavyProgressIndicator(
                     progress = { fraction },
                     modifier = Modifier.fillMaxWidth().height(20.dp),

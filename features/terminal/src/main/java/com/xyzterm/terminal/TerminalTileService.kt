@@ -5,8 +5,9 @@ import android.service.quicksettings.TileService
 import androidx.core.service.quicksettings.PendingIntentActivityWrapper
 import androidx.core.service.quicksettings.TileServiceCompat
 import com.xyzterm.activities.terminal.Terminal
-import com.xyzterm.resources.getFilledString
+import com.xyzterm.resources.getQuantityString
 import com.xyzterm.resources.getString
+import com.xyzterm.resources.plurals
 import com.xyzterm.resources.strings
 
 /** Quick-settings tile that opens the terminal (restoring the last active session). */
@@ -20,7 +21,7 @@ class TerminalTileService : TileService() {
                 else android.service.quicksettings.Tile.STATE_INACTIVE
             contentDescription =
                 if (count > 0) {
-                    strings.n_running.getFilledString(count)
+                    plurals.n_running.getQuantityString(count, count)
                 } else {
                     strings.notification_title.getString()
                 }

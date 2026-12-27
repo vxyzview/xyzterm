@@ -240,7 +240,6 @@
 <string name="session_running">Session running</string>
 <string name="session_attention">Session needs attention</string>
 <string name="pager_page">Page %1$d of %2$d</string>
-<string name="search_results_count">%d results</string>
 <string name="no_results">No settings match that search.</string>
 <string name="clear_search">Clear search</string>
 <string name="install_failed">Setup could not finish. Check free storage and try again.</string>
@@ -438,8 +437,15 @@
     <string name="encrypted_label">Encrypted</string>
     <string name="wake_lock_on_tap_to_open">Wake lock on · tap to open</string>
     <string name="tap_to_open">Tap to open</string>
-    <string name="n_running">%d running</string>
     <string name="update_cant_install">Update can’t be installed</string>
     <string name="unexpected_crash">Unexpected crash occurred</string>
     <string name="setup_could_not_finish">Setup could not finish</string>
+    <plurals name="search_results_count">
+        <item quantity="one">%d result</item>
+        <item quantity="other">%d results</item>
+    </plurals>
+    <plurals name="n_running">
+        <item quantity="one">%d running</item>
+        <item quantity="other">%d running</item>
+    </plurals>
 </resources>
