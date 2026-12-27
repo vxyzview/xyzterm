@@ -150,8 +150,8 @@ fun XyzDialogContent(
                         icon = icon,
                         size = 56.dp,
                         iconSize = 28.dp,
-                        containerColor = iconContainerColor ?: MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = iconContentColor ?: MaterialTheme.colorScheme.onSecondaryContainer,
+                        containerColor = resolvedIconContainer ?: MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = resolvedIconContent ?: MaterialTheme.colorScheme.onSecondaryContainer,
                     )
                 }
             }
@@ -164,7 +164,7 @@ fun XyzDialogContent(
                 )
             }
             val scrollable = rememberScrollState()
-            Column(modifier = Modifier.verticalScroll(scrollable)) {
+            Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(scrollable)) {
                 if (text != null) {
                     Text(
                         text = text,

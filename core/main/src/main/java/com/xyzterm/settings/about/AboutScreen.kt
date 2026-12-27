@@ -32,6 +32,7 @@ import coil3.compose.AsyncImage
 import com.xyzterm.BuildConfig
 import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.components.compose.m3.pageTitle
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
@@ -82,8 +83,7 @@ fun AboutScreen() {
 
             Text(
                 text = stringResource(strings.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.pageTitle,
                 modifier = Modifier.padding(top = 10.dp),
             )
 
@@ -200,13 +200,17 @@ fun AboutScreen() {
                                     loading.value = false
                                 }
                             } else {
-                                stars.value = strings.error.getString()
-                                loading.value = false
+                                withContext(Dispatchers.Main) {
+                                    stars.value = strings.error.getString()
+                                    loading.value = false
+                                }
                             }
                         }
                     } catch (e: Exception) {
-                        stars.value = e.message ?: strings.api_error.getString()
-                        loading.value = false
+                        withContext(Dispatchers.Main) {
+                            stars.value = e.message ?: strings.api_error.getString()
+                            loading.value = false
+                        }
                     }
                 }
             }
@@ -273,8 +277,7 @@ private fun BuildInfoRow(
         description = {
             Text(
                 text = value,
-                fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 18.sp),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
             )
         },
         endWidget = {

@@ -3,6 +3,7 @@ package com.xyzterm.settings.language
 import android.content.Context
 import android.content.Intent
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -118,34 +119,35 @@ fun LanguageScreen(@Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier) 
                         ?: locales.find { it.locale.language == currentLocale.language }
                 }
 
-            run {
-                locales.forEach { localeInfo ->
-                    val selected = selectedLocaleInfo == localeInfo
-                    PreferenceTemplate(
-                        modifier = Modifier,
-                        containerColor =
-                            if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainer
-                            },
-                        title = {
-                            Text(
-                                text = localeInfo.displayName,
-                                color =
-                                    if (selected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                            )
+            locales.forEach { localeInfo ->
+                val selected = selectedLocaleInfo == localeInfo
+                PreferenceTemplate(
+                    modifier =
+                        Modifier.clickable(enabled = localeInfo.isInstalled) {
+                            setAppLanguage(localeInfo.locale, currentLocale)
                         },
-                        startWidget = {
-                            XyzRadio(selected = selected, enabled = localeInfo.isInstalled)
+                    containerColor =
+                        if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
                         },
-                        enabled = localeInfo.isInstalled,
-                    )
-                }
+                    title = {
+                        Text(
+                            text = localeInfo.displayName,
+                            color =
+                                if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                        )
+                    },
+                    startWidget = {
+                        XyzRadio(selected = selected, enabled = localeInfo.isInstalled)
+                    },
+                    enabled = localeInfo.isInstalled,
+                )
             }
         }
     }

@@ -93,9 +93,21 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
         ) { page ->
             when (page) {
                 0 -> {
-                    // Tracks the last key matrix applied to the view so the update
-                    // block only reloads when the setting actually changed.
+                    // Tracks the last key matrix and palette applied to the view so the update
+                    // block only reloads when the setting or theme actually changed.
                     var appliedExtraKeys by remember { mutableStateOf(Settings.terminal_extra_keys) }
+                    val colorSignature =
+                        listOf(
+                            normalBackground,
+                            normalText,
+                            arrowBackground,
+                            arrowText,
+                            specialBackground,
+                            specialText,
+                            activeBackground,
+                            activeText,
+                        )
+                    var appliedColors by remember { mutableStateOf(colorSignature) }
                     AndroidView(
                         factory = { context ->
                             VirtualKeysView(context, null).apply {
@@ -130,7 +142,19 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                         },
                         update = { view ->
                             val current = Settings.terminal_extra_keys
-                            if (current != appliedExtraKeys) {
+                            val paletteChanged = colorSignature != appliedColors
+                            if (paletteChanged) {
+                                appliedColors = colorSignature
+                                view.setButtonColors(
+                                    specialText,
+                                    activeText,
+                                    specialBackground,
+                                    activeBackground,
+                                )
+                                view.setNormalKeyColors(normalBackground, normalText)
+                                view.setArrowKeyColors(arrowBackground, arrowText)
+                            }
+                            if (current != appliedExtraKeys || paletteChanged) {
                                 appliedExtraKeys = current
                                 runCatching {
                                     view.reload(

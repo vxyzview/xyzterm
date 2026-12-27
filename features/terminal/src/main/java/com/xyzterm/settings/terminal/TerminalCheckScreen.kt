@@ -227,7 +227,7 @@ fun TerminalCheckRow(
     containerModifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = containerModifier.fillMaxWidth(),
+        modifier = modifier.then(containerModifier).fillMaxWidth(),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {

@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -101,7 +102,8 @@ fun LogScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     content = toolbarButtons,
                 )
-                val annotated = remember(logs) { colorizeLogs(logs) }
+                val isDarkLogCard = MaterialTheme.colorScheme.surfaceContainerLowest.luminance() < 0.5f
+                val annotated = remember(logs, isDarkLogCard) { colorizeLogs(logs, isDarkLogCard) }
                 Surface(
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(start = 12.dp, end = 12.dp, bottom = 108.dp),
                     shape = RoundedCornerShape(28.dp),
@@ -200,8 +202,14 @@ private fun LogToolbarAction(
 private val infoColor = Color(0xFF9CCFD8)
 private val warnColor = Color(0xFFD4AB88)
 private val errorColor = Color(0xFFFFB4AB)
+private val debugColor = Color(0xFFD3C4B4)
 
-private fun colorizeLogs(logs: String): AnnotatedString = buildAnnotatedString {
+private val infoColorLight = Color(0xFF006874)
+private val warnColorLight = Color(0xFF8B5000)
+private val errorColorLight = Color(0xFFBA1A1A)
+private val debugColorLight = Color(0xFF6F6255)
+
+private fun colorizeLogs(logs: String, dark: Boolean): AnnotatedString = buildAnnotatedString {
     logs.split('\n').forEachIndexed { index, line ->
         if (index > 0) append('\n')
         val match = Regex("^\\[(INFO|WARN|ERROR|DEBUG|VERBOSE|REPORT)]").find(line)
@@ -209,11 +217,11 @@ private fun colorizeLogs(logs: String): AnnotatedString = buildAnnotatedString {
             val tag = match.value
             val color =
                 when (match.groupValues[1]) {
-                    "WARN" -> warnColor
-                    "ERROR" -> errorColor
+                    "WARN" -> if (dark) warnColor else warnColorLight
+                    "ERROR" -> if (dark) errorColor else errorColorLight
                     "DEBUG",
-                    "VERBOSE" -> Color(0xFFD3C4B4)
-                    else -> infoColor
+                    "VERBOSE" -> if (dark) debugColor else debugColorLight
+                    else -> if (dark) infoColor else infoColorLight
                 }
             withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)) { append(tag) }
             append(line.substring(tag.length))

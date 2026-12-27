@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +52,7 @@ fun XyzSlider(
     val span = (end - start).coerceAtLeast(1e-6f)
     val fraction = ((value - start) / span).coerceIn(0f, 1f)
     var widthPx by remember { mutableIntStateOf(1) }
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
 
     fun valueAt(x: Float): Float {
         val rawFraction = (x / widthPx.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -74,9 +76,9 @@ fun XyzSlider(
                 .pointerInput(start, end, steps) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
-                        onValueChange(valueAt(down.position.x))
+                        currentOnValueChange(valueAt(down.position.x))
                         drag(down.id) { change ->
-                            onValueChange(valueAt(change.position.x))
+                            currentOnValueChange(valueAt(change.position.x))
                             change.consume()
                         }
                     }

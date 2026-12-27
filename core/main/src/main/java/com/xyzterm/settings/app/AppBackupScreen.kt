@@ -85,12 +85,12 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                 fileObject.getOutputStream(false).use { outputStream ->
                                     outputStream.write(json.toByteArray())
                                 }
-                                withContext(Dispatchers.Main) {
+                                scope.launch(Dispatchers.Main) {
                                     snackbarHostState.showSnackbar(strings.export_successful.getString())
                                 }
                             } catch (e: Exception) {
                                 e.printStackTrace()
-                                withContext(Dispatchers.Main) {
+                                scope.launch(Dispatchers.Main) {
                                     snackbarHostState.showSnackbar(strings.export_failed.getString())
                                 }
                             }
@@ -172,7 +172,7 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                 // JobScheduler, not only SharedPreferences.
                                 TerminalBackgroundWork.rescheduleAutoBackup?.invoke(activity.applicationContext)
 
-                                withContext(Dispatchers.Main) {
+                                scope.launch(Dispatchers.Main) {
                                     snackbarHostState.showSnackbar(strings.import_successful.getString())
                                 }
                                 // Theme, language and the exposed SAF home are runtime state too.
@@ -208,7 +208,7 @@ fun AppBackupScreen(activity: SettingsActivity) {
                                         setAppLanguage(Locale.forLanguageTag(Settings.current_lang), oldLocale)
                                     }
                                 }
-                                withContext(Dispatchers.Main) {
+                                scope.launch(Dispatchers.Main) {
                                     snackbarHostState.showSnackbar(strings.import_failed.getString())
                                 }
                             }

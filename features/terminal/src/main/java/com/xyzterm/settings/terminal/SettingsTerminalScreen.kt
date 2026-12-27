@@ -235,7 +235,7 @@ fun TerminalAppearanceSettings(navController: NavController) {
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
                 lineHeight = 21.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = Color(0xFFD4AB88),
             )
             Text(
                 text = "projects  scripts",
@@ -243,14 +243,14 @@ fun TerminalAppearanceSettings(navController: NavController) {
                 fontSize = 13.sp,
                 lineHeight = 21.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Color(0xFFD3C4B4),
             )
             Text(
                 text = "xyz@localhost:~> █",
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
                 lineHeight = 21.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = Color(0xFFD4AB88),
             )
         }
 
@@ -441,6 +441,7 @@ fun TerminalDataSettings(navController: NavController) {
 fun TerminalInputSettings(navController: NavController) {
     val context = LocalContext.current
     var showSafConfirm by remember { mutableStateOf(false) }
+    var exposeHomeDirState by remember { mutableStateOf(Settings.expose_home_dir) }
     PreferenceLayout(label = stringResource(strings.input), backArrowVisible = true) {
         val activity = LocalActivity.current as? AppCompatActivity
         PreferenceGroup(heading = stringResource(strings.keyboard)) {
@@ -512,7 +513,6 @@ fun TerminalInputSettings(navController: NavController) {
                 sideEffect = { Settings.terminate_sessions_on_exit = it },
             )
 
-            var exposeHomeDirState by remember { mutableStateOf(Settings.expose_home_dir) }
             PreferenceSwitch(
                 checked = exposeHomeDirState,
                 onCheckedChange = {
@@ -547,6 +547,7 @@ fun TerminalInputSettings(navController: NavController) {
                 showSafConfirm = false
                 Settings.expose_home_dir = true
                 DocumentProvider.setDocumentProviderEnabled(context, true)
+                exposeHomeDirState = true
             },
         )
     }

@@ -72,7 +72,7 @@ object XyzShapes {
     /** Capsule for chips, session dots, progress tracks and active indicators. */
     val Pill: Shape = RoundedCornerShape(percent = 50)
 
-    /** Material 3 Expressive 8-lobe cookie shape for leading icons and small hero tiles. */
+    /** Material 3 Expressive 9-lobe cookie shape for leading icons and small hero tiles. */
     fun cookieShape(): Shape = CookieShape(eightLobe = true)
 
     /** Larger 12-lobe cookie shape for empty-state and success heroes. */
@@ -85,7 +85,7 @@ object XyzShapes {
  * The 8-lobe variant is the board's 40 dp tile path divided by 40; the 12-lobe variant is the 120 dp hero path divided
  * by 120.
  */
-private val Cookie8: List<FloatArray> =
+private val Cookie9: List<FloatArray> =
     listOf(
             floatArrayOf(13.8f, 3.1f),
             floatArrayOf(20.0f, -3.1f, 26.2f, 3.1f),
@@ -124,7 +124,7 @@ private class CookieShape(private val eightLobe: Boolean) : Shape {
         layoutDirection: LayoutDirection,
         density: Density,
     ): Outline {
-        val points = if (eightLobe) Cookie8 else Cookie12
+        val points = if (eightLobe) Cookie9 else Cookie12
         val path = Path()
         val w = size.width
         val h = size.height

@@ -8,9 +8,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -35,8 +36,7 @@ import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzButtonSize
 import com.xyzterm.components.compose.m3.XyzIconButton
 import com.xyzterm.components.compose.m3.XyzIconTile
-import com.xyzterm.components.compose.preferences.base.LocalIsExpandedScreen
-import com.xyzterm.components.compose.preferences.base.PreferenceScaffold
+import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.file.child
 import com.xyzterm.file.isSafeFileName
@@ -124,9 +124,9 @@ fun TerminalFontScreen() {
     val effectivePath = fontPath.ifEmpty { DEFAULT_TERMINAL_FONT_PATH }
     val displayName = effectivePath.substringAfterLast('/')
 
-    PreferenceScaffold(
+    PreferenceLayout(
         label = stringResource(strings.manage_terminal_font),
-        isExpandedScreen = LocalIsExpandedScreen.current,
+        backArrowVisible = true,
         actions = {
             XyzIconButton(
                 icon = XyzIcons.Restore,
@@ -140,83 +140,14 @@ fun TerminalFontScreen() {
                 },
             )
         },
-    ) { paddingValues ->
-        Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-            if (etcFontExists) {
-                InfoBlock(
-                    text = stringResource(strings.terminal_font_warning),
-                    warning = true,
-                )
-            }
-
-            Column(
+        bottomBar = {
+            Box(
                 modifier =
                     Modifier.fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, top = 12.dp)
-                        .clip(RoundedCornerShape(40.dp))
-                        .background(androidx.compose.ui.graphics.Color.Black)
-                        .padding(horizontal = 20.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             ) {
-                val previewFamily = previewTypeface?.let { FontFamily(it) }
-                Text(
-                    text = "Aa",
-                    fontFamily = previewFamily,
-                    fontSize = 44.sp,
-                    lineHeight = 48.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = "AaBbCc 0123",
-                    fontFamily = previewFamily,
-                    fontSize = 18.sp,
-                    lineHeight = 26.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "~$ ls -la | grep xyz",
-                    fontFamily = previewFamily,
-                    fontSize = 14.sp,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-
-            Box(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
-                PreferenceTemplate(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    title = { Text(text = displayName, maxLines = 1) },
-                    description = {
-                        Text(
-                            text = effectivePath,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                        )
-                    },
-                    startWidget = {
-                        XyzIconTile(
-                            icon = XyzIcons.Font,
-                            size = 40.dp,
-                            iconSize = 20.dp,
-                        )
-                    },
-                    endWidget = {
-                        Icon(
-                            imageVector = XyzIcons.Check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(end = 4.dp),
-                        )
-                    },
-                )
-            }
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)) {
                 XyzButton(
                     text = stringResource(strings.open),
                     icon = XyzIcons.Folder,
@@ -225,6 +156,81 @@ fun TerminalFontScreen() {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+        },
+    ) {
+        if (etcFontExists) {
+            InfoBlock(
+                text = stringResource(strings.terminal_font_warning),
+                warning = true,
+            )
         }
+
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                    .clip(RoundedCornerShape(40.dp))
+                    .background(androidx.compose.ui.graphics.Color.Black)
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            val previewFamily = previewTypeface?.let { FontFamily(it) }
+            Text(
+                text = "Aa",
+                fontFamily = previewFamily,
+                fontSize = 44.sp,
+                lineHeight = 48.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = androidx.compose.ui.graphics.Color(0xFFD4AB88),
+            )
+            Text(
+                text = "AaBbCc 0123",
+                fontFamily = previewFamily,
+                fontSize = 18.sp,
+                lineHeight = 26.sp,
+                color = androidx.compose.ui.graphics.Color(0xFFE6E1DA),
+            )
+            Text(
+                text = "~$ ls -la | grep xyz",
+                fontFamily = previewFamily,
+                fontSize = 14.sp,
+                lineHeight = 22.sp,
+                color = androidx.compose.ui.graphics.Color(0xFFD3C4B4),
+            )
+        }
+
+        Box(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+            PreferenceTemplate(
+                modifier = Modifier.fillMaxWidth(),
+                shape = com.xyzterm.components.compose.utils.XyzShapes.Card,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                title = { Text(text = displayName, maxLines = 1) },
+                description = {
+                    Text(
+                        text = effectivePath,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                    )
+                },
+                startWidget = {
+                    XyzIconTile(
+                        icon = XyzIcons.Font,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                    )
+                },
+                endWidget = {
+                    Icon(
+                        imageVector = XyzIcons.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
+                },
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }

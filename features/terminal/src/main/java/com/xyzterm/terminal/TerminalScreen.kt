@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -672,7 +674,11 @@ fun SessionDrawerRow(
         }
 
     PreferenceTemplate(
-        modifier = modifier.clip(shape).pressScale(enabled = !isStarting),
+        modifier =
+            modifier
+                .clip(shape)
+                .clickable(enabled = !isStarting, role = Role.Button, onClick = onSelect)
+                .pressScale(enabled = !isStarting),
         shape = shape,
         containerColor = rowColor,
         title = {

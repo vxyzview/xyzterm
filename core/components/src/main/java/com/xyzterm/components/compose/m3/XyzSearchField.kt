@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xyzterm.icons.XyzIcons
+import com.xyzterm.resources.getString
+import com.xyzterm.resources.strings
 
 /**
  * 56 dp search pill: surfaceContainerHigh, 28 dp corners, 22 dp leading icon, 17 sp text and an optional 40 dp clear
@@ -51,6 +53,7 @@ fun XyzSearchField(
     val state = rememberTextFieldState(initialText = value)
     val currentValue by rememberUpdatedState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentOnSearch by rememberUpdatedState(onSearch)
     LaunchedEffect(state) {
         snapshotFlow { state.text.toString() }
             .collect { text ->
@@ -79,7 +82,7 @@ fun XyzSearchField(
             )
             androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(12.dp))
             Box(modifier = Modifier.weight(1f)) {
-                if (value.isEmpty()) {
+                if (state.text.isEmpty()) {
                     Text(
                         text = placeholder,
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
@@ -97,7 +100,7 @@ fun XyzSearchField(
                         ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     lineLimits = TextFieldLineLimits.SingleLine,
-                    onKeyboardAction = { onSearch?.invoke() },
+                    onKeyboardAction = { currentOnSearch?.invoke() },
                     modifier =
                         Modifier.fillMaxWidth()
                             .then(
@@ -110,10 +113,10 @@ fun XyzSearchField(
                             .semantics { contentDescription = placeholder },
                 )
             }
-            if (value.isNotEmpty() && onClear != null) {
+            if (state.text.isNotEmpty() && onClear != null) {
                 XyzIconButton(
                     icon = XyzIcons.Close,
-                    contentDescription = placeholder,
+                    contentDescription = strings.clear_search.getString(),
                     onClick = onClear,
                     size = 40.dp,
                     iconSize = 20.dp,

@@ -4,21 +4,25 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.xyzterm.activities.settings.SettingsRoutes
 import com.xyzterm.components.compose.m3.XyzIconTile
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.icons.XyzIcons
 
@@ -109,11 +113,21 @@ fun NextScreenCard(
                 }
                 iconRes != null -> {
                     {
-                        XyzIconTile(
-                            icon = XyzIcons.Terminal,
-                            containerColor = tileContainerColor ?: MaterialTheme.colorScheme.secondaryContainer,
+                        Surface(
+                            modifier = Modifier.size(40.dp),
+                            shape = XyzShapes.cookieShape(),
+                            color = tileContainerColor ?: MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = tileContentColor ?: MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
+                        ) {
+                            Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(id = iconRes),
+                                    contentDescription = null,
+                                    tint = tileContentColor ?: MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
                     }
                 }
                 else -> null

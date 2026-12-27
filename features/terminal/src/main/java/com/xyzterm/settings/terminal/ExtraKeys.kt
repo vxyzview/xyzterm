@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -62,7 +64,11 @@ fun TerminalExtraKeys() {
         Settings.terminal_extra_keys = text
     }
 
-    val state = rememberSyncedTextFieldState(text) { text = it }
+    val state =
+        rememberSyncedTextFieldState(text) {
+            text = it
+            Settings.terminal_extra_keys = it
+        }
 
     com.xyzterm.components.compose.preferences.base.PreferenceScaffold(
         label = stringResource(strings.change_extra_keys),
@@ -79,7 +85,7 @@ fun TerminalExtraKeys() {
             )
         },
     ) { paddingValues ->
-        Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+        Column(modifier = Modifier.fillMaxSize().padding(paddingValues).verticalScroll(rememberScrollState())) {
             // Format info row with a link to the Termux docs.
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),

@@ -119,7 +119,7 @@ fun SnippetsScreen() {
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = androidx.compose.ui.graphics.Color(0xFFD3C4B4),
                         modifier = Modifier.padding(horizontal = 2.dp),
                     )
                     Row(
