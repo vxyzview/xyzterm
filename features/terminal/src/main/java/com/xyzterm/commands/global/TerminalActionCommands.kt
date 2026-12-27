@@ -2,13 +2,6 @@ package com.xyzterm.commands.global
 
 import android.content.Intent
 import android.view.KeyEvent
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.core.net.toUri
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.activities.settings.SettingsRoutes
@@ -17,6 +10,7 @@ import com.xyzterm.commands.ActionContext
 import com.xyzterm.commands.GlobalCommand
 import com.xyzterm.commands.KeyCombination
 import com.xyzterm.icons.Icon
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
@@ -46,7 +40,7 @@ private object NewSessionCommand : GlobalCommand() {
 
     override fun getLabel(): String = strings.add_session.getString()
 
-    override fun getIcon(): Icon = Icon.VectorIcon(Icons.Default.Add)
+    override fun getIcon(): Icon = Icon.VectorIcon(XyzIcons.Add)
 
     override fun action(context: ActionContext) {
         val activity = context.currentActivity
@@ -68,7 +62,7 @@ private object SearchScrollbackCommand : GlobalCommand() {
 
     override fun getLabel(): String = strings.search_scrollback.getString()
 
-    override fun getIcon(): Icon = Icon.VectorIcon(Icons.Default.Search)
+    override fun getIcon(): Icon = Icon.VectorIcon(XyzIcons.Search)
 
     override fun isEnabled(): Boolean = TerminalUiActions.openScrollbackSearch != null
 
@@ -85,7 +79,7 @@ private object PasteCommand : GlobalCommand() {
 
     override fun getLabel(): String = strings.paste.getString()
 
-    override fun getIcon(): Icon = Icon.VectorIcon(Icons.AutoMirrored.Filled.Send)
+    override fun getIcon(): Icon = Icon.VectorIcon(XyzIcons.Clipboard)
 
     override fun isEnabled(): Boolean = terminalView.get()?.mEmulator != null
 
@@ -101,7 +95,7 @@ private object ResetFontSizeCommand : GlobalCommand() {
 
     override fun getLabel(): String = strings.reset_font_size.getString()
 
-    override fun getIcon(): Icon = Icon.VectorIcon(Icons.Default.Refresh)
+    override fun getIcon(): Icon = Icon.VectorIcon(XyzIcons.Refresh)
 
     override fun isEnabled(): Boolean = terminalView.get() != null
 
@@ -116,7 +110,7 @@ private object ToggleExtraKeysCommand : GlobalCommand() {
 
     override fun getLabel(): String = strings.toggle_extra_keys.getString()
 
-    override fun getIcon(): Icon = Icon.VectorIcon(Icons.Default.KeyboardArrowUp)
+    override fun getIcon(): Icon = Icon.VectorIcon(XyzIcons.Keyboard)
 
     override fun action(context: ActionContext) {
         Settings.terminal_show_extra_keys = !Settings.terminal_show_extra_keys
@@ -128,7 +122,7 @@ private object OpenBackupsCommand : GlobalCommand() {
 
     override fun getLabel(): String = strings.manage_backups.getString()
 
-    override fun getIcon(): Icon = Icon.VectorIcon(Icons.Default.MoreVert)
+    override fun getIcon(): Icon = Icon.VectorIcon(XyzIcons.Archive)
 
     override fun action(context: ActionContext) {
         val activity = context.currentActivity

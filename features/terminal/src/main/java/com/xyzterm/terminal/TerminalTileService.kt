@@ -5,9 +5,29 @@ import android.service.quicksettings.TileService
 import androidx.core.service.quicksettings.PendingIntentActivityWrapper
 import androidx.core.service.quicksettings.TileServiceCompat
 import com.xyzterm.activities.terminal.Terminal
+import com.xyzterm.resources.getFilledString
+import com.xyzterm.resources.getString
+import com.xyzterm.resources.strings
 
 /** Quick-settings tile that opens the terminal (restoring the last active session). */
 class TerminalTileService : TileService() {
+    override fun onStartListening() {
+        super.onStartListening()
+        val count = SessionService.instance?.sessionList?.size ?: 0
+        qsTile?.apply {
+            state =
+                if (count > 0) android.service.quicksettings.Tile.STATE_ACTIVE
+                else android.service.quicksettings.Tile.STATE_INACTIVE
+            contentDescription =
+                if (count > 0) {
+                    strings.n_running.getFilledString(count)
+                } else {
+                    strings.notification_title.getString()
+                }
+            updateTile()
+        }
+    }
+
     override fun onClick() {
         super.onClick()
         val intent = Intent(this, Terminal::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

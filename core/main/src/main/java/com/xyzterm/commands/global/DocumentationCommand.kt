@@ -5,7 +5,6 @@ import com.xyzterm.commands.ActionContext
 import com.xyzterm.commands.GlobalCommand
 import com.xyzterm.commands.KeyCombination
 import com.xyzterm.icons.Icon
-import com.xyzterm.icons.Menu_book
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
@@ -16,7 +15,7 @@ class DocumentationCommand : GlobalCommand() {
 
     override fun getLabel(): String = strings.docs.getString()
 
-    override fun getIcon(): Icon = Icon.VectorIcon(XyzIcons.Menu_book)
+    override fun getIcon(): Icon = Icon.VectorIcon(XyzIcons.Info)
 
     override fun action(context: ActionContext) {
         val url = "https://github.com/vxyzview/xyzterm#readme"

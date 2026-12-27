@@ -624,7 +624,7 @@ class SessionService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(strings.notification_title.getString())
+            .setContentTitle(getNotificationTitle())
             .setContentText(getNotificationContentText(wakeLock?.isHeld == true))
             .setSmallIcon(drawables.terminal)
             .setLargeIcon(XyzNotifications.largeIcon(this))
@@ -683,14 +683,15 @@ class SessionService : Service() {
             .onFailure { it.printStackTrace() }
     }
 
-    private fun getNotificationContentText(wakelock: Boolean): String {
-        val base = plurals.sessions_running.getQuantityString(sessions.size, sessions.size)
-        return if (wakelock) {
-            "$base ${strings.wake_lock_active.getString()}"
+    private fun getNotificationTitle(): String =
+        plurals.sessions_running.getQuantityString(sessions.size, sessions.size)
+
+    private fun getNotificationContentText(wakelock: Boolean): String =
+        if (wakelock) {
+            strings.wake_lock_on_tap_to_open.getString()
         } else {
-            base
+            strings.tap_to_open.getString()
         }
-    }
 
     companion object {
         const val SAVED_SESSIONS_KEY = "saved_sessions"

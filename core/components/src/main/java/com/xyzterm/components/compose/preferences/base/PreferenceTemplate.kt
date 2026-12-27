@@ -17,11 +17,10 @@ package com.xyzterm.components.compose.preferences.base
  */
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.LocalContentColor
@@ -33,25 +32,37 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.m3.rowDescription
+import com.xyzterm.components.compose.m3.rowTitle
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.components.compose.utils.addIf
 import com.xyzterm.components.compose.utils.cardBorder
 
-/** A template used to create most preference-related components in the Preference UI. */
+/**
+ * A template used to create most preference-related components in the Preference UI.
+ *
+ * Rows are 64 dp tall (14 dp vertical padding), 16 dp horizontal padding, with a 16 dp gap between the leading tile,
+ * the text block and the trailing widget. The default [shape] is the 6 dp inner corner of a segmented list; the
+ * enclosing [PreferenceGroup] clips the outer 24 dp corners.
+ */
 @Composable
 fun PreferenceTemplate(
     title: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    containerModifier: Modifier = Modifier,
     contentModifier: Modifier = Modifier,
     enabled: Boolean = true,
     applyPaddings: Boolean = true,
-    horizontalPadding: Dp = 18.dp,
-    verticalPadding: Dp = 16.dp,
+    horizontalPadding: Dp = 16.dp,
+    verticalPadding: Dp = 14.dp,
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     carded: Boolean = true,
+    shape: Shape = XyzShapes.ListItem,
+    containerColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceContainer,
     description: @Composable () -> Unit = {},
     startWidget: (@Composable () -> Unit)? = null,
     endWidget: (@Composable () -> Unit)? = null,
@@ -61,7 +72,7 @@ fun PreferenceTemplate(
             verticalAlignment = verticalAlignment,
             modifier =
                 modifier
-                    .height(IntrinsicSize.Min)
+                    .heightIn(min = if (carded) 64.dp else 0.dp)
                     .semantics(mergeDescendants = true) {}
                     .fillMaxWidth()
                     .addIf(applyPaddings) { padding(horizontal = horizontalPadding, vertical = verticalPadding) },
@@ -69,7 +80,7 @@ fun PreferenceTemplate(
             startWidget?.let {
                 startWidget()
                 if (applyPaddings) {
-                    Spacer(modifier = Modifier.requiredWidth(14.dp))
+                    Spacer(modifier = Modifier.requiredWidth(16.dp))
                 }
             }
             Row(
@@ -79,13 +90,13 @@ fun PreferenceTemplate(
                 Column(Modifier.weight(1f)) {
                     CompositionLocalProvider(
                         LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-                        LocalTextStyle provides MaterialTheme.typography.titleSmall,
+                        LocalTextStyle provides MaterialTheme.typography.rowTitle,
                     ) {
                         title()
                     }
                     CompositionLocalProvider(
                         LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
-                        LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+                        LocalTextStyle provides MaterialTheme.typography.rowDescription,
                     ) {
                         description()
                     }
@@ -93,7 +104,7 @@ fun PreferenceTemplate(
             }
             endWidget?.let {
                 if (applyPaddings) {
-                    Spacer(modifier = Modifier.requiredWidth(14.dp))
+                    Spacer(modifier = Modifier.requiredWidth(12.dp))
                 }
                 endWidget()
             }
@@ -102,9 +113,9 @@ fun PreferenceTemplate(
 
     if (carded) {
         Surface(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            shape = XyzShapes.Card,
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = containerModifier.fillMaxWidth(),
+            shape = shape,
+            color = containerColor,
             border = cardBorder(),
         ) {
             row()

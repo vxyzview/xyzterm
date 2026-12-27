@@ -3,8 +3,6 @@ package com.xyzterm.components
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -12,8 +10,10 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.m3.XyzIconTile
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.components.compose.preferences.switch.PreferenceSwitch
 import com.xyzterm.components.compose.utils.pressScale
@@ -28,6 +28,9 @@ fun BasicToggle(
     enabled: Boolean = true,
     startWidget: (@Composable () -> Unit)? = null,
     endWidget: (@Composable () -> Unit)? = null,
+    icon: ImageVector? = null,
+    tileContainerColor: Color? = null,
+    tileContentColor: Color? = null,
 ) {
     PreferenceSwitch(
         checked = checked,
@@ -38,6 +41,9 @@ fun BasicToggle(
         modifier = modifier,
         startWidget = startWidget,
         endWidget = endWidget,
+        icon = icon,
+        tileContainerColor = tileContainerColor,
+        tileContentColor = tileContentColor,
     )
 }
 
@@ -59,6 +65,9 @@ fun SettingsItem(
     isSwitchLocked: Boolean = false,
     startWidget: (@Composable () -> Unit)? = null,
     endWidget: (@Composable () -> Unit)? = null,
+    icon: ImageVector? = null,
+    tileContainerColor: Color? = null,
+    tileContentColor: Color? = null,
 ) {
     if (showSwitch) {
         PreferenceSwitch(
@@ -82,6 +91,9 @@ fun SettingsItem(
             },
             startWidget = startWidget,
             endWidget = endWidget,
+            icon = icon,
+            tileContainerColor = tileContainerColor,
+            tileContentColor = tileContentColor,
             label = label,
             modifier = modifier,
             description = description,
@@ -101,7 +113,6 @@ fun SettingsItem(
                         onLongClick = onLongClick,
                         onClick = { onClick?.invoke() ?: sideEffect?.invoke(false) },
                     ),
-            contentModifier = Modifier.fillMaxHeight().padding(vertical = 16.dp).padding(start = 16.dp),
             title = { Text(text = label) },
             description = {
                 description?.let {
@@ -113,9 +124,22 @@ fun SettingsItem(
                 }
             },
             enabled = isEnabled,
-            applyPaddings = false,
             endWidget = endWidget,
-            startWidget = startWidget,
+            startWidget =
+                startWidget
+                    ?: icon?.let {
+                        {
+                            XyzIconTile(
+                                icon = it,
+                                containerColor =
+                                    tileContainerColor
+                                        ?: androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor =
+                                    tileContentColor
+                                        ?: androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    },
         )
     }
 }

@@ -1,16 +1,17 @@
 package com.xyzterm.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,10 +19,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import com.xyzterm.components.compose.utils.XyzShapes
-import com.xyzterm.icons.Error
+import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.m3.XyzButton
+import com.xyzterm.components.compose.m3.XyzDialog
+import com.xyzterm.components.compose.m3.XyzTonalButton
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 
@@ -39,6 +43,7 @@ fun SingleInputDialog(
     confirmEnabled: Boolean = true,
     errorMessage: String? = null,
     isPassword: Boolean = false,
+    icon: ImageVector? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
     val state = rememberSyncedTextFieldState(inputValue, onInputValueChange)
@@ -49,12 +54,15 @@ fun SingleInputDialog(
             onFinish()
         }
     }
+
+    val fieldShape = RoundedCornerShape(16.dp)
     val supportingText: (@Composable () -> Unit)? =
         if (errorMessage != null) {
             {
                 Text(
                     text = errorMessage,
                     color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -65,24 +73,36 @@ fun SingleInputDialog(
         if (errorMessage != null) {
             {
                 Icon(
-                    XyzIcons.Error,
+                    XyzIcons.Warning,
                     stringResource(strings.error),
                     tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         } else {
             null
         }
+    val fieldColors =
+        OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            errorBorderColor = MaterialTheme.colorScheme.error,
+            errorLabelColor = MaterialTheme.colorScheme.error,
+            focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+            unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+            errorContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+        )
 
-    AlertDialog(
+    XyzDialog(
         onDismissRequest = {
             onDismiss()
             onFinish()
         },
-        shape = XyzShapes.Dialog,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        title = { Text(text = title) },
-        text = {
+        title = title,
+        icon = icon,
+        content = {
             Column {
                 if (isPassword) {
                     OutlinedSecureTextField(
@@ -92,7 +112,8 @@ fun SingleInputDialog(
                         isError = errorMessage != null,
                         supportingText = supportingText,
                         trailingIcon = trailingIcon,
-                        shape = XyzShapes.Field,
+                        shape = fieldShape,
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Done),
                         onKeyboardAction = { _ -> onImeDone() },
                     )
@@ -104,7 +125,8 @@ fun SingleInputDialog(
                         isError = errorMessage != null,
                         supportingText = supportingText,
                         trailingIcon = trailingIcon,
-                        shape = XyzShapes.Field,
+                        shape = fieldShape,
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Done),
                         onKeyboardAction = { _ -> onImeDone() },
                         lineLimits =
@@ -119,26 +141,23 @@ fun SingleInputDialog(
                 LaunchedEffect(Unit) { focusRequester.requestFocus() }
             }
         },
-        confirmButton = {
-            Button(
+        buttons = {
+            XyzTonalButton(
+                text = stringResource(id = strings.cancel),
+                onClick = {
+                    onDismiss()
+                    onFinish()
+                },
+            )
+            Spacer(modifier = Modifier.size(8.dp))
+            XyzButton(
+                text = confirmText,
                 enabled = confirmEnabled && errorMessage == null,
                 onClick = {
                     onConfirm()
                     onFinish()
                 },
-            ) {
-                Text(confirmText)
-            }
-        },
-        dismissButton = {
-            FilledTonalButton(
-                onClick = {
-                    onDismiss()
-                    onFinish()
-                },
-            ) {
-                Text(stringResource(id = strings.cancel))
-            }
+            )
         },
     )
 }

@@ -49,7 +49,11 @@ fun toast(message: String?) {
         // as an activity finishes must not be dropped.
         val context = ActivityProvider.currentActivity as? Context ?: application
         if (context != null) {
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            if (com.xyzterm.components.compose.m3.XyzSnackbar.hasHost()) {
+                com.xyzterm.components.compose.m3.XyzSnackbar.show(message)
+            } else {
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
         } else {
             Log.w("Utils", "no context available for making toast: $message")
         }

@@ -88,35 +88,42 @@ fun SetupStateHero(
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(32.dp),
     ) {
-        OnboardingWavyBlob(modifier = Modifier.size(160.dp), color = tone, lobes = 9) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(56.dp),
-                tint = onTone,
-            )
-        }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = title,
-                style = OnboardingType.installTitle,
-                color = OnboardingColors.Content,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = message,
-                style = OnboardingType.intro,
-                color = OnboardingColors.Muted,
-                textAlign = TextAlign.Center,
-            )
-        }
         Column(
             modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(32.dp),
+        ) {
+            OnboardingWavyBlob(modifier = Modifier.size(176.dp), color = tone, lobes = 8) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(72.dp),
+                    tint = onTone,
+                )
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = title,
+                    style = OnboardingType.installTitle,
+                    color = OnboardingColors.Content,
+                    textAlign = TextAlign.Center,
+                )
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(10.dp))
+                Text(
+                    text = message,
+                    style = OnboardingType.intro,
+                    color = OnboardingColors.Muted,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             actions()
@@ -134,8 +141,13 @@ fun SetupShell(
     OnboardingScaffold {
         OnboardingProgressDots(step = step)
         Column(
-            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .weight(1f)
+                    .padding(bottom = 24.dp)
+                    .verticalScroll(scrollState)
+                    .padding(top = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
             content = content,
         )

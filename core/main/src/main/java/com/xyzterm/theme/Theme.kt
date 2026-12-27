@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Build
 import android.util.LruCache
 import androidx.annotation.ChecksSdkIntAtLeast
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalTextStyle
@@ -19,12 +20,16 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.google.android.material.color.MaterialColors
+import com.xyzterm.components.compose.m3.XyzSnackbarHost
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.isDarkTheme
 
@@ -125,7 +130,12 @@ fun XyzTheme(
             shapes = shapes,
         ) {
             CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge) {
-                Surface(color = MaterialTheme.colorScheme.background) { content() }
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    Box {
+                        content()
+                        XyzSnackbarHost(modifier = Modifier.align(Alignment.BottomCenter))
+                    }
+                }
             }
         }
     }
@@ -186,28 +196,19 @@ private fun harmonized(color: Long, isDark: Boolean): Int {
         }
 }
 
-// Custom warning colors
+private val ColorScheme.isDarkScheme: Boolean
+    get() = background.luminance() < 0.5f
+
+// Custom warning colors from the redesign's color-role board.
 val ColorScheme.warningSurface: Color
-    @Composable
-    get() =
-        if (isDarkTheme(LocalContext.current)) Color(harmonized(0xFF633F00, true))
-        else Color(harmonized(0xFFFFDDB4, false))
+    get() = if (isDarkScheme) Color(0xFF633F00) else Color(0xFFFFDDB4)
 
 val ColorScheme.onWarningSurface: Color
-    @Composable
-    get() =
-        if (isDarkTheme(LocalContext.current)) Color(harmonized(0xFFFFDDB4, true))
-        else Color(harmonized(0xFF633F00, false))
+    get() = if (isDarkScheme) Color(0xFFFFDDB4) else Color(0xFF633F00)
 
 // Status colors
 val ColorScheme.greenStatus: Color
-    @Composable
-    get() =
-        if (isDarkTheme(LocalContext.current)) Color(harmonized(0xFFA6DA95, true))
-        else Color(harmonized(0xFF44842E, false))
+    get() = if (isDarkScheme) Color(0xFFA6DA95) else Color(0xFF44842E)
 
 val ColorScheme.yellowStatus: Color
-    @Composable
-    get() =
-        if (isDarkTheme(LocalContext.current)) Color(harmonized(0xFFFFE082, true))
-        else Color(harmonized(0xFFE6AC00, false))
+    get() = if (isDarkScheme) Color(0xFFFFE082) else Color(0xFFE6AC00)

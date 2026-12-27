@@ -29,9 +29,11 @@ import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalViewClient
 import com.xyzterm.DefaultScope
 import com.xyzterm.activities.terminal.Terminal
+import com.xyzterm.components.compose.m3.XyzDialogTone
 import com.xyzterm.file.child
 import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxHomeDir
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.getFilledString
 import com.xyzterm.resources.getString
@@ -139,6 +141,9 @@ internal fun pasteConfirmed(emulator: TerminalEmulator, text: String) {
             title = strings.paste.getString(),
             msg = strings.paste_multiline_warning.getString(),
             okRes = strings.paste,
+            icon = XyzIcons.Clipboard,
+            tone = XyzDialogTone.Secondary,
+            codeBlock = if (text.length > 2000) text.take(2000) + "…" else text,
             onOk = { emulator.paste(text) },
             onCancel = {},
         )
@@ -529,6 +534,9 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
             title = strings.open_url_msg.getString(),
             msg = url,
             okText = strings.open.getString(),
+            icon = XyzIcons.Link,
+            tone = XyzDialogTone.Tertiary,
+            monospace = true,
             onOk = { activity.openUrl(target) },
             onCancel = {},
         )

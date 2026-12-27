@@ -3,20 +3,13 @@ package com.xyzterm.settings.app
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.navigation.NavController
 import com.xyzterm.activities.settings.SettingsActivity
@@ -27,34 +20,30 @@ import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.feature.FeatureRegistry
+import com.xyzterm.icons.XyzIcons
+import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.application
+import com.xyzterm.utils.dialogRes
 import com.xyzterm.utils.getPackageInfoCompat
 
 @Composable
 fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) {
     PreferenceLayout(label = stringResource(id = strings.app), backArrowVisible = true) {
         PreferenceGroup {
-            SettingsItem(
+            NextScreenCard(
                 label = stringResource(strings.lang),
                 description = stringResource(strings.lang_desc),
-                showSwitch = false,
-                default = false,
-                endWidget = {
-                    Icon(
-                        modifier = Modifier.padding(16.dp),
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                    )
-                },
-                sideEffect = { navController.navigate(SettingsRoutes.LanguageScreen.route) },
+                icon = XyzIcons.Globe,
+                onClick = { navController.navigate(SettingsRoutes.LanguageScreen.route) },
             )
 
             SettingsItem(
                 label = stringResource(strings.check_for_updates),
                 description = stringResource(strings.check_for_updates_desc),
                 default = Settings.check_for_update,
+                icon = XyzIcons.Sync,
                 sideEffect = { Settings.check_for_update = it },
             )
 
@@ -62,6 +51,7 @@ fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) 
                 label = stringResource(strings.fullscreen),
                 description = stringResource(strings.fullscreen_desc),
                 default = Settings.fullscreen,
+                icon = XyzIcons.Fullscreen,
                 sideEffect = { Settings.fullscreen = it },
             )
 
@@ -69,6 +59,7 @@ fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) 
                 label = stringResource(strings.smart_toolbar),
                 description = stringResource(strings.smart_toolbar_desc),
                 default = Settings.smart_toolbar,
+                icon = XyzIcons.Keyboard,
                 sideEffect = { Settings.smart_toolbar = it },
             )
 
@@ -76,6 +67,7 @@ fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) 
                 label = stringResource(strings.confirm_exit_dialog),
                 description = stringResource(strings.confirm_exit_dialog_desc),
                 default = Settings.confirm_exit,
+                icon = XyzIcons.Logout,
                 sideEffect = { Settings.confirm_exit = it },
             )
 
@@ -97,23 +89,27 @@ fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) 
                             ?: false
                 }
 
-                SettingsItem(
+                NextScreenCard(
                     label = stringResource(strings.manage_storage),
                     description = stringResource(strings.manage_storage_desc),
-                    showSwitch = false,
+                    icon = XyzIcons.Folder,
                     isEnabled = hasManageExternalStorageDeclared,
-                    default = false,
-                    endWidget = {
-                        Icon(
-                            modifier = Modifier.padding(16.dp),
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
+                    onClick = {
+                        dialogRes(
+                            activity = activity,
+                            title = strings.manage_storage.getString(),
+                            msg = strings.manage_storage_reason.getString(),
+                            icon = XyzIcons.Folder,
+                            cancelRes = strings.ignore,
+                            okRes = strings.ok,
+                            onCancel = {},
+                            onOk = {
+                                val intent =
+                                    Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                                intent.data = "package:${activity.packageName}".toUri()
+                                activity.startActivity(intent)
+                            },
                         )
-                    },
-                    sideEffect = {
-                        val intent = Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-                        intent.data = "package:${activity.packageName}".toUri()
-                        activity.startActivity(intent)
                     },
                 )
             }
@@ -124,19 +120,13 @@ fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) 
                 BasicToggle(
                     label = stringResource(toggle.nameRes),
                     checked = toggle.state.value,
+                    icon = if (toggle.key == "debug_mode") XyzIcons.Wrench else XyzIcons.Terminal,
                     onSwitch = { checked ->
                         if (toggle.onSwitch != null) {
                             toggle.onSwitch.invoke(activity, checked) { ok -> toggle.setEnable(ok) }
                         } else {
                             toggle.setEnable(checked)
                         }
-                    },
-                    startWidget = {
-                        Icon(
-                            painter = painterResource(toggle.iconRes),
-                            contentDescription = stringResource(toggle.nameRes),
-                            modifier = Modifier.padding(start = 16.dp),
-                        )
                     },
                 )
             }
@@ -146,6 +136,7 @@ fun SettingsAppScreen(activity: SettingsActivity, navController: NavController) 
             NextScreenCard(
                 label = stringResource(strings.backup),
                 description = stringResource(strings.settings_backup_desc),
+                icon = XyzIcons.Archive,
                 navController = navController,
                 route = SettingsRoutes.AppBackup,
             )

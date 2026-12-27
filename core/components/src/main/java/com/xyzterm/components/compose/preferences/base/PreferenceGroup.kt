@@ -16,26 +16,27 @@ package com.xyzterm.components.compose.preferences.base
  * limitations under the License.
  */
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.m3.sectionHeading
 import com.xyzterm.components.compose.utils.XyzShapes
 
+/**
+ * A section heading and a segmented list of rows.
+ *
+ * The list has a 12 dp side margin and a 2 dp gap between rows; it is clipped to 24 dp so the first and last rows get
+ * outer 24 dp corners while the rows themselves keep 6 dp inner corners.
+ */
 @Composable
 fun PreferenceGroup(
     modifier: Modifier = Modifier,
@@ -44,9 +45,14 @@ fun PreferenceGroup(
     showDescription: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier) {
         PreferenceGroupHeading(heading)
-        content()
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(XyzShapes.SegmentOuter),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            content()
+        }
         PreferenceGroupDescription(description = description, showDescription = showDescription)
     }
 }
@@ -54,24 +60,15 @@ fun PreferenceGroup(
 @Composable
 fun PreferenceGroupHeading(heading: String?, modifier: Modifier = Modifier) {
     if (heading != null) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp),
-        ) {
-            Box(
-                modifier =
-                    Modifier.size(width = 5.dp, height = 20.dp)
-                        .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill),
-            )
-            Spacer(modifier = Modifier.size(10.dp))
-            Text(
-                text = heading,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { this.heading() },
-            )
-        }
+        Text(
+            text = heading,
+            style = MaterialTheme.typography.sectionHeading,
+            color = MaterialTheme.colorScheme.primary,
+            modifier =
+                modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 18.dp, bottom = 8.dp).semantics {
+                    this.heading()
+                },
+        )
     }
 }
 
@@ -83,10 +80,10 @@ fun PreferenceGroupDescription(
 ) {
     description?.let {
         ExpandAndShrink(modifier = modifier, visible = showDescription) {
-            Row(modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)) {
+            Column(modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 8.dp)) {
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

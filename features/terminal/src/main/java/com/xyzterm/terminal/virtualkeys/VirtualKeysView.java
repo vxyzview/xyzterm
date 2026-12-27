@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -151,6 +152,10 @@ public final class VirtualKeysView extends GridLayout {
      * #DEFAULT_BUTTON_ACTIVE_BACKGROUND_COLOR}.
      */
     private int mButtonActiveBackgroundColor;
+    private int mNormalKeyTextColor = 0xFFE6E1DA;
+    private int mNormalKeyBackgroundColor = 0xFF2C2824;
+    private int mArrowKeyTextColor = 0xFFD4AB88;
+    private int mArrowKeyBackgroundColor = 0xFF362F25;
 
     /** Gap around each key so pill-shaped keys do not touch their neighbours. */
     private int keyGapPx() {
@@ -159,9 +164,13 @@ public final class VirtualKeysView extends GridLayout {
 
     /** Builds the rounded key surface. Kept as a GradientDrawable so pressed/active states can recolor in place. */
     private GradientDrawable createKeyBackground(int color) {
+        return createKeyBackground(color, 14f);
+    }
+
+    private GradientDrawable createKeyBackground(int color, float radiusDp) {
         GradientDrawable background = new GradientDrawable();
         background.setShape(GradientDrawable.RECTANGLE);
-        background.setCornerRadius(getResources().getDisplayMetrics().density * 16f);
+        background.setCornerRadius(getResources().getDisplayMetrics().density * radiusDp);
         background.setColor(color);
         return background;
     }
@@ -239,6 +248,21 @@ public final class VirtualKeysView extends GridLayout {
         mButtonActiveTextColor = buttonActiveTextColor;
         mButtonBackgroundColor = buttonBackgroundColor;
         mButtonActiveBackgroundColor = buttonActiveBackgroundColor;
+    }
+
+    public void setNormalKeyColors(int backgroundColor, int textColor) {
+        mNormalKeyBackgroundColor = backgroundColor;
+        mNormalKeyTextColor = textColor;
+    }
+
+    public void setArrowKeyColors(int backgroundColor, int textColor) {
+        mArrowKeyBackgroundColor = backgroundColor;
+        mArrowKeyTextColor = textColor;
+    }
+
+    private int baseBackgroundColor(View view) {
+        Object tag = view.getTag();
+        return tag instanceof Integer ? (Integer) tag : mButtonBackgroundColor;
     }
 
     /**
@@ -447,12 +471,37 @@ public final class VirtualKeysView extends GridLayout {
                 }
 
                 button.setText(buttonInfo.getDisplay());
-                button.setTextColor(mButtonTextColor);
                 button.setAllCaps(mButtonTextAllCaps);
                 button.setPadding(0, 0, 0, 0);
                 button.setElevation(0f);
                 button.setStateListAnimator(null);
-                button.setBackground(createKeyBackground(mButtonBackgroundColor));
+                String keyName = buttonInfo.getKey();
+                boolean arrowKey = "UP".equals(keyName) || "DOWN".equals(keyName) || "LEFT".equals(keyName) || "RIGHT".equals(keyName);
+                boolean specialKey = isSpecialButton(buttonInfo) || "ESC".equals(keyName) || "TAB".equals(keyName);
+                int keyTextColor;
+                int keyBackgroundColor;
+                float cornerRadius;
+                if (arrowKey) {
+                    keyTextColor = mArrowKeyTextColor;
+                    keyBackgroundColor = mArrowKeyBackgroundColor;
+                    cornerRadius = 24f;
+                } else if (specialKey) {
+                    keyTextColor = mButtonTextColor;
+                    keyBackgroundColor = mButtonBackgroundColor;
+                    cornerRadius = 14f;
+                } else {
+                    keyTextColor = mNormalKeyTextColor;
+                    keyBackgroundColor = mNormalKeyBackgroundColor;
+                    cornerRadius = 14f;
+                }
+                button.setTextColor(keyTextColor);
+                button.setTag(keyBackgroundColor);
+                button.setBackground(createKeyBackground(keyBackgroundColor, cornerRadius));
+                if ("/".equals(keyName) || "-".equals(keyName)) {
+                    button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+                } else {
+                    button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                }
 
                 button.setOnClickListener(
                         view -> {
@@ -475,7 +524,7 @@ public final class VirtualKeysView extends GridLayout {
                                         // Show popup on swipe up
                                         if (mPopupWindow == null && event.getY() < 0) {
                                             stopScheduledExecutors();
-                                            setButtonBackground(view, mButtonBackgroundColor);
+                                            setButtonBackground(view, baseBackgroundColor(view));
                                             showPopup(view, buttonInfo.getPopup());
                                         }
                                         if (mPopupWindow != null && event.getY() > 0) {
@@ -486,12 +535,12 @@ public final class VirtualKeysView extends GridLayout {
                                     return true;
 
                                 case MotionEvent.ACTION_CANCEL:
-                                    setButtonBackground(view, mButtonBackgroundColor);
+                                    setButtonBackground(view, baseBackgroundColor(view));
                                     stopScheduledExecutors();
                                     return true;
 
                                 case MotionEvent.ACTION_UP:
-                                    setButtonBackground(view, mButtonBackgroundColor);
+                                    setButtonBackground(view, baseBackgroundColor(view));
                                     stopScheduledExecutors();
                                     // If ACTION_UP up was not from a repetitive key or was with a
                                     // key with a popup
@@ -650,7 +699,8 @@ public final class VirtualKeysView extends GridLayout {
         state.setIsCreated(true);
         Button button = new Button(getContext(), null, android.R.attr.buttonBarButtonStyle);
         button.setTextColor(state.isActive ? mButtonActiveTextColor : mButtonTextColor);
-        button.setBackground(createKeyBackground(mButtonBackgroundColor));
+        button.setTag(mButtonBackgroundColor);
+        button.setBackground(createKeyBackground(mButtonBackgroundColor, 14f));
         button.setElevation(0f);
         button.setStateListAnimator(null);
         if (needUpdate) {

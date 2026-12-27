@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,12 +44,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
+import com.xyzterm.theme.LegacyOutfitFontFamily
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -70,35 +74,39 @@ object OnboardingColors {
     val GrantedLabel = Color(0xFFBCEBF0)
     val CheckStroke = Color(0xFF00363B)
     val PlusStroke = Color(0xFFF5EBE0)
+    val WarningBackground = Color(0xFF633F00)
+    val OnWarning = Color(0xFFFFDDB4)
+    val ErrorContainer = Color(0xFF93000A)
+    val OnErrorContainer = Color(0xFFFFDAD6)
 }
 
 /** Type scale used by the onboarding screens. */
 object OnboardingType {
-    private val family = FontFamily.SansSerif
+    private val family = LegacyOutfitFontFamily
 
     val pageTitle =
         TextStyle(
             fontFamily = family,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 40.sp,
-            lineHeight = 42.sp,
-            letterSpacing = (-0.5).sp,
+            fontSize = 38.sp,
+            lineHeight = 43.sp,
+            letterSpacing = (-0.6).sp,
         )
     val installTitle =
         TextStyle(
             fontFamily = family,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 34.sp,
-            lineHeight = 36.sp,
-            letterSpacing = (-0.5).sp,
+            fontSize = 30.sp,
+            lineHeight = 34.sp,
+            letterSpacing = (-0.6).sp,
         )
     val successTitle =
         TextStyle(
             fontFamily = family,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 44.sp,
-            lineHeight = 46.sp,
-            letterSpacing = (-0.5).sp,
+            fontSize = 34.sp,
+            lineHeight = 39.sp,
+            letterSpacing = (-0.6).sp,
         )
     val intro =
         TextStyle(
@@ -110,37 +118,37 @@ object OnboardingType {
     val cardTitle =
         TextStyle(
             fontFamily = family,
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
-            lineHeight = 21.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 17.sp,
+            lineHeight = 22.sp,
         )
     val cardBody =
         TextStyle(
             fontFamily = family,
             fontWeight = FontWeight.Normal,
-            fontSize = 13.sp,
-            lineHeight = 19.sp,
+            fontSize = 13.5.sp,
+            lineHeight = 18.sp,
         )
     val button =
         TextStyle(
             fontFamily = family,
             fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
+            fontSize = 17.sp,
             lineHeight = 22.sp,
         )
     val hint =
         TextStyle(
             fontFamily = family,
-            fontWeight = FontWeight.Normal,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp,
-            lineHeight = 19.sp,
+            lineHeight = 18.sp,
         )
     val status =
         TextStyle(
             fontFamily = family,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSize = 13.sp,
-            lineHeight = 19.sp,
+            lineHeight = 18.sp,
         )
     val progressLabel =
         TextStyle(
@@ -159,8 +167,8 @@ object OnboardingType {
 }
 
 /**
- * Full-screen onboarding frame: fixed dark background, insets, 20dp side padding and the 16dp vertical rhythm from the
- * showcase.
+ * Full-screen onboarding frame: fixed dark background and system insets. Each step applies its own 24 dp title padding
+ * and 12 dp segmented-list margins.
  */
 @Composable
 fun OnboardingScaffold(
@@ -189,11 +197,7 @@ fun OnboardingScaffold(
         contentColor = OnboardingColors.Content,
     ) {
         Column(
-            modifier =
-                Modifier.fillMaxSize()
-                    .safeContentPadding()
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize().safeContentPadding(),
             content = content,
         )
     }
@@ -208,8 +212,11 @@ fun OnboardingProgressDots(
 ) {
     val label = stringResource(strings.setup_step, step)
     Row(
-        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = label },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier =
+            modifier.fillMaxWidth().padding(top = 24.dp, bottom = 20.dp).semantics(mergeDescendants = true) {
+                contentDescription = label
+            },
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(steps) { index ->
@@ -342,19 +349,21 @@ fun OnboardingPlusGlyph(
     }
 }
 
-/** Full-width primary action, 64dp tall with the showcase's 32dp pill shape. */
+/** Full-width primary action, 56 dp pill by default (72 dp on permissions / success). */
 @Composable
 fun OnboardingPrimaryButton(
     text: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(32.dp),
+    height: Dp = 56.dp,
+    shape: Shape = RoundedCornerShape(28.dp),
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: () -> Unit,
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(64.dp),
+        modifier = modifier.fillMaxWidth().height(height),
         shape = shape,
         colors =
             ButtonDefaults.buttonColors(
@@ -363,8 +372,16 @@ fun OnboardingPrimaryButton(
                 disabledContainerColor = OnboardingColors.Disabled,
                 disabledContentColor = OnboardingColors.OnDisabled,
             ),
-        contentPadding = PaddingValues(horizontal = 28.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp),
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(21.dp),
+            )
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(8.dp))
+        }
         Text(
             text = text,
             style = OnboardingType.button,
@@ -373,7 +390,7 @@ fun OnboardingPrimaryButton(
     }
 }
 
-/** The quieter Decline action: fixed-width pill, 64dp tall. */
+/** The quieter Decline action: pill, 56 dp tall. */
 @Composable
 fun OnboardingDeclineButton(
     text: String,
@@ -382,14 +399,14 @@ fun OnboardingDeclineButton(
 ) {
     Button(
         onClick = onClick,
-        modifier = modifier.height(64.dp),
-        shape = RoundedCornerShape(32.dp),
+        modifier = modifier.height(56.dp),
+        shape = RoundedCornerShape(28.dp),
         colors =
             ButtonDefaults.buttonColors(
                 containerColor = OnboardingColors.Decline,
                 contentColor = OnboardingColors.OnDecline,
             ),
-        contentPadding = PaddingValues(horizontal = 28.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp),
     ) {
         Text(
             text = text,
@@ -399,15 +416,29 @@ fun OnboardingDeclineButton(
     }
 }
 
+/** 36 dp chip with a leading glyph, used on the ready screen. */
 @Composable
-fun OnboardingChip(text: String, modifier: Modifier = Modifier) {
-    Box(
+fun OnboardingChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = XyzIcons.Check,
+) {
+    Row(
         modifier =
             modifier
-                .clip(RoundedCornerShape(12.dp))
+                .height(36.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .background(OnboardingColors.Card)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = OnboardingColors.LightBlue,
+            modifier = Modifier.size(14.dp),
+        )
         Text(text = text, style = OnboardingType.chip, color = OnboardingColors.Content)
     }
 }
@@ -421,6 +452,7 @@ fun OnboardingPermissionCard(
     shape: Shape,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = XyzIcons.Folder,
 ) {
     Surface(
         onClick = onClick,
@@ -431,40 +463,68 @@ fun OnboardingPermissionCard(
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             OnboardingWavyBlob(
-                modifier = Modifier.size(48.dp),
-                color = if (granted) OnboardingColors.LightBlue else OnboardingColors.Inactive,
+                modifier = Modifier.size(56.dp),
+                color = if (granted) OnboardingColors.LightBlue else OnboardingColors.Decline,
                 lobes = 10,
             ) {
-                if (granted) {
-                    OnboardingCheckGlyph(modifier = Modifier.matchParentSize())
-                } else {
-                    OnboardingPlusGlyph(modifier = Modifier.matchParentSize())
+                Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (granted) OnboardingColors.CheckStroke else OnboardingColors.OnDecline,
+                        modifier = Modifier.size(26.dp),
+                    )
                 }
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = title,
-                    style = OnboardingType.cardTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, lineHeight = 24.sp),
+                    fontWeight = FontWeight.ExtraBold,
                     color = OnboardingColors.Content,
                 )
                 Text(
                     text = description,
-                    style = OnboardingType.cardBody,
-                    color = OnboardingColors.Muted,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                    color = OnboardingColors.Content,
                 )
-                Text(
-                    text = stringResource(if (granted) strings.permission_granted else strings.permission_not_granted),
-                    style = OnboardingType.status,
-                    color = if (granted) OnboardingColors.GrantedLabel else OnboardingColors.Accent,
-                )
+                Row(
+                    modifier =
+                        Modifier.padding(top = 4.dp)
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (granted) {
+                                    OnboardingColors.LightBlue
+                                } else {
+                                    OnboardingColors.Inactive
+                                },
+                            )
+                            .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (granted) XyzIcons.Check else XyzIcons.Add,
+                        contentDescription = null,
+                        tint = if (granted) OnboardingColors.CheckStroke else OnboardingColors.Content,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text =
+                            stringResource(if (granted) strings.permission_granted else strings.permission_not_granted),
+                        style = OnboardingType.status,
+                        color = if (granted) OnboardingColors.CheckStroke else OnboardingColors.Content,
+                    )
+                }
             }
         }
     }

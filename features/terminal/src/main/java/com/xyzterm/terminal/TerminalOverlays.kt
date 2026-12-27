@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,20 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,17 +40,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.xyzterm.activities.terminal.Terminal
+import com.xyzterm.components.compose.m3.XyzSearchField
+import com.xyzterm.components.compose.m3.rowTitle
 import com.xyzterm.components.compose.utils.XyzShapes
-import com.xyzterm.components.compose.utils.cardBorder
-import com.xyzterm.components.compose.utils.pressScale
+import com.xyzterm.icons.Icon
 import com.xyzterm.icons.XyzIcon
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,21 +64,30 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun sessionAccent(name: String): Color {
     val scheme = MaterialTheme.colorScheme
-    val palette = listOf(scheme.primary, scheme.tertiary, scheme.secondary, scheme.error)
+    val palette = listOf(scheme.tertiary, scheme.onSurfaceVariant, scheme.secondary, scheme.error)
     val index = ((name.hashCode() % palette.size) + palette.size) % palette.size
     return palette[index]
 }
 
-/** One-tap session switching above the terminal; the drawer stays for management. */
+/** One tab's outer/inner corner shape: the selected tab is always a 20 dp capsule. */
+private fun tabShape(index: Int, count: Int, selected: Boolean): RoundedCornerShape =
+    when {
+        selected -> RoundedCornerShape(20.dp)
+        count <= 1 -> RoundedCornerShape(20.dp)
+        index == 0 -> RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 8.dp, bottomEnd = 8.dp)
+        index == count - 1 -> RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 20.dp, bottomEnd = 20.dp)
+        else -> RoundedCornerShape(8.dp)
+    }
+
+/** Session switcher above the terminal, as connected pills on surfaceContainerHigh. */
 @Composable
 internal fun SessionTabStrip(
     terminalActivity: Terminal,
     scope: CoroutineScope,
-    onNewSession: () -> Unit,
 ) {
     val service = terminalActivity.sessionBinder?.get()?.getService() ?: return
     val sessions = service.sessionList
-    if (sessions.size < 2) return
+    if (sessions.isEmpty()) return
     val current = service.currentSession.value
     val listState = rememberLazyListState()
 
@@ -98,42 +99,56 @@ internal fun SessionTabStrip(
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        items(sessions, key = { "session:$it" }) { sessionId ->
+        items(sessions.size, key = { "session:${sessions[it]}" }) { index ->
+            val sessionId = sessions[index]
             val selected = sessionId == current
-            FilterChip(
-                selected = selected,
+            val dotColor = if (selected) MaterialTheme.colorScheme.onPrimary else sessionAccent(sessionId)
+            Surface(
                 onClick = {
                     if (!selected) scope.launch { terminalActivity.changeSession(sessionId) }
                 },
-                label = { Text(sessionId, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = {
-                    Box(modifier = Modifier.size(8.dp).background(sessionAccent(sessionId), CircleShape))
-                },
-                shape = XyzShapes.Pill,
-                colors =
-                    FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-            )
-        }
-        item(key = "__new_session__") {
-            FilledIconButton(onClick = onNewSession, shape = XyzShapes.Pill, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.Add, stringResource(strings.add_session))
+                modifier = Modifier.height(40.dp),
+                shape = tabShape(index, sessions.size, selected),
+                color =
+                    if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                contentColor =
+                    if (selected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+            ) {
+                Row(
+                    modifier = Modifier.height(40.dp).padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(modifier = Modifier.size(8.dp).background(dotColor, RoundedCornerShape(4.dp)))
+                    Text(
+                        text = sessionId,
+                        fontSize = 14.sp,
+                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
 }
 
 data class PaletteAction(
-    val icon: com.xyzterm.icons.Icon,
+    val icon: Icon,
     val label: String,
     val shortcut: String? = null,
+    val showsChevron: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -146,7 +161,16 @@ internal fun CommandPaletteSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = XyzShapes.Sheet,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        dragHandle = {
+            Box(modifier = Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier =
+                        Modifier.size(width = 32.dp, height = 4.dp)
+                            .background(MaterialTheme.colorScheme.outline, RoundedCornerShape(2.dp)),
+                )
+            }
+        },
     ) {
         CommandPaletteContent(actions)
     }
@@ -156,56 +180,113 @@ internal fun CommandPaletteSheet(
 @Composable
 fun CommandPaletteContent(actions: List<PaletteAction>) {
     var query by rememberSaveable { mutableStateOf("") }
-    val filtered =
-        if (query.isBlank()) {
-            actions
-        } else {
-            actions.filter { it.label.contains(query.trim(), ignoreCase = true) }
-        }
+    val trimmed = query.trim()
+    val searching = trimmed.isNotEmpty()
+    val filtered = if (!searching) actions else actions.filter { it.label.contains(trimmed, ignoreCase = true) }
+    val quickActions = if (!searching) actions.take(3) else emptyList()
+    val listActions = if (!searching) actions.drop(3) else filtered
+
     Column(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier =
-                    Modifier.size(width = 5.dp, height = 24.dp)
-                        .background(MaterialTheme.colorScheme.primary, XyzShapes.Pill),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = stringResource(strings.actions),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-            )
-        }
-        TextField(
+        Text(
+            text = stringResource(strings.actions),
+            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp, lineHeight = 30.sp),
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 14.dp),
+        )
+        XyzSearchField(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("command-palette-search"),
-            placeholder = { Text(stringResource(strings.search_actions)) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(strings.close))
+            placeholder = stringResource(strings.search_actions),
+            onClear = { query = "" },
+            testTag = "command-palette-search",
+            modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp),
+        )
+
+        if (quickActions.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                quickActions.forEachIndexed { index, action ->
+                    val shape =
+                        when {
+                            quickActions.size == 1 -> RoundedCornerShape(28.dp)
+                            index == 0 ->
+                                RoundedCornerShape(
+                                    topStart = 28.dp,
+                                    bottomStart = 28.dp,
+                                    topEnd = 12.dp,
+                                    bottomEnd = 12.dp,
+                                )
+                            index == quickActions.lastIndex ->
+                                RoundedCornerShape(
+                                    topStart = 12.dp,
+                                    bottomStart = 12.dp,
+                                    topEnd = 28.dp,
+                                    bottomEnd = 28.dp,
+                                )
+                            else -> RoundedCornerShape(12.dp)
+                        }
+                    val primary = index == 0
+                    Surface(
+                        onClick = action.onClick,
+                        modifier = Modifier.weight(1f).height(96.dp),
+                        shape = shape,
+                        color =
+                            if (primary) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                        contentColor =
+                            if (primary) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                        ) {
+                            XyzIcon(
+                                icon = action.icon,
+                                modifier = Modifier.size(28.dp),
+                                contentDescription = null,
+                                tint =
+                                    if (primary) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = action.label,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = action.shortcut ?: "\u00A0",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace,
+                                color =
+                                    (if (primary) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.onSecondaryContainer)
+                                        .copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
-            },
-            singleLine = true,
-            shape = XyzShapes.Field,
-            colors =
-                TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-        )
-        if (filtered.isEmpty()) {
+            }
+        }
+
+        if (listActions.isEmpty() && searching) {
             Text(
                 text = stringResource(strings.no_actions_found),
                 style = MaterialTheme.typography.bodyMedium,
@@ -213,43 +294,53 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
             )
         }
-        filtered.forEach { action ->
-            Surface(
-                onClick = action.onClick,
-                shape = XyzShapes.CardSmall,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).pressScale(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            listActions.forEachIndexed { index, action ->
+                val shape = XyzShapes.segmentedItem(index, listActions.size)
+                Surface(
+                    onClick = action.onClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = shape,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
-                    Surface(
-                        shape = XyzShapes.cookieShape(),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.size(42.dp),
+                    Row(
+                        modifier = Modifier.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        XyzIcon(
-                            icon = action.icon,
-                            contentDescription = null,
-                            modifier = Modifier.padding(10.dp),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Text(
-                        text = action.label,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (!action.shortcut.isNullOrBlank()) {
+                        Surface(
+                            shape = XyzShapes.cookieShape(),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                XyzIcon(
+                                    icon = action.icon,
+                                    modifier = Modifier.size(20.dp),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
                         Text(
-                            text = action.shortcut,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp),
+                            text = action.label,
+                            style = MaterialTheme.typography.rowTitle,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (action.showsChevron) {
+                            Icon(
+                                imageVector = XyzIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -311,47 +402,89 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = XyzShapes.Field,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
+        shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = cardBorder(),
-        tonalElevation = 2.dp,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 2.dp).heightIn(min = 56.dp),
+            modifier = Modifier.padding(start = 18.dp, end = 8.dp).height(64.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            Icon(
+                imageVector = XyzIcons.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
             TextField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(strings.search_scrollback)) },
+                placeholder = {
+                    Text(
+                        text = stringResource(strings.search_scrollback),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
                 singleLine = true,
+                textStyle =
+                    MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
                 colors =
                     TextFieldDefaults.colors(
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
+                        cursorColor = MaterialTheme.colorScheme.primary,
                     ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { jump(1) }),
             )
             if (matches.isNotEmpty()) {
                 Text(
                     text = "${index + 1}/${matches.size}",
-                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 6.dp),
                 )
             }
-            IconButton(onClick = { jump(-1) }, enabled = matches.isNotEmpty()) {
-                Icon(Icons.Default.KeyboardArrowUp, stringResource(strings.previous))
+            IconButton(onClick = { jump(-1) }, enabled = matches.isNotEmpty(), modifier = Modifier.size(40.dp)) {
+                Icon(
+                    XyzIcons.ChevronUp,
+                    stringResource(strings.previous),
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            IconButton(onClick = { jump(1) }, enabled = matches.isNotEmpty()) {
-                Icon(Icons.Default.KeyboardArrowDown, stringResource(strings.next))
+            IconButton(onClick = { jump(1) }, enabled = matches.isNotEmpty(), modifier = Modifier.size(40.dp)) {
+                Icon(
+                    XyzIcons.ChevronDown,
+                    stringResource(strings.next),
+                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Default.Close, stringResource(strings.close))
+            Surface(
+                onClick = onDismiss,
+                modifier = Modifier.size(44.dp),
+                shape = XyzShapes.Pill,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = XyzIcons.Close,
+                        contentDescription = stringResource(strings.close),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }

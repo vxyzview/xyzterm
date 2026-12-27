@@ -2,19 +2,24 @@ package com.xyzterm.settings.debugOptions
 
 import android.content.Intent
 import android.os.SystemClock
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,14 +28,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.xyzterm.activities.settings.SettingsActivity
+import com.xyzterm.components.compose.m3.buttonLabel
 import com.xyzterm.components.compose.preferences.base.LocalIsExpandedScreen
 import com.xyzterm.components.compose.preferences.base.PreferenceScaffold
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.crashhandler.CrashHandler.logErrorOrExit
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.utils.copyToClipboard
@@ -48,6 +63,7 @@ fun LogScreen(
     issueTitle: String,
     copyLabel: String,
     flow: Flow<String>? = null,
+    onDelete: (() -> Unit)? = null,
     toolbarButtons: @Composable RowScope.() -> Unit,
 ) {
     // Keyed on logText so a new filter level replaces the buffer instead of
@@ -77,36 +93,132 @@ fun LogScreen(
     PreferenceScaffold(
         label = stringResource(strings.logs),
         isExpandedScreen = LocalIsExpandedScreen.current,
-        actions = {
-            TextButton(onClick = { copyToClipboard(copyLabel, logs, true) }) { Text(stringResource(strings.copy)) }
-
-            TextButton(
-                onClick = { runCatching { reportLogs(logs, issueTitle, copyLabel) }.onFailure { logErrorOrExit(it) } },
-            ) {
-                Text(stringResource(strings.report_issue))
-            }
-        },
     ) { paddingValues ->
-        Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-            Surface {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
-                        toolbarButtons()
+        Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = toolbarButtons,
+                )
+                val annotated = remember(logs) { colorizeLogs(logs) }
+                Surface(
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(start = 12.dp, end = 12.dp, bottom = 108.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = annotated,
+                            modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
-
-                    HorizontalDivider()
                 }
             }
 
-            SelectionContainer {
-                Text(
-                    text = logs,
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+            // Floating toolbar, as on the board: 8 dp padding, capsule surface, 48 dp delete icon + text actions.
+            Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
+                shape = RoundedCornerShape(40.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shadowElevation = 8.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (onDelete != null) {
+                        Surface(
+                            onClick = onDelete,
+                            modifier = Modifier.size(48.dp),
+                            shape = XyzShapes.Pill,
+                            color = Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = XyzIcons.Trash,
+                                    contentDescription = stringResource(strings.delete),
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                        }
+                    }
+                    LogToolbarAction(
+                        icon = XyzIcons.Copy,
+                        label = stringResource(strings.copy),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        containerColor = Color.Transparent,
+                        onClick = { copyToClipboard(copyLabel, logs, true) },
+                    )
+                    LogToolbarAction(
+                        icon = XyzIcons.Send,
+                        label = stringResource(strings.report_issue),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        onClick = {
+                            runCatching { reportLogs(logs, issueTitle, copyLabel) }.onFailure { logErrorOrExit(it) }
+                        },
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun LogToolbarAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    color: Color,
+    containerColor: Color,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = XyzShapes.Pill,
+        color = containerColor,
+        contentColor = color,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp).height(40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(text = label, style = MaterialTheme.typography.buttonLabel)
+        }
+    }
+}
+
+private val infoColor = Color(0xFF9CCFD8)
+private val warnColor = Color(0xFFD4AB88)
+private val errorColor = Color(0xFFFFB4AB)
+
+private fun colorizeLogs(logs: String): AnnotatedString = buildAnnotatedString {
+    logs.split('\n').forEachIndexed { index, line ->
+        if (index > 0) append('\n')
+        val match = Regex("^\\[(INFO|WARN|ERROR|DEBUG|VERBOSE|REPORT)]").find(line)
+        if (match != null) {
+            val tag = match.value
+            val color =
+                when (match.groupValues[1]) {
+                    "WARN" -> warnColor
+                    "ERROR" -> errorColor
+                    "DEBUG",
+                    "VERBOSE" -> Color(0xFFD3C4B4)
+                    else -> infoColor
+                }
+            withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)) { append(tag) }
+            append(line.substring(tag.length))
+        } else {
+            append(line)
         }
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -74,10 +75,16 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
     if (!showExtraKeys) return
 
     val pagerState = rememberPagerState(pageCount = { 2 })
-    val keyRowHeight = (extraKeysRowCount * 52).coerceAtLeast(52).dp
+    val keyRowHeight = (extraKeysRowCount * 53).coerceAtLeast(53).dp
     val extraKeysLabel = stringResource(strings.extra_keys)
-    val keyBackground = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
-    val keyPressed = MaterialTheme.colorScheme.primaryContainer.toArgb()
+    val normalBackground = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
+    val normalText = MaterialTheme.colorScheme.onSurface.toArgb()
+    val arrowBackground = MaterialTheme.colorScheme.surfaceContainerHighest.toArgb()
+    val arrowText = MaterialTheme.colorScheme.primary.toArgb()
+    val specialBackground = MaterialTheme.colorScheme.secondaryContainer.toArgb()
+    val specialText = MaterialTheme.colorScheme.onSecondaryContainer.toArgb()
+    val activeBackground = MaterialTheme.colorScheme.primary.toArgb()
+    val activeText = MaterialTheme.colorScheme.onPrimary.toArgb()
 
     Column(Modifier.fillMaxWidth()) {
         HorizontalPager(
@@ -96,7 +103,9 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                                 virtualKeysViewClient =
                                     terminalView.get()?.mTermSession?.let { VirtualKeysListener(it) }
 
-                                setButtonColors(onSurfaceColor, onSurfaceColor, keyBackground, keyPressed)
+                                setButtonColors(specialText, activeText, specialBackground, activeBackground)
+                                setNormalKeyColors(normalBackground, normalText)
+                                setArrowKeyColors(arrowBackground, arrowText)
 
                                 runCatching {
                                     reload(
@@ -155,37 +164,74 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                         modifier = Modifier.fillMaxWidth().height(keyRowHeight),
                         contentAlignment = Alignment.Center,
                     ) {
-                        TextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            maxLines = 1,
-                            singleLine = true,
-                            label = { Text(text = stringResource(strings.input)) },
-                            shape = XyzShapes.Field,
-                            colors =
-                                TextFieldDefaults.colors(
-                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                ),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions =
-                                KeyboardActions(
-                                    onDone = {
-                                        if (text.isEmpty()) {
-                                            // Dispatch enter key events if text is empty
-                                            val eventDown = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
-                                            val eventUp = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
-                                            terminalView.get()?.dispatchKeyEvent(eventDown)
-                                            terminalView.get()?.dispatchKeyEvent(eventUp)
-                                        } else {
-                                            terminalView.get()?.currentSession?.write(text)
-                                            text = ""
-                                        }
-                                    },
-                                ),
-                            modifier =
-                                Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(focusRequester),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                maxLines = 1,
+                                singleLine = true,
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(strings.input),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                },
+                                shape = XyzShapes.Field,
+                                colors =
+                                    TextFieldDefaults.colors(
+                                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                                    ),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions =
+                                    KeyboardActions(
+                                        onDone = {
+                                            if (text.isEmpty()) {
+                                                // Dispatch enter key events if text is empty
+                                                val eventDown = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+                                                val eventUp = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
+                                                terminalView.get()?.dispatchKeyEvent(eventDown)
+                                                terminalView.get()?.dispatchKeyEvent(eventUp)
+                                            } else {
+                                                terminalView.get()?.currentSession?.write(text)
+                                                text = ""
+                                            }
+                                        },
+                                    ),
+                                modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                            )
+                            Surface(
+                                onClick = {
+                                    if (text.isEmpty()) {
+                                        val eventDown = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+                                        val eventUp = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
+                                        terminalView.get()?.dispatchKeyEvent(eventDown)
+                                        terminalView.get()?.dispatchKeyEvent(eventUp)
+                                    } else {
+                                        terminalView.get()?.currentSession?.write(text)
+                                        text = ""
+                                    }
+                                },
+                                modifier = Modifier.size(56.dp),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    androidx.compose.material3.Icon(
+                                        imageVector = com.xyzterm.icons.XyzIcons.Send,
+                                        contentDescription = stringResource(strings.paste),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     LaunchedEffect(Unit) { focusRequester.requestFocus() }
@@ -196,20 +242,20 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
         // 2-page indicator (mirrors the pager above): the active page stretches into a pill, so the swipeable
         // quick-text page is easy to notice and the current page is obvious at a glance.
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
             horizontalArrangement = Arrangement.Center,
         ) {
             repeat(2) { i ->
                 val pageLabel = stringResource(strings.pager_page).format(i + 1, 2)
                 val selected = i == pagerState.currentPage
-                val dotWidth by animateDpAsState(targetValue = if (selected) 16.dp else 6.dp, label = "pagerDotWidth")
+                val dotWidth by animateDpAsState(targetValue = if (selected) 18.dp else 6.dp, label = "pagerDotWidth")
                 val dotColor by
                     animateColorAsState(
                         targetValue =
                             if (selected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.outlineVariant
+                                MaterialTheme.colorScheme.primaryContainer
                             },
                         label = "pagerDotColor",
                     )

@@ -15,15 +15,18 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -33,10 +36,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -55,6 +61,7 @@ import com.xyzterm.components.OnboardingScaffold
 import com.xyzterm.components.OnboardingType
 import com.xyzterm.components.OnboardingWavyBlob
 import com.xyzterm.file.FilePermission
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import kotlinx.coroutines.launch
@@ -170,59 +177,55 @@ fun OnboardingPermissionsScreen(
     onNotificationsClick: () -> Unit,
     onContinue: () -> Unit,
 ) {
-    val firstCardShape =
-        RoundedCornerShape(
-            topStart = 28.dp,
-            topEnd = 28.dp,
-            bottomEnd = 6.dp,
-            bottomStart = 6.dp,
-        )
-    val secondCardShape =
-        RoundedCornerShape(
-            topStart = 6.dp,
-            topEnd = 6.dp,
-            bottomEnd = 28.dp,
-            bottomStart = 28.dp,
-        )
-
     OnboardingScaffold {
         OnboardingProgressDots(step = 2)
 
-        Text(
-            text = stringResource(strings.permission_heading),
-            style = OnboardingType.pageTitle,
-            color = OnboardingColors.Content,
-        )
-        Text(
-            text = stringResource(strings.permission_desc),
-            style = OnboardingType.intro,
-            color = OnboardingColors.Muted,
-        )
+        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+            Text(
+                text = stringResource(strings.permission_heading),
+                style = OnboardingType.pageTitle,
+                color = OnboardingColors.Content,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = stringResource(strings.permission_desc),
+                style = OnboardingType.intro,
+                color = OnboardingColors.Muted,
+            )
+        }
 
         Column(
-            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             OnboardingPermissionCard(
                 title = stringResource(strings.permission_storage),
                 description = stringResource(strings.permission_storage_desc),
                 granted = storageGranted,
-                shape = firstCardShape,
+                shape = RoundedCornerShape(28.dp),
+                icon = XyzIcons.Folder,
+                modifier = Modifier.padding(horizontal = 16.dp),
                 onClick = onStorageClick,
             )
             OnboardingPermissionCard(
                 title = stringResource(strings.permission_notifications),
                 description = stringResource(strings.permission_notifications_desc),
                 granted = notificationsGranted,
-                shape = secondCardShape,
+                shape = RoundedCornerShape(44.dp),
+                icon = XyzIcons.Bell,
+                modifier = Modifier.padding(horizontal = 16.dp),
                 onClick = onNotificationsClick,
             )
         }
 
-        OnboardingPrimaryButton(
-            text = stringResource(strings.permission_continue),
-            onClick = onContinue,
-        )
+        Box(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)) {
+            OnboardingPrimaryButton(
+                text = stringResource(strings.permission_continue),
+                height = 72.dp,
+                shape = RoundedCornerShape(36.dp),
+                onClick = onContinue,
+            )
+        }
     }
 }
 
@@ -238,32 +241,69 @@ fun InstallCopyingScreen(progress: Float?) {
             verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
         ) {
             OnboardingWavyBlob(
-                modifier = Modifier.size(208.dp),
+                modifier = Modifier.size(216.dp),
                 color = OnboardingColors.Inactive,
-                lobes = 9,
+                lobes = 12,
             ) {
                 OnboardingPromptGlyph(modifier = Modifier.matchParentSize())
             }
-            Text(
-                text = stringResource(strings.install_heading),
-                style = OnboardingType.installTitle,
-                color = OnboardingColors.Content,
-                textAlign = TextAlign.Center,
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(strings.install_heading),
+                    style = OnboardingType.installTitle,
+                    color = OnboardingColors.Content,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = stringResource(strings.install_desc),
+                    style = OnboardingType.intro,
+                    color = OnboardingColors.Muted,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OnboardingProgressBar(
+                    progress = progress,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 35.dp),
+                )
+                Text(
+                    text = stringResource(strings.installing),
+                    style = OnboardingType.progressLabel,
+                    fontWeight = FontWeight.Bold,
+                    color = OnboardingColors.Accent,
+                )
+            }
+        }
+
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 24.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(OnboardingColors.WarningBackground)
+                    .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                imageVector = XyzIcons.Warning,
+                contentDescription = null,
+                tint = OnboardingColors.OnWarning,
+                modifier = Modifier.size(22.dp),
             )
             Text(
-                text = stringResource(strings.install_desc),
-                style = OnboardingType.intro,
-                color = OnboardingColors.Muted,
-                textAlign = TextAlign.Center,
-            )
-            OnboardingProgressBar(
-                progress = progress,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 25.dp),
-            )
-            Text(
-                text = stringResource(strings.installing),
-                style = OnboardingType.progressLabel,
-                color = OnboardingColors.LightBlue,
+                text = stringResource(strings.warn_dont_leave_setup),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = OnboardingColors.OnWarning,
             )
         }
     }
@@ -273,6 +313,8 @@ fun InstallCopyingScreen(progress: Float?) {
 @Composable
 fun InstallSuccessScreen(onOpenTerminal: () -> Unit) {
     OnboardingScaffold {
+        OnboardingProgressDots(step = 3)
+
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -281,34 +323,54 @@ fun InstallSuccessScreen(onOpenTerminal: () -> Unit) {
             OnboardingWavyBlob(
                 modifier = Modifier.size(232.dp),
                 color = OnboardingColors.LightBlue,
-                lobes = 10,
+                lobes = 12,
             ) {
                 OnboardingCheckGlyph(modifier = Modifier.matchParentSize())
             }
-            Text(
-                text = stringResource(strings.install_success_title),
-                style = OnboardingType.successTitle,
-                color = OnboardingColors.Content,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(strings.install_success_desc),
-                style = OnboardingType.intro,
-                color = OnboardingColors.Muted,
-                textAlign = TextAlign.Center,
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(strings.install_success_title),
+                    style = OnboardingType.successTitle,
+                    color = OnboardingColors.Content,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = stringResource(strings.install_success_desc),
+                    style = OnboardingType.intro,
+                    color = OnboardingColors.Muted,
+                    textAlign = TextAlign.Center,
+                )
+            }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OnboardingChip(text = stringResource(strings.install_success_no_root))
-                OnboardingChip(text = stringResource(strings.install_success_no_telemetry))
-                OnboardingChip(text = stringResource(strings.install_success_arm64))
+                OnboardingChip(
+                    text = stringResource(strings.install_success_no_root),
+                    icon = XyzIcons.Shield,
+                )
+                OnboardingChip(
+                    text = stringResource(strings.install_success_no_telemetry),
+                    icon = XyzIcons.Eye,
+                )
+                OnboardingChip(
+                    text = stringResource(strings.install_success_arm64),
+                    icon = XyzIcons.Cpu,
+                )
             }
         }
-        OnboardingPrimaryButton(
-            text = stringResource(strings.install_open_terminal),
-            onClick = onOpenTerminal,
-        )
+        Box(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)) {
+            OnboardingPrimaryButton(
+                text = stringResource(strings.install_open_terminal),
+                height = 72.dp,
+                shape = RoundedCornerShape(36.dp),
+                icon = XyzIcons.Terminal,
+                onClick = onOpenTerminal,
+            )
+        }
     }
 }

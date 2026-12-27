@@ -7,18 +7,20 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,27 +29,36 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.xyzterm.DefaultScope
 import com.xyzterm.activities.settings.SettingsActivity
-import com.xyzterm.components.EmptyState
 import com.xyzterm.components.InfoBlock
-import com.xyzterm.components.PreferenceList
 import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.SingleInputDialog
+import com.xyzterm.components.compose.m3.XyzButton
+import com.xyzterm.components.compose.m3.XyzButtonSize
+import com.xyzterm.components.compose.m3.XyzIconButton
+import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.components.compose.m3.XyzSegmentedButtons
+import com.xyzterm.components.compose.m3.XyzTonalButton
+import com.xyzterm.components.compose.m3.rowDescription
+import com.xyzterm.components.compose.m3.rowTitle
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
-import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.file.toFileObject
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.getFilledString
 import com.xyzterm.resources.getString
-import com.xyzterm.resources.plurals
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.AutoBackupJobService
@@ -112,6 +123,7 @@ fun TerminalBackupsScreen() {
             title = strings.close_sessions.getString(),
             msg = strings.close_sessions_for_backup_msg.getString(),
             okRes = strings.close_sessions,
+            icon = XyzIcons.Terminal,
             onCancel = { onCancelled() },
             onOk = {
                 service.closeAllSessionsForBackup()
@@ -287,9 +299,73 @@ fun TerminalBackupsScreen() {
 
     PreferenceLayout(label = stringResource(strings.manage_backups), backArrowVisible = true) {
         val hasActiveSessions = SessionService.instance?.hasActiveWork() == true
-        PreferenceGroup(heading = stringResource(strings.backup)) {
-            Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Button(
+        val lastBackupIsLight = Settings.last_backup_light
+        val lastBackupDate =
+            if (Settings.last_backup_at > 0L) {
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                    .format(Date(Settings.last_backup_at))
+            } else {
+                stringResource(strings.never)
+            }
+
+        // Hero status card: last backup + primary actions.
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 2.dp),
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    XyzIconTile(
+                        icon = XyzIcons.Archive,
+                        size = 64.dp,
+                        iconSize = 30.dp,
+                        shape = XyzShapes.cookieShape(),
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Column {
+                        Text(
+                            text =
+                                if (Settings.last_backup_at > 0L) {
+                                    stringResource(
+                                        strings.last_backup_summary,
+                                        stringResource(
+                                            if (lastBackupIsLight) {
+                                                strings.backup_mode_light
+                                            } else {
+                                                strings.backup_mode_full
+                                            },
+                                        ),
+                                    )
+                                } else {
+                                    stringResource(strings.no_backup_yet)
+                                },
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = lastBackupDate,
+                            fontSize = 24.sp,
+                            lineHeight = 30.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+
+                XyzButton(
+                    text = stringResource(strings.backup_now),
+                    icon = XyzIcons.Archive,
+                    height = XyzButtonSize.Large,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         val runBackup: () -> Unit = {
@@ -322,64 +398,41 @@ fun TerminalBackupsScreen() {
                             runBackup()
                         }
                     },
-                ) {
-                    Text(stringResource(strings.backup_now))
+                )
+
+                if (hasActiveSessions) {
+                    XyzTonalButton(
+                        text = stringResource(strings.close_sessions_for_backup),
+                        height = XyzButtonSize.Default,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { closeSessionsForBackup() },
+                    )
                 }
             }
+        }
 
-            if (hasActiveSessions) {
-                FilledTonalButton(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    onClick = { closeSessionsForBackup() },
-                ) {
-                    Text(stringResource(strings.close_sessions_for_backup))
-                }
-            }
-
-            if (Settings.last_backup_at > 0L) {
-                val formattedDate = DateFormat.getDateTimeInstance().format(Date(Settings.last_backup_at))
-                Text(
-                    text =
-                        stringResource(
-                            strings.last_backup_status,
-                            formattedDate,
-                            stringResource(
-                                if (Settings.last_backup_light) {
-                                    strings.backup_mode_light
-                                } else {
-                                    strings.backup_mode_full
-                                },
-                            ),
-                        ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                )
-            }
-
-            if (Settings.last_backup_error.isNotEmpty()) {
-                Text(
-                    text = stringResource(strings.last_backup_failed, Settings.last_backup_error),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-                )
-            }
-
-            SettingsItem(
-                label = stringResource(strings.backup),
-                description = stringResource(strings.terminal_backup),
-                showSwitch = false,
-                default = false,
-                sideEffect = { exportPassphrase = "" },
+        if (Settings.last_backup_error.isNotEmpty()) {
+            InfoBlock(
+                text = stringResource(strings.last_backup_failed, Settings.last_backup_error),
+                icon = XyzIcons.Warning,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.padding(top = 12.dp),
             )
+        }
 
-            SettingsItem(
-                label = stringResource(strings.restore),
+        PreferenceGroup {
+            PreferenceTemplateRow(
+                icon = XyzIcons.Upload,
+                label = stringResource(strings.export_to_file),
+                description = stringResource(strings.export_to_file_desc),
+                onClick = { exportPassphrase = "" },
+            )
+            PreferenceTemplateRow(
+                icon = XyzIcons.Download,
+                label = stringResource(strings.restore_from_file),
                 description = stringResource(strings.restore_terminal),
-                showSwitch = false,
-                default = false,
-                sideEffect = { restore.launch("*/*") },
+                onClick = { restore.launch("*/*") },
             )
         }
 
@@ -388,6 +441,7 @@ fun TerminalBackupsScreen() {
                 label = stringResource(strings.auto_backup),
                 description = stringResource(strings.auto_backup_desc),
                 default = Settings.auto_backup,
+                icon = XyzIcons.Archive,
                 sideEffect = {
                     Settings.auto_backup = it
                     if (it) {
@@ -398,57 +452,64 @@ fun TerminalBackupsScreen() {
                 },
             )
 
-            PreferenceList(
-                label = stringResource(strings.auto_backup_interval),
+            OptionCard(
+                title = stringResource(strings.auto_backup_interval),
                 description = stringResource(strings.auto_backup_interval_desc),
-                items =
-                    listOf(1, 3, 6, 12, 24).map {
-                        it to pluralStringResource(plurals.auto_backup_interval_value, it, it)
+            ) {
+                XyzSegmentedButtons(
+                    options = listOf(1, 3, 6, 12, 24),
+                    selected = Settings.auto_backup_interval_hours,
+                    onSelect = {
+                        Settings.auto_backup_interval_hours = it
+                        if (Settings.auto_backup) AutoBackupJobService.reschedule(context)
                     },
-                selectedItem = Settings.auto_backup_interval_hours,
-                onItemSelected = {
-                    Settings.auto_backup_interval_hours = it
-                    if (Settings.auto_backup) AutoBackupJobService.reschedule(context)
-                },
-            )
+                    height = 40.dp,
+                    label = { "$it h" },
+                )
+            }
 
-            PreferenceList(
-                label = stringResource(strings.auto_backup_keep),
+            OptionCard(
+                title = stringResource(strings.auto_backup_keep),
                 description = stringResource(strings.auto_backup_keep_desc),
-                items =
-                    listOf(1, 3, 5, 10).map {
-                        it to pluralStringResource(plurals.auto_backup_keep_value, it, it)
-                    },
-                selectedItem = Settings.auto_backup_keep,
-                onItemSelected = { Settings.auto_backup_keep = it },
-            )
+            ) {
+                XyzSegmentedButtons(
+                    options = listOf(1, 3, 5, 10),
+                    selected = Settings.auto_backup_keep,
+                    onSelect = { Settings.auto_backup_keep = it },
+                    height = 40.dp,
+                    label = { it.toString() },
+                )
+            }
 
-            PreferenceList(
-                label = stringResource(strings.backup_mode),
+            OptionCard(
+                title = stringResource(strings.backup_mode),
                 description = stringResource(strings.backup_mode_desc),
-                items =
-                    listOf(
-                        "full" to stringResource(strings.backup_mode_full),
-                        "light" to stringResource(strings.backup_mode_light),
-                    ),
-                selectedItem = Settings.backup_mode,
-                onItemSelected = { Settings.backup_mode = it },
-            )
+            ) {
+                XyzSegmentedButtons(
+                    options = listOf("full", "light"),
+                    selected = Settings.backup_mode,
+                    onSelect = { Settings.backup_mode = it },
+                    height = 40.dp,
+                    label = {
+                        stringResource(
+                            if (it == "full") strings.backup_mode_full else strings.backup_mode_light,
+                        )
+                    },
+                )
+            }
 
-            SettingsItem(
+            PreferenceTemplateRow(
+                icon = XyzIcons.Folder,
                 label = stringResource(strings.backup_folder),
                 description = stringResource(strings.backup_folder_desc),
-                showSwitch = false,
-                default = false,
-                sideEffect = { pickBackupFolder.launch(null) },
+                onClick = { pickBackupFolder.launch(null) },
             )
 
-            SettingsItem(
+            PreferenceTemplateRow(
+                icon = XyzIcons.Lock,
                 label = stringResource(strings.auto_backup_encrypt),
                 description = stringResource(strings.auto_backup_encrypt_desc),
-                showSwitch = false,
-                default = false,
-                sideEffect = {
+                onClick = {
                     autoBackupPhrase =
                         when (val state = AutoBackupPassphrase.getState()) {
                             is PassphraseState.Ready -> state.phrase
@@ -459,78 +520,106 @@ fun TerminalBackupsScreen() {
             )
         }
 
-        PreferenceGroup(heading = stringResource(strings.manage_backups)) {
-            InfoBlock(text = stringResource(strings.restore_terminal))
-
+        PreferenceGroup(heading = stringResource(strings.saved_backups)) {
             if (backups.isEmpty()) {
-                EmptyState(
-                    painter = rememberVectorPainter(Icons.Default.Add),
-                    text = stringResource(strings.no_backups_yet),
-                )
-            }
-
-            backups.forEach { backup ->
-                BackupItem(
-                    backup = backup,
-                    onRestore = {
-                        dialogRes(
-                            activity = activity,
-                            title = strings.restore.getString(),
-                            msg = backup.name,
-                            okRes = strings.restore,
-                            onCancel = {},
-                            onOk = {
-                                if (BackupCrypto.isEncrypted(backup)) {
-                                    pendingEncrypted = backup
-                                    passphrase = ""
-                                } else {
-                                    withSessionsClosed {
-                                        val loading = LoadingPopup(activity, null)
-                                        loading.show()
-                                        DefaultScope.launch(Dispatchers.IO) {
-                                            val error = runCatching {
-                                                TerminalBackup.restore(backup)
-                                            }
-                                                .getOrElse { it.message ?: "restore failed" }
-                                            withContext(Dispatchers.Main + NonCancellable) {
-                                                try {
-                                                    loading.hide()
-                                                } catch (e: Exception) {}
-                                                if (error == null) {
-                                                    // Running sessions keep the old rootfs mapped.
-                                                    toast(strings.restart_required)
-                                                } else {
-                                                    toast(strings.setup_failed.getFilledString(error))
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    XyzIconTile(
+                        icon = XyzIcons.Archive,
+                        size = 112.dp,
+                        iconSize = 48.dp,
+                        shape = XyzShapes.heroShape(),
+                    )
+                    Text(
+                        text = stringResource(strings.no_backups_yet),
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                backups.forEachIndexed { index, backup ->
+                    BackupItem(
+                        backup = backup,
+                        shape = XyzShapes.segmentedItem(index, backups.size),
+                        onRestore = {
+                            dialogRes(
+                                activity = activity,
+                                title = strings.restore.getString(),
+                                msg = backup.name,
+                                okRes = strings.restore,
+                                icon = XyzIcons.Download,
+                                monospace = true,
+                                onCancel = {},
+                                onOk = {
+                                    if (BackupCrypto.isEncrypted(backup)) {
+                                        pendingEncrypted = backup
+                                        passphrase = ""
+                                    } else {
+                                        withSessionsClosed {
+                                            val loading = LoadingPopup(activity, null)
+                                            loading.show()
+                                            DefaultScope.launch(Dispatchers.IO) {
+                                                val error = runCatching {
+                                                    TerminalBackup.restore(backup)
                                                 }
+                                                    .getOrElse { it.message ?: "restore failed" }
+                                                withContext(Dispatchers.Main + NonCancellable) {
+                                                    try {
+                                                        loading.hide()
+                                                    } catch (e: Exception) {}
+                                                    if (error == null) {
+                                                        // Running sessions keep the old rootfs mapped.
+                                                        toast(strings.restart_required)
+                                                    } else {
+                                                        toast(strings.setup_failed.getFilledString(error))
+                                                    }
+                                                }
+                                                refreshTrigger++
                                             }
-                                            refreshTrigger++
                                         }
                                     }
-                                }
-                            },
-                        )
-                    },
-                    onDelete = {
-                        dialogRes(
-                            activity = activity,
-                            title = strings.delete.getString(),
-                            msg = backup.name,
-                            okRes = strings.delete,
-                            onCancel = {},
-                            onOk = {
-                                DefaultScope.launch(Dispatchers.IO) {
-                                    val ok = runCatching { backup.delete() }.getOrDefault(false)
-                                    withContext(Dispatchers.Main + NonCancellable) {
-                                        toast(if (ok) strings.success else strings.failed)
+                                },
+                            )
+                        },
+                        onDelete = {
+                            dialogRes(
+                                activity = activity,
+                                title = strings.delete.getString(),
+                                msg = backup.name,
+                                okRes = strings.delete,
+                                icon = XyzIcons.Trash,
+                                monospace = true,
+                                onCancel = {},
+                                onOk = {
+                                    DefaultScope.launch(Dispatchers.IO) {
+                                        val ok = runCatching { backup.delete() }.getOrDefault(false)
+                                        withContext(Dispatchers.Main + NonCancellable) {
+                                            toast(if (ok) strings.success else strings.failed)
+                                        }
+                                        refreshTrigger++
                                     }
-                                    refreshTrigger++
-                                }
-                            },
-                        )
-                    },
+                                },
+                            )
+                        },
+                    )
+                }
+
+                Text(
+                    text = stringResource(strings.tap_backup_to_restore),
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 10.dp),
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(24.dp))
 
         val encryptedBackup = pendingEncrypted
         if (encryptedBackup != null) {
@@ -541,6 +630,7 @@ fun TerminalBackupsScreen() {
                 onInputValueChange = { passphrase = it },
                 confirmEnabled = passphrase.isNotEmpty(),
                 isPassword = true,
+                icon = XyzIcons.Lock,
                 onConfirm = {
                     val phrase = passphrase
                     withSessionsClosed {
@@ -585,6 +675,7 @@ fun TerminalBackupsScreen() {
                 onInputValueChange = { exportPassphrase = it },
                 confirmEnabled = exportPassphrase?.isNotEmpty() == true,
                 isPassword = true,
+                icon = XyzIcons.Lock,
                 onConfirm = {
                     val phrase = exportPassphrase.orEmpty()
                     exportPassphrase = null
@@ -603,6 +694,7 @@ fun TerminalBackupsScreen() {
                 onInputValueChange = { restorePassphrase = it },
                 confirmEnabled = restorePassphrase.isNotEmpty(),
                 isPassword = true,
+                icon = XyzIcons.Lock,
                 onConfirm = {
                     val phrase = restorePassphrase
                     withSessionsClosed {
@@ -649,6 +741,7 @@ fun TerminalBackupsScreen() {
                 inputValue = autoBackupPhrase,
                 onInputValueChange = { autoBackupPhrase = it },
                 isPassword = true,
+                icon = XyzIcons.Lock,
                 onConfirm = {
                     if (autoBackupPhrase.isBlank()) {
                         AutoBackupPassphrase.clear()
@@ -669,25 +762,113 @@ fun TerminalBackupsScreen() {
 }
 
 @Composable
-private fun BackupItem(backup: File, onRestore: () -> Unit, onDelete: () -> Unit) {
-    val context = LocalContext.current
-    val details =
-        remember(backup.absolutePath) {
-            Formatter.formatShortFileSize(context, backup.length()) +
-                " · " +
-                DateFormat.getDateTimeInstance().format(Date(backup.lastModified()))
-        }
-
-    // Tap anywhere on the entry to restore; trash icon deletes.
-    PreferenceTemplate(
-        modifier = Modifier.clickable(onClick = onRestore).pressScale(),
-        verticalPadding = 10.dp,
-        title = { Text(text = backup.name) },
-        description = { Text(text = details) },
+private fun PreferenceTemplateRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    description: String,
+    onClick: () -> Unit,
+    containerModifier: Modifier = Modifier,
+) {
+    com.xyzterm.components.compose.preferences.base.PreferenceTemplate(
+        modifier = Modifier.clickable(onClick = onClick),
+        containerModifier = containerModifier,
+        title = { Text(text = label) },
+        description = { Text(text = description) },
+        startWidget = {
+            XyzIconTile(icon = icon, size = 40.dp, iconSize = 20.dp)
+        },
         endWidget = {
-            IconButton(onClick = onDelete) {
-                Icon(imageVector = Icons.Outlined.Delete, contentDescription = stringResource(strings.delete))
-            }
+            Icon(
+                imageVector = XyzIcons.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+        },
+    )
+}
+
+@Composable
+private fun OptionCard(
+    title: String,
+    description: String,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(XyzShapes.ListItem)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column {
+            Text(text = title, style = MaterialTheme.typography.rowTitle)
+            Text(
+                text = description,
+                style = MaterialTheme.typography.rowDescription,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        content()
+    }
+}
+
+@Composable
+private fun BackupItem(
+    backup: File,
+    shape: androidx.compose.ui.graphics.Shape,
+    onRestore: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val context = LocalContext.current
+    val date =
+        remember(backup.absolutePath) {
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(backup.lastModified()))
+        }
+    val size = remember(backup.absolutePath) { Formatter.formatShortFileSize(context, backup.length()) }
+    val isLight = backup.name.contains(".light.")
+    val isEncrypted = BackupCrypto.isEncrypted(backup)
+    val mode = context.getString(if (isLight) strings.backup_mode_light else strings.backup_mode_full)
+    val details = buildString {
+        append(size).append(" · ").append(mode)
+        if (isEncrypted) append(" · ").append(context.getString(strings.encrypted_label))
+    }
+
+    com.xyzterm.components.compose.preferences.base.PreferenceTemplate(
+        modifier = Modifier.clickable(onClick = onRestore).pressScale(),
+        shape = shape,
+        title = { Text(text = date) },
+        description = { Text(text = details) },
+        startWidget = {
+            XyzIconTile(
+                icon = XyzIcons.Archive,
+                size = 40.dp,
+                iconSize = 20.dp,
+                containerColor =
+                    if (isEncrypted) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
+                contentColor =
+                    if (isEncrypted) {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+            )
+        },
+        endWidget = {
+            XyzIconButton(
+                icon = XyzIcons.Trash,
+                contentDescription = stringResource(strings.delete),
+                onClick = onDelete,
+                size = 48.dp,
+                iconSize = 22.dp,
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         },
     )
 }

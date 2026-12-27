@@ -1,16 +1,6 @@
 package com.xyzterm.settings.debugOptions
 
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,13 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.PackageInfoCompat
 import com.xyzterm.BuildConfig
-import com.xyzterm.components.StyledTextField
-import com.xyzterm.components.XyzDropdownMenuItem
-import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.m3.XyzSegmentedButtons
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
@@ -52,18 +39,25 @@ fun AppLogs() {
             }
         }
 
-    LogScreen(logText, "App Logs Report", "app_logs", flow = logFlow) {
-        LogLevelDropdown(logLevel, { logLevel = it })
-
-        TextButton(
-            onClick = {
-                LogCollector.clearLogs()
-                synchronized(LogcatService.logcatLogs) { LogcatService.logcatLogs.clear() }
-                refreshTrigger++
-            },
-        ) {
-            Text(stringResource(strings.delete))
-        }
+    LogScreen(
+        logText = logText,
+        issueTitle = "App Logs Report",
+        copyLabel = "app_logs",
+        flow = logFlow,
+        onDelete = {
+            LogCollector.clearLogs()
+            synchronized(LogcatService.logcatLogs) { LogcatService.logcatLogs.clear() }
+            refreshTrigger++
+        },
+    ) {
+        XyzSegmentedButtons(
+            options = LogLevel.entries,
+            selected = logLevel,
+            onSelect = { logLevel = it },
+            label = { it.label },
+            height = 44.dp,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -111,39 +105,4 @@ private fun String.matchesLogLevel(level: LogLevel): Boolean {
         }
 
     return priority <= level.value
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun RowScope.LogLevelDropdown(logLevel: LogLevel, onLogLevelChange: (LogLevel) -> Unit) {
-    var dropdownMenuExpanded by remember { mutableStateOf(false) }
-
-    ExposedDropdownMenuBox(
-        expanded = dropdownMenuExpanded,
-        onExpandedChange = { dropdownMenuExpanded = !dropdownMenuExpanded },
-        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-    ) {
-        StyledTextField(
-            value = logLevel.label,
-            onValueChange = {},
-            shape = XyzShapes.Field,
-            maxLines = 1,
-            readOnly = true,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownMenuExpanded) },
-            modifier =
-                Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth().height(42.dp),
-        )
-
-        ExposedDropdownMenu(expanded = dropdownMenuExpanded, onDismissRequest = { dropdownMenuExpanded = false }) {
-            LogLevel.entries.forEach { level ->
-                XyzDropdownMenuItem(
-                    text = { Text(text = level.label) },
-                    onClick = {
-                        onLogLevelChange(level)
-                        dropdownMenuExpanded = false
-                    },
-                )
-            }
-        }
-    }
 }

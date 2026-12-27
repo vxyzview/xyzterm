@@ -8,33 +8,44 @@ import android.os.Process
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.pm.PackageInfoCompat
 import com.xyzterm.BuildConfig
+import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.crashhandler.CrashHandler.logErrorOrExit
-import com.xyzterm.resources.getString
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 import com.xyzterm.theme.XyzTheme
 import com.xyzterm.utils.AppDialogHost
@@ -142,78 +153,149 @@ class CrashActivity : ComponentActivity() {
                 XyzTheme {
                     AppDialogHost()
 
+                    val showReport = remember { intent.getBooleanExtra("force_crash", false).not() }
+                    val mainThreadCrashed = remember(intent) { isMainThreadCrashed() }
+
                     Scaffold(
                         topBar = {
-                            Column {
-                                val mainThreadCrashed = remember(intent) { isMainThreadCrashed() }
+                            CrashHeader(
+                                onClose = {
+                                    if (mainThreadCrashed) {
+                                        try {
+                                            // Close all activities
+                                            finishAffinity()
 
-                                TopAppBar(
-                                    navigationIcon = {
-                                        IconButton(
-                                            onClick = {
-                                                if (mainThreadCrashed) {
-                                                    try {
-                                                        // Close all activities
-                                                        finishAffinity()
-
-                                                        // Kill the app process
-                                                        Process.killProcess(Process.myPid())
-                                                        exitProcess(0)
-                                                    } catch (e: Exception) {}
-                                                } else {
-                                                    onBackPressedDispatcher.onBackPressed()
-                                                }
-                                            },
-                                        ) {
-                                            Icon(
-                                                imageVector =
-                                                    if (mainThreadCrashed) {
-                                                        Icons.Default.Close
-                                                    } else {
-                                                        Icons.AutoMirrored.Filled.ArrowBack
-                                                    },
-                                                contentDescription = strings.close.getString(),
-                                            )
-                                        }
-                                    },
-                                    title = { Text(strings.error.getString()) },
-                                    actions = {
-                                        TextButton(
-                                            onClick = {
-                                                runCatching { copyToClipboard("crash_report", crashText, true) }
-                                                    .onFailure { logErrorOrExit(it) }
-                                            },
-                                        ) {
-                                            Text(stringResource(strings.copy))
-                                        }
-
-                                        val showReport = remember { intent.getBooleanExtra("force_crash", false).not() }
-
-                                        if (showReport) {
-                                            TextButton(
-                                                onClick = {
-                                                    runCatching { reportLogs(crashText, context) }
-                                                        .onFailure { logErrorOrExit(it) }
-                                                },
-                                            ) {
-                                                Text(stringResource(strings.report_issue))
-                                            }
-                                        }
-                                    },
-                                )
-                                HorizontalDivider()
-                            }
+                                            // Kill the app process
+                                            Process.killProcess(Process.myPid())
+                                            exitProcess(0)
+                                        } catch (e: Exception) {}
+                                    } else {
+                                        onBackPressedDispatcher.onBackPressed()
+                                    }
+                                },
+                            )
                         },
                     ) { paddingValues ->
-                        SelectionContainer {
-                            Text(
-                                text = crashText,
-                                modifier =
-                                    Modifier.fillMaxSize().padding(paddingValues).verticalScroll(rememberScrollState()),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
+                        Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                Column(
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                            .padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 18.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    XyzIconTile(
+                                        icon = XyzIcons.Warning,
+                                        size = 104.dp,
+                                        iconSize = 48.dp,
+                                        shape = XyzShapes.heroShape(),
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                    Text(
+                                        text = stringResource(strings.unexpected_crash),
+                                        style =
+                                            MaterialTheme.typography.headlineSmall.copy(
+                                                fontSize = 26.sp,
+                                                lineHeight = 32.sp,
+                                            ),
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
+                                Surface(
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                            .weight(1f)
+                                            .padding(start = 12.dp, end = 12.dp, bottom = 108.dp),
+                                    shape = RoundedCornerShape(28.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                ) {
+                                    SelectionContainer {
+                                        Text(
+                                            text = crashText,
+                                            modifier =
+                                                Modifier.fillMaxSize()
+                                                    .padding(16.dp)
+                                                    .verticalScroll(rememberScrollState()),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 17.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp),
+                                shape = RoundedCornerShape(40.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                shadowElevation = 8.dp,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Surface(
+                                        onClick = {
+                                            runCatching { copyToClipboard("crash_report", crashText, true) }
+                                                .onFailure { logErrorOrExit(it) }
+                                        },
+                                        shape = XyzShapes.Pill,
+                                        color = Color.Transparent,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.height(56.dp).padding(horizontal = 24.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = XyzIcons.Copy,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(21.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(strings.copy),
+                                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+
+                                    if (showReport) {
+                                        Surface(
+                                            onClick = {
+                                                runCatching { reportLogs(crashText, context) }
+                                                    .onFailure { logErrorOrExit(it) }
+                                            },
+                                            shape = XyzShapes.Pill,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.height(56.dp).padding(horizontal = 24.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = XyzIcons.Send,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(21.dp),
+                                                )
+                                                Text(
+                                                    text = stringResource(strings.report_issue),
+                                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -227,6 +309,39 @@ class CrashActivity : ComponentActivity() {
                 } catch (e: Exception) {}
                 exitProcess(1)
             }
+    }
+
+    @Composable
+    private fun CrashHeader(onClose: () -> Unit) {
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                onClick = onClose,
+                modifier = Modifier.size(48.dp),
+                shape = XyzShapes.Pill,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = XyzIcons.Close,
+                        contentDescription = stringResource(strings.close),
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(strings.error),
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp),
+                fontWeight = FontWeight.ExtraBold,
+            )
+        }
     }
 
     private fun reportLogs(crashText: String, context: Context) {

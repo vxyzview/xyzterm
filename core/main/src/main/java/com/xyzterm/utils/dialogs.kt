@@ -3,36 +3,32 @@ package com.xyzterm.utils
 import android.app.Activity
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
-import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.components.compose.m3.XyzButton
+import com.xyzterm.components.compose.m3.XyzDialogContent
+import com.xyzterm.components.compose.m3.XyzDialogTone
+import com.xyzterm.components.compose.m3.XyzTonalButton
 import com.xyzterm.extension.ActivityProvider
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
@@ -141,6 +137,17 @@ fun dialogRes(
     onOk: (AlertDialog?) -> Unit = {},
     onCancel: ((AlertDialog?) -> Unit)? = null,
     cancelable: Boolean = true,
+    icon: ImageVector? = null,
+    iconContainerColor: Color? = null,
+    iconContentColor: Color? = null,
+    tone: XyzDialogTone? = null,
+    codeBlock: String? = null,
+    codeBlockContainerColor: Color? = null,
+    codeBlockContentColor: Color? = null,
+    codeBlockTone: XyzDialogTone? = null,
+    monospace: Boolean = false,
+    textColor: Color? = null,
+    extraContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     dialog(
         activity = activity,
@@ -151,6 +158,17 @@ fun dialogRes(
         onOk = onOk,
         onCancel = onCancel,
         cancelable = cancelable,
+        icon = icon,
+        iconContainerColor = iconContainerColor,
+        iconContentColor = iconContentColor,
+        tone = tone,
+        codeBlock = codeBlock,
+        codeBlockContainerColor = codeBlockContainerColor,
+        codeBlockContentColor = codeBlockContentColor,
+        codeBlockTone = codeBlockTone,
+        monospace = monospace,
+        textColor = textColor,
+        extraContent = extraContent,
     )
 }
 
@@ -169,6 +187,17 @@ fun dialog(
     onOk: (AlertDialog?) -> Unit = {},
     onCancel: ((AlertDialog?) -> Unit)? = null,
     cancelable: Boolean = true,
+    icon: ImageVector? = null,
+    iconContainerColor: Color? = null,
+    iconContentColor: Color? = null,
+    tone: XyzDialogTone? = null,
+    codeBlock: String? = null,
+    codeBlockContainerColor: Color? = null,
+    codeBlockContentColor: Color? = null,
+    codeBlockTone: XyzDialogTone? = null,
+    monospace: Boolean = false,
+    textColor: Color? = null,
+    extraContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     if (activity == null) {
         toast(strings.unknown_error)
@@ -182,65 +211,49 @@ fun dialog(
     val id = DialogHost.nextId()
     DialogHost.push(
         DialogRequest(id = id, createdAt = System.currentTimeMillis(), cancelable = cancelable) {
-            Surface(shape = XyzShapes.Dialog, tonalElevation = 1.dp) {
-                DialogContent(
-                    title = title,
-                    msg = msg,
-                    cancelString = cancelText,
-                    okString = okText,
-                    onOk = {
-                        DialogHost.remove(id)
-                        onOk(null)
+            XyzDialogContent(
+                title = title,
+                icon = icon,
+                iconContainerColor = iconContainerColor,
+                iconContentColor = iconContentColor,
+                tone = tone,
+                text = msg,
+                textStyle =
+                    if (monospace) {
+                        MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                        )
+                    } else {
+                        null
                     },
-                    onCancel =
-                        if (onCancel == null) {
-                            null
-                        } else {
-                            {
+                textColor = textColor,
+                codeBlock = codeBlock,
+                codeBlockContainerColor = codeBlockContainerColor,
+                codeBlockContentColor = codeBlockContentColor,
+                codeBlockTone = codeBlockTone,
+                content = extraContent,
+                buttons = {
+                    if (onCancel != null) {
+                        XyzTonalButton(
+                            text = cancelText,
+                            onClick = {
                                 DialogHost.remove(id)
                                 onCancel.invoke(null)
-                            }
+                            },
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    XyzButton(
+                        text = okText,
+                        onClick = {
+                            DialogHost.remove(id)
+                            onOk(null)
                         },
-                )
-            }
+                    )
+                },
+            )
         },
     )
-}
-
-@Composable
-private fun DialogContent(
-    title: String?,
-    msg: String,
-    cancelString: String,
-    okString: String,
-    onOk: () -> Unit,
-    onCancel: (() -> Unit)? = null,
-) {
-    Column(modifier = Modifier.padding(24.dp)) {
-        if (title != null) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(bottom = 16.dp),
-            )
-        }
-
-        Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            Text(text = msg, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 24.dp))
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (onCancel != null) {
-                FilledTonalButton(onClick = { onCancel() }) { Text(cancelString) }
-
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-
-            Button(onClick = { onOk() }) { Text(okString) }
-        }
-    }
 }

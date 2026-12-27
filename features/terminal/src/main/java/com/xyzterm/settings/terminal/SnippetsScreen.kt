@@ -1,36 +1,52 @@
 package com.xyzterm.settings.terminal
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.xyzterm.components.EmptyState
-import com.xyzterm.components.InfoBlock
+import androidx.compose.ui.unit.sp
+import com.xyzterm.components.compose.m3.XyzButton
+import com.xyzterm.components.compose.m3.XyzDialog
+import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.components.compose.m3.XyzTextButton
+import com.xyzterm.components.compose.m3.XyzTextField
+import com.xyzterm.components.compose.m3.XyzTonalButton
 import com.xyzterm.components.compose.preferences.base.PreferenceLayoutLazyColumn
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.components.compose.utils.XyzShapes
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.Snippet
@@ -58,48 +74,168 @@ fun SnippetsScreen() {
 
     PreferenceLayoutLazyColumn(
         label = stringResource(strings.manage_snippets),
+        subtitle = stringResource(strings.manage_snippets_desc),
         backArrowVisible = true,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
         fab = {
-            ExtendedFloatingActionButton(
+            Surface(
                 onClick = { showAddDialog = true },
-                text = { Text(stringResource(strings.snippet_add)) },
-                icon = { Icon(imageVector = Icons.Outlined.Add, contentDescription = null) },
-            )
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shadowElevation = 6.dp,
+                modifier = Modifier.height(56.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 20.dp, end = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(imageVector = XyzIcons.Add, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Text(
+                        text = stringResource(strings.snippet_add),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            }
         },
     ) {
-        item { InfoBlock(text = stringResource(strings.manage_snippets_desc)) }
-
-        items(snippets, key = { it }) { snippet ->
-            val index = snippets.indexOf(snippet)
-            PreferenceTemplate(
-                modifier = Modifier.clickable(onClick = { editIndex = index }),
-                title = { Text(text = snippet.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                description = {
+        if (snippets.isNotEmpty()) {
+            item {
+                Column(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(Color.Black)
+                            .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Text(
-                        text = snippet.command,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "xyz@localhost:~>",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 2.dp),
                     )
-                },
-                endWidget = {
-                    IconButton(onClick = { persist(snippets.toMutableList().apply { removeAt(index) }) }) {
-                        Icon(imageVector = Icons.Outlined.Delete, contentDescription = stringResource(strings.delete))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        snippets.forEach { snippet ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.height(36.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = snippet.label,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
-                },
-            )
+                }
+            }
         }
 
         if (snippets.isEmpty()) {
             item {
-                EmptyState(
-                    painter = rememberVectorPainter(Icons.Outlined.Add),
-                    text = stringResource(strings.snippet_empty),
-                    actionLabel = stringResource(strings.snippet_add),
-                    onAction = { showAddDialog = true },
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 48.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    XyzIconTile(
+                        icon = XyzIcons.Bolt,
+                        size = 112.dp,
+                        iconSize = 48.dp,
+                        shape = XyzShapes.heroShape(),
+                    )
+                    Text(
+                        text = stringResource(strings.snippet_empty),
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    XyzTonalButton(
+                        text = stringResource(strings.snippet_add),
+                        icon = XyzIcons.Add,
+                        height = 56.dp,
+                        onClick = { showAddDialog = true },
+                    )
+                }
+            }
+        } else {
+            itemsIndexed(snippets, key = { _, snippet -> snippet }) { index, snippet ->
+                PreferenceTemplate(
+                    modifier = Modifier.clickable(onClick = { editIndex = index }),
+                    containerModifier = Modifier.padding(horizontal = 12.dp),
+                    shape = XyzShapes.segmentedItem(index, snippets.size),
+                    title = { Text(text = snippet.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    description = {
+                        Text(
+                            text = snippet.command,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    startWidget = {
+                        XyzIconTile(icon = XyzIcons.Bolt, size = 40.dp, iconSize = 20.dp)
+                    },
+                    endWidget = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                onClick = { editIndex = index },
+                                modifier = Modifier.size(44.dp),
+                                shape = RoundedCornerShape(22.dp),
+                                color = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = XyzIcons.Edit,
+                                        contentDescription = stringResource(strings.rename),
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = { persist(snippets.toMutableList().apply { removeAt(index) }) },
+                                modifier = Modifier.size(44.dp),
+                                shape = RoundedCornerShape(22.dp),
+                                color = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = XyzIcons.Trash,
+                                        contentDescription = stringResource(strings.delete),
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        }
+                    },
                 )
             }
         }
+
+        item { Spacer(modifier = Modifier.height(96.dp)) }
     }
 
     val editing = editIndex?.let { snippets.getOrNull(it) }
@@ -137,35 +273,32 @@ private fun SnippetEditDialog(initial: Snippet?, onDismiss: () -> Unit, onSave: 
     var label by remember(initial) { mutableStateOf(initial?.label.orEmpty()) }
     var command by remember(initial) { mutableStateOf(initial?.command.orEmpty()) }
 
-    AlertDialog(
+    XyzDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (initial == null) strings.snippet_add else strings.manage_snippets)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+        title = stringResource(if (initial == null) strings.snippet_add else strings.snippet_edit),
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                XyzTextField(
                     value = label,
                     onValueChange = { label = it },
-                    label = { Text(stringResource(strings.snippet_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(strings.snippet_label),
                 )
-                OutlinedTextField(
+                XyzTextField(
                     value = command,
                     onValueChange = { command = it },
-                    label = { Text(stringResource(strings.snippet_command)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(strings.snippet_command),
+                    monospace = true,
                 )
             }
         },
-        confirmButton = {
-            TextButton(
+        buttons = {
+            XyzTextButton(text = stringResource(strings.cancel), onClick = onDismiss)
+            Spacer(modifier = Modifier.width(8.dp))
+            XyzButton(
+                text = stringResource(strings.save),
                 enabled = label.isNotBlank() && command.isNotBlank(),
                 onClick = { onSave(label.trim(), command.trim()) },
-            ) {
-                Text(stringResource(strings.save))
-            }
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(strings.cancel)) } },
     )
 }

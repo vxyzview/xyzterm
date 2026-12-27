@@ -7,7 +7,7 @@ import com.xyzterm.commands.ActionContext
 import com.xyzterm.commands.GlobalCommand
 import com.xyzterm.commands.KeyCombination
 import com.xyzterm.icons.Icon
-import com.xyzterm.resources.drawables
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 
@@ -21,7 +21,7 @@ class SettingsCommand : GlobalCommand() {
         activity.startActivity(Intent(activity, SettingsActivity::class.java))
     }
 
-    override fun getIcon(): Icon = Icon.ResourceIcon(drawables.settings)
+    override fun getIcon(): Icon = Icon.VectorIcon(XyzIcons.Brightness)
 
     override val defaultKeybinds: KeyCombination = KeyCombination(keyCode = KeyEvent.KEYCODE_COMMA, ctrl = true)
 }

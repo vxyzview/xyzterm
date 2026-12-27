@@ -25,8 +25,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -43,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -57,12 +57,13 @@ import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.components.SetupPrimaryAction
 import com.xyzterm.components.SetupShell
 import com.xyzterm.components.SetupStateHero
+import com.xyzterm.components.compose.m3.XyzDialogTone
 import com.xyzterm.exec.TerminalCommand
 import com.xyzterm.exec.isTerminalInstalled
 import com.xyzterm.exec.pendingCommand
 import com.xyzterm.file.FilePermission
 import com.xyzterm.file.sandboxDir
-import com.xyzterm.resources.getFilledString
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
@@ -389,7 +390,19 @@ class Terminal : AppCompatActivity() {
                     dialogRes(
                         activity = this@Terminal,
                         title = strings.deep_link_command_title.getString(),
-                        msg = strings.deep_link_command_msg.getFilledString(command),
+                        msg = strings.deep_link_command_prefix.getString(),
+                        icon = XyzIcons.Warning,
+                        tone = XyzDialogTone.Warning,
+                        codeBlock = command,
+                        codeBlockTone = XyzDialogTone.Warning,
+                        extraContent = {
+                            androidx.compose.material3.Text(
+                                text = strings.deep_link_command_suffix.getString(),
+                                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 12.dp),
+                            )
+                        },
                         onOk = {
                             pendingPrefill = name to command
                             flushPendingPrefill()
@@ -498,9 +511,11 @@ class Terminal : AppCompatActivity() {
                     if (sessionBinder == null) {
                         SetupShell(step = 1) {
                             SetupStateHero(
-                                icon = Icons.Outlined.Info,
+                                icon = XyzIcons.Power,
                                 title = stringResource(strings.service_connection_title),
                                 message = stringResource(strings.service_connection_error),
+                                tone = com.xyzterm.components.OnboardingColors.Card,
+                                onTone = com.xyzterm.components.OnboardingColors.Accent,
                             ) {
                                 SetupPrimaryAction(text = stringResource(strings.retry), onClick = { recreate() })
                             }
@@ -684,9 +699,11 @@ class Terminal : AppCompatActivity() {
                 InstallStage.UnsupportedCpu -> {
                     SetupShell(step = 3) {
                         SetupStateHero(
-                            icon = Icons.Outlined.Warning,
+                            icon = XyzIcons.Cpu,
                             title = stringResource(strings.unsupported_cpu),
                             message = stringResource(strings.unsupported_cpu_desc),
+                            tone = com.xyzterm.components.OnboardingColors.ErrorContainer,
+                            onTone = com.xyzterm.components.OnboardingColors.OnErrorContainer,
                         ) {
                             SetupPrimaryAction(text = stringResource(strings.ok), onClick = { finishAffinity() })
                         }
@@ -708,9 +725,11 @@ class Terminal : AppCompatActivity() {
                 InstallStage.Failed -> {
                     SetupShell(step = 3) {
                         SetupStateHero(
-                            icon = Icons.Outlined.Warning,
-                            title = stringResource(strings.install_failed),
-                            message = errorMessage.ifBlank { stringResource(strings.install_failed) },
+                            icon = XyzIcons.Storage,
+                            title = stringResource(strings.setup_could_not_finish),
+                            message = errorMessage.ifBlank { stringResource(strings.install_failed_other) },
+                            tone = com.xyzterm.components.OnboardingColors.ErrorContainer,
+                            onTone = com.xyzterm.components.OnboardingColors.OnErrorContainer,
                         ) {
                             SetupPrimaryAction(text = stringResource(strings.retry), onClick = { retryKey++ })
                         }

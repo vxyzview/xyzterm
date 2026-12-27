@@ -6,6 +6,8 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import com.xyzterm.BuildConfig
+import com.xyzterm.components.compose.m3.XyzDialogTone
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.drawables
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
@@ -57,6 +59,8 @@ object FeatureRegistry {
                             activity = activity,
                             title = strings.attention.getString(),
                             msg = strings.debug_mode_warn.getString(),
+                            icon = XyzIcons.Warning,
+                            tone = XyzDialogTone.Warning,
                             onCancel = { onComplete(false) },
                             onOk = { onComplete(true) },
                         )

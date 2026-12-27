@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import com.xyzterm.components.compose.m3.XyzDialogTone
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.getFilledString
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
@@ -116,6 +118,8 @@ object UpdateManager {
                 activity = activity,
                 title = strings.update_available.getString(),
                 msg = strings.update_available_msg.getFilledString(version),
+                icon = XyzIcons.Download,
+                tone = XyzDialogTone.Tertiary,
                 onOk = { downloadAndInstall(activity, version) },
             )
         }
@@ -151,7 +155,14 @@ object UpdateManager {
 
             // Parses the APK signature block — keep it off the UI thread.
             if (!withContext(Dispatchers.IO) { signatureMatches(file.absolutePath) }) {
-                toast(strings.update_signature_mismatch.getString())
+                dialogRes(
+                    activity = activity,
+                    title = strings.update_cant_install.getString(),
+                    msg = strings.update_signature_mismatch.getString(),
+                    icon = XyzIcons.Warning,
+                    tone = XyzDialogTone.Warning,
+                    onOk = {},
+                )
                 return@launch
             }
 

@@ -33,6 +33,7 @@ fun PreferenceScaffold(
     isExpandedScreen: Boolean,
     modifier: Modifier = Modifier,
     backArrowVisible: Boolean = true,
+    subtitle: String? = null,
     fab: (@Composable () -> Unit) = {},
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = { BottomSpacer() },
@@ -49,6 +50,7 @@ fun PreferenceScaffold(
             TopBar(
                 backArrowVisible = backArrowVisible,
                 label = label,
+                subtitle = subtitle,
                 isExpandedScreen = isExpandedScreen,
                 actions = actions,
                 scrollBehavior = scrollBehavior,

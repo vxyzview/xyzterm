@@ -3,13 +3,16 @@ package com.xyzterm.settings.editor
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,20 +21,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.xyzterm.DefaultScope
 import com.xyzterm.components.InfoBlock
-import com.xyzterm.components.ResetButton
+import com.xyzterm.components.compose.m3.XyzButton
+import com.xyzterm.components.compose.m3.XyzButtonSize
+import com.xyzterm.components.compose.m3.XyzIconButton
+import com.xyzterm.components.compose.m3.XyzIconTile
 import com.xyzterm.components.compose.preferences.base.LocalIsExpandedScreen
 import com.xyzterm.components.compose.preferences.base.PreferenceScaffold
+import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.file.child
 import com.xyzterm.file.isSafeFileName
 import com.xyzterm.file.sandboxDir
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.DEFAULT_TERMINAL_FONT_PATH
@@ -111,45 +121,110 @@ fun TerminalFontScreen() {
             },
         )
 
+    val effectivePath = fontPath.ifEmpty { DEFAULT_TERMINAL_FONT_PATH }
+    val displayName = effectivePath.substringAfterLast('/')
+
     PreferenceScaffold(
         label = stringResource(strings.manage_terminal_font),
         isExpandedScreen = LocalIsExpandedScreen.current,
         actions = {
-            // Only way back to the bundled default once a custom font is set.
-            ResetButton {
-                if (fontPath.isNotEmpty()) {
-                    FontCache.invalidate(fontPath)
-                }
-                Settings.terminal_font_path = ""
-                fontPath = ""
-            }
+            XyzIconButton(
+                icon = XyzIcons.Restore,
+                contentDescription = stringResource(strings.reset_all),
+                onClick = {
+                    if (fontPath.isNotEmpty()) {
+                        FontCache.invalidate(fontPath)
+                    }
+                    Settings.terminal_font_path = ""
+                    fontPath = ""
+                },
+            )
         },
     ) { paddingValues ->
         Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
             if (etcFontExists) {
                 InfoBlock(
-                    icon = { Icon(Icons.Outlined.Warning, contentDescription = null) },
                     text = stringResource(strings.terminal_font_warning),
                     warning = true,
                 )
             }
 
-            Text(
-                text = stringResource(strings.font_preview),
-                fontFamily = previewTypeface?.let { FontFamily(it) },
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(16.dp),
-            )
-
-            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { filePickerLauncher.launch("font/*") }) { Text(stringResource(strings.open)) }
+            Column(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                        .clip(RoundedCornerShape(40.dp))
+                        .background(androidx.compose.ui.graphics.Color.Black)
+                        .padding(horizontal = 20.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                val previewFamily = previewTypeface?.let { FontFamily(it) }
+                Text(
+                    text = "Aa",
+                    fontFamily = previewFamily,
+                    fontSize = 44.sp,
+                    lineHeight = 48.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = "AaBbCc 0123",
+                    fontFamily = previewFamily,
+                    fontSize = 18.sp,
+                    lineHeight = 26.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "~$ ls -la | grep xyz",
+                    fontFamily = previewFamily,
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
 
-            Text(
-                text = fontPath.ifEmpty { DEFAULT_TERMINAL_FONT_PATH },
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            Box(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+                PreferenceTemplate(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    title = { Text(text = displayName, maxLines = 1) },
+                    description = {
+                        Text(
+                            text = effectivePath,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                        )
+                    },
+                    startWidget = {
+                        XyzIconTile(
+                            icon = XyzIcons.Font,
+                            size = 40.dp,
+                            iconSize = 20.dp,
+                        )
+                    },
+                    endWidget = {
+                        Icon(
+                            imageVector = XyzIcons.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(end = 4.dp),
+                        )
+                    },
+                )
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)) {
+                XyzButton(
+                    text = stringResource(strings.open),
+                    icon = XyzIcons.Folder,
+                    height = XyzButtonSize.Large,
+                    onClick = { filePickerLauncher.launch("font/*") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

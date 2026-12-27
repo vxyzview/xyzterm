@@ -33,4 +33,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     // The drawable icons reference ?attr/colorControlNormal, defined by appcompat.
     implementation(libs.androidx.appcompat)
+    // The shared stroke icon set is built with Compose ImageVector.
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
 }

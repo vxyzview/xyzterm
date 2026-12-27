@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -64,8 +65,9 @@ fun ResponsiveDrawer(
             drawerContent = {
                 PermanentDrawerSheet(
                     windowInsets = if (fullscreen) WindowInsets() else DrawerDefaults.windowInsets,
+                    modifier = Modifier.width(324.dp),
                     drawerShape = XyzShapes.Sidebar,
-                    drawerContainerColor = MaterialTheme.colorScheme.surface,
+                    drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     content = sheetContent,
                 )
             },
@@ -75,6 +77,7 @@ fun ResponsiveDrawer(
         ModalNavigationDrawer(
             modifier = Modifier.imePadding().systemBarsPadding(),
             drawerState = drawerState,
+            scrimColor = Color.Black.copy(alpha = 0.64f),
             // Full-surface gestures turned every horizontal pinch movement into a
             // drawer drag. Only the edge strip below opens it; while it is open the
             // sheet still accepts a swipe to close.
@@ -112,7 +115,7 @@ fun ResponsiveDrawer(
                     windowInsets = if (fullscreen) WindowInsets() else DrawerDefaults.windowInsets,
                     modifier = Modifier.width(getDrawerWidth()),
                     drawerShape = XyzShapes.Sidebar,
-                    drawerContainerColor = MaterialTheme.colorScheme.surface,
+                    drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     content = sheetContent,
                 )
             },

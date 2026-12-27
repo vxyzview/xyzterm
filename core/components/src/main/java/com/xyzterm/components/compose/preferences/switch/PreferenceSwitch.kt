@@ -1,18 +1,14 @@
 package com.xyzterm.components.compose.preferences.switch
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -20,9 +16,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.components.compose.m3.XyzSwitch
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.components.compose.utils.pressScale
 
@@ -45,6 +43,9 @@ fun PreferenceSwitch(
     onClick: (() -> Unit)? = null,
     startWidget: (@Composable () -> Unit)? = null,
     endWidget: (@Composable () -> Unit)? = null,
+    icon: ImageVector? = null,
+    tileContainerColor: Color? = null,
+    tileContentColor: Color? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -69,8 +70,8 @@ fun PreferenceSwitch(
                         }
                     },
                 ),
-        contentModifier = Modifier.fillMaxHeight().padding(vertical = 16.dp).padding(start = 16.dp),
-        title = { Text(fontWeight = FontWeight.Bold, text = label) },
+        contentModifier = Modifier.fillMaxHeight(),
+        title = { Text(text = label) },
         description = {
             description?.let {
                 Text(
@@ -80,36 +81,32 @@ fun PreferenceSwitch(
                 )
             }
         },
-        startWidget = startWidget,
+        startWidget =
+            startWidget
+                ?: icon?.let {
+                    {
+                        XyzIconTile(
+                            icon = it,
+                            containerColor = tileContainerColor ?: MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = tileContentColor ?: MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                },
         endWidget = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 endWidget?.invoke()
-                if (onClick != null) {
-                    Spacer(
-                        modifier =
-                            Modifier.height(32.dp)
-                                .width(1.dp)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.outlineVariant),
-                    )
+                if (endWidget != null) {
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
-                Switch(
-                    modifier = Modifier.padding(all = 16.dp).height(24.dp),
+                XyzSwitch(
                     checked = checked,
                     onCheckedChange = onCheckedChange,
                     enabled = enabled,
                     interactionSource = interactionSource,
-                    colors =
-                        SwitchDefaults.colors()
-                            .copy(
-                                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                uncheckedBorderColor = Color.Transparent,
-                            ),
+                    modifier = Modifier.padding(start = 4.dp),
                 )
             }
         },
         enabled = enabled,
-        applyPaddings = false,
     )
 }
