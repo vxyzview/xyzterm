@@ -21,6 +21,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.RenderNode;
 import android.view.animation.AnimationUtils;
+import android.widget.EdgeEffect;
 
 import androidx.annotation.IntDef;
 
@@ -45,7 +46,7 @@ import java.lang.annotation.RetentionPolicy;
  * The edge effect may then be drawn on top of the view's content using the
  * {@link #draw(Canvas)} method.</p>
  */
-public class StretchEdgeEffect extends EdgeEffectCompat {
+public class StretchEdgeEffect extends EdgeEffect {
     /**
      * Completely disable edge effect
      */

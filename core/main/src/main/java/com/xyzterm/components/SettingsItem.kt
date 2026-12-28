@@ -1,7 +1,6 @@
 package com.xyzterm.components
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -47,7 +46,6 @@ fun BasicToggle(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SettingsItem(
     modifier: Modifier = Modifier,
@@ -59,8 +57,6 @@ fun SettingsItem(
     reactiveSideEffect: ((checked: Boolean) -> Boolean)? = null,
     sideEffect: ((checked: Boolean) -> Unit)? = null,
     showSwitch: Boolean = true,
-    onClick: (() -> Unit)? = null,
-    onLongClick: (() -> Unit)? = null,
     isEnabled: Boolean = true,
     isSwitchLocked: Boolean = false,
     startWidget: (@Composable () -> Unit)? = null,
@@ -72,8 +68,6 @@ fun SettingsItem(
     if (showSwitch) {
         PreferenceSwitch(
             checked = state.value,
-            onClick = onClick,
-            onLongClick = onLongClick,
             onCheckedChange = {
                 val target = if (isSwitchLocked) state.value else !state.value
                 if (reactiveSideEffect != null) {
@@ -106,12 +100,11 @@ fun SettingsItem(
             modifier =
                 modifier
                     .pressScale(enabled = isEnabled)
-                    .combinedClickable(
+                    .clickable(
                         enabled = isEnabled,
                         indication = ripple(),
                         interactionSource = interactionSource,
-                        onLongClick = onLongClick,
-                        onClick = { onClick?.invoke() ?: sideEffect?.invoke(false) },
+                        onClick = { sideEffect?.invoke(false) },
                     ),
             title = { Text(text = label) },
             description = {

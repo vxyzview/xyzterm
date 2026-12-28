@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavController
 import com.xyzterm.DefaultScope
 import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.compose.m3.XyzPressableSurface
@@ -66,7 +65,7 @@ private enum class ThemeModeOption {
 }
 
 @Composable
-fun ThemeScreen(@Suppress("UNUSED_PARAMETER") navController: NavController, modifier: Modifier = Modifier) {
+fun ThemeScreen() {
     val amoledState = remember(Settings.amoled) { mutableStateOf(Settings.amoled) }
     val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val isDynamic = Settings.theme == DYNAMIC_THEME_ID
@@ -300,25 +299,6 @@ private fun ThemeGridCard(
                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 6.dp),
-            )
-        }
-    }
-}
-
-/** Kept for callers that still open the day/night sheet. */
-@Composable
-fun ThemeSwatches(colors: androidx.compose.material3.ColorScheme) {
-    Row(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf(colors.primary, colors.secondary, colors.tertiary).forEach { color ->
-            Box(
-                modifier =
-                    Modifier.size(14.dp)
-                        .background(color, CircleShape)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
             )
         }
     }

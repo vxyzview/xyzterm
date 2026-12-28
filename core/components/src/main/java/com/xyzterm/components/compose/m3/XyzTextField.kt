@@ -26,10 +26,7 @@ fun XyzTextField(
     isError: Boolean = false,
     supportingText: String? = null,
     monospace: Boolean = false,
-    singleLine: Boolean = true,
-    enabled: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val errorColor = MaterialTheme.colorScheme.error
     val neutralColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -37,7 +34,6 @@ fun XyzTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
-        enabled = enabled,
         label = { Text(text = label, fontSize = 12.sp, lineHeight = 16.sp) },
         isError = isError,
         supportingText =
@@ -53,14 +49,18 @@ fun XyzTextField(
             } else {
                 null
             },
-        trailingIcon = trailingIcon,
-        singleLine = singleLine,
+        singleLine = true,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         textStyle =
             MaterialTheme.typography.bodyLarge.copy(
                 fontSize = 16.sp,
                 lineHeight = 24.sp,
-                fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+                fontFamily =
+                    if (monospace) {
+                        FontFamily.Monospace
+                    } else {
+                        MaterialTheme.typography.bodyLarge.fontFamily
+                    },
             ),
         keyboardOptions = keyboardOptions,
         colors =

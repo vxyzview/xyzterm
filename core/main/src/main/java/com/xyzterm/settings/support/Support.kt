@@ -30,7 +30,7 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 
 @Composable
-fun Support(@Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier) {
+fun Support() {
     PreferenceLayout(label = stringResource(strings.support), backArrowVisible = true) {
         val context = LocalContext.current
         Surface(

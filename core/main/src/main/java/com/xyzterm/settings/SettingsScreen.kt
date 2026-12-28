@@ -52,7 +52,8 @@ import com.xyzterm.utils.getPackageInfoCompat
 @Composable
 fun SettingsScreen(navController: NavController) {
     var query by remember { mutableStateOf("") }
-    val entries = remember { settingsEntries() }
+    val debugEnabled = FeatureRegistry.isEnabled("debug_mode")
+    val entries = remember(debugEnabled) { settingsEntries() }
     val context = LocalContext.current
     val versionName =
         remember(context) {
@@ -188,7 +189,7 @@ private fun Categories(navController: NavController) {
             PreferenceCategory(
                 label = stringResource(id = category.labelRes),
                 description = stringResource(id = category.descriptionRes),
-                icon = if (isTerminal) XyzIcons.Terminal else XyzIcons.Terminal,
+                icon = XyzIcons.Terminal,
                 tileContainerColor =
                     if (isTerminal) {
                         MaterialTheme.colorScheme.primaryContainer

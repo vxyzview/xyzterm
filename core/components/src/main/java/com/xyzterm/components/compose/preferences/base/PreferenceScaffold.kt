@@ -26,7 +26,6 @@ import com.xyzterm.components.compose.appbars.TopBar
 @Composable
 fun PreferenceScaffold(
     label: String,
-    isExpandedScreen: Boolean,
     modifier: Modifier = Modifier,
     backArrowVisible: Boolean = true,
     subtitle: String? = null,
@@ -44,7 +43,6 @@ fun PreferenceScaffold(
                 backArrowVisible = backArrowVisible,
                 label = label,
                 subtitle = subtitle,
-                isExpandedScreen = isExpandedScreen,
                 actions = actions,
             )
         },

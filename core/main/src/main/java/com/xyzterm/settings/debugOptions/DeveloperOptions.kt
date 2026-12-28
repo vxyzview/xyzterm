@@ -58,7 +58,6 @@ private val flipperScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 @OptIn(DelicateCoroutinesApi::class)
 @Composable
 fun DeveloperOptions(
-    @Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier,
     navController: NavController,
 ) {
     val activity = LocalActivity.current

@@ -25,9 +25,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -53,10 +55,9 @@ fun XyzSlider(
     val fraction = ((value - start) / span).coerceIn(0f, 1f)
     var widthPx by remember { mutableIntStateOf(1) }
     val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val trackInsetPx = with(LocalDensity.current) { 8.dp.toPx() }
 
-    fun valueAt(x: Float): Float {
-        val rawFraction = (x / widthPx.coerceAtLeast(1)).coerceIn(0f, 1f)
-        val raw = start + rawFraction * span
+    fun snapValue(raw: Float): Float {
         val snapped =
             if (steps > 0) {
                 val step = span / (steps + 1)
@@ -65,6 +66,12 @@ fun XyzSlider(
                 raw
             }
         return snapped.coerceIn(start, end)
+    }
+
+    fun valueAt(x: Float): Float {
+        val usableWidth = (widthPx - 2f * trackInsetPx).coerceAtLeast(1f)
+        val rawFraction = ((x - trackInsetPx) / usableWidth).coerceIn(0f, 1f)
+        return snapValue(start + rawFraction * span)
     }
 
     Row(
@@ -86,6 +93,10 @@ fun XyzSlider(
                 .semantics {
                     if (contentDescription != null) this.contentDescription = contentDescription
                     progressBarRangeInfo = ProgressBarRangeInfo(value, valueRange, steps)
+                    setProgress { raw ->
+                        currentOnValueChange(snapValue(raw))
+                        true
+                    }
                 },
         verticalAlignment = Alignment.CenterVertically,
     ) {

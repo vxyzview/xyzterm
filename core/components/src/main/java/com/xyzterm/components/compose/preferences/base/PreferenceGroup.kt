@@ -41,8 +41,6 @@ import com.xyzterm.components.compose.utils.XyzShapes
 fun PreferenceGroup(
     modifier: Modifier = Modifier,
     heading: String? = null,
-    description: String? = null,
-    showDescription: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     Column(modifier = modifier) {
@@ -53,12 +51,11 @@ fun PreferenceGroup(
         ) {
             content()
         }
-        PreferenceGroupDescription(description = description, showDescription = showDescription)
     }
 }
 
 @Composable
-fun PreferenceGroupHeading(heading: String?, modifier: Modifier = Modifier) {
+private fun PreferenceGroupHeading(heading: String?, modifier: Modifier = Modifier) {
     if (heading != null) {
         Text(
             text = heading,
@@ -69,24 +66,5 @@ fun PreferenceGroupHeading(heading: String?, modifier: Modifier = Modifier) {
                     this.heading()
                 },
         )
-    }
-}
-
-@Composable
-fun PreferenceGroupDescription(
-    modifier: Modifier = Modifier,
-    description: String? = null,
-    showDescription: Boolean = true,
-) {
-    description?.let {
-        ExpandAndShrink(modifier = modifier, visible = showDescription) {
-            Column(modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 8.dp)) {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
     }
 }

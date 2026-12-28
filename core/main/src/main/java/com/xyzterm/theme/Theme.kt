@@ -2,7 +2,6 @@ package com.xyzterm.theme
 
 import android.app.Activity
 import android.os.Build
-import android.util.LruCache
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,7 +27,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import com.google.android.material.color.MaterialColors
 import com.xyzterm.components.compose.m3.XyzSnackbarHost
 import com.xyzterm.settings.Settings
 import com.xyzterm.utils.isDarkTheme
@@ -56,6 +54,7 @@ fun XyzTheme(
     darkTheme: Boolean = isDarkTheme(LocalContext.current),
     highContrastDarkTheme: Boolean = Settings.amoled,
     dynamicColor: Boolean = Settings.theme == DYNAMIC_THEME_ID,
+    snackbarHost: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -133,7 +132,9 @@ fun XyzTheme(
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Box {
                         content()
-                        XyzSnackbarHost(modifier = Modifier.align(Alignment.BottomCenter))
+                        if (snackbarHost) {
+                            XyzSnackbarHost(modifier = Modifier.align(Alignment.BottomCenter))
+                        }
                     }
                 }
             }
@@ -175,27 +176,6 @@ private fun Color.towardBlack(amount: Float): Color {
     )
 }
 
-// ponytail: harmonize() is a pure color conversion but reads context + runs per
-// read; cache by (color, isDark, primary) to avoid N× recompute in lists AND to
-// stay correct across theme switches (harmonizeWithPrimary uses the theme primary).
-// Bounded LRU: theme lists can feed many distinct colors; an unbounded map grows forever.
-private val harmonizeCache = LruCache<Pair<Boolean, Pair<Long, Long>>, Int>(128)
-
-@Composable
-private fun harmonized(color: Long, isDark: Boolean): Int {
-    val primary = MaterialTheme.colorScheme.primary.value
-    // ponytail: exact Pair key (isDark, color, primary) — the old Long bit-packing
-    // collided distinct (color, primary) tuples and was fragile to ULong inference.
-    // Color.value is ULong in Compose 1.7+; coerce to Long for the key. Pair hashing
-    // is exact and collision-free.
-    val key = isDark to (color to primary.toLong())
-    return harmonizeCache.get(key)
-        ?: run {
-            val ctx = LocalContext.current
-            MaterialColors.harmonizeWithPrimary(ctx, color.toInt()).also { harmonizeCache.put(key, it) }
-        }
-}
-
 private val ColorScheme.isDarkScheme: Boolean
     get() = background.luminance() < 0.5f
 
@@ -205,10 +185,6 @@ val ColorScheme.warningSurface: Color
 
 val ColorScheme.onWarningSurface: Color
     get() = if (isDarkScheme) Color(0xFFFFDDB4) else Color(0xFF633F00)
-
-// Status colors
-val ColorScheme.greenStatus: Color
-    get() = if (isDarkScheme) Color(0xFFA6DA95) else Color(0xFF44842E)
 
 val ColorScheme.yellowStatus: Color
     get() = if (isDarkScheme) Color(0xFFFFE082) else Color(0xFFE6AC00)

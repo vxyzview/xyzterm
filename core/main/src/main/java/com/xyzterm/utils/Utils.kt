@@ -21,7 +21,6 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import java.io.File
 import java.io.InputStream
-import java.util.Locale
 import kotlin.math.roundToInt
 
 fun runOnUiThread(runnable: Runnable) {
@@ -123,16 +122,6 @@ fun getTempDir(): File {
         tmp.mkdir()
     }
     return tmp
-}
-
-fun formatFileSize(bytes: Long): String {
-    if (bytes < 1024) return "$bytes B"
-    val kb = bytes / 1024.0
-    if (kb < 1024) return String.format(Locale.getDefault(), "%.1f KB", kb)
-    val mb = kb / 1024.0
-    if (mb < 1024) return String.format(Locale.getDefault(), "%.1f MB", mb)
-    val gb = mb / 1024.0
-    return String.format(Locale.getDefault(), "%.1f GB", gb)
 }
 
 fun loadSvg(inputStream: InputStream): Drawable? {

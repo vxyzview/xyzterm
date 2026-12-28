@@ -13,7 +13,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -24,7 +23,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
-import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -32,19 +30,13 @@ import com.xyzterm.activities.settings.DisclaimerScreen
 import com.xyzterm.commands.global.SettingsCommand
 import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.components.BrandHeader
-import com.xyzterm.components.EmptyState
-import com.xyzterm.components.SetupCard
-import com.xyzterm.components.SetupHeading
-import com.xyzterm.components.SetupPrimaryAction
 import com.xyzterm.components.SingleInputDialog
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
-import com.xyzterm.components.compose.preferences.base.ProvideIsExpandedScreen
 import com.xyzterm.components.compose.preferences.category.PreferenceCategory
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.Res
-import com.xyzterm.resources.drawables
 import com.xyzterm.settings.Settings
 import com.xyzterm.settings.terminal.Check
 import com.xyzterm.settings.terminal.CheckStatus
@@ -128,52 +120,6 @@ class DesignSystemScreenshotTest {
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/settings_hub_expanded.png")
-    }
-
-    @Test
-    fun emptyState() {
-        composeRule.setContent {
-            XyzTheme(darkTheme = true, dynamicColor = false) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    EmptyState(
-                        painter = painterResource(drawables.terminal),
-                        text = "No sessions yet",
-                        actionLabel = "New session",
-                        onAction = {},
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("src/test/screenshots/empty_state.png")
-    }
-
-    @Test
-    fun setupCard() {
-        composeRule.setContent {
-            XyzTheme(darkTheme = true, dynamicColor = false) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Column(modifier = Modifier.padding(24.dp)) {
-                        SetupHeading(
-                            title = "Set up your shell",
-                            description = "A few quick choices before your Linux environment is ready.",
-                        )
-                        SetupCard {
-                            Column(modifier = Modifier.padding(18.dp)) {
-                                Text("File access (optional)", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    "Let the shell see shared folders and other files.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                        SetupPrimaryAction(text = "Continue", onClick = {})
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("src/test/screenshots/setup_card.png")
     }
 
     @Test
@@ -394,7 +340,7 @@ class DesignSystemScreenshotTest {
     @Test
     fun themePicker() {
         composeRule.setContent {
-            XyzTheme(darkTheme = true, dynamicColor = false) { ThemeScreen(rememberNavController()) }
+            XyzTheme(darkTheme = true, dynamicColor = false) { ThemeScreen() }
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/theme_picker.png")
@@ -434,25 +380,23 @@ class DesignSystemScreenshotTest {
 
     @Composable
     private fun SettingsHubSample() {
-        ProvideIsExpandedScreen {
-            PreferenceLayout(label = "Settings", backArrowVisible = true) {
-                BrandHeader()
-                PreferenceGroup(heading = "Preferences") {
-                    PreferenceCategory(
-                        label = "App",
-                        description = "Appearance and behavior",
-                        iconResource = drawables.android,
-                        onNavigate = {},
-                        endWidget = { Text("›") },
-                    )
-                    PreferenceCategory(
-                        label = "Themes",
-                        description = "Colors and dark mode",
-                        iconResource = drawables.palette,
-                        onNavigate = {},
-                        endWidget = { Text("›") },
-                    )
-                }
+        PreferenceLayout(label = "Settings", backArrowVisible = true) {
+            BrandHeader()
+            PreferenceGroup(heading = "Preferences") {
+                PreferenceCategory(
+                    label = "App",
+                    description = "Appearance and behavior",
+                    icon = XyzIcons.Phone,
+                    onNavigate = {},
+                    endWidget = { Text("›") },
+                )
+                PreferenceCategory(
+                    label = "Themes",
+                    description = "Colors and dark mode",
+                    icon = XyzIcons.Palette,
+                    onNavigate = {},
+                    endWidget = { Text("›") },
+                )
             }
         }
     }

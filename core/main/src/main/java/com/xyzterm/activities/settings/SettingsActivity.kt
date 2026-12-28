@@ -4,12 +4,9 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.navigation.compose.rememberNavController
-import com.xyzterm.components.compose.preferences.base.ProvideIsExpandedScreen
 import com.xyzterm.file.FileManager
 import com.xyzterm.resources.strings
 import com.xyzterm.theme.XyzTheme
@@ -38,20 +35,16 @@ class SettingsActivity : AppCompatActivity() {
                 AppDialogHost()
 
                 Surface {
-                    ProvideIsExpandedScreen {
-                        val navController = rememberNavController()
-                        SettingsNavHost(activity = this@SettingsActivity, navController = navController)
+                    val navController = rememberNavController()
+                    SettingsNavHost(activity = this@SettingsActivity, navController = navController)
 
-                        val snackbarHostState = remember { SnackbarHostState() }
-
-                        LaunchedEffect(intent) {
-                            if (intent.hasExtra("route")) {
-                                val route = intent.getStringExtra("route")
-                                if (route != null) {
-                                    navController.navigate(route)
-                                } else {
-                                    toast(strings.unknown_err)
-                                }
+                    LaunchedEffect(intent) {
+                        if (intent.hasExtra("route")) {
+                            val route = intent.getStringExtra("route")
+                            if (route != null) {
+                                navController.navigate(route)
+                            } else {
+                                toast(strings.unknown_err)
                             }
                         }
                     }

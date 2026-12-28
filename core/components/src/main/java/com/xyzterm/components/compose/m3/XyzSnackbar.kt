@@ -41,10 +41,18 @@ object XyzSnackbar {
         private set
 
     private var nextId = 0
+    private var shownId = -1
     private var hosts by mutableIntStateOf(0)
 
     fun show(text: String) {
         current = XyzSnackbarMessage(nextId++, text)
+    }
+
+    /** Claims [message] for the first host that sees it; later/new hosts must not replay it. */
+    internal fun claim(message: XyzSnackbarMessage): Boolean {
+        if (current?.id != message.id || shownId == message.id) return false
+        shownId = message.id
+        return true
     }
 
     fun hasHost(): Boolean = hosts > 0
@@ -67,17 +75,19 @@ fun XyzSnackbarHost(modifier: Modifier = Modifier) {
     }
 
     val message = XyzSnackbar.current
-    var visible by remember { mutableStateOf<XyzSnackbarMessage?>(null) }
-    LaunchedEffect(message) {
-        if (message != null) {
-            visible = message
-            delay(2600)
-            if (visible?.id == message.id) visible = null
-        }
+    var displayed by remember { mutableStateOf<XyzSnackbarMessage?>(null) }
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(message?.id) {
+        val incoming = message ?: return@LaunchedEffect
+        if (!XyzSnackbar.claim(incoming)) return@LaunchedEffect
+        displayed = incoming
+        visible = true
+        delay(2600)
+        if (displayed?.id == incoming.id) visible = false
     }
 
     AnimatedVisibility(
-        visible = visible != null,
+        visible = visible,
         enter = fadeIn() + slideInVertically { it / 2 },
         exit = fadeOut() + slideOutVertically { it / 2 },
         modifier = modifier,
@@ -99,7 +109,7 @@ fun XyzSnackbarHost(modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
-                    text = visible?.text.orEmpty(),
+                    text = displayed?.text.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                 )

@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 data class LocaleInfo(val locale: Locale, val isInstalled: Boolean, val displayName: String)
 
 @Composable
-fun LanguageScreen(@Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier) {
+fun LanguageScreen() {
     val context = LocalContext.current
 
     val currentLocale = LocalConfiguration.current.locales[0]

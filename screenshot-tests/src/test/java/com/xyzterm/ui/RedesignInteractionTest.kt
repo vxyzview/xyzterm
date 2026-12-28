@@ -126,7 +126,7 @@ class RedesignInteractionTest {
         val oldTheme = Settings.theme
         try {
             composeRule.setContent {
-                XyzTheme(darkTheme = true, dynamicColor = false) { ThemeScreen(rememberNavController()) }
+                XyzTheme(darkTheme = true, dynamicColor = false) { ThemeScreen() }
             }
             composeRule.onNodeWithText("Light").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000) {

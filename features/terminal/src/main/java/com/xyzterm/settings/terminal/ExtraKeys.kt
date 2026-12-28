@@ -76,7 +76,6 @@ fun TerminalExtraKeys() {
 
     com.xyzterm.components.compose.preferences.base.PreferenceScaffold(
         label = stringResource(strings.change_extra_keys),
-        isExpandedScreen = com.xyzterm.components.compose.preferences.base.LocalIsExpandedScreen.current,
         actions = {
             XyzIconButton(
                 icon = XyzIcons.Refresh,

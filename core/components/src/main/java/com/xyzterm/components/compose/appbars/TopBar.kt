@@ -52,7 +52,6 @@ import com.xyzterm.resources.strings
 fun TopBar(
     backArrowVisible: Boolean,
     label: String,
-    @Suppress("UNUSED_PARAMETER") isExpandedScreen: Boolean,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},

@@ -34,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.m3.rowDescription
 import com.xyzterm.components.compose.m3.rowTitle
@@ -56,36 +55,34 @@ fun PreferenceTemplate(
     containerModifier: Modifier = Modifier,
     contentModifier: Modifier = Modifier,
     enabled: Boolean = true,
-    applyPaddings: Boolean = true,
-    horizontalPadding: Dp = 16.dp,
-    verticalPadding: Dp = 14.dp,
-    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
-    carded: Boolean = true,
     shape: Shape = XyzShapes.ListItem,
     containerColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceContainer,
     description: @Composable () -> Unit = {},
     startWidget: (@Composable () -> Unit)? = null,
     endWidget: (@Composable () -> Unit)? = null,
 ) {
-    val row: @Composable () -> Unit = {
+    Surface(
+        modifier = containerModifier.fillMaxWidth(),
+        shape = shape,
+        color = containerColor,
+        border = cardBorder(),
+    ) {
         Row(
-            verticalAlignment = verticalAlignment,
+            verticalAlignment = Alignment.CenterVertically,
             modifier =
                 modifier
-                    .heightIn(min = if (carded) 64.dp else 0.dp)
+                    .heightIn(min = 64.dp)
                     .semantics(mergeDescendants = true) {}
                     .fillMaxWidth()
-                    .addIf(applyPaddings) { padding(horizontal = horizontalPadding, vertical = verticalPadding) },
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             startWidget?.let {
                 startWidget()
-                if (applyPaddings) {
-                    Spacer(modifier = Modifier.requiredWidth(16.dp))
-                }
+                Spacer(modifier = Modifier.requiredWidth(16.dp))
             }
             Row(
                 modifier = contentModifier.weight(1f).addIf(!enabled) { alpha(0.38f) },
-                verticalAlignment = verticalAlignment,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     CompositionLocalProvider(
@@ -103,24 +100,9 @@ fun PreferenceTemplate(
                 }
             }
             endWidget?.let {
-                if (applyPaddings) {
-                    Spacer(modifier = Modifier.requiredWidth(12.dp))
-                }
+                Spacer(modifier = Modifier.requiredWidth(12.dp))
                 endWidget()
             }
         }
-    }
-
-    if (carded) {
-        Surface(
-            modifier = containerModifier.fillMaxWidth(),
-            shape = shape,
-            color = containerColor,
-            border = cardBorder(),
-        ) {
-            row()
-        }
-    } else {
-        Column { row() }
     }
 }

@@ -1,7 +1,6 @@
 package com.xyzterm.components.compose.preferences.switch
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +28,6 @@ import com.xyzterm.components.compose.utils.pressScale
  *
  * @author Aquiles Trindade (trindadedev).
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PreferenceSwitch(
     checked: Boolean,
@@ -38,9 +36,7 @@ fun PreferenceSwitch(
     modifier: Modifier = Modifier,
     description: String? = null,
     singleLineDescription: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
-    onClick: (() -> Unit)? = null,
     startWidget: (@Composable () -> Unit)? = null,
     endWidget: (@Composable () -> Unit)? = null,
     icon: ImageVector? = null,
@@ -53,22 +49,11 @@ fun PreferenceSwitch(
         modifier =
             modifier
                 .pressScale(enabled = enabled)
-                .combinedClickable(
+                .clickable(
                     enabled = enabled,
                     indication = ripple(),
-                    onLongClick = {
-                        if (onLongClick != null) {
-                            onLongClick()
-                        }
-                    },
                     interactionSource = interactionSource,
-                    onClick = {
-                        if (onClick != null) {
-                            onClick()
-                        } else {
-                            onCheckedChange(!checked)
-                        }
-                    },
+                    onClick = { onCheckedChange(!checked) },
                 ),
         contentModifier = Modifier.fillMaxHeight(),
         title = { Text(text = label) },
@@ -102,7 +87,6 @@ fun PreferenceSwitch(
                     checked = checked,
                     onCheckedChange = onCheckedChange,
                     enabled = enabled,
-                    interactionSource = interactionSource,
                     modifier = Modifier.padding(start = 4.dp),
                 )
             }

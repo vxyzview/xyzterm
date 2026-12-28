@@ -92,11 +92,7 @@ class TerminalFeature : Feature {
         routes.add(DynamicRoute(SettingsRoutes.TerminalFontScreen.route) { _, _ -> TerminalFontScreen() })
         routes.add(DynamicRoute(SettingsRoutes.TerminalBackups.route) { _, _ -> TerminalBackupsScreen() })
         routes.add(DynamicRoute(SettingsRoutes.TerminalBinds.route) { _, _ -> UserBindingsScreen() })
-        routes.add(
-            DynamicRoute(SettingsRoutes.TerminalSshProfiles.route) { navController, _ ->
-                SshProfilesScreen(navController)
-            },
-        )
+        routes.add(DynamicRoute(SettingsRoutes.TerminalSshProfiles.route) { _, _ -> SshProfilesScreen() })
         routes.add(DynamicRoute(SettingsRoutes.TerminalPackages.route) { _, _ -> PackageManagerScreen() })
 
         routes.forEach { SettingsRegistry.registerRoute(it) }

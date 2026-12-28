@@ -309,31 +309,6 @@ fun OnboardingCheckGlyph(
     )
 }
 
-/** The plus glyph used by ungranted permission blobs. */
-@Composable
-fun OnboardingPlusGlyph(
-    modifier: Modifier = Modifier,
-    color: Color = OnboardingColors.PlusStroke,
-) {
-    Canvas(modifier = modifier) {
-        val s = size.minDimension
-        drawLine(
-            color = color,
-            start = Offset(0.5f * s, 0.333f * s),
-            end = Offset(0.5f * s, 0.667f * s),
-            strokeWidth = 0.0625f * s,
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = color,
-            start = Offset(0.333f * s, 0.5f * s),
-            end = Offset(0.667f * s, 0.5f * s),
-            strokeWidth = 0.0625f * s,
-            cap = StrokeCap.Round,
-        )
-    }
-}
-
 /** Full-width primary action, 56 dp pill by default (72 dp on permissions / success). */
 @Composable
 fun OnboardingPrimaryButton(

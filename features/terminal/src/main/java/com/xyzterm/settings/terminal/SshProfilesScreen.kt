@@ -31,7 +31,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigation.NavController
 import com.xyzterm.TerminalLauncher
 import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzDialog
@@ -61,7 +60,7 @@ import com.xyzterm.utils.toast
 
 /** Saved SSH destinations; connecting opens a normal terminal session running ssh. */
 @Composable
-fun SshProfilesScreen(@Suppress("UNUSED_PARAMETER") navController: NavController) {
+fun SshProfilesScreen() {
     val activity = LocalActivity.current as? AppCompatActivity
     var profiles by remember(Settings.ssh_profiles) { mutableStateOf(decodeSshProfiles(Settings.ssh_profiles)) }
     var editing by remember { mutableStateOf<SshProfile?>(null) }

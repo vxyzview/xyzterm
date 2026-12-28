@@ -30,11 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Settings
+import com.xyzterm.components.BrandHeader
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -94,7 +90,6 @@ import com.xyzterm.components.compose.m3.XyzIconTile
 import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.XyzTonalButton
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
-import com.xyzterm.components.compose.preferences.base.ProvideIsExpandedScreen
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.components.compose.utils.pressScale
 import com.xyzterm.exec.pendingCommand
@@ -129,14 +124,9 @@ var virtualKeysView = WeakReference<VirtualKeysView?>(null)
 /** Set by TerminalBackEnd.onBell; the header indicator flashes until reset. */
 var bellPulse by mutableStateOf(false)
 
-@Composable
-fun TerminalScreen(modifier: Modifier = Modifier, terminalActivity: Terminal) {
-    ProvideIsExpandedScreen { TerminalScreenInternal(terminalActivity = terminalActivity) }
-}
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun TerminalScreenInternal(modifier: Modifier = Modifier, terminalActivity: Terminal) {
+fun TerminalScreen(terminalActivity: Terminal) {
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val surfaceColor = MaterialTheme.colorScheme.surface.toArgb()
     // Use the app's theme-mode resolution (honors Settings.theme_mode), not the raw
@@ -783,42 +773,10 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             item(key = "drawer_brand") {
-                // ── Brand row ──────────────────────────────────────────────
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    XyzIconTile(
-                        icon = XyzIcons.Terminal,
-                        size = 56.dp,
-                        iconSize = 28.dp,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(strings.app_name),
-                            fontSize = 24.sp,
-                            lineHeight = 28.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                        Text(
-                            text = stringResource(strings.developed_by),
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    XyzIconButton(
-                        icon = XyzIcons.Settings,
-                        contentDescription = stringResource(strings.settings),
-                        onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) },
-                        size = 48.dp,
-                        iconSize = 24.dp,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
+                BrandHeader(
+                    modifier = Modifier.padding(top = 20.dp),
+                    onSettingsClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) },
+                )
             }
 
             item(key = "drawer_sessions_header") {

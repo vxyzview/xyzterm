@@ -16,19 +16,13 @@ package com.xyzterm.components.compose.preferences.category
  * limitations under the License.
  */
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -47,77 +41,34 @@ import com.xyzterm.components.compose.utils.pressScale
 fun PreferenceCategory(
     modifier: Modifier = Modifier,
     label: String,
-    @DrawableRes iconResource: Int? = null,
-    icon: ImageVector? = null,
+    icon: ImageVector,
     onNavigate: () -> Unit,
-    isSelected: Boolean = false,
     description: String? = null,
     endWidget: (@Composable () -> Unit)? = null,
-    startWidget: (@Composable () -> Unit)? = null,
-    tileContainerColor: Color? =
-        if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer
-        },
-    tileContentColor: Color? =
-        if (isSelected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        },
-    enabled: Boolean = true,
+    tileContainerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    tileContentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
     PreferenceTemplate(
         modifier =
             modifier
                 .semantics { role = Role.Button }
-                .clickable(enabled = enabled) { onNavigate() }
-                .pressScale(
-                    enabled = enabled,
-                ),
-        title = {
-            Text(
-                text = label,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
-        },
+                .clickable { onNavigate() }
+                .pressScale(),
+        title = { Text(text = label, color = MaterialTheme.colorScheme.onSurface) },
         description = {
             if (description != null) {
                 Text(text = description)
             }
         },
         startWidget = {
-            if (startWidget != null) {
-                startWidget()
-            } else if (iconResource != null && icon == null) {
-                // Legacy drawable icons: kept for callers not yet migrated to the stroke set.
-                androidx.compose.material3.Surface(
-                    modifier = Modifier.size(40.dp),
-                    shape = com.xyzterm.components.compose.utils.XyzShapes.cookieShape(),
-                    color = tileContainerColor ?: MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = tileContentColor ?: MaterialTheme.colorScheme.onSecondaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(id = iconResource),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = tileContentColor ?: MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-            } else {
-                XyzIconTile(
-                    icon = icon ?: com.xyzterm.icons.XyzIcons.Terminal,
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                    containerColor = tileContainerColor ?: MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = tileContentColor ?: MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
+            XyzIconTile(
+                icon = icon,
+                size = 40.dp,
+                iconSize = 20.dp,
+                containerColor = tileContainerColor,
+                contentColor = tileContentColor,
+            )
         },
-        endWidget = { endWidget?.let { it() } },
-        enabled = enabled,
+        endWidget = endWidget,
     )
 }

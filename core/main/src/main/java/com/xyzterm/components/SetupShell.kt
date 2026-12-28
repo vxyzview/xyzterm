@@ -1,7 +1,6 @@
 package com.xyzterm.components
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -9,54 +8,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-
-/** Page title and explanation used by the setup previews and screenshot tests. */
-@Composable
-fun SetupHeading(
-    title: String,
-    description: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(
-            text = title,
-            style = OnboardingType.pageTitle,
-            color = OnboardingColors.Content,
-        )
-        Text(
-            text = description,
-            style = OnboardingType.intro,
-            color = OnboardingColors.Muted,
-        )
-    }
-}
-
-/** Tonal card used by the setup previews and screenshot tests. */
-@Composable
-fun SetupCard(
-    modifier: Modifier = Modifier,
-    color: Color = OnboardingColors.Card,
-    shape: Shape = RoundedCornerShape(28.dp),
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        modifier = modifier.fillMaxWidth().clip(shape).background(color).padding(20.dp),
-        content = content,
-    )
-}
 
 /** The one primary action per setup screen, anchored at the bottom of the content column. */
 @Composable

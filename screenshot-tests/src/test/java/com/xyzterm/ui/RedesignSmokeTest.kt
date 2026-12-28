@@ -28,8 +28,6 @@ import com.xyzterm.components.compose.m3.XyzAppIcon
 import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.utils.XyzShapes
-import com.xyzterm.icons.Error
-import com.xyzterm.icons.Menu_book
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.Res
 import com.xyzterm.settings.DEFAULT_TERMINAL_EXTRA_KEYS
@@ -111,7 +109,7 @@ class RedesignSmokeTest {
     @Test
     fun themePickerLight() =
         capture("theme_picker_light", dark = false) {
-            com.xyzterm.settings.theme.ThemeScreen(rememberNavController())
+            com.xyzterm.settings.theme.ThemeScreen()
         }
 
     @Test
@@ -121,7 +119,7 @@ class RedesignSmokeTest {
             // MODE_NIGHT_YES: verify the selected middle segment becomes a full pill.
             Settings.theme_mode = 2
             capture("theme_picker_dark_selected") {
-                com.xyzterm.settings.theme.ThemeScreen(rememberNavController())
+                com.xyzterm.settings.theme.ThemeScreen()
             }
         } finally {
             Settings.theme_mode = oldMode
@@ -141,7 +139,7 @@ class RedesignSmokeTest {
 
     @Test fun userBindingsScreen() = capture("binds_screen") { UserBindingsScreen() }
 
-    @Test fun sshProfilesScreen() = capture("ssh_profiles_screen") { SshProfilesScreen(rememberNavController()) }
+    @Test fun sshProfilesScreen() = capture("ssh_profiles_screen") { SshProfilesScreen() }
 
     @Test fun snippetsScreen() = capture("snippets_screen") { SnippetsScreen() }
 
@@ -270,7 +268,6 @@ class RedesignSmokeTest {
                 XyzIcons.Keyboard,
                 XyzIcons.Archive,
                 XyzIcons.ChevronRight,
-                XyzIcons.Sun,
                 XyzIcons.Font,
                 XyzIcons.Check,
                 XyzIcons.Phone,
@@ -281,7 +278,6 @@ class RedesignSmokeTest {
                 XyzIcons.Trash,
                 XyzIcons.Upload,
                 XyzIcons.Download,
-                XyzIcons.Clock,
                 XyzIcons.Folder,
                 XyzIcons.Warning,
                 XyzIcons.Close,
@@ -297,13 +293,8 @@ class RedesignSmokeTest {
                 XyzIcons.Logout,
                 XyzIcons.Restore,
                 XyzIcons.Info,
-                XyzIcons.Rss,
-                XyzIcons.File,
                 XyzIcons.Sync,
                 XyzIcons.Play,
-                XyzIcons.Flash,
-                XyzIcons.Torch,
-                XyzIcons.DoNotDisturb,
                 XyzIcons.Palette,
                 XyzIcons.Wrench,
                 XyzIcons.Heart,
@@ -320,14 +311,11 @@ class RedesignSmokeTest {
                 XyzIcons.ChevronUp,
                 XyzIcons.Gamepad,
                 XyzIcons.Cube,
-                XyzIcons.Share,
             )
         icons.forEach { icon ->
             assertEquals(24f, icon.viewportWidth)
             assertEquals(24f, icon.viewportHeight)
             assertTrue(icon.name.isNotEmpty())
         }
-        assertEquals("Error", XyzIcons.Error.name)
-        assertEquals("Menu_book", XyzIcons.Menu_book.name)
     }
 }

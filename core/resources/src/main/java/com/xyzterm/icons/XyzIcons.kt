@@ -178,13 +178,6 @@ object XyzIcons {
         }
     }
 
-    val Sun: ImageVector by lazy {
-        strokeIcon("Sun") {
-            stroke("M8.8 12a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0", 2.2f)
-            stroke("M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1", 2.2f)
-        }
-    }
-
     val Font: ImageVector by lazy {
         strokeIcon("Font") {
             stroke("M3 19 9 5l6 14M5 14h8M15 19v-6a3 3 0 0 1 6 0v6M15 16h6", 2.2f)
@@ -245,13 +238,6 @@ object XyzIcons {
     val Download: ImageVector by lazy {
         strokeIcon("Download") {
             stroke("M12 4v11M7 11l5 5 5-5M5 20h14", 2.2f)
-        }
-    }
-
-    val Clock: ImageVector by lazy {
-        strokeIcon("Clock") {
-            stroke("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", 2.2f)
-            stroke("M12 7v5l3 2", 2.2f)
         }
     }
 
@@ -352,18 +338,6 @@ object XyzIcons {
         }
     }
 
-    val Rss: ImageVector by lazy {
-        strokeIcon("Rss") {
-            stroke("M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M12 20h.01", 2.4f)
-        }
-    }
-
-    val File: ImageVector by lazy {
-        strokeIcon("File") {
-            stroke("M9 3h6v3h2v15H7V6h2z", 2.4f)
-        }
-    }
-
     val Sync: ImageVector by lazy {
         strokeIcon("Sync") {
             stroke("M20 11a8 8 0 0 0-14.7-3M4 4v4h4M4 13a8 8 0 0 0 14.7 3M20 20v-4h-4", 2.2f)
@@ -373,24 +347,6 @@ object XyzIcons {
     val Play: ImageVector by lazy {
         strokeIcon("Play") {
             fill("M8 5v14l11-7z")
-        }
-    }
-
-    val Flash: ImageVector by lazy {
-        strokeIcon("Flash") {
-            stroke("M7 7l10 10-5 4V3l5 4L7 17", 2.2f)
-        }
-    }
-
-    val Torch: ImageVector by lazy {
-        strokeIcon("Torch") {
-            stroke("M7 3h10v3l-2 3v12H9V9L7 6V3zM9 6h6M12 12v3", 2.2f)
-        }
-    }
-
-    val DoNotDisturb: ImageVector by lazy {
-        strokeIcon("DoNotDisturb") {
-            stroke("M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8 12h8", 2.2f)
         }
     }
 
@@ -498,15 +454,6 @@ object XyzIcons {
     val Cube: ImageVector by lazy {
         strokeIcon("Cube") {
             stroke("M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10", 2.2f)
-        }
-    }
-
-    val Share: ImageVector by lazy {
-        strokeIcon("Share") {
-            stroke("M15 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", 2.2f)
-            stroke("M3 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", 2.2f)
-            stroke("M15 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", 2.2f)
-            stroke("m8.6 10.5 6.8-4M8.6 13.5l6.8 4", 2.2f)
         }
     }
 }

@@ -12,23 +12,12 @@ import androidx.compose.ui.unit.dp
 /**
  * The structural shape scale for xyzterm, matching the Material 3 Expressive design boards.
  *
- * The foundation scale is XS 8, S 12, M 16, L 24, XL 32. Segmented lists use 24 dp outer corners and 6 dp inner corners
- * with 2 dp gaps: wrap the list in [SegmentOuter] and give every row [ListItem].
+ * Segmented lists use 24 dp outer corners and 6 dp inner corners with 2 dp gaps: wrap the list in [SegmentOuter] and
+ * give every row [ListItem].
  */
 object XyzShapes {
-    /** Foundation scale. */
-    val ExtraSmall: Shape = RoundedCornerShape(8.dp)
-
-    val Small: Shape = RoundedCornerShape(12.dp)
-    val Medium: Shape = RoundedCornerShape(16.dp)
-    val Large: Shape = RoundedCornerShape(24.dp)
-    val ExtraLarge: Shape = RoundedCornerShape(32.dp)
-
     /** Standard card. */
-    val Card: Shape = Large
-
-    /** Compact card used inside cards, dialogs and dense rows. */
-    val CardSmall: Shape = Medium
+    val Card: Shape = RoundedCornerShape(24.dp)
 
     /** Corner shape a pill/button morphs to while pressed (Material 3 Expressive shape morph). */
     val Pressed: Shape = RoundedCornerShape(12.dp)
@@ -76,16 +65,16 @@ object XyzShapes {
     val Pill: Shape = RoundedCornerShape(percent = 50)
 
     /** Material 3 Expressive 9-lobe cookie shape for leading icons and small hero tiles. */
-    fun cookieShape(): Shape = CookieShape(eightLobe = true)
+    fun cookieShape(): Shape = Cookie9Shape
 
     /** Larger 12-lobe cookie shape for empty-state and success heroes. */
-    fun heroShape(): Shape = CookieShape(eightLobe = false)
+    fun heroShape(): Shape = Cookie12Shape
 }
 
 /**
  * The board's cookie outline, transcribed as normalized quadratic segments in a 0..1 box.
  *
- * The 8-lobe variant is the board's 40 dp tile path divided by 40; the 12-lobe variant is the 120 dp hero path divided
+ * The 9-lobe variant is the board's 40 dp tile path divided by 40; the 12-lobe variant is the 120 dp hero path divided
  * by 120.
  */
 private val Cookie9: List<FloatArray> =
@@ -121,13 +110,16 @@ private val Cookie12: List<FloatArray> =
         )
         .map { it.map { v -> v / 120f }.toFloatArray() }
 
-private class CookieShape(private val eightLobe: Boolean) : Shape {
+private val Cookie9Shape = CookieShape(nineLobe = true)
+private val Cookie12Shape = CookieShape(nineLobe = false)
+
+private class CookieShape(private val nineLobe: Boolean) : Shape {
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density,
     ): Outline {
-        val points = if (eightLobe) Cookie9 else Cookie12
+        val points = if (nineLobe) Cookie9 else Cookie12
         val path = Path()
         val w = size.width
         val h = size.height

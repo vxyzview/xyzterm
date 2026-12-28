@@ -48,7 +48,7 @@ fun SettingsNavHost(navController: NavHostController, activity: SettingsActivity
         composable(SettingsRoutes.AppLogs.route) { AppLogs() }
         composable(SettingsRoutes.Support.route) { Support() }
         composable(SettingsRoutes.LanguageScreen.route) { LanguageScreen() }
-        composable(SettingsRoutes.Themes.route) { ThemeScreen(navController) }
+        composable(SettingsRoutes.Themes.route) { ThemeScreen() }
 
         SettingsRegistry.routes.forEach { customRoute ->
             composable(customRoute.route, arguments = customRoute.arguments) { backStackEntry ->

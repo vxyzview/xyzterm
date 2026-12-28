@@ -17,7 +17,6 @@ import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +36,9 @@ object XyzButtonSize {
     val Large: Dp = 56.dp
 }
 
+private fun buttonContentPadding(height: Dp): PaddingValues =
+    PaddingValues(horizontal = if (height >= XyzButtonSize.Large) 24.dp else 18.dp)
+
 /** Filled primary action: one per view. */
 @Composable
 fun XyzButton(
@@ -53,7 +55,7 @@ fun XyzButton(
         enabled = enabled,
         modifier = modifier.height(height),
         shapes = ButtonShapes(XyzShapes.Pill, XyzShapes.Pressed),
-        contentPadding = PaddingValues(horizontal = if (height >= XyzButtonSize.Large) 24.dp else 18.dp),
+        contentPadding = buttonContentPadding(height),
         colors =
             ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -80,38 +82,11 @@ fun XyzTonalButton(
         enabled = enabled,
         modifier = modifier.height(height),
         shapes = ButtonShapes(XyzShapes.Pill, XyzShapes.Pressed),
-        contentPadding = PaddingValues(horizontal = if (height >= XyzButtonSize.Large) 24.dp else 18.dp),
+        contentPadding = buttonContentPadding(height),
         colors =
             ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ),
-    ) {
-        ButtonLabel(text = text, icon = icon, height = height, contentDescription = contentDescription)
-    }
-}
-
-/** Outlined button. */
-@Composable
-fun XyzOutlinedButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    height: Dp = XyzButtonSize.Default,
-    icon: ImageVector? = null,
-    contentDescription: String? = null,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(height),
-        shapes = ButtonShapes(XyzShapes.Pill, XyzShapes.Pressed),
-        contentPadding = PaddingValues(horizontal = if (height >= XyzButtonSize.Large) 24.dp else 18.dp),
-        colors =
-            ButtonDefaults.outlinedButtonColors(
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
     ) {
         ButtonLabel(text = text, icon = icon, height = height, contentDescription = contentDescription)
@@ -162,7 +137,7 @@ fun XyzDeleteButton(
         enabled = enabled,
         modifier = modifier.height(height),
         shapes = ButtonShapes(XyzShapes.Pill, XyzShapes.Pressed),
-        contentPadding = PaddingValues(horizontal = if (height >= XyzButtonSize.Large) 24.dp else 18.dp),
+        contentPadding = buttonContentPadding(height),
         colors =
             ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer,

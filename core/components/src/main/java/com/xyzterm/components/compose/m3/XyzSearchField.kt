@@ -10,21 +10,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,24 +38,10 @@ fun XyzSearchField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    leadingIcon: ImageVector = XyzIcons.Search,
     onClear: (() -> Unit)? = null,
-    onSearch: (() -> Unit)? = null,
     testTag: String? = null,
 ) {
-    val state = rememberTextFieldState(initialText = value)
-    val currentValue by rememberUpdatedState(value)
-    val currentOnValueChange by rememberUpdatedState(onValueChange)
-    val currentOnSearch by rememberUpdatedState(onSearch)
-    LaunchedEffect(state) {
-        snapshotFlow { state.text.toString() }
-            .collect { text ->
-                if (text != currentValue) currentOnValueChange(text)
-            }
-    }
-    LaunchedEffect(value) {
-        if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
-    }
+    val state = rememberSyncedTextFieldState(value, onValueChange)
 
     Surface(
         modifier = modifier.fillMaxWidth().height(56.dp),
@@ -75,7 +54,7 @@ fun XyzSearchField(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = leadingIcon,
+                imageVector = XyzIcons.Search,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
@@ -100,7 +79,6 @@ fun XyzSearchField(
                         ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     lineLimits = TextFieldLineLimits.SingleLine,
-                    onKeyboardAction = { currentOnSearch?.invoke() },
                     modifier =
                         Modifier.fillMaxWidth()
                             .then(

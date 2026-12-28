@@ -43,7 +43,6 @@ import androidx.core.net.toUri
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.buttonLabel
-import com.xyzterm.components.compose.preferences.base.LocalIsExpandedScreen
 import com.xyzterm.components.compose.preferences.base.PreferenceScaffold
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.crashhandler.CrashHandler.logErrorOrExit
@@ -94,7 +93,6 @@ fun LogScreen(
 
     PreferenceScaffold(
         label = stringResource(strings.logs),
-        isExpandedScreen = LocalIsExpandedScreen.current,
     ) { paddingValues ->
         Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
             Column(modifier = Modifier.fillMaxSize()) {

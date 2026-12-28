@@ -124,7 +124,7 @@ private fun HostEntry(request: DialogRequest) {
                 dismissOnClickOutside = request.cancelable,
             ),
     ) {
-        XyzTheme { request.content() }
+        XyzTheme(snackbarHost = false) { request.content() }
     }
 }
 

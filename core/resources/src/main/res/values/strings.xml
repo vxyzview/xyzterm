@@ -21,11 +21,9 @@
 <string name="terminal">Terminal</string>
     <string name="default_session_name">main</string>
     <string name="default_session_numbered">main #%1$d</string>
-    <string name="notification_title">xyz terminal</string>
 <string name="apply">Apply</string>
 <string name="open">Open</string>
     <string name="open_url_msg">Open this URL in the browser?</string>
-    <string name="permission_denied">Permission denied</string>
     <string name="manage_storage">Manage storage</string>
     <string name="manage_storage_reason">xyzterm needs access to your storage so the terminal can read and write files. Please allow the access in the upcoming system setting.</string>
     <string name="ok">OK</string>
@@ -45,8 +43,6 @@
     <string name="custom_binds_desc">Expose extra host folders inside the Debian environment</string>
     <string name="bind_add">Add bind</string>
     <string name="custom_binds_empty">No custom binds. Added folders appear inside the Debian filesystem.</string>
-    <string name="bind_host_path">Host path (e.g. /storage/emulated/0/Download)</string>
-    <string name="bind_guest_path">Guest path — optional, defaults to the host path</string>
     <string name="bind_invalid_host">Host path must be absolute, exist on the device, and be a directory</string>
     <string name="bind_invalid_guest">Guest path must be absolute and must not be /</string>
     <string name="bind_duplicate">This folder is already bound</string>
@@ -110,7 +106,6 @@
     <string name="close_sessions">Close sessions</string>
     <string name="close_sessions_for_backup">Close sessions for full backup</string>
     <string name="close_sessions_for_backup_msg">Running shells will be closed so the sandbox can be backed up or restored. Saved session names reopen when you return to the terminal.</string>
-    <string name="last_backup_status">Last backup: %1$s · %2$s</string>
     <string name="last_backup_failed">Last backup failed: %1$s</string>
     <string name="backup_error_passphrase">Auto-backup passphrase could not be read.</string>
     <string name="backup_error_no_space">Not enough free space for a backup.</string>
@@ -126,14 +121,6 @@
     <string name="auto_backup_interval_desc">How often the background backup job runs</string>
     <string name="auto_backup_keep">Backups to keep</string>
     <string name="auto_backup_keep_desc">Older automatic backups are pruned</string>
-    <plurals name="auto_backup_interval_value">
-        <item quantity="one">Every %d hour</item>
-        <item quantity="other">Every %d hours</item>
-    </plurals>
-    <plurals name="auto_backup_keep_value">
-        <item quantity="one">%d backup</item>
-        <item quantity="other">%d backups</item>
-    </plurals>
     <string name="auto_backup_encrypt">Encrypt automatic backups</string>
     <string name="auto_backup_encrypt_desc">Passphrase kept in the device keystore. Leave empty to turn off.</string>
     <string name="success">Success</string>
@@ -156,7 +143,6 @@
     <string name="uninstall">Uninstall</string>
     <string name="uninstall_terminal">Uninstall terminal</string>
     <string name="restore_terminal">Restore terminal backup</string>
-    <string name="terminal_backup">Terminal backup</string>
 <string name="name">Name</string>
 <string name="debug_options">Debug options</string>
     <string name="debug_options_desc">Debugging options for %s</string>
@@ -183,7 +169,6 @@
 <string name="docs">Documentation</string>
     <string name="github_stars">GitHub stars</string>
     <string name="api_error">API Error</string>
-    <string name="unknown">Unknown</string>
 <string name="support">Support</string>
     <string name="support_desc">Support development</string>
     <string name="translate">Translate</string>
@@ -237,12 +222,9 @@
     <string name="import_failed">Import failed</string>
 <string name="drawer">Drawer</string>
 <string name="navigate_up">Navigate up</string>
-<string name="session_running">Session running</string>
-<string name="session_attention">Session needs attention</string>
 <string name="pager_page">Page %1$d of %2$d</string>
 <string name="no_results">No settings match that search.</string>
 <string name="clear_search">Clear search</string>
-<string name="install_failed">Setup could not finish. Check free storage and try again.</string>
 <string name="general">General</string>
     <string name="advanced">Advanced</string>
 <string name="user_data">User data</string>
@@ -319,14 +301,12 @@
     <item quantity="one">%d session running</item>
     <item quantity="other">%d sessions running</item>
     </plurals>
-    <string name="wake_lock_active">(wake lock held)</string>
     <string name="bell_notification">A terminal session needs your attention</string>
     <string name="copy_all">Copy all</string>
     <string name="share">Share</string>
     <string name="show_extra_keys">Show extra keys</string>
     <string name="show_extra_keys_desc">Show the extra keys row below the terminal</string>
     <string name="toggle_extra_keys">Toggle extra keys</string>
-    <string name="font_preview">AaBbCc 0123 ~$ ls -la | grep xyz</string>
     <string name="setup_step">Step %1$d of 3</string>
 <string name="permission_heading">Set up your shell</string>
     <string name="permission_desc">A few quick choices before your Linux environment is ready. You can change these later in Settings.</string>
@@ -335,7 +315,6 @@
     <string name="permission_notifications">Notifications (optional)</string>
     <string name="permission_notifications_desc">Alerts when a background command finishes.</string>
     <string name="permission_continue">Continue</string>
-    <string name="permission_skip">Not now</string>
     <string name="install_heading">Preparing your Linux shell</string>
     <string name="install_desc">Copying the bundled Debian Linux environment into place. This happens only once.</string>
     <string name="install_success_title">Your shell is ready</string>
@@ -346,30 +325,18 @@
     <string name="install_open_terminal">Open terminal</string>
     <string name="gamepad_input">Gamepad input</string>
     <string name="gamepad_input_desc">Map controller buttons to Enter, Escape, Tab and page keys in the shell.</string>
-    <string name="restore_sessions_active">Close all sessions before restoring a backup.</string>
-    <string name="backup_sessions_active">Close all sessions before creating a backup.</string>
     <string name="uninstall_sessions_active">Close all sessions before uninstalling the terminal.</string>
     <string name="session_limit_reached">Too many sessions are open. Close one and try again.</string>
     <string name="permission_granted">Granted</string>
     <string name="permission_not_granted">Tap to allow</string>
-    <string name="permission_later">You can change these later in Settings.</string>
     <string name="terms_scroll_hint">Scroll to the end to continue</string>
     <string name="terms_title">Before you begin</string>
     <string name="terms_ready">You\'ve reached the end</string>
-    <string name="setup_tagline">terminal-only · no root · no telemetry</string>
-    <plurals name="permission_allowed_count">
-    <item quantity="one">%1$d of %2$d allowed</item>
-    <item quantity="other">%1$d of %2$d allowed</item>
-    </plurals>
-    <string name="permission_all_set">All set</string>
-    <string name="permission_allow">Allow</string>
     <!-- Defaults for translations that predate the terminal-only build; aapt drops locale-only strings. -->
 <string name="install_failed_no_space">Not enough free space. Free up storage and try again.</string>
     <string name="install_failed_missing_asset">This APK is missing its bundled Linux environment. Reinstall xyzterm.</string>
     <string name="install_failed_other">The Linux environment could not be installed. Try again.</string>
     <string name="deep_link_command_title">Command from another app</string>
-    <string name="deep_link_command_msg">Another app wants to type this into your terminal:\n\n%s\n\nOnly accept if you trust the source. Nothing runs until you press Enter.</string>
-
     <!-- Terminal overlays -->
     <string name="actions">Actions</string>
     <string name="search_actions">Search actions</string>
