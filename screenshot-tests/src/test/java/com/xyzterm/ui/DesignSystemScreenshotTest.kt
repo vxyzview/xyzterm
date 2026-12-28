@@ -346,43 +346,51 @@ class DesignSystemScreenshotTest {
 
     @Test
     fun terminalHealthRows() {
-        composeRule.setContent {
-            val baseContext = LocalContext.current
-            val themedContext = remember { ContextThemeWrapper(baseContext, com.xyzterm.R.style.Theme_Karbon) }
-            CompositionLocalProvider(LocalContext provides themedContext) {
-                XyzTheme(darkTheme = true, dynamicColor = false) {
-                    Surface(color = MaterialTheme.colorScheme.background) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            TerminalCheckRow(
-                                check = Check("Rootfs", CheckStatus.SUCCESS, run = { true }),
-                                onToggle = {},
-                            )
-                            TerminalCheckRow(
-                                check = Check("tawcroot", CheckStatus.LOADING, run = { true }),
-                                onToggle = {},
-                            )
-                            TerminalCheckRow(
-                                check =
-                                    Check(
-                                        label = "Shell startup",
-                                        status = CheckStatus.FAILED,
-                                        logs = listOf("Error: exec failed", "Exit code 1"),
-                                        isExpanded = true,
-                                        run = { false },
-                                    ),
-                                onToggle = {},
-                            )
-                            TerminalCheckRow(
-                                check = Check("Permissions", CheckStatus.PENDING, run = { true }),
-                                onToggle = {},
-                            )
+        // The LOADING row contains an indeterminate spinner; freeze the clock so
+        // the captured frame does not depend on when the test happens to run.
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                val baseContext = LocalContext.current
+                val themedContext = remember { ContextThemeWrapper(baseContext, com.xyzterm.R.style.Theme_Karbon) }
+                CompositionLocalProvider(LocalContext provides themedContext) {
+                    XyzTheme(darkTheme = true, dynamicColor = false) {
+                        Surface(color = MaterialTheme.colorScheme.background) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                TerminalCheckRow(
+                                    check = Check("Rootfs", CheckStatus.SUCCESS, run = { true }),
+                                    onToggle = {},
+                                )
+                                TerminalCheckRow(
+                                    check = Check("tawcroot", CheckStatus.LOADING, run = { true }),
+                                    onToggle = {},
+                                )
+                                TerminalCheckRow(
+                                    check =
+                                        Check(
+                                            label = "Shell startup",
+                                            status = CheckStatus.FAILED,
+                                            logs = listOf("Error: exec failed", "Exit code 1"),
+                                            isExpanded = true,
+                                            run = { false },
+                                        ),
+                                    onToggle = {},
+                                )
+                                TerminalCheckRow(
+                                    check = Check("Permissions", CheckStatus.PENDING, run = { true }),
+                                    onToggle = {},
+                                )
+                            }
                         }
                     }
                 }
             }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            composeRule.onRoot().captureRoboImage("src/test/screenshots/terminal_health_rows.png")
+        } finally {
+            composeRule.mainClock.autoAdvance = true
         }
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("src/test/screenshots/terminal_health_rows.png")
     }
 
     @Test
