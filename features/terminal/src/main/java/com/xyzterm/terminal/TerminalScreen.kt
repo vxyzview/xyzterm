@@ -51,6 +51,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -402,6 +403,7 @@ private fun ColumnScope.TerminalView(
 ) {
     val terminalOutputLabel = stringResource(strings.terminal_output)
     val scope = rememberCoroutineScope()
+    val createdView = remember { mutableStateOf<TerminalView?>(null) }
     val service = terminalActivity.sessionBinder?.get()?.getService()
     val currentSessionId = service?.currentSession?.value
     val currentState = if (service != null && currentSessionId != null) service.sessionState(currentSessionId) else null
@@ -498,25 +500,7 @@ private fun ColumnScope.TerminalView(
                             requestFocus()
                         }
                     }
-                    .also { view ->
-                        // Session creation performs disk I/O (tmp dir cleanup, sandbox
-                        // build, setup scripts) — run it off the main thread and attach
-                        // the finished session to this view when it lands. It can fail
-                        // (missing asset, unwritable tmp dir): log, never crash.
-                        scope.launch {
-                            try {
-                                view.attachOrCreateSession(scope, client, terminalActivity)
-                            } catch (e: kotlinx.coroutines.CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                android.util.Log.e(
-                                    "TerminalScreen",
-                                    "Failed to create the terminal session",
-                                    e,
-                                )
-                            }
-                        }
-                    }
+                    .also { view -> createdView.value = view }
             },
             modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 16.dp),
             update = { terminalView ->
@@ -534,6 +518,24 @@ private fun ColumnScope.TerminalView(
                 )
             },
         )
+        // Session creation performs disk I/O (tmp dir cleanup, sandbox build, setup
+        // scripts) — run it off the main thread and attach the finished session when it
+        // lands. This is keyed on both the view and the service binder so a cold start
+        // (for example from the QS tile) still attaches once the binder arrives, even
+        // though AndroidView does not re-run its factory on recomposition.
+        val binder = terminalActivity.sessionBinder
+        LaunchedEffect(createdView.value, binder) {
+            val view = createdView.value ?: return@LaunchedEffect
+            if (binder == null) return@LaunchedEffect
+            if (view.mTermSession?.isRunning == true) return@LaunchedEffect
+            try {
+                view.attachOrCreateSession(scope, TerminalBackEnd(), terminalActivity)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("TerminalScreen", "Failed to create the terminal session", e)
+            }
+        }
         if (isRestoring) {
             Box(
                 modifier = Modifier.matchParentSize().background(terminalBackground),
@@ -559,6 +561,7 @@ private suspend fun TerminalView.attachOrCreateSession(
     client: TerminalBackEnd,
     terminalActivity: Terminal,
 ) {
+    if (mTermSession?.isRunning == true) return
     val pending = pendingCommand
     val session =
         if (pending != null) {
@@ -931,51 +934,47 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            XyzPressableSurface(
-                onClick = {
-                    if (hasDormantSessions) {
-                        showCloseDormantConfirm = true
-                    } else {
-                        toast(strings.close_saved_sessions_empty)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(40.dp),
-                shape = RoundedCornerShape(20.dp),
-                pressedShape = RoundedCornerShape(12.dp),
-                color = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.primary,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
+            if (hasDormantSessions) {
+                XyzPressableSurface(
+                    onClick = { showCloseDormantConfirm = true },
+                    modifier = Modifier.fillMaxWidth().height(40.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    pressedShape = RoundedCornerShape(12.dp),
+                    color = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.primary,
                 ) {
-                    Icon(
-                        imageVector = XyzIcons.StopSquare,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(strings.close_saved_sessions),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = XyzIcons.StopSquare,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(strings.close_saved_sessions),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
 
-            XyzPressableSurface(
-                onClick = {
-                    sessionToDelete = activeSession
-                    showDeleteConfirm = true
-                },
-                enabled = activeSession != null,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(20.dp),
-                pressedShape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            ) {
+            if (activeSession != null) {
+                XyzPressableSurface(
+                    onClick = {
+                        sessionToDelete = activeSession
+                        showDeleteConfirm = true
+                    },
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    pressedShape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -993,6 +992,7 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                         fontWeight = FontWeight.Bold,
                     )
                 }
+            }
             }
 
             XyzPressableSurface(

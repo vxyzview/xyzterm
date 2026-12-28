@@ -95,7 +95,6 @@
     <string name="session_restoring">Restoring session…</string>
     <string name="sessions_closing">Sessions are being closed for a backup. Try again.</string>
     <string name="close_saved_sessions">Close saved sessions</string>
-    <string name="close_saved_sessions_empty">No saved sessions to close</string>
     <string name="close_saved_sessions_confirm">Remove all saved sessions that are not running?</string>
     <string name="name_empty_err">Name cannot be empty</string>
     <string name="name_invalid_err">Use letters, numbers, dots, dashes or underscores only</string>
@@ -438,6 +437,7 @@
     <string name="encrypted_label">Encrypted</string>
     <string name="wake_lock_on_tap_to_open">Wake lock on · tap to open</string>
     <string name="tap_to_open">Tap to open</string>
+    <string name="qs_tile_open_terminal">Open terminal</string>
     <string name="update_cant_install">Update can’t be installed</string>
     <string name="unexpected_crash">Unexpected crash occurred</string>
     <string name="setup_could_not_finish">Setup could not finish</string>
