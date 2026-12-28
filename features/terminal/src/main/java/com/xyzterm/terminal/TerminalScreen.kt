@@ -779,152 +779,151 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
-        item(key = "drawer_brand") {
-            // ── Brand row ──────────────────────────────────────────────
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                XyzIconTile(
-                    icon = XyzIcons.Terminal,
-                    size = 56.dp,
-                    iconSize = 28.dp,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(strings.app_name),
-                        fontSize = 24.sp,
-                        lineHeight = 28.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Text(
-                        text = stringResource(strings.developed_by),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                XyzIconButton(
-                    icon = XyzIcons.Settings,
-                    contentDescription = stringResource(strings.settings),
-                    onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) },
-                    size = 48.dp,
-                    iconSize = 24.dp,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-        }
-
-        item(key = "drawer_sessions_header") {
-            // ── Sessions header ───────────────────────────────────────
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 18.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(strings.sessions),
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                XyzPressableSurface(
-                    onClick = { newSession(terminalActivity, scope) },
-                    modifier = Modifier.height(32.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    pressedShape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            item(key = "drawer_brand") {
+                // ── Brand row ──────────────────────────────────────────────
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = XyzIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
+                    XyzIconTile(
+                        icon = XyzIcons.Terminal,
+                        size = 56.dp,
+                        iconSize = 28.dp,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(strings.app_name),
+                            fontSize = 24.sp,
+                            lineHeight = 28.sp,
+                            fontWeight = FontWeight.ExtraBold,
                         )
                         Text(
-                            text = stringResource(strings.add_session),
+                            text = stringResource(strings.developed_by),
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    XyzIconButton(
+                        icon = XyzIcons.Settings,
+                        contentDescription = stringResource(strings.settings),
+                        onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)) },
+                        size = 48.dp,
+                        iconSize = 24.dp,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+
+            item(key = "drawer_sessions_header") {
+                // ── Sessions header ───────────────────────────────────────
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 18.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(strings.sessions),
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    XyzPressableSurface(
+                        onClick = { newSession(terminalActivity, scope) },
+                        modifier = Modifier.height(32.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        pressedShape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = XyzIcons.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Text(
+                                text = stringResource(strings.add_session),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (svc == null) {
+                item(key = "drawer_loading") {
+                    Box(modifier = Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                        LoadingIndicator()
+                    }
+                }
+            } else if (sessions.isEmpty()) {
+                item(key = "drawer_empty") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        XyzIconTile(
+                            icon = XyzIcons.Terminal,
+                            size = 120.dp,
+                            iconSize = 52.dp,
+                            shape = XyzShapes.heroShape(),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Text(
+                            text = stringResource(strings.session_empty),
+                            fontSize = 17.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        )
+                        XyzButton(
+                            text = stringResource(strings.add_session),
+                            icon = XyzIcons.Add,
+                            height = 56.dp,
+                            onClick = { newSession(terminalActivity, scope) },
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(sessions, key = { _, sessionId -> "drawer_session:$sessionId" }) { index, sessionId ->
+                    val selected = sessionId == current
+                    Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 1.dp)) {
+                        SessionDrawerRow(
+                            name = sessionId,
+                            state = svc.sessionState(sessionId),
+                            selected = selected,
+                            cwd = svc.sessionCwd(sessionId),
+                            error = svc.sessionError(sessionId),
+                            shape =
+                                if (selected) {
+                                    RoundedCornerShape(24.dp)
+                                } else {
+                                    XyzShapes.segmentedItem(index, sessions.size)
+                                },
+                            onSelect = { scope.launch { terminalActivity.changeSession(sessionId) } },
+                            onRename = {
+                                sessionToRename = sessionId
+                                renameValue = sessionId
+                                renameError = null
+                                showRenameDialog = true
+                            },
                         )
                     }
                 }
             }
-        }
-
-        if (svc == null) {
-            item(key = "drawer_loading") {
-                Box(modifier = Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
-                    LoadingIndicator()
-                }
-            }
-        } else if (sessions.isEmpty()) {
-            item(key = "drawer_empty") {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    XyzIconTile(
-                        icon = XyzIcons.Terminal,
-                        size = 120.dp,
-                        iconSize = 52.dp,
-                        shape = XyzShapes.heroShape(),
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    Text(
-                        text = stringResource(strings.session_empty),
-                        fontSize = 17.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                    )
-                    XyzButton(
-                        text = stringResource(strings.add_session),
-                        icon = XyzIcons.Add,
-                        height = 56.dp,
-                        onClick = { newSession(terminalActivity, scope) },
-                    )
-                }
-            }
-        } else {
-            itemsIndexed(sessions, key = { _, sessionId -> "drawer_session:$sessionId" }) { index, sessionId ->
-                val selected = sessionId == current
-                Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 1.dp)) {
-                    SessionDrawerRow(
-                        name = sessionId,
-                        state = svc.sessionState(sessionId),
-                        selected = selected,
-                        cwd = svc.sessionCwd(sessionId),
-                        error = svc.sessionError(sessionId),
-                        shape =
-                            if (selected) {
-                                RoundedCornerShape(24.dp)
-                            } else {
-                                XyzShapes.segmentedItem(index, sessions.size)
-                            },
-                        onSelect = { scope.launch { terminalActivity.changeSession(sessionId) } },
-                        onRename = {
-                            sessionToRename = sessionId
-                            renameValue = sessionId
-                            renameError = null
-                            showRenameDialog = true
-                        },
-                    )
-                }
-            }
-        }
-
         }
 
         // ── Footer actions ─────────────────────────────────────────────

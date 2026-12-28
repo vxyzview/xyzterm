@@ -298,10 +298,7 @@ object XyzIcons {
         }
     }
 
-    /**
-     * Settings cog.
-     * Used for the drawer settings button and the Settings action instead of the brightness icon.
-     */
+    /** Settings cog. Used for the drawer settings button and the Settings action instead of the brightness icon. */
     val Settings: ImageVector by lazy {
         strokeIcon("Settings") {
             stroke(
