@@ -58,7 +58,7 @@ if [[ -f ~/.bashrc ]]; then
     source ~/.bashrc
 fi
 
-# Prompt: xyz@localhost:<dir>> with the name in bold green, the directory in blue
+# Prompt: xyz@term:<dir>> with the name in bold green, the directory in blue
 # and ">" green on success / red on failure, drawn purely in bash. Starship is a
 # multi-MB binary that would run on every prompt; inside the sandbox that is the
 # dominant per-command lag, so it is only started when the user brings their own
@@ -71,9 +71,9 @@ else
     # stray \001 marker in the prompt output.
     xyz_prompt() {
         if [ $? -eq 0 ]; then
-            PS1='\[\e[1;32m\]xyz@localhost\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\[\e[1;32m\]>\[\e[0m\] '
+            PS1='\[\e[1;32m\]xyz@term\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\[\e[1;32m\]>\[\e[0m\] '
         else
-            PS1='\[\e[1;32m\]xyz@localhost\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\[\e[1;31m\]>\[\e[0m\] '
+            PS1='\[\e[1;32m\]xyz@term\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\[\e[1;31m\]>\[\e[0m\] '
         fi
     }
     PROMPT_COMMAND=xyz_prompt

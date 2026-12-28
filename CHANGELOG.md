@@ -79,6 +79,8 @@ shell on Android with no root, no unlock and no telemetry.
 - Interactive terminal sessions always run inside the tawcroot Debian sandbox.
   Removed the persistent Failsafe mode that could silently switch new sessions
   to the Android host shell (`/data/data/.../local`) without Debian or apt.
+- Terminal prompt now reads `xyz@term` instead of `xyz@localhost` (including the
+  Appearance and Snippets previews).
 - Quick Settings tile text and cold-start session attachment work from the
   tile.
 - Snackbar no longer replays old messages on a new host, keeps its text during

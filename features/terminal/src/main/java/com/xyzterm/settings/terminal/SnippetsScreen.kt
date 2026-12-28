@@ -112,7 +112,7 @@ fun SnippetsScreen() {
                         text =
                             buildAnnotatedString {
                                 withStyle(SpanStyle(color = promptUser, fontWeight = FontWeight.SemiBold)) {
-                                    append("xyz@localhost")
+                                    append("xyz@term")
                                 }
                                 append(":")
                                 withStyle(SpanStyle(color = promptPath, fontWeight = FontWeight.SemiBold)) {
