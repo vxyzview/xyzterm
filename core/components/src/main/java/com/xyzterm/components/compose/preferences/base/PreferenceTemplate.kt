@@ -44,9 +44,9 @@ import com.xyzterm.components.compose.utils.cardBorder
 /**
  * A template used to create most preference-related components in the Preference UI.
  *
- * Rows are 64 dp tall (14 dp vertical padding), 16 dp horizontal padding, with a 16 dp gap between the leading tile,
- * the text block and the trailing widget. The default [shape] is the 6 dp inner corner of a segmented list; the
- * enclosing [PreferenceGroup] clips the outer 24 dp corners.
+ * Rows use 14 dp vertical and 16 dp horizontal padding, a 16 dp gap after the leading tile and a 12 dp gap before the
+ * trailing widget. The default [shape] is the 6 dp inner corner of a segmented list; the enclosing [PreferenceGroup]
+ * clips the outer 24 dp corners.
  */
 @Composable
 fun PreferenceTemplate(

@@ -53,7 +53,8 @@ import com.xyzterm.utils.getPackageInfoCompat
 fun SettingsScreen(navController: NavController) {
     var query by remember { mutableStateOf("") }
     val debugEnabled = FeatureRegistry.isEnabled("debug_mode")
-    val entries = remember(debugEnabled) { settingsEntries() }
+    val terminalEnabled = FeatureRegistry.isEnabled("feature_terminal")
+    val entries = remember(debugEnabled, terminalEnabled) { settingsEntries() }
     val context = LocalContext.current
     val versionName =
         remember(context) {
