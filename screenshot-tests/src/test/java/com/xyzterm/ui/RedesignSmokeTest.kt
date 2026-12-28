@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,6 +24,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.xyzterm.activities.settings.DisclaimerScreen
+import com.xyzterm.components.compose.m3.XyzAppIcon
 import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.utils.XyzShapes
@@ -113,6 +115,20 @@ class RedesignSmokeTest {
         }
 
     @Test
+    fun themePickerDarkSelected() {
+        val oldMode = Settings.theme_mode
+        try {
+            // MODE_NIGHT_YES: verify the selected middle segment becomes a full pill.
+            Settings.theme_mode = 2
+            capture("theme_picker_dark_selected") {
+                com.xyzterm.settings.theme.ThemeScreen(rememberNavController())
+            }
+        } finally {
+            Settings.theme_mode = oldMode
+        }
+    }
+
+    @Test
     fun appearanceScreenDark() = capture("appearance_screen") { TerminalAppearanceSettings(rememberNavController()) }
 
     @Test
@@ -139,6 +155,14 @@ class RedesignSmokeTest {
     fun onboardingTerms() =
         capture("onboarding_terms_smoke") {
             DisclaimerScreen(onAccept = {}, onDecline = {})
+        }
+
+    @Test
+    fun appIcon() =
+        capture("app_icon") {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                XyzAppIcon(modifier = Modifier.size(108.dp))
+            }
         }
 
     @Test
@@ -265,6 +289,7 @@ class RedesignSmokeTest {
                 XyzIcons.Shield,
                 XyzIcons.Fullscreen,
                 XyzIcons.Brightness,
+                XyzIcons.Settings,
                 XyzIcons.Terminal,
                 XyzIcons.List,
                 XyzIcons.Edit,

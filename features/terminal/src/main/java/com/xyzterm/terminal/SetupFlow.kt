@@ -206,6 +206,7 @@ fun OnboardingPermissionsScreen(
                 granted = storageGranted,
                 shape = RoundedCornerShape(28.dp),
                 icon = XyzIcons.Folder,
+                lobes = 9,
                 modifier = Modifier.padding(horizontal = 16.dp),
                 onClick = onStorageClick,
             )
@@ -245,9 +246,9 @@ fun InstallCopyingScreen(progress: Float?) {
             OnboardingWavyBlob(
                 modifier = Modifier.size(216.dp),
                 color = OnboardingColors.Inactive,
-                lobes = 12,
+                lobes = 9,
             ) {
-                OnboardingPromptGlyph(modifier = Modifier.matchParentSize())
+                OnboardingPromptGlyph(modifier = Modifier.size(96.dp))
             }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
@@ -327,7 +328,7 @@ fun InstallSuccessScreen(onOpenTerminal: () -> Unit) {
                 color = OnboardingColors.Teal,
                 lobes = 12,
             ) {
-                OnboardingCheckGlyph(modifier = Modifier.matchParentSize(), color = OnboardingColors.LightBlue)
+                OnboardingCheckGlyph(modifier = Modifier.size(112.dp), color = OnboardingColors.GrantedLabel)
             }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),

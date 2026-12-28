@@ -1,7 +1,6 @@
 package com.xyzterm.settings.terminal
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +58,7 @@ import com.xyzterm.terminal.Snippet
 import com.xyzterm.terminal.SnippetStore
 import com.xyzterm.theme.currentTerminalColors
 import com.xyzterm.theme.terminalColor
+import com.xyzterm.theme.terminalPreviewBackground
 import com.xyzterm.utils.toast
 
 @Composable
@@ -118,13 +118,13 @@ fun SnippetsScreen() {
                 val promptUser = palette.terminalColor("color2", MaterialTheme.colorScheme.primary)
                 val promptPath = palette.terminalColor("color4", MaterialTheme.colorScheme.secondary)
                 val foreground = palette.terminalColor("foreground", MaterialTheme.colorScheme.onSurface)
+                val previewBackground = terminalPreviewBackground()
                 Column(
                     modifier =
                         Modifier.fillMaxWidth()
                             .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
                             .clip(RoundedCornerShape(28.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(28.dp))
+                            .background(previewBackground)
                             .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {

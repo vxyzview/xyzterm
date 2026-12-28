@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.xyzterm.components.compose.utils.XyzShapes
 
 /** Button heights from the component board. */
@@ -188,7 +189,19 @@ private fun ButtonLabel(
         )
         Spacer(modifier = Modifier.width(8.dp))
     }
-    Text(text = text, style = labelStyle, fontWeight = FontWeight.Bold)
+    Text(
+        text = text,
+        style =
+            labelStyle.copy(
+                fontSize =
+                    when {
+                        height >= XyzButtonSize.Large -> 17.sp
+                        height <= XyzButtonSize.ExtraSmall -> 13.sp
+                        else -> 14.sp
+                    },
+            ),
+        fontWeight = FontWeight.Bold,
+    )
 }
 
 /** Connected segmented buttons: replaces radio dialogs for small fixed choices. */
@@ -207,7 +220,9 @@ fun <T> XyzSegmentedButtons(
             val isSelected = option == selected
             val shape =
                 when {
-                    options.size == 1 -> RoundedCornerShape(24.dp)
+                    // The active segment is always a full pill; inactive segments
+                    // keep the connected outer corners of the group.
+                    options.size == 1 || isSelected -> RoundedCornerShape(24.dp)
                     index == 0 ->
                         RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 8.dp, bottomEnd = 8.dp)
                     index == options.lastIndex ->

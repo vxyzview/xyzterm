@@ -4,7 +4,6 @@ import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +67,7 @@ import com.xyzterm.terminal.terminalView
 import com.xyzterm.theme.currentTerminalColors
 import com.xyzterm.theme.onWarningSurface
 import com.xyzterm.theme.terminalColor
+import com.xyzterm.theme.terminalPreviewBackground
 import com.xyzterm.theme.warningSurface
 import com.xyzterm.utils.LoadingPopup
 import com.xyzterm.utils.dpToPx
@@ -228,7 +228,7 @@ fun TerminalAppearanceSettings(navController: NavController) {
         // Live-looking terminal preview: static sample lines styled with the current terminal palette
         // (light palettes use dark ink on a light canvas, dark palettes use light ink on a dark canvas).
         val palette = currentTerminalColors()
-        val previewBackground = MaterialTheme.colorScheme.surface
+        val previewBackground = terminalPreviewBackground()
         val promptUser = palette.terminalColor("color2", MaterialTheme.colorScheme.primary)
         val promptPath = palette.terminalColor("color4", MaterialTheme.colorScheme.secondary)
         val foreground = palette.terminalColor("foreground", MaterialTheme.colorScheme.onSurface)
@@ -259,7 +259,6 @@ fun TerminalAppearanceSettings(navController: NavController) {
                     .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
                     .clip(RoundedCornerShape(32.dp))
                     .background(previewBackground)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(32.dp))
                     .padding(16.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(0.dp),
         ) {

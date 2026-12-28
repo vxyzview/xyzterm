@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
@@ -71,8 +72,8 @@ object OnboardingColors {
     val OnAccent = Color(0xFF362F25)
     val Decline = Color(0xFF42372B)
     val OnDecline = Color(0xFFEFE0D0)
-    val Disabled = Color(0xFF2C2824)
-    val OnDisabled = Color(0xFF8F877E)
+    val Disabled = Color(0xFF362F25)
+    val OnDisabled = Color(0xFF968F85)
     val Teal = Color(0xFF1E4D52)
     val LightBlue = Color(0xFF9CCFD8)
     val GrantedLabel = Color(0xFFBCEBF0)
@@ -251,22 +252,27 @@ fun OnboardingWavyBlob(
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.matchParentSize()) {
+            val count = lobes.coerceAtLeast(3)
             val cx = size.width / 2f
             val cy = size.height / 2f
-            val base = minOf(size.width, size.height) / 2f * 0.92f
-            val amplitude = 0.07f
+            val radius = minOf(size.width, size.height) / 2f
+            // Board cookie: endpoints sit at 45% of the diameter, control points
+            // at 56.55%, so the curve peaks exactly on the edge of the box.
+            val endRadius = radius * 0.90f
+            val controlRadius = radius * 1.131f
+            val step = (2f * PI.toFloat()) / count
+            val startAngle = -PI.toFloat() / 2f - step / 2f + phase
             val path = Path()
-            val steps = 240
-            for (index in 0..steps) {
-                val angle = (index.toFloat() / steps) * (2f * PI.toFloat())
-                val radius =
-                    base *
-                        (1f +
-                            amplitude * sin(lobes * angle + phase) +
-                            amplitude * 0.3f * sin((lobes * 2 - 1) * angle + 0.7f))
-                val x = cx + cos(angle) * radius
-                val y = cy + sin(angle) * radius
-                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            path.moveTo(cx + cos(startAngle) * endRadius, cy + sin(startAngle) * endRadius)
+            for (index in 0 until count) {
+                val controlAngle = startAngle + step / 2f + index * step
+                val nextAngle = controlAngle + step / 2f
+                path.quadraticTo(
+                    cx + cos(controlAngle) * controlRadius,
+                    cy + sin(controlAngle) * controlRadius,
+                    cx + cos(nextAngle) * endRadius,
+                    cy + sin(nextAngle) * endRadius,
+                )
             }
             path.close()
             drawPath(path, color)
@@ -277,55 +283,30 @@ fun OnboardingWavyBlob(
 
 /** The `>_` terminal prompt glyph inside the installing blob. */
 @Composable
-fun OnboardingPromptGlyph(modifier: Modifier = Modifier, color: Color = OnboardingColors.Accent) {
-    Canvas(modifier = modifier) {
-        val scale = size.minDimension / 208f
-        val path =
-            Path().apply {
-                moveTo(70f * scale, 78f * scale)
-                lineTo(98f * scale, 104f * scale)
-                lineTo(70f * scale, 130f * scale)
-                moveTo(108f * scale, 134f * scale)
-                lineTo(142f * scale, 134f * scale)
-            }
-        drawPath(
-            path = path,
-            color = color,
-            style =
-                Stroke(
-                    width = 12f * scale,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                ),
-        )
-    }
+fun OnboardingPromptGlyph(
+    modifier: Modifier = Modifier,
+    color: Color = OnboardingColors.PlusStroke,
+) {
+    Icon(
+        imageVector = XyzIcons.Terminal,
+        contentDescription = null,
+        tint = color,
+        modifier = modifier,
+    )
 }
 
 /** The check mark used by the permissions and success blobs. */
 @Composable
 fun OnboardingCheckGlyph(
     modifier: Modifier = Modifier,
-    color: Color = OnboardingColors.CheckStroke,
+    color: Color = OnboardingColors.GrantedLabel,
 ) {
-    Canvas(modifier = modifier) {
-        val s = size.minDimension
-        val path =
-            Path().apply {
-                moveTo(0.32f * s, 0.51f * s)
-                lineTo(0.45f * s, 0.64f * s)
-                lineTo(0.69f * s, 0.38f * s)
-            }
-        drawPath(
-            path = path,
-            color = color,
-            style =
-                Stroke(
-                    width = 0.078f * s,
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                ),
-        )
-    }
+    Icon(
+        imageVector = XyzIcons.Check,
+        contentDescription = null,
+        tint = color,
+        modifier = modifier,
+    )
 }
 
 /** The plus glyph used by ungranted permission blobs. */
@@ -364,6 +345,7 @@ fun OnboardingPrimaryButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: () -> Unit,
 ) {
+    val large = height >= 72.dp
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -376,19 +358,24 @@ fun OnboardingPrimaryButton(
                 disabledContainerColor = OnboardingColors.Disabled,
                 disabledContentColor = OnboardingColors.OnDisabled,
             ),
-        contentPadding = PaddingValues(horizontal = 24.dp),
+        contentPadding = PaddingValues(horizontal = if (large) 32.dp else 24.dp),
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(21.dp),
+                modifier = Modifier.size(if (large) 24.dp else 21.dp),
             )
             androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(8.dp))
         }
         Text(
             text = text,
-            style = OnboardingType.button,
+            style =
+                if (large) {
+                    OnboardingType.button.copy(fontSize = 20.sp, lineHeight = 26.sp)
+                } else {
+                    OnboardingType.button
+                },
             maxLines = 1,
         )
     }
@@ -441,7 +428,7 @@ fun OnboardingChip(
             imageVector = icon,
             contentDescription = null,
             tint = OnboardingColors.LightBlue,
-            modifier = Modifier.size(14.dp),
+            modifier = Modifier.size(16.dp),
         )
         Text(text = text, style = OnboardingType.chip, color = OnboardingColors.Content)
     }
@@ -457,13 +444,16 @@ fun OnboardingPermissionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: androidx.compose.ui.graphics.vector.ImageVector = XyzIcons.Folder,
+    lobes: Int = 12,
 ) {
-    Surface(
+    val cardContent = if (granted) OnboardingColors.GrantedLabel else OnboardingColors.Content
+    XyzPressableSurface(
         onClick = onClick,
         enabled = !granted,
         shape = shape,
+        pressedShape = XyzShapes.Pressed,
         color = if (granted) OnboardingColors.Teal else OnboardingColors.Card,
-        contentColor = OnboardingColors.Content,
+        contentColor = cardContent,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -474,7 +464,7 @@ fun OnboardingPermissionCard(
             OnboardingWavyBlob(
                 modifier = Modifier.size(56.dp),
                 color = if (granted) OnboardingColors.LightBlue else OnboardingColors.Decline,
-                lobes = 10,
+                lobes = lobes,
             ) {
                 Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                     Icon(
@@ -493,12 +483,12 @@ fun OnboardingPermissionCard(
                     text = title,
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, lineHeight = 24.sp),
                     fontWeight = FontWeight.ExtraBold,
-                    color = OnboardingColors.Content,
+                    color = cardContent,
                 )
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                    color = OnboardingColors.Content,
+                    color = cardContent,
                 )
                 Row(
                     modifier =
@@ -547,23 +537,26 @@ fun OnboardingProgressBar(progress: Float?, modifier: Modifier = Modifier) {
     Canvas(
         modifier = modifier.height(24.dp).semantics { contentDescription = description },
     ) {
-        val strokeWidth = 7.dp.toPx()
+        val strokeWidth = 6.dp.toPx()
         val y = size.height / 2f
-        val start = 4.dp.toPx()
-        val end = size.width - 4.dp.toPx()
+        val start = 3.dp.toPx()
+        val end = size.width - 3.dp.toPx()
+        val progressEnd = start + (end - start) * animated
+
+        // The straight track only covers the remaining part; the wavy line
+        // replaces it on the completed side, matching the board artwork.
         drawLine(
-            color = OnboardingColors.Inactive,
-            start = Offset(start, y),
+            color = OnboardingColors.Decline,
+            start = Offset(progressEnd, y),
             end = Offset(end, y),
-            strokeWidth = strokeWidth,
+            strokeWidth = 6.dp.toPx(),
             cap = StrokeCap.Round,
         )
 
-        val progressEnd = start + (end - start) * animated
         val wave = Path()
         wave.moveTo(start, y)
-        val segment = 20.dp.toPx()
-        val controlOffset = 10.dp.toPx()
+        val segment = 24.dp.toPx()
+        val controlOffset = 6.dp.toPx()
         var x = start
         var up = true
         while (x < progressEnd) {

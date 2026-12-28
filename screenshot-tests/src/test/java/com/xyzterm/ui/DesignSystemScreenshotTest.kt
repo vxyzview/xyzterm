@@ -42,6 +42,7 @@ import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
 import com.xyzterm.components.compose.preferences.base.ProvideIsExpandedScreen
 import com.xyzterm.components.compose.preferences.category.PreferenceCategory
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.Res
 import com.xyzterm.resources.drawables
 import com.xyzterm.settings.Settings
@@ -340,6 +341,7 @@ class DesignSystemScreenshotTest {
                         onInputValueChange = {},
                         onConfirm = {},
                         errorMessage = "Use letters, numbers, dots, dashes or underscores only",
+                        icon = XyzIcons.Edit,
                     )
                 }
             }

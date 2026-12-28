@@ -21,7 +21,7 @@ class SettingsCommand : GlobalCommand() {
         activity.startActivity(Intent(activity, SettingsActivity::class.java))
     }
 
-    override fun getIcon(): Icon = Icon.VectorIcon(XyzIcons.Brightness)
+    override fun getIcon(): Icon = Icon.VectorIcon(XyzIcons.Settings)
 
     override val defaultKeybinds: KeyCombination = KeyCombination(keyCode = KeyEvent.KEYCODE_COMMA, ctrl = true)
 }

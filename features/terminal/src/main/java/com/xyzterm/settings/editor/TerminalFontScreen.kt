@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +46,7 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.theme.currentTerminalColors
 import com.xyzterm.theme.terminalColor
+import com.xyzterm.theme.terminalPreviewBackground
 import com.xyzterm.utils.DEFAULT_TERMINAL_FONT_PATH
 import com.xyzterm.utils.FontCache
 import com.xyzterm.utils.toast
@@ -169,7 +169,7 @@ fun TerminalFontScreen() {
         }
 
         val palette = currentTerminalColors()
-        val previewBackground = MaterialTheme.colorScheme.surface
+        val previewBackground = terminalPreviewBackground()
         val previewAccent = palette.terminalColor("color3", MaterialTheme.colorScheme.primary)
         val previewForeground = palette.terminalColor("foreground", MaterialTheme.colorScheme.onSurface)
         val previewSecondary = palette.terminalColor("color4", MaterialTheme.colorScheme.secondary)
@@ -179,7 +179,6 @@ fun TerminalFontScreen() {
                     .padding(start = 12.dp, end = 12.dp, top = 12.dp)
                     .clip(RoundedCornerShape(40.dp))
                     .background(previewBackground)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(40.dp))
                     .padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

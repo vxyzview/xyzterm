@@ -127,6 +127,12 @@ fun LanguageScreen(@Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier) 
                         Modifier.clickable(enabled = localeInfo.isInstalled) {
                             setAppLanguage(localeInfo.locale, currentLocale)
                         },
+                    shape =
+                        if (selected) {
+                            RoundedCornerShape(24.dp)
+                        } else {
+                            com.xyzterm.components.compose.utils.XyzShapes.ListItem
+                        },
                     containerColor =
                         if (selected) {
                             MaterialTheme.colorScheme.primaryContainer

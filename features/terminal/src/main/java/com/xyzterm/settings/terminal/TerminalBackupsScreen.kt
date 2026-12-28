@@ -47,8 +47,8 @@ import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzButtonSize
 import com.xyzterm.components.compose.m3.XyzIconButton
 import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.XyzSegmentedButtons
-import com.xyzterm.components.compose.m3.XyzTonalButton
 import com.xyzterm.components.compose.m3.rowDescription
 import com.xyzterm.components.compose.m3.rowTitle
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
@@ -401,12 +401,28 @@ fun TerminalBackupsScreen() {
                 )
 
                 if (hasActiveSessions) {
-                    XyzTonalButton(
-                        text = stringResource(strings.close_sessions_for_backup),
-                        height = XyzButtonSize.Default,
-                        modifier = Modifier.fillMaxWidth(),
+                    XyzPressableSurface(
                         onClick = { closeSessionsForBackup() },
-                    )
+                        shape = RoundedCornerShape(20.dp),
+                        pressedShape = XyzShapes.Pressed,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth().height(40.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                text = stringResource(strings.close_sessions_for_backup),
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -841,7 +857,7 @@ private fun BackupItem(
         description = { Text(text = details) },
         startWidget = {
             XyzIconTile(
-                icon = XyzIcons.Archive,
+                icon = if (isEncrypted) XyzIcons.Lock else XyzIcons.Archive,
                 size = 40.dp,
                 iconSize = 20.dp,
                 containerColor =

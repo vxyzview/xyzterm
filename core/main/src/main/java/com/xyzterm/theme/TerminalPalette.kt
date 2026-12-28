@@ -18,3 +18,8 @@ fun currentTerminalColors(): Properties {
 /** Reads one `#RRGGBB` entry from a terminal palette, falling back safely on malformed values. */
 fun Properties.terminalColor(key: String, fallback: Color): Color =
     getProperty(key)?.let { value -> runCatching { Color(value.toColorInt()) }.getOrNull() } ?: fallback
+
+/** The black/white terminal canvas used by the board previews, independent of the color theme hue. */
+@Composable
+fun terminalPreviewBackground(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.Black else Color.White
