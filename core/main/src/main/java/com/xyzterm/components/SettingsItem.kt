@@ -57,6 +57,7 @@ fun SettingsItem(
     reactiveSideEffect: ((checked: Boolean) -> Boolean)? = null,
     sideEffect: ((checked: Boolean) -> Unit)? = null,
     showSwitch: Boolean = true,
+    onClick: (() -> Unit)? = null,
     isEnabled: Boolean = true,
     isSwitchLocked: Boolean = false,
     startWidget: (@Composable () -> Unit)? = null,
@@ -104,7 +105,7 @@ fun SettingsItem(
                         enabled = isEnabled,
                         indication = ripple(),
                         interactionSource = interactionSource,
-                        onClick = { sideEffect?.invoke(false) },
+                        onClick = { onClick?.invoke() ?: sideEffect?.invoke(false) },
                     ),
             title = { Text(text = label) },
             description = {
