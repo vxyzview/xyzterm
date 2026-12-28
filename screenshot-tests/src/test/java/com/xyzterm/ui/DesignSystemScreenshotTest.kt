@@ -2,6 +2,7 @@ package com.xyzterm.ui
 
 import android.app.Application
 import android.view.ContextThemeWrapper
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -309,6 +310,7 @@ class DesignSystemScreenshotTest {
 
     @Test
     fun dialogHostShowsOnlyTheRoundedCard() {
+        val oldThemeMode = Settings.theme_mode
         val request =
             DialogRequest(
                 id = 9001L,
@@ -327,6 +329,7 @@ class DesignSystemScreenshotTest {
                     },
                 )
             }
+        Settings.theme_mode = AppCompatDelegate.MODE_NIGHT_YES
         DialogHost.push(request)
         try {
             composeRule.setContent {
@@ -338,6 +341,7 @@ class DesignSystemScreenshotTest {
             composeRule.onNode(isDialog()).captureRoboImage("src/test/screenshots/dialog_host.png")
         } finally {
             DialogHost.remove(request.id)
+            Settings.theme_mode = oldThemeMode
         }
     }
 
