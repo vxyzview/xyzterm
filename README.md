@@ -69,7 +69,7 @@ Compose UI (Material 3)
 2. Open xyzterm. The bundled Debian rootfs installs on first launch; no network is needed.
 3. The shell is ready. `apt-get update` is optional.
 
-Requirements: Android 10 or newer, `arm64-v8a`.
+Requirements: Android 10 or newer, `arm64-v8a`. If you have an older xyzterm build installed, uninstall it first: this fresh 1.0.0 release restarts the version lineage at `versionCode` 2.
 
 First-run notes:
 
