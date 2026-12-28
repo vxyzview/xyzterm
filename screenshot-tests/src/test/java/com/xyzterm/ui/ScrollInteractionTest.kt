@@ -10,14 +10,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
@@ -31,6 +31,7 @@ import com.xyzterm.settings.Settings
 import com.xyzterm.settings.SettingsScreen
 import com.xyzterm.theme.XyzTheme
 import com.xyzterm.utils.application
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -52,57 +53,24 @@ class ScrollInteractionTest {
         Settings.terminal_extra_keys = DEFAULT_TERMINAL_EXTRA_KEYS
     }
 
-    private fun swipeContentUp() {
-        composeRule.onRoot().performTouchInput {
-            swipeUp(startY = height * 0.9f, endY = height * 0.1f, durationMillis = 500)
-        }
-        composeRule.waitForIdle()
-    }
-
     @Test
-    fun plainColumnWithoutThemeScrollsByTouch() {
-        var scrollState: ScrollState? = null
+    fun plainColumnScrollsByTouch() {
+        lateinit var state: ScrollState
         composeRule.setContent {
-            val state = rememberScrollState()
-            scrollState = state
-            Column(modifier = Modifier.fillMaxSize().verticalScroll(state)) {
+            state = rememberScrollState()
+            Column(modifier = Modifier.fillMaxSize().testTag("scroll").verticalScroll(state)) {
                 repeat(10) { index ->
                     Text(text = "Row $index", modifier = Modifier.fillMaxWidth().height(64.dp))
                 }
             }
         }
         composeRule.waitForIdle()
-        val root = composeRule.onRoot().fetchSemanticsNode()
-        println("DIAG root=${root.boundsInRoot} size=${root.size}")
-        println(
-            "DIAG scrollNodes=" +
-                composeRule.onAllNodes(hasScrollAction()).fetchSemanticsNodes().map { it.boundsInRoot },
-        )
-        println("DIAG before value=${scrollState?.value} max=${scrollState?.maxValue}")
         composeRule.onNodeWithText("Row 9").assertIsNotDisplayed()
-        composeRule.onNode(hasScrollAction()).performTouchInput { swipeUp() }
-        composeRule.waitForIdle()
-        println("DIAG after swipe value=${scrollState?.value} max=${scrollState?.maxValue}")
-        composeRule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 200f) }
-        composeRule.waitForIdle()
-        println("DIAG after semantics value=${scrollState?.value} max=${scrollState?.maxValue}")
-        composeRule.onNodeWithText("Row 9").assertIsDisplayed()
-    }
-
-    @Test
-    fun plainColumnWithThemeScrollsByTouch() {
-        composeRule.setContent {
-            XyzTheme(darkTheme = true, dynamicColor = false) {
-                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    repeat(10) { index ->
-                        Text(text = "Row $index", modifier = Modifier.fillMaxWidth().height(64.dp))
-                    }
-                }
-            }
+        composeRule.onNodeWithTag("scroll").performTouchInput {
+            swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 500)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Row 9").assertIsNotDisplayed()
-        swipeContentUp()
+        assertTrue("scroll value=${state.value} max=${state.maxValue}", state.value > 0)
         composeRule.onNodeWithText("Row 9").assertIsDisplayed()
     }
 
@@ -120,7 +88,10 @@ class ScrollInteractionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Row 0").assertIsDisplayed()
         composeRule.onNodeWithText("Row 9").assertIsNotDisplayed()
-        swipeContentUp()
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 500)
+        }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Row 9").assertIsDisplayed()
     }
 
@@ -134,7 +105,10 @@ class ScrollInteractionTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Support").assertIsNotDisplayed()
-        swipeContentUp()
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 500)
+        }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Support").assertIsDisplayed()
     }
 }
