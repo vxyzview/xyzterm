@@ -49,11 +49,7 @@ fun PreferenceCategory(
     tileContentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
     PreferenceTemplate(
-        modifier =
-            modifier
-                .semantics { role = Role.Button }
-                .clickable { onNavigate() }
-                .pressScale(),
+        modifier = modifier.semantics { role = Role.Button }.clickable { onNavigate() }.pressScale(),
         title = { Text(text = label, color = MaterialTheme.colorScheme.onSurface) },
         description = {
             if (description != null) {

@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.xyzterm.components.BrandHeader
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,6 +79,7 @@ import com.xyzterm.commands.ActionContext
 import com.xyzterm.commands.CommandProvider
 import com.xyzterm.commands.KeybindingsManager
 import com.xyzterm.commands.global.TerminalActionCommands
+import com.xyzterm.components.BrandHeader
 import com.xyzterm.components.ResponsiveDrawer
 import com.xyzterm.components.SingleInputDialog
 import com.xyzterm.components.compose.m3.XyzButton
