@@ -1,6 +1,7 @@
 package com.xyzterm.settings.terminal
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,15 +32,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzDialog
+import com.xyzterm.components.compose.m3.XyzIconButton
 import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.XyzTextButton
 import com.xyzterm.components.compose.m3.XyzTextField
 import com.xyzterm.components.compose.m3.XyzTonalButton
@@ -49,6 +55,8 @@ import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
+import com.xyzterm.theme.currentTerminalColors
+import com.xyzterm.theme.terminalColor
 import com.xyzterm.terminal.Snippet
 import com.xyzterm.terminal.SnippetStore
 import com.xyzterm.utils.toast
@@ -79,9 +87,10 @@ fun SnippetsScreen() {
         verticalArrangement = Arrangement.spacedBy(2.dp),
         fab = {
             if (snippets.isNotEmpty()) {
-                Surface(
+                XyzPressableSurface(
                     onClick = { showAddDialog = true },
                     shape = RoundedCornerShape(16.dp),
+                    pressedShape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shadowElevation = 6.dp,
@@ -105,21 +114,35 @@ fun SnippetsScreen() {
     ) {
         if (snippets.isNotEmpty()) {
             item {
+                val palette = currentTerminalColors()
+                val promptUser = palette.terminalColor("color2", MaterialTheme.colorScheme.primary)
+                val promptPath = palette.terminalColor("color4", MaterialTheme.colorScheme.secondary)
+                val foreground = palette.terminalColor("foreground", MaterialTheme.colorScheme.onSurface)
                 Column(
                     modifier =
                         Modifier.fillMaxWidth()
                             .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
                             .clip(RoundedCornerShape(28.dp))
-                            .background(Color.Black)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(28.dp))
                             .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = "xyz@localhost:~>",
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = promptUser, fontWeight = FontWeight.SemiBold)) {
+                                append("xyz@localhost")
+                            }
+                            append(":")
+                            withStyle(SpanStyle(color = promptPath, fontWeight = FontWeight.SemiBold)) {
+                                append("~")
+                            }
+                            append(">")
+                        },
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
-                        color = androidx.compose.ui.graphics.Color(0xFFD3C4B4),
+                        color = foreground,
                         modifier = Modifier.padding(horizontal = 2.dp),
                     )
                     Row(
@@ -201,36 +224,24 @@ fun SnippetsScreen() {
                     },
                     endWidget = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
+                            XyzIconButton(
+                                icon = XyzIcons.Edit,
+                                contentDescription = stringResource(strings.rename),
                                 onClick = { editIndex = index },
-                                modifier = Modifier.size(44.dp),
-                                shape = RoundedCornerShape(22.dp),
-                                color = Color.Transparent,
+                                size = 44.dp,
+                                iconSize = 22.dp,
+                                containerColor = Color.Transparent,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = XyzIcons.Edit,
-                                        contentDescription = stringResource(strings.rename),
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                            Surface(
+                            )
+                            XyzIconButton(
+                                icon = XyzIcons.Trash,
+                                contentDescription = stringResource(strings.delete),
                                 onClick = { persist(snippets.toMutableList().apply { removeAt(index) }) },
-                                modifier = Modifier.size(44.dp),
-                                shape = RoundedCornerShape(22.dp),
-                                color = Color.Transparent,
+                                size = 44.dp,
+                                iconSize = 22.dp,
+                                containerColor = Color.Transparent,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = XyzIcons.Trash,
-                                        contentDescription = stringResource(strings.delete),
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
+                            )
                         }
                     },
                 )

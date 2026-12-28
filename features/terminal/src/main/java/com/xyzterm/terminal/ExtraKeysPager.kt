@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.DEFAULT_TERMINAL_EXTRA_KEYS
@@ -230,7 +231,7 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                                     ),
                                 modifier = Modifier.weight(1f).focusRequester(focusRequester),
                             )
-                            Surface(
+                            XyzPressableSurface(
                                 onClick = {
                                     if (text.isEmpty()) {
                                         val eventDown = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
@@ -244,6 +245,7 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                                 },
                                 modifier = Modifier.size(56.dp),
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                                pressedShape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                             ) {

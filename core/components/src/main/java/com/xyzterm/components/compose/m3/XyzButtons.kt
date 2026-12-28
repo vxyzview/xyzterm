@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +51,7 @@ fun XyzButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(height),
-        shape = XyzShapes.Pill,
+        shapes = ButtonShapes(XyzShapes.Pill, XyzShapes.Pressed),
         contentPadding = PaddingValues(horizontal = if (height >= XyzButtonSize.Large) 24.dp else 18.dp),
         colors =
             ButtonDefaults.buttonColors(
@@ -77,7 +78,7 @@ fun XyzTonalButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(height),
-        shape = XyzShapes.Pill,
+        shapes = ButtonShapes(XyzShapes.Pill, XyzShapes.Pressed),
         contentPadding = PaddingValues(horizontal = if (height >= XyzButtonSize.Large) 24.dp else 18.dp),
         colors =
             ButtonDefaults.filledTonalButtonColors(
@@ -104,7 +105,7 @@ fun XyzOutlinedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(height),
-        shape = XyzShapes.Pill,
+        shapes = ButtonShapes(XyzShapes.Pill, XyzShapes.Pressed),
         contentPadding = PaddingValues(horizontal = if (height >= XyzButtonSize.Large) 24.dp else 18.dp),
         colors =
             ButtonDefaults.outlinedButtonColors(
@@ -132,7 +133,7 @@ fun XyzTextButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(height),
-        shape = XyzShapes.Pill,
+        shapes = ButtonShapes(XyzShapes.Pill, XyzShapes.Pressed),
         contentPadding = PaddingValues(horizontal = 18.dp),
         colors =
             ButtonDefaults.textButtonColors(
@@ -159,7 +160,7 @@ fun XyzDeleteButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(height),
-        shape = XyzShapes.Pill,
+        shapes = ButtonShapes(XyzShapes.Pill, XyzShapes.Pressed),
         contentPadding = PaddingValues(horizontal = if (height >= XyzButtonSize.Large) 24.dp else 18.dp),
         colors =
             ButtonDefaults.buttonColors(
@@ -214,11 +215,12 @@ fun <T> XyzSegmentedButtons(
                     else -> RoundedCornerShape(8.dp)
                 }
             val optionEnabled = enabled(option)
-            androidx.compose.material3.Surface(
+            XyzPressableSurface(
                 onClick = { if (optionEnabled) onSelect(option) },
                 enabled = optionEnabled,
                 modifier = Modifier.weight(1f).height(height),
                 shape = shape,
+                pressedShape = XyzShapes.Pressed,
                 color =
                     if (isSelected) {
                         MaterialTheme.colorScheme.primary

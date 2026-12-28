@@ -5,14 +5,24 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextReplacement
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.xyzterm.resources.Res
+import com.xyzterm.components.compose.m3.XyzButton
+import com.xyzterm.components.compose.m3.XyzIconButton
+import com.xyzterm.components.compose.m3.XyzPressableSurface
+import com.xyzterm.components.compose.m3.XyzTonalButton
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.settings.Settings
 import com.xyzterm.settings.SettingsScreen
+import com.xyzterm.settings.theme.ThemeScreen
 import com.xyzterm.settings.terminal.TerminalExtraKeys
 import com.xyzterm.terminal.SessionDrawerRow
 import com.xyzterm.terminal.SessionState
@@ -73,6 +83,60 @@ class RedesignInteractionTest {
             assertEquals(updated, Settings.terminal_extra_keys)
         } finally {
             Settings.terminal_extra_keys = original
+        }
+    }
+
+    @Test
+    fun customButtonsInvokeOnClick() {
+        var clicks = 0
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                androidx.compose.foundation.layout.Column {
+                    XyzButton(text = "Filled", onClick = { clicks++ })
+                    XyzTonalButton(text = "Tonal", onClick = { clicks++ })
+                    XyzPressableSurface(
+                        onClick = { clicks++ },
+                        modifier = Modifier.size(Dp(48f)),
+                    ) {
+                        androidx.compose.material3.Text(text = "Surface")
+                    }
+                    XyzIconButton(
+                        icon = XyzIcons.Add,
+                        contentDescription = "Icon",
+                        onClick = { clicks++ },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("Filled").performClick()
+        composeRule.onNodeWithText("Tonal").performClick()
+        composeRule.onNodeWithText("Surface").performClick()
+        composeRule.onNodeWithContentDescription("Icon").performClick()
+        composeRule.runOnIdle { assertEquals(4, clicks) }
+    }
+
+    @Test
+    fun themeLightButtonAndThemeCardWork() {
+        val oldMode = Settings.theme_mode
+        val oldTheme = Settings.theme
+        try {
+            composeRule.setContent {
+                XyzTheme(darkTheme = true, dynamicColor = false) { ThemeScreen(rememberNavController()) }
+            }
+            composeRule.onNodeWithText("Light").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                Settings.theme_mode == 1
+            }
+            composeRule.onNodeWithText("Tokyo Night").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) { Settings.theme == "tokyonight" }
+        } finally {
+            Settings.theme_mode = oldMode
+            Settings.theme = oldTheme
+            try {
+                Class.forName("androidx.appcompat.app.AppCompatDelegate")
+                    .getMethod("setDefaultNightMode", Int::class.javaPrimitiveType)
+                    .invoke(null, oldMode)
+            } catch (_: Throwable) {}
         }
     }
 

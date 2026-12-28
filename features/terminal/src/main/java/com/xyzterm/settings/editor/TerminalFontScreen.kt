@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,8 @@ import com.xyzterm.file.sandboxDir
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
+import com.xyzterm.theme.currentTerminalColors
+import com.xyzterm.theme.terminalColor
 import com.xyzterm.utils.DEFAULT_TERMINAL_FONT_PATH
 import com.xyzterm.utils.FontCache
 import com.xyzterm.utils.toast
@@ -165,12 +168,18 @@ fun TerminalFontScreen() {
             )
         }
 
+        val palette = currentTerminalColors()
+        val previewBackground = MaterialTheme.colorScheme.surface
+        val previewAccent = palette.terminalColor("color3", MaterialTheme.colorScheme.primary)
+        val previewForeground = palette.terminalColor("foreground", MaterialTheme.colorScheme.onSurface)
+        val previewSecondary = palette.terminalColor("color4", MaterialTheme.colorScheme.secondary)
         Column(
             modifier =
                 Modifier.fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, top = 12.dp)
                     .clip(RoundedCornerShape(40.dp))
-                    .background(androidx.compose.ui.graphics.Color.Black)
+                    .background(previewBackground)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(40.dp))
                     .padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -181,21 +190,21 @@ fun TerminalFontScreen() {
                 fontSize = 44.sp,
                 lineHeight = 48.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = androidx.compose.ui.graphics.Color(0xFFD4AB88),
+                color = previewAccent,
             )
             Text(
                 text = "AaBbCc 0123",
                 fontFamily = previewFamily,
                 fontSize = 18.sp,
                 lineHeight = 26.sp,
-                color = androidx.compose.ui.graphics.Color(0xFFE6E1DA),
+                color = previewForeground,
             )
             Text(
                 text = "~$ ls -la | grep xyz",
                 fontFamily = previewFamily,
                 fontSize = 14.sp,
                 lineHeight = 22.sp,
-                color = androidx.compose.ui.graphics.Color(0xFFD3C4B4),
+                color = previewSecondary,
             )
         }
 

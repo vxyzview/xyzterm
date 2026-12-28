@@ -30,6 +30,9 @@ object XyzShapes {
     /** Compact card used inside cards, dialogs and dense rows. */
     val CardSmall: Shape = Medium
 
+    /** Corner shape a pill/button morphs to while pressed (Material 3 Expressive shape morph). */
+    val Pressed: Shape = RoundedCornerShape(12.dp)
+
     /** One row inside a segmented list: inner corners are 6 dp, the list clips the outer 24 dp corners. */
     val ListItem: Shape = RoundedCornerShape(6.dp)
 

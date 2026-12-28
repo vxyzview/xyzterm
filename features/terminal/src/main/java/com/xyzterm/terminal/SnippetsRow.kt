@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.settings.Settings
 
@@ -41,10 +42,10 @@ fun SnippetsRow() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         snippets.forEach { snippet ->
-            Surface(
+            XyzPressableSurface(
                 onClick = {
-                    val view = terminalView.get() ?: return@Surface
-                    val session = view.mTermSession ?: return@Surface
+                    val view = terminalView.get() ?: return@XyzPressableSurface
+                    val session = view.mTermSession ?: return@XyzPressableSurface
                     val cwd = TerminalLiveState.cwds[session]
                     val clipboard =
                         context
@@ -66,6 +67,7 @@ fun SnippetsRow() {
                 },
                 modifier = Modifier.height(36.dp),
                 shape = RoundedCornerShape(12.dp),
+                pressedShape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {

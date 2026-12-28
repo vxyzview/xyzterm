@@ -50,6 +50,7 @@ fun SingleInputDialog(
     val onImeDone = {
         // The confirm button's guards apply to the IME too.
         if (confirmEnabled && errorMessage == null) {
+            onInputValueChange(state.text.toString())
             onConfirm()
             onFinish()
         }
@@ -154,6 +155,7 @@ fun SingleInputDialog(
                 text = confirmText,
                 enabled = confirmEnabled && errorMessage == null,
                 onClick = {
+                    onInputValueChange(state.text.toString())
                     onConfirm()
                     onFinish()
                 },

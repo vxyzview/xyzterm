@@ -1,7 +1,24 @@
 package com.xyzterm.ui
 
 import android.app.Application
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.m3.XyzButton
+import com.xyzterm.components.compose.m3.XyzPressableSurface
+import com.xyzterm.components.compose.utils.XyzShapes
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.navigation.compose.rememberNavController
@@ -13,12 +30,18 @@ import com.xyzterm.icons.Error
 import com.xyzterm.icons.Menu_book
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.Res
+import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
 import com.xyzterm.settings.SettingsScreen
+import com.xyzterm.settings.about.AboutScreen
+import com.xyzterm.settings.debugOptions.LogScreen
+import com.xyzterm.settings.editor.TerminalFontScreen
+import com.xyzterm.settings.support.Support
 import com.xyzterm.settings.language.LanguageScreen
 import com.xyzterm.settings.terminal.PackageManagerScreen
 import com.xyzterm.settings.terminal.SnippetsScreen
 import com.xyzterm.settings.terminal.SshProfilesScreen
+import com.xyzterm.settings.terminal.TerminalAppearanceSettings
 import com.xyzterm.settings.terminal.TerminalBackupsScreen
 import com.xyzterm.settings.terminal.TerminalExtraKeys
 import com.xyzterm.settings.terminal.UserBindingsScreen
@@ -58,8 +81,15 @@ class RedesignSmokeTest {
         Settings.backup_mode = "full"
     }
 
-    private fun capture(name: String, dark: Boolean = true, content: @Composable () -> Unit) {
-        composeRule.setContent { XyzTheme(darkTheme = dark, dynamicColor = false) { content() } }
+    private fun capture(
+        name: String,
+        dark: Boolean = true,
+        amoled: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
+        composeRule.setContent {
+            XyzTheme(darkTheme = dark, highContrastDarkTheme = amoled, dynamicColor = false) { content() }
+        }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/$name.png")
     }
@@ -71,6 +101,28 @@ class RedesignSmokeTest {
         capture("settings_screen_light", dark = false) {
             SettingsScreen(rememberNavController())
         }
+
+    @Test
+    fun settingsScreenAmoled() =
+        capture("settings_screen_amoled", amoled = true) { SettingsScreen(rememberNavController()) }
+
+    @Test
+    fun themePickerLight() =
+        capture("theme_picker_light", dark = false) {
+            com.xyzterm.settings.theme.ThemeScreen(rememberNavController())
+        }
+
+    @Test
+    fun appearanceScreenDark() =
+        capture("appearance_screen") { TerminalAppearanceSettings(rememberNavController()) }
+
+    @Test
+    fun appearanceScreenLight() =
+        capture("appearance_screen_light", dark = false) { TerminalAppearanceSettings(rememberNavController()) }
+
+    @Test
+    fun backupsScreenLight() =
+        capture("terminal_backups_screen_light", dark = false) { TerminalBackupsScreen() }
 
     @Test fun languageScreen() = capture("language_screen") { LanguageScreen() }
 
@@ -91,6 +143,94 @@ class RedesignSmokeTest {
         capture("onboarding_terms_smoke") {
             DisclaimerScreen(onAccept = {}, onDecline = {})
         }
+
+    @Test
+    fun pressedButtonShapeMorph() {
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    XyzButton(
+                        text = "Filled",
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Filled").performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/pressed_button.png")
+    }
+
+    @Test
+    fun pressedSurfaceShapeMorph() {
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    XyzPressableSurface(
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = XyzShapes.Pill,
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(text = "Surface")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Surface").performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/screenshots/pressed_surface.png")
+    }
+
+    @Test
+    fun terminalFontScreen() = capture("terminal_font_screen") { TerminalFontScreen() }
+
+    @Test
+    fun aboutScreen() {
+        Preference.setString("github_stars", "1284")
+        Preference.setLong("github_stars_fetched_at", System.currentTimeMillis())
+        capture("about_screen") { AboutScreen() }
+    }
+
+    @Test fun supportScreen() = capture("support_screen") { Support() }
+
+    @Test
+    fun logScreenSmoke() =
+        capture("log_screen_smoke") {
+            LogScreen(
+                logText =
+                    "[REPORT] App version: 1.1.3\n[REPORT] Version code: 5\n\n" +
+                        "[INFO] main #1 started\n[WARN] main #2 needs attention\n" +
+                        "[ERROR] Auto backup failed: Not enough free space\n[DEBUG] extra key row ready",
+                issueTitle = "App Logs Report",
+                copyLabel = "app_logs",
+                onDelete = {},
+            ) {
+                Text(text = "Filters")
+            }
+        }
+
+    @Test
+    fun allThemesHaveLightDarkAndTerminalPalettes() {
+        com.xyzterm.theme.builtInThemes.forEach { theme ->
+            assertTrue("${theme.name} light background", theme.lightScheme.background.luminance() > 0.5f)
+            assertTrue("${theme.name} dark background", theme.darkScheme.background.luminance() < 0.5f)
+            assertTrue(
+                "${theme.name} light terminal palette",
+                theme.lightTerminalColors.getProperty("background") != theme.darkTerminalColors.getProperty("background"),
+            )
+        }
+    }
 
     @Test
     fun allStrokeIconsParse() {

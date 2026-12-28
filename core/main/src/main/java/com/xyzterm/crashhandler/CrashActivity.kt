@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.pm.PackageInfoCompat
 import com.xyzterm.BuildConfig
 import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.crashhandler.CrashHandler.logErrorOrExit
 import com.xyzterm.icons.XyzIcons
@@ -239,7 +240,7 @@ class CrashActivity : ComponentActivity() {
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Surface(
+                                    XyzPressableSurface(
                                         onClick = {
                                             runCatching { copyToClipboard("crash_report", crashText, true) }
                                                 .onFailure { logErrorOrExit(it) }
@@ -267,7 +268,7 @@ class CrashActivity : ComponentActivity() {
                                     }
 
                                     if (showReport) {
-                                        Surface(
+                                        XyzPressableSurface(
                                             onClick = {
                                                 runCatching { reportLogs(crashText, context) }
                                                     .onFailure { logErrorOrExit(it) }
@@ -321,7 +322,7 @@ class CrashActivity : ComponentActivity() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
+            XyzPressableSurface(
                 onClick = onClose,
                 modifier = Modifier.size(48.dp),
                 shape = XyzShapes.Pill,

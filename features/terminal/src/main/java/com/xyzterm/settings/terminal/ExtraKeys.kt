@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +70,9 @@ fun TerminalExtraKeys() {
             text = it
             Settings.terminal_extra_keys = it
         }
+    // SnapshotFlow can lag the last keystroke by a frame; make sure the value
+    // visible on screen is the one persisted when the screen leaves.
+    DisposableEffect(Unit) { onDispose { Settings.terminal_extra_keys = text } }
 
     com.xyzterm.components.compose.preferences.base.PreferenceScaffold(
         label = stringResource(strings.change_extra_keys),
@@ -112,23 +116,17 @@ fun TerminalExtraKeys() {
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    Surface(
+                    XyzIconButton(
+                        icon = XyzIcons.Link,
+                        contentDescription = stringResource(strings.open),
                         onClick = {
                             context.openUrl("https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row")
                         },
-                        modifier = Modifier.size(40.dp),
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        color = Color.Transparent,
+                        size = 40.dp,
+                        iconSize = 22.dp,
+                        containerColor = Color.Transparent,
                         contentColor = MaterialTheme.colorScheme.primary,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = XyzIcons.Link,
-                                contentDescription = stringResource(strings.open),
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
+                    )
                 }
             }
 

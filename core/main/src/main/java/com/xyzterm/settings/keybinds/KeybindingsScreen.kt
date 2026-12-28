@@ -49,6 +49,7 @@ import com.xyzterm.components.InfoBlock
 import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzDialog
 import com.xyzterm.components.compose.m3.XyzIconButton
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.XyzTextButton
 import com.xyzterm.components.compose.preferences.base.PreferenceLayoutLazyColumn
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
@@ -254,21 +255,15 @@ fun EditKeybindsDialog(command: Command, onSubmit: (KeyCombination?) -> Unit, on
                         }
                     },
                     trailingIcon = {
-                        Surface(
+                        XyzIconButton(
+                            icon = XyzIcons.Close,
+                            contentDescription = stringResource(strings.close),
                             onClick = { keyCombination = null },
-                            shape = XyzShapes.Pill,
-                            color = Color.Transparent,
+                            size = 40.dp,
+                            iconSize = 20.dp,
+                            containerColor = Color.Transparent,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = XyzIcons.Close,
-                                    contentDescription = stringResource(strings.close),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
+                        )
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
@@ -339,11 +334,12 @@ private fun ModifierKeyButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Surface(
+    XyzPressableSurface(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(40.dp),
         shape = shape,
+        pressedShape = XyzShapes.Pressed,
         color =
             if (selected) {
                 MaterialTheme.colorScheme.primary

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.xyzterm.DefaultScope
 import com.xyzterm.components.SettingsItem
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.XyzSegmentedButtons
 import com.xyzterm.components.compose.m3.rowDescription
 import com.xyzterm.components.compose.m3.rowTitle
@@ -134,19 +136,19 @@ fun ThemeScreen(@Suppress("UNUSED_PARAMETER") navController: NavController, modi
         }
 
         PreferenceGroup(heading = stringResource(strings.themes)) {
-            Surface(
+            XyzPressableSurface(
+                onClick = {
+                    val oldTheme = currentTheme.value
+                    Settings.theme = DYNAMIC_THEME_ID
+                    DefaultScope.launch { Events.publish(AppEvent.ThemeChanged(lime, oldTheme)) }
+                },
                 modifier =
-                    Modifier.fillMaxWidth()
-                        .clip(XyzShapes.ListItem)
-                        .clickable {
-                            val oldTheme = currentTheme.value
-                            Settings.theme = DYNAMIC_THEME_ID
-                            DefaultScope.launch { Events.publish(AppEvent.ThemeChanged(lime, oldTheme)) }
-                        }
-                        .semantics {
-                            role = Role.Button
-                            selected = isDynamic
-                        },
+                    Modifier.fillMaxWidth().semantics {
+                        role = Role.Button
+                        selected = isDynamic
+                    },
+                shape = XyzShapes.ListItem,
+                pressedShape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
                 Row(
@@ -229,7 +231,7 @@ private fun ThemeGridCard(
     val scheme = if (darkTheme) theme.darkScheme else theme.lightScheme
     val radius = if (selected) 36.dp else 20.dp
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(radius)
-    Surface(
+    XyzPressableSurface(
         onClick = onClick,
         modifier =
             modifier.semantics {
@@ -237,6 +239,7 @@ private fun ThemeGridCard(
                 this.selected = selected
             },
         shape = shape,
+        pressedShape = RoundedCornerShape(if (selected) 24.dp else 12.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border =
             if (selected) {

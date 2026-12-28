@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.xyzterm.activities.settings.SettingsActivity
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.buttonLabel
 import com.xyzterm.components.compose.preferences.base.LocalIsExpandedScreen
 import com.xyzterm.components.compose.preferences.base.PreferenceScaffold
@@ -136,7 +137,7 @@ fun LogScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (onDelete != null) {
-                        Surface(
+                        XyzPressableSurface(
                             onClick = onDelete,
                             modifier = Modifier.size(48.dp),
                             shape = XyzShapes.Pill,
@@ -182,7 +183,7 @@ private fun LogToolbarAction(
     containerColor: Color,
     onClick: () -> Unit,
 ) {
-    Surface(
+    XyzPressableSurface(
         onClick = onClick,
         shape = XyzShapes.Pill,
         color = containerColor,

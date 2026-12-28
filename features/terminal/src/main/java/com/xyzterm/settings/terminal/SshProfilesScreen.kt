@@ -37,7 +37,9 @@ import androidx.navigation.NavController
 import com.xyzterm.TerminalLauncher
 import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzDialog
+import com.xyzterm.components.compose.m3.XyzIconButton
 import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.XyzTextButton
 import com.xyzterm.components.compose.m3.XyzTextField
 import com.xyzterm.components.compose.m3.XyzTonalButton
@@ -93,12 +95,13 @@ fun SshProfilesScreen(@Suppress("UNUSED_PARAMETER") navController: NavController
         verticalArrangement = Arrangement.spacedBy(2.dp),
         fab = {
             if (profiles.isNotEmpty()) {
-                Surface(
+                XyzPressableSurface(
                     onClick = {
                         editing = null
                         showEditor = true
                     },
                     shape = RoundedCornerShape(16.dp),
+                    pressedShape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shadowElevation = 6.dp,
@@ -180,39 +183,27 @@ fun SshProfilesScreen(@Suppress("UNUSED_PARAMETER") navController: NavController
                     },
                     endWidget = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
+                            XyzIconButton(
+                                icon = XyzIcons.Edit,
+                                contentDescription = stringResource(strings.rename),
                                 onClick = {
                                     editing = profile
                                     showEditor = true
                                 },
-                                modifier = Modifier.size(44.dp),
-                                shape = RoundedCornerShape(22.dp),
-                                color = androidx.compose.ui.graphics.Color.Transparent,
+                                size = 44.dp,
+                                iconSize = 22.dp,
+                                containerColor = androidx.compose.ui.graphics.Color.Transparent,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = XyzIcons.Edit,
-                                        contentDescription = stringResource(strings.rename),
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                            Surface(
+                            )
+                            XyzIconButton(
+                                icon = XyzIcons.Trash,
+                                contentDescription = stringResource(strings.delete),
                                 onClick = { persist(profiles - profile) },
-                                modifier = Modifier.size(44.dp),
-                                shape = RoundedCornerShape(22.dp),
-                                color = androidx.compose.ui.graphics.Color.Transparent,
+                                size = 44.dp,
+                                iconSize = 22.dp,
+                                containerColor = androidx.compose.ui.graphics.Color.Transparent,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = XyzIcons.Trash,
-                                        contentDescription = stringResource(strings.delete),
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
+                            )
                         }
                     },
                 )

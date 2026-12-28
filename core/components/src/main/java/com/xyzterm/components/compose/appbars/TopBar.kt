@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xyzterm.components.compose.m3.XyzIconButton
 import com.xyzterm.components.compose.m3.pageSubtitle
 import com.xyzterm.components.compose.m3.pageTitle
 import com.xyzterm.components.compose.utils.XyzShapes
@@ -77,21 +78,15 @@ fun TopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (backArrowVisible) {
-                Surface(
+                XyzIconButton(
+                    icon = XyzIcons.ArrowBack,
+                    contentDescription = navigateUp,
                     onClick = { backDispatcher?.onBackPressed() },
-                    modifier = Modifier.size(48.dp),
-                    shape = XyzShapes.Pill,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    size = 48.dp,
+                    iconSize = 24.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = XyzIcons.ArrowBack,
-                            contentDescription = navigateUp,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
+                )
             } else {
                 androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(48.dp))
             }

@@ -4,6 +4,7 @@ import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,8 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -62,7 +66,9 @@ import com.xyzterm.terminal.SessionService
 import com.xyzterm.terminal.resetTerminalFiles
 import com.xyzterm.terminal.tawcrootStoreDir
 import com.xyzterm.terminal.terminalView
+import com.xyzterm.theme.currentTerminalColors
 import com.xyzterm.theme.onWarningSurface
+import com.xyzterm.theme.terminalColor
 import com.xyzterm.theme.warningSurface
 import com.xyzterm.utils.LoadingPopup
 import com.xyzterm.utils.dpToPx
@@ -220,37 +226,68 @@ fun TerminalAppearanceSettings(navController: NavController) {
     PreferenceLayout(label = stringResource(strings.appearance), backArrowVisible = true) {
         val context = LocalContext.current
 
-        // Live-looking terminal preview: static sample lines styled with the terminal palette.
+        // Live-looking terminal preview: static sample lines styled with the current terminal palette
+        // (light palettes use dark ink on a light canvas, dark palettes use light ink on a dark canvas).
+        val palette = currentTerminalColors()
+        val previewBackground = MaterialTheme.colorScheme.surface
+        val promptUser = palette.terminalColor("color2", MaterialTheme.colorScheme.primary)
+        val promptPath = palette.terminalColor("color4", MaterialTheme.colorScheme.secondary)
+        val foreground = palette.terminalColor("foreground", MaterialTheme.colorScheme.onSurface)
+        val cursorColor = palette.terminalColor("cursor", MaterialTheme.colorScheme.primary)
+        val promptLine: @Composable (String) -> Unit = { suffix ->
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = promptUser, fontWeight = FontWeight.SemiBold)) {
+                        append("xyz@localhost")
+                    }
+                    append(":")
+                    withStyle(SpanStyle(color = promptPath, fontWeight = FontWeight.SemiBold)) {
+                        append("~")
+                    }
+                    append(">")
+                    append(suffix)
+                },
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                lineHeight = 21.sp,
+                color = foreground,
+            )
+        }
         Column(
             modifier =
                 Modifier.fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
                     .clip(RoundedCornerShape(32.dp))
-                    .background(Color.Black)
+                    .background(previewBackground)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(32.dp))
                     .padding(16.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(0.dp),
         ) {
-            Text(
-                text = "xyz@localhost:~> ls",
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                lineHeight = 21.sp,
-                color = Color(0xFFD4AB88),
-            )
+            promptLine(" ls")
             Text(
                 text = "projects  scripts",
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
                 lineHeight = 21.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFD3C4B4),
+                color = promptPath,
             )
             Text(
-                text = "xyz@localhost:~> █",
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = promptUser, fontWeight = FontWeight.SemiBold)) {
+                        append("xyz@localhost")
+                    }
+                    append(":")
+                    withStyle(SpanStyle(color = promptPath, fontWeight = FontWeight.SemiBold)) {
+                        append("~")
+                    }
+                    append("> ")
+                    withStyle(SpanStyle(color = cursorColor)) { append("█") }
+                },
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
                 lineHeight = 21.sp,
-                color = Color(0xFFD4AB88),
+                color = foreground,
             )
         }
 

@@ -33,6 +33,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.xyzterm.DefaultScope
 import com.xyzterm.components.InfoBlock
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.XyzRadio
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
@@ -75,11 +76,12 @@ fun LanguageScreen(@Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier) 
                     Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 contentAlignment = Alignment.CenterEnd,
             ) {
-                Surface(
+                XyzPressableSurface(
                     onClick = {
                         context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/vxyzview/xyzterm".toUri()))
                     },
                     shape = RoundedCornerShape(20.dp),
+                    pressedShape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.height(56.dp),

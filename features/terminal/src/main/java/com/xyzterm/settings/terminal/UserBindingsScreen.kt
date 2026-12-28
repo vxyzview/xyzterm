@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.sp
 import com.xyzterm.components.InfoBlock
 import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzDialog
+import com.xyzterm.components.compose.m3.XyzIconButton
 import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.XyzTextButton
 import com.xyzterm.components.compose.m3.XyzTextField
 import com.xyzterm.components.compose.m3.XyzTonalButton
@@ -65,9 +67,10 @@ fun UserBindingsScreen() {
         verticalArrangement = Arrangement.spacedBy(2.dp),
         fab = {
             if (bindings.isNotEmpty()) {
-                Surface(
+                XyzPressableSurface(
                     onClick = { showAddDialog = true },
                     shape = RoundedCornerShape(16.dp),
+                    pressedShape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     shadowElevation = 6.dp,
@@ -168,21 +171,15 @@ fun UserBindingsScreen() {
                         )
                     },
                     endWidget = {
-                        Surface(
+                        XyzIconButton(
+                            icon = XyzIcons.Trash,
+                            contentDescription = stringResource(strings.delete),
                             onClick = { persist(bindings.toMutableList().apply { remove(binding) }) },
-                            modifier = Modifier.size(48.dp),
-                            shape = XyzShapes.Pill,
-                            color = androidx.compose.ui.graphics.Color.Transparent,
+                            size = 48.dp,
+                            iconSize = 22.dp,
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = XyzIcons.Trash,
-                                    contentDescription = stringResource(strings.delete),
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        }
+                        )
                     },
                 )
             }

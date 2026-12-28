@@ -776,7 +776,7 @@ val omColor: ThemeHolder by lazy {
             },
         darkTerminalColors =
             Properties().also {
-                it["background"] = "#000000"
+                it["background"] = "#121110"
                 it["foreground"] = "#E6E1DA"
                 it["cursor"] = "#968F85"
                 it["color0"] = "#1E1E1E"
@@ -805,11 +805,50 @@ val omColor: ThemeHolder by lazy {
     )
 }
 
-/**
- * Amber: a black terminal theme with warm red-amber accents. The palette is a dark one, so it is used for both the
- * light and the dark scheme: the theme reads the same in either mode instead of inventing a light variant.
- */
-private val amberScheme by lazy {
+/** Amber light: warm rose accents on a soft paper background, the counterpart of [amberDarkScheme]. */
+private val amberLightScheme by lazy {
+    lightColorScheme(
+        primary = Color(0xFF8E4A4F),
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFFFDADB),
+        onPrimaryContainer = Color(0xFF3A090F),
+        secondary = Color(0xFF76565A),
+        onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFFFD9DD),
+        onSecondaryContainer = Color(0xFF2C1519),
+        tertiary = Color(0xFF4E5F83),
+        onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFD6E3FF),
+        onTertiaryContainer = Color(0xFF071C3C),
+        error = Color(0xFFBA1A1A),
+        onError = Color(0xFFFFFFFF),
+        errorContainer = Color(0xFFFFDAD6),
+        onErrorContainer = Color(0xFF410002),
+        background = Color(0xFFFFF8F7),
+        onBackground = Color(0xFF211A1A),
+        surface = Color(0xFFFFF8F7),
+        onSurface = Color(0xFF211A1A),
+        surfaceVariant = Color(0xFFF3DDDD),
+        onSurfaceVariant = Color(0xFF524343),
+        outline = Color(0xFF847373),
+        outlineVariant = Color(0xFFD6C2C2),
+        scrim = Color(0xFF000000),
+        inverseSurface = Color(0xFF382E2F),
+        inverseOnSurface = Color(0xFFFFEDEE),
+        inversePrimary = Color(0xFFFFB3B6),
+        surfaceTint = Color(0xFF8E4A4F),
+        surfaceDim = Color(0xFFE7D6D6),
+        surfaceBright = Color(0xFFFFF8F7),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xFFFFF0F0),
+        surfaceContainer = Color(0xFFFCEAEA),
+        surfaceContainerHigh = Color(0xFFF6E4E5),
+        surfaceContainerHighest = Color(0xFFF0DEDF),
+    )
+}
+
+/** Amber dark: a black terminal theme with warm red-amber accents. */
+private val amberDarkScheme by lazy {
     darkColorScheme(
         primary = Color(0xFFFF7A80),
         onPrimary = Color(0xFF2B090D),
@@ -848,7 +887,7 @@ private val amberScheme by lazy {
     )
 }
 
-private fun amberTerminalColors(): Properties =
+private fun amberDarkTerminalColors(): Properties =
     Properties().also {
         it.applyBase16(
             background = "#000000",
@@ -873,6 +912,46 @@ private fun amberTerminalColors(): Properties =
                     "#D8C2C6",
                     "#BFC7E3",
                     "#FFF7F4",
+                    "#E7BD73",
+                    "#A9BEE0",
+                    "#34282D",
+                    "#393239",
+                    "#8D8087",
+                    "#FFF7F4",
+                ),
+        )
+    }
+
+private fun amberLightTerminalColors(): Properties =
+    Properties().also {
+        it.applyBase16(
+            background = "#FFF8F7",
+            foreground = "#211A1A",
+            cursor = "#76565A",
+            colors =
+                listOf(
+                    "#211A1A",
+                    "#BA1A1A",
+                    "#3F6B4B",
+                    "#7A5C1E",
+                    "#3F5D88",
+                    "#7A4E7E",
+                    "#2F6B70",
+                    "#524343",
+                    "#847373",
+                    "#BA1A1A",
+                    "#3F6B4B",
+                    "#7A5C1E",
+                    "#3F5D88",
+                    "#7A4E7E",
+                    "#2F6B70",
+                    "#1B1213",
+                    "#7A5C1E",
+                    "#3F5D88",
+                    "#F3DDDD",
+                    "#D6C2C2",
+                    "#847373",
+                    "#FFF8F7",
                 ),
         )
     }
@@ -882,12 +961,12 @@ val amber: ThemeHolder by lazy {
         id = "amber",
         name = "Amber",
         inheritBase = true,
-        lightScheme = amberScheme,
-        darkScheme = amberScheme,
+        lightScheme = amberLightScheme,
+        darkScheme = amberDarkScheme,
         lightTokenColors = JsonArray(),
         darkTokenColors = JsonArray(),
-        lightTerminalColors = amberTerminalColors(),
-        darkTerminalColors = amberTerminalColors(),
+        lightTerminalColors = amberLightTerminalColors(),
+        darkTerminalColors = amberDarkTerminalColors(),
     )
 }
 

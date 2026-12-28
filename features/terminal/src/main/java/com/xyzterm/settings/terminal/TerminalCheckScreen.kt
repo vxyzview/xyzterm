@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.icons.XyzIcons
@@ -136,7 +137,7 @@ fun TerminalCheckScreen() {
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Surface(
+                        XyzPressableSurface(
                             onClick = {
                                 val report =
                                     checks.joinToString("\n\n") { check ->
@@ -174,7 +175,7 @@ fun TerminalCheckScreen() {
                                 )
                             }
                         }
-                        Surface(
+                        XyzPressableSurface(
                             onClick = { runId++ },
                             shape = XyzShapes.Pill,
                             color = MaterialTheme.colorScheme.primary,

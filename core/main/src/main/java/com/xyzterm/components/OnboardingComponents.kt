@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.xyzterm.components
 
 import android.app.Activity
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 import com.xyzterm.theme.LegacyOutfitFontFamily
@@ -364,7 +368,7 @@ fun OnboardingPrimaryButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.fillMaxWidth().height(height),
-        shape = shape,
+        shapes = ButtonShapes(shape, XyzShapes.Pressed),
         colors =
             ButtonDefaults.buttonColors(
                 containerColor = OnboardingColors.Accent,
@@ -400,7 +404,7 @@ fun OnboardingDeclineButton(
     Button(
         onClick = onClick,
         modifier = modifier.height(56.dp),
-        shape = RoundedCornerShape(28.dp),
+        shapes = ButtonShapes(RoundedCornerShape(28.dp), XyzShapes.Pressed),
         colors =
             ButtonDefaults.buttonColors(
                 containerColor = OnboardingColors.Decline,

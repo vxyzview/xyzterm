@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xyzterm.activities.terminal.Terminal
+import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.XyzSearchField
 import com.xyzterm.components.compose.m3.rowTitle
 import com.xyzterm.components.compose.utils.XyzShapes
@@ -106,12 +109,13 @@ internal fun SessionTabStrip(
             val sessionId = sessions[index]
             val selected = sessionId == current
             val dotColor = if (selected) MaterialTheme.colorScheme.onPrimary else sessionAccent(sessionId)
-            Surface(
+            XyzPressableSurface(
                 onClick = {
                     if (!selected) scope.launch { terminalActivity.changeSession(sessionId) }
                 },
                 modifier = Modifier.height(40.dp),
                 shape = tabShape(index, sessions.size, selected),
+                pressedShape = RoundedCornerShape(12.dp),
                 color =
                     if (selected) {
                         MaterialTheme.colorScheme.primary
@@ -187,7 +191,7 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
     val listActions = if (!searching) actions.drop(3) else filtered
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         Text(
@@ -231,10 +235,11 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
                             else -> RoundedCornerShape(12.dp)
                         }
                     val primary = index == 0
-                    Surface(
+                    XyzPressableSurface(
                         onClick = action.onClick,
                         modifier = Modifier.weight(1f).height(96.dp),
                         shape = shape,
+                        pressedShape = RoundedCornerShape(12.dp),
                         color =
                             if (primary) {
                                 MaterialTheme.colorScheme.primary
@@ -301,10 +306,11 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
         ) {
             listActions.forEachIndexed { index, action ->
                 val shape = XyzShapes.segmentedItem(index, listActions.size)
-                Surface(
+                XyzPressableSurface(
                     onClick = action.onClick,
                     modifier = Modifier.fillMaxWidth(),
                     shape = shape,
+                    pressedShape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     Row(
@@ -471,10 +477,11 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Surface(
+            XyzPressableSurface(
                 onClick = onDismiss,
                 modifier = Modifier.size(44.dp),
                 shape = XyzShapes.Pill,
+                pressedShape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             ) {

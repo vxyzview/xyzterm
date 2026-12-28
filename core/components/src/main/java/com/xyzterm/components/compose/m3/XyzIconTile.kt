@@ -54,12 +54,15 @@ fun XyzIconButton(
     iconSize: Dp = 24.dp,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    shape: Shape = XyzShapes.Pill,
+    pressedShape: Shape = XyzShapes.Pressed,
 ) {
-    androidx.compose.material3.Surface(
+    XyzPressableSurface(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.size(size),
-        shape = XyzShapes.Pill,
+        shape = shape,
+        pressedShape = pressedShape,
         color = containerColor,
         contentColor = contentColor,
     ) {
