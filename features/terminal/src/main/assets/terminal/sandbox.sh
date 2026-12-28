@@ -61,9 +61,8 @@ bind_if_exists() {
 
 bind_if_exists /sdcard
 bind_if_exists /dev
-# Respect sandbox mode: raw /data stays invisible to the guest, matching
-# getDefaultBindings() in sandboxProcess.kt. Failsafe mode keeps the binding.
-[ "$SANDBOX" = "true" ] || bind_if_exists /data
+# Raw /data stays invisible to the guest, matching getDefaultBindings() in
+# sandboxProcess.kt.
 
 bind_if_exists /proc
 [ -d "$EXT_HOME" ] && set -A ARGS -- "${ARGS[@]}" -b "$EXT_HOME:/home"

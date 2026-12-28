@@ -370,7 +370,7 @@
     <string name="appearance_settings_desc">Text size, fonts, cursor, screen</string>
     <string name="input_settings_desc">Extra keys, snippets, clipboard, scrollback</string>
     <string name="user_data_settings_desc">Backups, binds, SSH, packages</string>
-    <string name="advanced_settings_desc">Shell, failsafe, diagnostics</string>
+    <string name="advanced_settings_desc">Shell, feedback, diagnostics</string>
     <string name="shell">Shell</string>
     <string name="feedback">Feedback</string>
     <string name="startup_and_diagnostics">Startup and diagnostics</string>

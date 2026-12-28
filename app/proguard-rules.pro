@@ -118,10 +118,6 @@
 -keep class com.github.anrwatchdog.** { *; }
 -dontwarn com.github.anrwatchdog.**
 
-# AndroidSVG
--keep class com.caverock.androidsvg.** { *; }
--dontwarn com.caverock.androidsvg.**
-
 -dontwarn sun.security.x509.X509Key
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,Metadata
 
@@ -134,4 +130,3 @@
 -keep,allowoptimization interface androidx.compose.ui.graphics.colorspace.DoubleFunction { *; }
 -keep,allowoptimization class androidx.compose.ui.graphics.colorspace.TransferParameters { *; }
 -keep,allowoptimization class androidx.compose.ui.graphics.colorspace.Rgb { *; }
-# (removed: Coil 3 lives in coil3.*, so the old coil.util rule matched nothing)

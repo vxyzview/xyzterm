@@ -359,7 +359,7 @@
     <string name="appearance_settings_desc">文字大小、字体、光标、屏幕</string>
     <string name="input_settings_desc">扩展按键、命令片段、剪贴板、回滚</string>
     <string name="user_data_settings_desc">备份、绑定、SSH、软件包</string>
-    <string name="advanced_settings_desc">Shell、安全模式、诊断</string>
+    <string name="advanced_settings_desc">Shell、反馈、诊断</string>
     <string name="shell">Shell</string>
     <string name="feedback">反馈</string>
     <string name="startup_and_diagnostics">启动与诊断</string>
