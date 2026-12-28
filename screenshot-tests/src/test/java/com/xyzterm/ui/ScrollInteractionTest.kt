@@ -2,9 +2,11 @@ package com.xyzterm.ui
 
 import android.app.Application
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.xyzterm.components.compose.preferences.base.NestedScrollStretch
+import com.xyzterm.components.compose.preferences.base.PreferenceColumn
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.resources.Res
 import com.xyzterm.settings.DEFAULT_TERMINAL_EXTRA_KEYS
@@ -120,10 +123,35 @@ class ScrollInteractionTest {
     }
 
     @Test
-    fun plainPreferenceLayoutScrollsByTouch() {
+    fun preferenceColumnScrollsByTouch() {
+        lateinit var state: ScrollState
         composeRule.setContent {
             XyzTheme(darkTheme = true, dynamicColor = false) {
-                PreferenceLayout(label = "Scroll test") {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    state = rememberScrollState()
+                    PreferenceColumn(contentPadding = PaddingValues(), scrollState = state) {
+                        repeat(10) { index ->
+                            Text(text = "Row $index", modifier = Modifier.fillMaxWidth().height(64.dp))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 500)
+        }
+        composeRule.waitForIdle()
+        assertTrue("preference column value=${state.value} max=${state.maxValue}", state.value > 0)
+    }
+
+    @Test
+    fun plainPreferenceLayoutScrollsByTouch() {
+        lateinit var state: ScrollState
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                state = rememberScrollState()
+                PreferenceLayout(label = "Scroll test", scrollState = state) {
                     repeat(10) { index ->
                         Text(text = "Row $index", modifier = Modifier.fillMaxWidth().height(64.dp))
                     }
@@ -137,6 +165,7 @@ class ScrollInteractionTest {
             swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 500)
         }
         composeRule.waitForIdle()
+        assertTrue("preference layout value=${state.value} max=${state.maxValue}", state.value > 0)
         composeRule.onNodeWithText("Row 9").assertIsDisplayed()
     }
 
