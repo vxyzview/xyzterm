@@ -7,6 +7,7 @@ import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.file.sandboxHomeDir
+import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.RootfsInstaller
 import com.xyzterm.utils.application
 import java.io.File
