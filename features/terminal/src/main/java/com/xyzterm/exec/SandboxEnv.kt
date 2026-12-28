@@ -26,15 +26,10 @@ object SandboxEnv {
                 "LANG" to "C.UTF-8",
                 "DEBUG" to FeatureRegistry.isEnabled("debug_mode").toString(),
                 "PUBLIC_HOME" to context.getExternalFilesDir(null)?.absolutePath.orEmpty(),
-                "HOME" to
-                    if (Settings.sandbox) {
-                        "/home"
-                    } else {
-                        sandboxHomeDir(context).absolutePath
-                    },
+                "HOME" to "/home",
                 "PROMPT_DIRTRIM" to "2",
                 "DEFAULT_SHELL" to Settings.default_shell,
-                "SANDBOX" to Settings.sandbox.toString(),
+                "SANDBOX" to "true",
                 "LOCAL" to localDir(context).absolutePath,
                 // Narrowed to the guest-visible local tree: the parent of filesDir
                 // also holds shared_prefs and other app-private data.

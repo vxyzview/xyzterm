@@ -7,7 +7,6 @@ import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.file.sandboxHomeDir
-import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.RootfsInstaller
 import com.xyzterm.utils.application
 import java.io.File
@@ -35,29 +34,10 @@ fun List<Binding>.attachTo(list: MutableList<String>, excludeMounts: List<String
 }
 
 /**
- * System binds are rebuilt only when the sandbox-mode setting flips: the paths are fixed at boot, and attachTo()
- * re-checks existence at spawn time anyway, so a path unmounted mid-process is still skipped correctly.
+ * System binds are fixed at boot; attachTo() re-checks existence at spawn time, so a path unmounted mid-process is
+ * still skipped correctly.
  */
-@Volatile private var cachedSandboxFlag: Boolean? = null
-
-@Volatile private var cachedSystemBindings: List<Binding> = emptyList()
-
-private fun systemBindings(): List<Binding> {
-    val flag = Settings.sandbox
-    if (cachedSandboxFlag == flag) return cachedSystemBindings
-    val built = buildSystemBindings()
-    synchronized(sandboxProcessLock) {
-        if (cachedSandboxFlag != flag) {
-            // Bindings first, then the flag: a reader that sees the new flag is guaranteed to
-            // see the matching bindings (two independent volatile writes have no such order).
-            cachedSystemBindings = built
-            cachedSandboxFlag = flag
-        }
-    }
-    return cachedSystemBindings
-}
-
-private val sandboxProcessLock = Any()
+private val cachedSystemBindings: List<Binding> by lazy { buildSystemBindings() }
 
 @SuppressLint("SdCardPath")
 private fun buildSystemBindings(): List<Binding> {
@@ -74,13 +54,8 @@ private fun buildSystemBindings(): List<Binding> {
         // One storage entry in the guest: /sdcard. /storage
         // exposed every volume and a second route to the same files.
         bind("/sdcard")
-        // Sandbox mode deliberately does not expose raw /data: the guest reaches
-        // only its own local tree (rootfs, home, scripts, store), while app
-        // settings, backups and other apps' private dirs stay invisible.
-        // Failsafe (non-sandbox) mode keeps the legacy full-/data binding.
-        if (!Settings.sandbox) {
-            bind("/data")
-        }
+        // The guest reaches only its own local tree (rootfs, home, scripts, store);
+        // app settings, backups and other apps' private dirs stay invisible.
         bind(localDir().absolutePath)
         bind("/dev")
         bind("/proc")
@@ -121,7 +96,7 @@ internal fun guestDirectoryMounts(): List<String> =
     )
 
 fun getDefaultBindings(): List<Binding> {
-    val list = systemBindings().toMutableList()
+    val list = cachedSystemBindings.toMutableList()
 
     // User-defined binds come last: built-in mounts keep priority, and any entry
     // shadowing an existing guest target (or duplicating another user entry) is

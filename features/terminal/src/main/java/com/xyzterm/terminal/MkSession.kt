@@ -12,7 +12,6 @@ import com.xyzterm.file.child
 import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxDir
-import com.xyzterm.file.sandboxHomeDir
 import com.xyzterm.settings.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,13 +33,9 @@ object MkSession {
     /** The executable and argv used to start a session: interactive, direct, or sandboxed. */
     internal data class ShellLaunch(val shell: String, val args: Array<String>)
 
-    internal fun shellLaunchFor(command: TerminalCommand?, sandboxSH: String, sandbox: Boolean): ShellLaunch =
+    internal fun shellLaunchFor(command: TerminalCommand?, sandboxSH: String): ShellLaunch =
         when {
-            command == null -> {
-                // An empty argument list means an interactive shell (failsafe mode): "sh -c"
-                // without a command string exits immediately.
-                ShellLaunch("/system/bin/sh", if (sandbox) arrayOf("-c", sandboxSH) else arrayOf())
-            }
+            command == null -> ShellLaunch("/system/bin/sh", arrayOf("-c", sandboxSH))
             // A direct command is an executable, not a shell: pass its arguments unchanged.
             !command.sandbox -> ShellLaunch(command.exe, command.args)
             else ->
@@ -113,7 +108,7 @@ object MkSession {
         setupTerminalFiles()
 
         val sandboxSH = localBinDir(context).child("sandbox")
-        val launch = shellLaunchFor(command, sandboxSH.absolutePath, Settings.sandbox)
+        val launch = shellLaunchFor(command, sandboxSH.absolutePath)
 
         if (consumePendingCommand && pendingCommand === command) pendingCommand = null
 
@@ -142,9 +137,5 @@ fun getPwd(
         return intentCwd
     }
 
-    return if (Settings.sandbox) {
-        "/home"
-    } else {
-        sandboxHomeDir(context).absolutePath
-    }
+    return "/home"
 }

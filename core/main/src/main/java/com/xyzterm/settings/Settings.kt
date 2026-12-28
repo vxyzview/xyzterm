@@ -60,7 +60,6 @@ object Settings {
     // Survives an LMK kill even if it happens milliseconds after the tap.
     var wake_lock_active by CachedPreference("wake_lock_active", false, commitImmediately = true)
     var donated by CachedPreference("donated", false)
-    var sandbox by CachedPreference("sandbox", true)
     var ssh_profiles by CachedPreference("ssh_profiles", "[]")
     var bell_vibration by CachedPreference("bell_vibration", true)
     var custom_bindings by CachedPreference("custom_bindings", "[]")

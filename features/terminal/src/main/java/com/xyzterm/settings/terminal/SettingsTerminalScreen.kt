@@ -170,13 +170,6 @@ fun TerminalAdvancedSettings(navController: NavController) {
                 )
             }
 
-            SettingsItem(
-                label = stringResource(strings.failsafe_mode),
-                description = stringResource(strings.failsafe_mode_desc),
-                default = !Settings.sandbox,
-                icon = XyzIcons.Shield,
-                sideEffect = { Settings.sandbox = !it },
-            )
         }
 
         PreferenceGroup(heading = stringResource(strings.feedback)) {

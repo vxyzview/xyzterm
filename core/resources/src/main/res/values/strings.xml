@@ -164,8 +164,6 @@
     <string name="developer_name">vxyzview</string>
 <string name="build_info">Build info</string>
     <string name="community">Community</string>
-    <string name="failsafe_mode">Failsafe mode</string>
-    <string name="failsafe_mode_desc">Start terminal in maintenance mode</string>
 <string name="docs">Documentation</string>
     <string name="github_stars">GitHub stars</string>
     <string name="api_error">API Error</string>

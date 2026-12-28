@@ -76,6 +76,9 @@ shell on Android with no root, no unlock and no telemetry.
   longer consumes vertical drags or lets rows scroll underneath it.
 - The session drawer footer stays pinned to the bottom, and Close saved
   sessions / Delete session are shown only when they apply.
+- Interactive terminal sessions always run inside the tawcroot Debian sandbox.
+  Removed the persistent Failsafe mode that could silently switch new sessions
+  to the Android host shell (`/data/data/.../local`) without Debian or apt.
 - Quick Settings tile text and cold-start session attachment work from the
   tile.
 - Snackbar no longer replays old messages on a new host, keeps its text during

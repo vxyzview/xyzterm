@@ -3,7 +3,6 @@ package com.xyzterm.terminal
 import com.xyzterm.exec.TerminalCommand
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MkSessionCommandLineTest {
@@ -37,7 +36,6 @@ class MkSessionCommandLineTest {
             MkSession.shellLaunchFor(
                 TerminalCommand(exe = "echo", args = arrayOf("hello world"), id = "x"),
                 "/bin/sandbox",
-                sandbox = true,
             )
         assertEquals("/system/bin/sh", launch.shell)
         assertArrayEquals(
@@ -52,20 +50,15 @@ class MkSessionCommandLineTest {
             MkSession.shellLaunchFor(
                 TerminalCommand(sandbox = false, exe = "ssh", args = arrayOf("user@host"), id = "ssh"),
                 "/bin/sandbox",
-                sandbox = true,
             )
         assertEquals("ssh", launch.shell)
         assertArrayEquals(arrayOf("user@host"), launch.args)
     }
 
     @Test
-    fun `interactive sessions use the sandbox only when enabled`() {
-        val sandboxed = MkSession.shellLaunchFor(null, "/bin/sandbox", sandbox = true)
+    fun `interactive sessions always use the sandbox`() {
+        val sandboxed = MkSession.shellLaunchFor(null, "/bin/sandbox")
         assertEquals("/system/bin/sh", sandboxed.shell)
         assertArrayEquals(arrayOf("-c", "/bin/sandbox"), sandboxed.args)
-
-        val failsafe = MkSession.shellLaunchFor(null, "/bin/sandbox", sandbox = false)
-        assertEquals("/system/bin/sh", failsafe.shell)
-        assertTrue(failsafe.args.isEmpty())
     }
 }

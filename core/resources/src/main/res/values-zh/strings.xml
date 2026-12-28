@@ -94,8 +94,6 @@
     <string name="developer_name">vxyzview</string>
 <string name="build_info">构建信息</string>
     <string name="community">社区</string>
-    <string name="failsafe_mode">安全模式</string>
-    <string name="failsafe_mode_desc">以维护模式启动终端</string>
 <string name="docs">文档</string>
     <string name="github_stars">GitHub 星数</string>
     <string name="api_error">API 错误</string>
