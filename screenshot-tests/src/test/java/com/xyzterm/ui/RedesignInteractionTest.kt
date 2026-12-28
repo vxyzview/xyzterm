@@ -2,7 +2,12 @@ package com.xyzterm.ui
 
 import android.app.Application
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzIconButton
 import com.xyzterm.components.compose.m3.XyzPressableSurface
+import com.xyzterm.components.compose.m3.XyzSearchField
 import com.xyzterm.components.compose.m3.XyzTonalButton
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.Res
@@ -118,6 +124,30 @@ class RedesignInteractionTest {
         composeRule.onNodeWithText("Surface").performClick()
         composeRule.onNodeWithContentDescription("Icon").performClick()
         composeRule.runOnIdle { assertEquals(4, clicks) }
+    }
+
+    @Test
+    fun searchFieldPullsBackInputRejectedByParent() {
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                var query by remember { mutableStateOf("") }
+                XyzSearchField(
+                    value = query,
+                    onValueChange = { query = it.filter(Char::isLetterOrDigit) },
+                    placeholder = "Search",
+                )
+            }
+        }
+
+        composeRule.onAllNodes(hasSetTextAction())[0].performTextInput("abc-123")
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule
+                .onAllNodes(hasSetTextAction())
+                .fetchSemanticsNodes()
+                .single()
+                .config[SemanticsProperties.EditableText]
+                .text == "abc123"
+        }
     }
 
     @Test

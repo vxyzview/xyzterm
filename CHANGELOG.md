@@ -69,6 +69,10 @@ shell on Android with no root, no unlock and no telemetry.
   brand-header and add-action components.
 - Replaced the deprecated ktfmt Gradle plugin with in-repo `JavaExec` tasks
   using the same ktfmt formatter.
+- SessionService caches the parsed saved-session map by its raw preference value,
+  avoiding repeated JSON parsing when reading session cwd/restore state.
+- Added unit coverage for canonical sandbox/home/local cwd mapping and Compose
+  coverage for parent-rejected text input.
 
 ### Fixed
 
@@ -112,7 +116,7 @@ shell on Android with no root, no unlock and no telemetry.
 
 - Android lint: no issues in the app, core and terminal modules.
 - JVM unit tests: all passing.
-- Compose screenshot/UI tests: 55 tests, 0 failures.
+- Compose screenshot/UI tests: 56 tests, 0 failures.
 - Release APK build through GitHub Actions.
 - Baseline Profile generation on an emulator.
 - Reproducible build verification and tawcroot host/Android builds.

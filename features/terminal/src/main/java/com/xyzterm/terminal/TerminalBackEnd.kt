@@ -80,22 +80,32 @@ object TerminalLiveState {
     val cwds = mutableStateMapOf<TerminalSession, String>()
 }
 
-/**
- * A full scrollback easily exceeds the ~1 MB binder transaction limit, so copy and share hand around a FileProvider URI
- * backed by one cache file instead of a String.
- */
 /** /proc reports the host path; translate tawcroot bind paths back into guest paths. */
-private fun guestCwd(hostPath: String): String {
+private fun guestCwd(hostPath: String): String =
+    guestCwdPath(
+        hostPath = hostPath,
+        sandboxRootPath = localDir().child("sandbox").path,
+        homePath = sandboxHomeDir().path,
+        localPath = localDir().path,
+    )
+
+/** Pure path mapping shared with tests; all four paths may be symlink aliases of each other. */
+internal fun guestCwdPath(
+    hostPath: String,
+    sandboxRootPath: String,
+    homePath: String,
+    localPath: String,
+): String {
     val canonicalHost = canonicalPath(hostPath)
-    val sandboxRoot = canonicalPath(localDir().child("sandbox").path)
+    val sandboxRoot = canonicalPath(sandboxRootPath)
     if (canonicalHost == sandboxRoot || canonicalHost.startsWith("$sandboxRoot/")) {
         return canonicalHost.removePrefix(sandboxRoot).ifEmpty { "/" }
     }
-    val home = canonicalPath(sandboxHomeDir().path)
+    val home = canonicalPath(homePath)
     if (canonicalHost == home || canonicalHost.startsWith("$home/")) {
         return "/home" + canonicalHost.removePrefix(home)
     }
-    val local = canonicalPath(localDir().path)
+    val local = canonicalPath(localPath)
     if (canonicalHost == local || canonicalHost.startsWith("$local/")) {
         return canonicalHost.removePrefix(local).ifEmpty { "/" }
     }
@@ -182,6 +192,10 @@ internal fun pasteFromClipboard(emulator: TerminalEmulator, context: Context) {
     }
 }
 
+/**
+ * A full scrollback easily exceeds the ~1 MB binder transaction limit, so copy and share hand around a FileProvider URI
+ * backed by one cache file instead of a String.
+ */
 internal suspend fun terminalTextUri(
     context: Context,
     text: String,

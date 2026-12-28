@@ -61,6 +61,9 @@ class SessionService : Service() {
     private val sessionWorkDirs = ConcurrentHashMap<SessionId, SessionPwd>()
     // Saved shells that are listed but not spawned until the user selects them.
     private val dormantSessions = ConcurrentHashMap<SessionId, SessionPwd>()
+    // Parsed saved-session map, invalidated whenever its raw preference changes.
+    private var savedSessionsCacheRaw: String? = null
+    private var savedSessionsCache: Map<SessionId, SessionPwd> = emptyMap()
     // UI-observable transient states: a shell being spawned and the last spawn error.
     private val sessionTracker = SessionStateTracker()
     // Serializes the check-then-create window so two deep links cannot spawn one id twice.
@@ -703,43 +706,51 @@ class SessionService : Service() {
             get() = instanceRef.get()
     }
 
+    @Synchronized
     fun clearSavedSessions() {
         Preference.removeKey(SAVED_SESSIONS_KEY)
         Preference.removeKey(ACTIVE_SESSION_KEY)
+        savedSessionsCacheRaw = null
+        savedSessionsCache = emptyMap()
         dormantSessions.clear()
         sessionTracker.clearTransient()
     }
 
+    @Synchronized
     private fun saveSession(id: SessionId, pwd: SessionPwd) {
-        val existing = runCatching {
-            JSONObject(Preference.getString(SAVED_SESSIONS_KEY, "{}"))
-        }
-            .getOrElse { JSONObject() }
+        writeSavedSessions(savedSessions() + (id to pwd))
+    }
+
+    private fun writeSavedSessions(sessions: Map<SessionId, SessionPwd>) {
         val map = JSONObject()
-        existing.keys().forEach { key ->
-            if (existing.opt(key) is String) {
-                map.put(key, existing.optString(key))
-            }
-        }
-        map.put(id, pwd)
-        Preference.setString(SAVED_SESSIONS_KEY, map.toString())
+        sessions.forEach { (id, pwd) -> map.put(id, pwd) }
+        val raw = map.toString()
+        Preference.setString(SAVED_SESSIONS_KEY, raw)
+        savedSessionsCacheRaw = raw
+        savedSessionsCache = sessions.toMap()
     }
 
+    @Synchronized
     private fun removeSession(id: SessionId) {
-        val obj = runCatching { JSONObject(Preference.getString(SAVED_SESSIONS_KEY, "{}")) }.getOrElse { JSONObject() }
-        obj.remove(id)
-        Preference.setString(SAVED_SESSIONS_KEY, obj.toString())
+        val current = savedSessions()
+        if (id in current) writeSavedSessions(current - id)
     }
 
+    @Synchronized
     private fun savedSessions(): Map<SessionId, SessionPwd> {
-        val obj = runCatching { JSONObject(Preference.getString(SAVED_SESSIONS_KEY, "{}")) }.getOrElse { JSONObject() }
-        return buildMap {
+        val raw = Preference.getString(SAVED_SESSIONS_KEY, "{}")
+        if (raw == savedSessionsCacheRaw) return savedSessionsCache
+        val obj = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        val parsed = buildMap {
             obj.keys().forEach { key ->
                 if (obj.opt(key) is String) {
                     put(key, obj.optString(key))
                 }
             }
         }
+        savedSessionsCacheRaw = raw
+        savedSessionsCache = parsed
+        return parsed
     }
 }
 

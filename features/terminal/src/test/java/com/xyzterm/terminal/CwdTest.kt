@@ -1,5 +1,7 @@
 package com.xyzterm.terminal
 
+import java.nio.file.Files
+import java.nio.file.Path
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -48,5 +50,69 @@ class CwdTest {
             "/loop",
             cwd(start = 1, children = mapOf(1 to listOf(2), 2 to listOf(1)), cwds = mapOf(1 to "/loop", 2 to "/loop")),
         )
+    }
+
+    @Test
+    fun `guest paths map through sandbox home and local roots`() {
+        withTempLayout { alias, sandbox, home, local ->
+            assertEquals(
+                "/usr/bin",
+                guestCwdPath(
+                    hostPath = alias.resolve("sandbox/usr/bin").toString(),
+                    sandboxRootPath = sandbox.toString(),
+                    homePath = home.toString(),
+                    localPath = local.toString(),
+                ),
+            )
+            assertEquals(
+                "/home/projects",
+                guestCwdPath(
+                    hostPath = alias.resolve("home/projects").toString(),
+                    sandboxRootPath = sandbox.toString(),
+                    homePath = home.toString(),
+                    localPath = local.toString(),
+                ),
+            )
+            assertEquals(
+                "/",
+                guestCwdPath(
+                    hostPath = alias.toString(),
+                    sandboxRootPath = sandbox.toString(),
+                    homePath = home.toString(),
+                    localPath = local.toString(),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `unmapped host paths are returned unchanged`() {
+        withTempLayout { _, sandbox, home, local ->
+            assertEquals(
+                "/data/data/com.example/not-a-bind",
+                guestCwdPath(
+                    hostPath = "/data/data/com.example/not-a-bind",
+                    sandboxRootPath = sandbox.toString(),
+                    homePath = home.toString(),
+                    localPath = local.toString(),
+                ),
+            )
+        }
+    }
+
+    private fun withTempLayout(block: (alias: Path, sandbox: Path, home: Path, local: Path) -> Unit) {
+        val root = Files.createTempDirectory("xyzterm-cwd")
+        try {
+            val local = root.resolve("local")
+            val sandbox = local.resolve("sandbox")
+            val home = local.resolve("home")
+            Files.createDirectories(sandbox.resolve("usr/bin"))
+            Files.createDirectories(home.resolve("projects"))
+            val alias = root.resolve("alias")
+            Files.createSymbolicLink(alias, local)
+            block(alias, sandbox, home, local)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
     }
 }
