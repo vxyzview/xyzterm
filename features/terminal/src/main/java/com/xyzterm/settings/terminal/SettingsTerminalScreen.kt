@@ -169,7 +169,6 @@ fun TerminalAdvancedSettings(navController: NavController) {
                     label = { it },
                 )
             }
-
         }
 
         PreferenceGroup(heading = stringResource(strings.feedback)) {
