@@ -86,20 +86,24 @@ object TerminalLiveState {
  */
 /** /proc reports the host path; translate tawcroot bind paths back into guest paths. */
 private fun guestCwd(hostPath: String): String {
-    val sandboxRoot = localDir().child("sandbox").absolutePath.trimEnd('/')
-    if (hostPath == sandboxRoot || hostPath.startsWith("$sandboxRoot/")) {
-        return hostPath.removePrefix(sandboxRoot).ifEmpty { "/" }
+    val canonicalHost = canonicalPath(hostPath)
+    val sandboxRoot = canonicalPath(localDir().child("sandbox").path)
+    if (canonicalHost == sandboxRoot || canonicalHost.startsWith("$sandboxRoot/")) {
+        return canonicalHost.removePrefix(sandboxRoot).ifEmpty { "/" }
     }
-    val home = sandboxHomeDir().absolutePath.trimEnd('/')
-    if (hostPath == home || hostPath.startsWith("$home/")) {
-        return "/home" + hostPath.removePrefix(home)
+    val home = canonicalPath(sandboxHomeDir().path)
+    if (canonicalHost == home || canonicalHost.startsWith("$home/")) {
+        return "/home" + canonicalHost.removePrefix(home)
     }
-    val local = localDir().absolutePath.trimEnd('/')
-    if (hostPath == local || hostPath.startsWith("$local/")) {
-        return hostPath.removePrefix(local).ifEmpty { "/" }
+    val local = canonicalPath(localDir().path)
+    if (canonicalHost == local || canonicalHost.startsWith("$local/")) {
+        return canonicalHost.removePrefix(local).ifEmpty { "/" }
     }
     return hostPath
 }
+
+private fun canonicalPath(path: String): String =
+    runCatching { File(path).canonicalPath }.getOrDefault(path).trimEnd('/')
 
 /**
  * The guest's working directory, given the pid of the process the terminal spawned (the tawcroot engine, which becomes

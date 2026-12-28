@@ -81,6 +81,10 @@ shell on Android with no root, no unlock and no telemetry.
   to the Android host shell (`/data/data/.../local`) without Debian or apt.
 - Terminal prompt now reads `xyz@term` instead of `xyz@localhost` (including the
   Appearance and Snippets previews).
+- Session cwd titles now resolve canonical `/data/data` / `/data/user/0` paths
+  before mapping host bind paths back into guest paths.
+- State-based text fields now pull back to the parent value when the parent
+  rejects or normalizes input instead of desyncing.
 - Quick Settings tile text and cold-start session attachment work from the
   tile.
 - Snackbar no longer replays old messages on a new host, keeps its text during
