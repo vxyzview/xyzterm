@@ -220,7 +220,7 @@ class RedesignSmokeTest {
         capture("log_screen_smoke") {
             LogScreen(
                 logText =
-                    "[REPORT] App version: 1.1.3\n[REPORT] Version code: 5\n\n" +
+                    "[REPORT] App version: 1.0.0\n[REPORT] Version code: 2\n\n" +
                         "[INFO] main #1 started\n[WARN] main #2 needs attention\n" +
                         "[ERROR] Auto backup failed: Not enough free space\n[DEBUG] extra key row ready",
                 issueTitle = "App Logs Report",

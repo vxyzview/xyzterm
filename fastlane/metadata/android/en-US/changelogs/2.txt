@@ -2,6 +2,6 @@ xyzterm 1.0.0
 
 - Real Debian Linux on Android with tawcroot: no root, no unlock, no telemetry
 - arm64-v8a only, Android 10+
-- Material 3 Expressive UI with M3Y OmColor, symmetric shapes, justified text and RTL support
+- Material 3 Expressive UI with M3Y OmColor, light/dark/AMOLED themes and dynamic color
+- Working settings scrolling, Quick Settings tile, session drawer and saved-session cleanup
 - Lazy session restore, command palette/keybindings, full backup flow and terminal health diagnostics
-- Measured Baseline Profile, pinned Debian snapshot and zero-warning lint/screenshot CI
