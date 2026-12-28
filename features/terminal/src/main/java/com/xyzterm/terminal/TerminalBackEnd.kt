@@ -102,8 +102,11 @@ private fun guestCwd(hostPath: String): String {
     return hostPath
 }
 
-private fun canonicalPath(path: String): String =
-    runCatching { File(path).canonicalPath }.getOrDefault(path).trimEnd('/')
+private fun canonicalPath(path: String): String = runCatching {
+    File(path).canonicalPath
+}
+    .getOrDefault(path)
+    .trimEnd('/')
 
 /**
  * The guest's working directory, given the pid of the process the terminal spawned (the tawcroot engine, which becomes
