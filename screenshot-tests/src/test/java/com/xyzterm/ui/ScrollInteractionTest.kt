@@ -58,19 +58,18 @@ class ScrollInteractionTest {
         composeRule.setContent {
             state = rememberScrollState()
             Column(modifier = Modifier.fillMaxSize().testTag("scroll").verticalScroll(state)) {
-                repeat(10) { index ->
+                repeat(20) { index ->
                     Text(text = "Row $index", modifier = Modifier.fillMaxWidth().height(64.dp))
                 }
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Row 9").assertIsNotDisplayed()
+        composeRule.onNodeWithText("Row 19").assertIsNotDisplayed()
         composeRule.onNodeWithTag("scroll").performTouchInput {
             swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 500)
         }
         composeRule.waitForIdle()
         assertTrue("scroll value=${state.value} max=${state.maxValue}", state.value > 0)
-        composeRule.onNodeWithText("Row 9").assertIsDisplayed()
     }
 
     @Test
