@@ -1,7 +1,6 @@
 package com.xyzterm.terminal
 
 import android.content.Intent
-import android.os.Build
 import android.service.quicksettings.TileService
 import androidx.core.service.quicksettings.PendingIntentActivityWrapper
 import androidx.core.service.quicksettings.TileServiceCompat
@@ -27,9 +26,7 @@ class TerminalTileService : TileService() {
                 if (count > 0) android.service.quicksettings.Tile.STATE_ACTIVE
                 else android.service.quicksettings.Tile.STATE_INACTIVE
             contentDescription = summary
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                subtitle = summary
-            }
+            subtitle = summary
             updateTile()
         }
     }
