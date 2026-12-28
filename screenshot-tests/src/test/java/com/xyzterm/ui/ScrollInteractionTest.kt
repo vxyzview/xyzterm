@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.xyzterm.components.compose.preferences.base.NestedScrollStretch
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.resources.Res
 import com.xyzterm.settings.DEFAULT_TERMINAL_EXTRA_KEYS
@@ -70,6 +71,52 @@ class ScrollInteractionTest {
         }
         composeRule.waitForIdle()
         assertTrue("scroll value=${state.value} max=${state.maxValue}", state.value > 0)
+    }
+
+    @Test
+    fun plainColumnWithThemeScrollsByTouch() {
+        lateinit var state: ScrollState
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                state = rememberScrollState()
+                Column(modifier = Modifier.fillMaxSize().testTag("themed-scroll").verticalScroll(state)) {
+                    repeat(20) { index ->
+                        Text(text = "Row $index", modifier = Modifier.fillMaxWidth().height(64.dp))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Row 19").assertIsNotDisplayed()
+        composeRule.onNodeWithTag("themed-scroll").performTouchInput {
+            swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 500)
+        }
+        composeRule.waitForIdle()
+        assertTrue("themed scroll value=${state.value} max=${state.maxValue}", state.value > 0)
+    }
+
+    @Test
+    fun columnWithNestedScrollStretchScrollsByTouch() {
+        lateinit var state: ScrollState
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                NestedScrollStretch {
+                    state = rememberScrollState()
+                    Column(modifier = Modifier.fillMaxSize().testTag("stretch-scroll").verticalScroll(state)) {
+                        repeat(20) { index ->
+                            Text(text = "Row $index", modifier = Modifier.fillMaxWidth().height(64.dp))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Row 19").assertIsNotDisplayed()
+        composeRule.onNodeWithTag("stretch-scroll").performTouchInput {
+            swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 500)
+        }
+        composeRule.waitForIdle()
+        assertTrue("stretch scroll value=${state.value} max=${state.maxValue}", state.value > 0)
     }
 
     @Test
