@@ -1,8 +1,12 @@
 package com.xyzterm.ui
 
 import android.app.Application
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
@@ -44,6 +48,45 @@ class ScrollInteractionTest {
         Settings.terminal_extra_keys = DEFAULT_TERMINAL_EXTRA_KEYS
     }
 
+    private fun swipeContentUp() {
+        composeRule.onRoot().performTouchInput {
+            swipeUp(startY = height * 0.9f, endY = height * 0.1f, durationMillis = 500)
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun plainColumnWithoutThemeScrollsByTouch() {
+        composeRule.setContent {
+            Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                repeat(10) { index ->
+                    Text(text = "Row $index", modifier = Modifier.fillMaxWidth().height(64.dp))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Row 9").assertIsNotDisplayed()
+        swipeContentUp()
+        composeRule.onNodeWithText("Row 9").assertIsDisplayed()
+    }
+
+    @Test
+    fun plainColumnWithThemeScrollsByTouch() {
+        composeRule.setContent {
+            XyzTheme(darkTheme = true, dynamicColor = false) {
+                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    repeat(10) { index ->
+                        Text(text = "Row $index", modifier = Modifier.fillMaxWidth().height(64.dp))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Row 9").assertIsNotDisplayed()
+        swipeContentUp()
+        composeRule.onNodeWithText("Row 9").assertIsDisplayed()
+    }
+
     @Test
     fun plainPreferenceLayoutScrollsByTouch() {
         composeRule.setContent {
@@ -58,14 +101,12 @@ class ScrollInteractionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Row 0").assertIsDisplayed()
         composeRule.onNodeWithText("Row 9").assertIsNotDisplayed()
-        composeRule.onRoot().performTouchInput {
-            swipeUp(startY = height * 0.75f, endY = height * 0.25f, durationMillis = 500)
-        }
-        composeRule.waitForIdle()
+        swipeContentUp()
         composeRule.onNodeWithText("Row 9").assertIsDisplayed()
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h400dp-xxhdpi")
     fun settingsScreenScrollsByTouch() {
         composeRule.setContent {
             XyzTheme(darkTheme = true, dynamicColor = false) {
@@ -74,10 +115,7 @@ class ScrollInteractionTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Support").assertIsNotDisplayed()
-        composeRule.onRoot().performTouchInput {
-            swipeUp(startY = height * 0.75f, endY = height * 0.25f, durationMillis = 500)
-        }
-        composeRule.waitForIdle()
+        swipeContentUp()
         composeRule.onNodeWithText("Support").assertIsDisplayed()
     }
 }
