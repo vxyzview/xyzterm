@@ -371,6 +371,10 @@ private fun newSession(
 ) {
     val binder = terminalActivity.sessionBinder?.get() ?: return
     if (terminalView.get() == null) return
+    if (binder.getService().sessionList.size >= SessionService.MAX_SESSIONS) {
+        toast(strings.session_limit_reached)
+        return
+    }
     scope.launch {
         try {
             val info = binder.createNumberedSession(TerminalBackEnd(), terminalActivity)

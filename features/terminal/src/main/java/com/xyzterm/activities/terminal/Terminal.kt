@@ -269,6 +269,13 @@ class Terminal : AppCompatActivity() {
         isForeground = true
     }
 
+    override fun onDestroy() {
+        if (instance === this) {
+            instance = null
+        }
+        super.onDestroy()
+    }
+
     fun handleIntent(intent: Intent) {
         this.intent = intent
 

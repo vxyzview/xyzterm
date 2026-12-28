@@ -85,6 +85,8 @@ shell on Android with no root, no unlock and no telemetry.
   before mapping host bind paths back into guest paths.
 - State-based text fields now pull back to the parent value when the parent
   rejects or normalizes input instead of desyncing.
+- The new-session UI action enforces the 32-session limit, and Terminal clears
+  its static activity reference in onDestroy.
 - FileProvider now exposes only the update APK directory and terminal text share
   cache instead of all app files, cache and external storage.
 - Quick Settings tile text and cold-start session attachment work from the
