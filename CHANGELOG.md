@@ -80,6 +80,9 @@ shell on Android with no root, no unlock and no telemetry.
   tile.
 - Snackbar no longer replays old messages on a new host, keeps its text during
   the exit animation, and does not render twice behind dialogs.
+- Dialogs opened through the dialog host no longer paint an opaque rectangular
+  background inside the transparent dialog window; only the rounded dialog card
+  is shown.
 - Text fields use the app font for non-monospace input; switches no longer
   share their interaction source with their row; sliders hit the real track
   and expose an accessibility progress action; preference rows no longer add
@@ -96,7 +99,7 @@ shell on Android with no root, no unlock and no telemetry.
 
 - Android lint: no issues in the app, core and terminal modules.
 - JVM unit tests: all passing.
-- Compose screenshot/UI tests: 54 tests, 0 failures.
+- Compose screenshot/UI tests: 55 tests, 0 failures.
 - Release APK build through GitHub Actions.
 - Baseline Profile generation on an emulator.
 - Reproducible build verification and tawcroot host/Android builds.

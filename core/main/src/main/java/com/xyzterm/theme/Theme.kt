@@ -55,6 +55,7 @@ fun XyzTheme(
     highContrastDarkTheme: Boolean = Settings.amoled,
     dynamicColor: Boolean = Settings.theme == DYNAMIC_THEME_ID,
     snackbarHost: Boolean = true,
+    background: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -129,13 +130,17 @@ fun XyzTheme(
             shapes = shapes,
         ) {
             CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyLarge) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Box {
-                        content()
-                        if (snackbarHost) {
-                            XyzSnackbarHost(modifier = Modifier.align(Alignment.BottomCenter))
+                if (background) {
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        Box {
+                            content()
+                            if (snackbarHost) {
+                                XyzSnackbarHost(modifier = Modifier.align(Alignment.BottomCenter))
+                            }
                         }
                     }
+                } else {
+                    content()
                 }
             }
         }

@@ -124,7 +124,9 @@ private fun HostEntry(request: DialogRequest) {
                 dismissOnClickOutside = request.cancelable,
             ),
     ) {
-        XyzTheme(snackbarHost = false) { request.content() }
+        // The dialog window is transparent and the dialog card draws its own
+        // rounded Surface; do not put an opaque rectangular background behind it.
+        XyzTheme(snackbarHost = false, background = false) { request.content() }
     }
 }
 

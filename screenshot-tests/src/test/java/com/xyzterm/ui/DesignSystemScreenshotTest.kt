@@ -2,9 +2,13 @@ package com.xyzterm.ui
 
 import android.app.Application
 import android.view.ContextThemeWrapper
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -12,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
@@ -31,6 +36,9 @@ import com.xyzterm.commands.global.SettingsCommand
 import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.components.BrandHeader
 import com.xyzterm.components.SingleInputDialog
+import com.xyzterm.components.compose.m3.XyzButton
+import com.xyzterm.components.compose.m3.XyzDialogContent
+import com.xyzterm.components.compose.m3.XyzTonalButton
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
@@ -51,6 +59,9 @@ import com.xyzterm.terminal.PaletteAction
 import com.xyzterm.terminal.SessionDrawerRow
 import com.xyzterm.terminal.SessionState
 import com.xyzterm.theme.XyzTheme
+import com.xyzterm.utils.AppDialogHost
+import com.xyzterm.utils.DialogHost
+import com.xyzterm.utils.DialogRequest
 import com.xyzterm.utils.application
 import java.util.TimeZone
 import org.junit.Assert.assertTrue
@@ -294,6 +305,40 @@ class DesignSystemScreenshotTest {
         }
         composeRule.waitForIdle()
         composeRule.onNode(isDialog()).captureRoboImage("src/test/screenshots/single_input_dialog.png")
+    }
+
+    @Test
+    fun dialogHostShowsOnlyTheRoundedCard() {
+        val request =
+            DialogRequest(
+                id = 9001L,
+                createdAt = System.currentTimeMillis(),
+                cancelable = true,
+            ) {
+                XyzDialogContent(
+                    title = "Manage storage",
+                    icon = XyzIcons.Folder,
+                    text =
+                        "xyzterm needs access to your storage so the terminal can read and write files. Please allow the access in the upcoming system setting.",
+                    buttons = {
+                        XyzTonalButton(text = "Ignore", onClick = {})
+                        Spacer(modifier = Modifier.width(8.dp))
+                        XyzButton(text = "OK", onClick = {})
+                    },
+                )
+            }
+        DialogHost.push(request)
+        try {
+            composeRule.setContent {
+                XyzTheme(darkTheme = true, dynamicColor = false) {
+                    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1E88E5))) { AppDialogHost() }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNode(isDialog()).captureRoboImage("src/test/screenshots/dialog_host.png")
+        } finally {
+            DialogHost.remove(request.id)
+        }
     }
 
     @Test
