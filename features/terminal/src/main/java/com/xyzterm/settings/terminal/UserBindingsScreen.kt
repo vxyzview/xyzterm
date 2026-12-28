@@ -2,7 +2,6 @@ package com.xyzterm.settings.terminal
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -10,8 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +30,6 @@ import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzDialog
 import com.xyzterm.components.compose.m3.XyzIconButton
 import com.xyzterm.components.compose.m3.XyzIconTile
-import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.XyzTextButton
 import com.xyzterm.components.compose.m3.XyzTextField
 import com.xyzterm.components.compose.m3.XyzTonalButton
@@ -65,32 +61,10 @@ fun UserBindingsScreen() {
         verticalArrangement = Arrangement.spacedBy(2.dp),
         fab = {
             if (bindings.isNotEmpty()) {
-                XyzPressableSurface(
+                TerminalAddFab(
+                    text = stringResource(strings.bind_add),
                     onClick = { showAddDialog = true },
-                    shape = RoundedCornerShape(16.dp),
-                    pressedShape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier.height(56.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 20.dp, end = 24.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            imageVector = XyzIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Text(
-                            text = stringResource(strings.bind_add),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
-                }
+                )
             }
         },
     ) {

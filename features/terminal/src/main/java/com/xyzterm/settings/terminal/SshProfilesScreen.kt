@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -36,7 +33,6 @@ import com.xyzterm.components.compose.m3.XyzButton
 import com.xyzterm.components.compose.m3.XyzDialog
 import com.xyzterm.components.compose.m3.XyzIconButton
 import com.xyzterm.components.compose.m3.XyzIconTile
-import com.xyzterm.components.compose.m3.XyzPressableSurface
 import com.xyzterm.components.compose.m3.XyzTextButton
 import com.xyzterm.components.compose.m3.XyzTextField
 import com.xyzterm.components.compose.m3.XyzTonalButton
@@ -92,31 +88,13 @@ fun SshProfilesScreen() {
         verticalArrangement = Arrangement.spacedBy(2.dp),
         fab = {
             if (profiles.isNotEmpty()) {
-                XyzPressableSurface(
+                TerminalAddFab(
+                    text = stringResource(strings.ssh_add_profile),
                     onClick = {
                         editing = null
                         showEditor = true
                     },
-                    shape = RoundedCornerShape(16.dp),
-                    pressedShape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier.height(56.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 20.dp, end = 24.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(imageVector = XyzIcons.Add, contentDescription = null, modifier = Modifier.size(24.dp))
-                        Text(
-                            text = stringResource(strings.ssh_add_profile),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
-                }
+                )
             }
         },
     ) {
