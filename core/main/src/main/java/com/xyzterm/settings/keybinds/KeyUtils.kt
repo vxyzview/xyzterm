@@ -1,39 +1,8 @@
 package com.xyzterm.settings.keybinds
 
 import android.view.KeyEvent
-import com.xyzterm.icons.Icon
-import com.xyzterm.resources.drawables
-import com.xyzterm.resources.getString
-import com.xyzterm.resources.strings
 
 data object KeyUtils {
-    fun getKeyDisplayName(keyCode: Int): String {
-        when (keyCode) {
-            KeyEvent.KEYCODE_SHIFT_LEFT,
-            KeyEvent.KEYCODE_SHIFT_RIGHT,
-            KeyEvent.META_SHIFT_ON -> return strings.shift.getString()
-            KeyEvent.KEYCODE_CTRL_LEFT,
-            KeyEvent.KEYCODE_CTRL_RIGHT,
-            KeyEvent.META_CTRL_ON -> return strings.ctrl.getString()
-            KeyEvent.KEYCODE_ALT_LEFT,
-            KeyEvent.KEYCODE_ALT_RIGHT,
-            KeyEvent.META_ALT_ON -> return strings.alt.getString()
-            KeyEvent.KEYCODE_META_LEFT,
-            KeyEvent.KEYCODE_META_RIGHT,
-            KeyEvent.META_META_ON -> return "Meta"
-
-            KeyEvent.KEYCODE_DPAD_DOWN -> return "Arrow Down"
-            KeyEvent.KEYCODE_DPAD_UP -> return "Arrow Up"
-            KeyEvent.KEYCODE_DPAD_LEFT -> return "Arrow Left"
-            KeyEvent.KEYCODE_DPAD_RIGHT -> return "Arrow Right"
-            KeyEvent.KEYCODE_DEL -> return "Backspace"
-            KeyEvent.KEYCODE_FORWARD_DEL -> return "Delete"
-        }
-
-        val keyName = KeyEvent.keyCodeToString(keyCode).removePrefix("KEYCODE_")
-        return keyName.lowercase().split("_").joinToString(" ") { it[0].uppercase() + it.substring(1) }
-    }
-
     fun getShortDisplayName(keyCode: Int): String {
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_DOWN -> return "↓"
@@ -82,22 +51,6 @@ data object KeyUtils {
             }
 
         return KeyEvent.keyCodeFromString("KEYCODE_${keyName}")
-    }
-
-    fun getKeyIcon(keyCode: Int): Icon {
-        return Icon.ResourceIcon(
-            when (keyCode) {
-                KeyEvent.KEYCODE_SHIFT_LEFT -> drawables.shift
-                KeyEvent.KEYCODE_DPAD_DOWN -> drawables.chevron_down
-                KeyEvent.KEYCODE_DPAD_UP -> drawables.chevron_up
-                KeyEvent.KEYCODE_DPAD_LEFT -> drawables.chevron_left
-                KeyEvent.KEYCODE_DPAD_RIGHT -> drawables.chevron_right
-                KeyEvent.KEYCODE_DEL -> drawables.backspace
-                KeyEvent.KEYCODE_FORWARD_DEL -> drawables.backspace_mirrored
-                KeyEvent.KEYCODE_TAB -> drawables.kbd_tab
-                else -> drawables.keyboard
-            },
-        )
     }
 
     fun isModifierKey(keyCode: Int): Boolean {

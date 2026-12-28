@@ -65,9 +65,6 @@ object UserBindings {
         return array.toString()
     }
 
-    fun isValid(outside: String, inside: String?): Boolean =
-        isValidHostPath(outside) && (inside == null || isValidGuestPath(inside))
-
     /** Add-time validation: the host folder must exist and be a directory (tawcroot binds are directories). */
     fun isValidHostPath(path: String): Boolean = isWellFormedHost(path) && java.io.File(path).isDirectory
 

@@ -30,7 +30,7 @@ fun rememberSyncedTextFieldState(value: String, onValueChange: (String) -> Unit)
                     withTimeoutOrNull(100) {
                         snapshotFlow { currentValue }.first { it != previous }
                     }
-                    if (state.text.toString() != currentValue) {
+                    if (state.text.toString() == text && text != currentValue) {
                         state.setTextAndPlaceCursorAtEnd(currentValue)
                     }
                 }

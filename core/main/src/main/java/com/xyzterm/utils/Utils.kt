@@ -5,8 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.drawable.Drawable
-import android.graphics.drawable.PictureDrawable
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -14,13 +12,11 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.net.toUri
-import com.caverock.androidsvg.SVG
 import com.xyzterm.extension.ActivityProvider
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import java.io.File
-import java.io.InputStream
 import kotlin.math.roundToInt
 
 fun runOnUiThread(runnable: Runnable) {
@@ -122,16 +118,4 @@ fun getTempDir(): File {
         tmp.mkdir()
     }
     return tmp
-}
-
-fun loadSvg(inputStream: InputStream): Drawable? {
-    val svg =
-        try {
-            SVG.getFromInputStream(inputStream)
-        } catch (_: Exception) {
-            return null
-        }
-
-    val picture = svg.renderToPicture()
-    return PictureDrawable(picture)
 }

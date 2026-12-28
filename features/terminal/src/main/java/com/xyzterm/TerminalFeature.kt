@@ -5,7 +5,6 @@ import android.content.Intent
 import com.xyzterm.activities.settings.SettingsRoutes
 import com.xyzterm.activities.terminal.Terminal
 import com.xyzterm.commands.CommandProvider
-import com.xyzterm.commands.ToolbarConfiguration
 import com.xyzterm.commands.global.TerminalActionCommands
 import com.xyzterm.commands.global.TerminalCommand
 import com.xyzterm.exec.pendingCommand
@@ -123,9 +122,6 @@ class TerminalFeature : Feature {
         CommandProvider.registerCommand(TerminalCommand)
         TerminalActionCommands.commands.forEach { CommandProvider.registerCommand(it) }
 
-        // Assuming there's at least one item already there
-        ToolbarConfiguration.addGlobalToolbarCommand(TerminalCommand, index = 1)
-
         // A settings restore can turn auto backup on without passing through the
         // toggle, and the job may have been cancelled externally; re-arm it here.
         if (Settings.auto_backup) AutoBackupJobService.schedule(application)
@@ -140,6 +136,5 @@ class TerminalFeature : Feature {
         TerminalBackgroundWork.rescheduleAutoBackup = null
         CommandProvider.unregisterCommand(TerminalCommand)
         TerminalActionCommands.commands.forEach { CommandProvider.unregisterCommand(it) }
-        ToolbarConfiguration.removeGlobalToolbarCommand(TerminalCommand)
     }
 }

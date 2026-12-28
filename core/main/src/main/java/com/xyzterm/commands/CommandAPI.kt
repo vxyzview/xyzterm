@@ -19,18 +19,9 @@ abstract class Command {
 
     open fun isSupported(): Boolean = true
 
-    open val preferText: Boolean = false
-
     open val childCommands: List<Command> = emptyList()
 
-    open fun getChildSearchPlaceholder(): String? = null
-
-    open val sectionId: Int = 0
     open val defaultKeybinds: KeyCombination? = null
-
-    open val repeatOnHold: Boolean = false
-
-    open fun onLongClick(context: ActionContext): Boolean = false
 
     /** Executes this command's action. */
     fun performCommand(context: ActionContext) {

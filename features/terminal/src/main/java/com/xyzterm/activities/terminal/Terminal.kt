@@ -21,7 +21,6 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -466,12 +465,6 @@ class Terminal : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
                 PackageManager.PERMISSION_GRANTED
 
-    fun requestNotificationPermission() {
-        if (notificationPermissionNeeded()) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
     companion object {
         private var activityRef = WeakReference<Terminal?>(null)
         var instance: Terminal?
@@ -492,9 +485,6 @@ class Terminal : AppCompatActivity() {
         /** URI of the deep link already confirmed, so re-driven intents don't stack dialogs. */
         private var confirmedDeepLink: String? = null
     }
-
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> }
 
     @OptIn(DelicateCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {

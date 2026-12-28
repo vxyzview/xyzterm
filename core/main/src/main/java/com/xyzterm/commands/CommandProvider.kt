@@ -56,19 +56,6 @@ object CommandProvider {
 
     fun getForId(id: String): Command? = findRecursive(id, commandList)
 
-    fun getParentCommand(command: Command): Command? = findParent(command, commandList)
-
-    private fun findParent(target: Command, commands: List<Command>): Command? {
-        for (parent in commands) {
-            val children = parent.childCommands
-            if (children.any { it.id == target.id }) return parent
-
-            val match = findParent(target, children)
-            if (match != null) return match
-        }
-        return null
-    }
-
     private fun findRecursive(id: String, commands: List<Command>): Command? {
         for (command in commands) {
             if (command.id == id) return command

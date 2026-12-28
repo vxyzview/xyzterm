@@ -117,13 +117,10 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.material3)
     implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.coil.compose)
-    implementation(libs.coil.svg)
     implementation(libs.gson)
     implementation(libs.okhttp)
     implementation(libs.anrwatchdog)
     implementation(libs.androidx.documentfile)
-    implementation(libs.androidsvg.aar)
     implementation(libs.kotlinx.serialization.json)
     debugImplementation(libs.leakcanary)
 

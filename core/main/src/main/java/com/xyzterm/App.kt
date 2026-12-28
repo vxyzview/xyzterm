@@ -61,10 +61,9 @@ open class App : Application() {
         // registration currentActivity stays null forever and every toast is dropped.
         registerActivityLifecycleCallbacks(ActivityProvider)
 
-        // ponytail: must run BEFORE FeatureRegistry.initFeatures (below chain reaches
-        // ToolbarConfiguration, whose object-init reads CommandProvider.SettingsCommand,
-        // a lateinit set only here). Building commands is in-memory (no IO), so doing
-        // it synchronously on the main thread is safe and removes the startup race that
+        // Must run before any UI or feature init reads CommandProvider.SettingsCommand,
+        // a lateinit set only here. Building commands is in-memory (no IO), so doing it
+        // synchronously on the main thread is safe and removes the startup race that
         // crashed the app (lateinit property SettingsCommand has not been initialized).
         CommandProvider.buildCommands()
 

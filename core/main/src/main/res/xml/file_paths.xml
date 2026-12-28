@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <external-path
-        name="external_files"
-        path="." />
     <files-path
-        name="internal_files"
-        path="." />
+        name="updates"
+        path="update/" />
     <cache-path
-        name="cache_files"
-        path="." />
+        name="terminal_text"
+        path="terminal-text/" />
 </paths>
