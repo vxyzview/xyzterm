@@ -1033,3 +1033,193 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
     }
 
     if (showRenameDialog) {
+        SingleInputDialog(
+            title = stringResource(strings.rename_session),
+            inputLabel = stringResource(strings.name),
+            inputValue = renameValue,
+            icon = XyzIcons.Edit,
+            errorMessage = renameError,
+            onInputValueChange = {
+                renameValue = it
+                renameError =
+                    if (it.isBlank()) {
+                        strings.name_empty_err.getString()
+                    } else if (!isValidSessionName(it)) {
+                        strings.name_invalid_err.getString()
+                    } else if (it != sessionToRename && service?.sessionList?.contains(it) == true) {
+                        strings.session_name_exists.getString()
+                    } else null
+            },
+            onConfirm = {
+                if (renameError == null && renameValue.isNotBlank() && renameValue != sessionToRename) {
+                    terminalActivity.sessionBinder?.get()?.renameSession(sessionToRename, renameValue)
+                }
+            },
+            onFinish = { showRenameDialog = false },
+        )
+    }
+
+    if (showDeleteConfirm && sessionToDelete != null) {
+        XyzConfirmDialog(
+            title = stringResource(strings.delete_session),
+            icon = XyzIcons.Trash,
+            destructive = true,
+            text = stringResource(strings.delete_session_confirm),
+            confirmText = stringResource(strings.delete),
+            dismissText = stringResource(strings.cancel),
+            onConfirm = {
+                showDeleteConfirm = false
+                sessionToDelete?.let { deleteSession(it) }
+                sessionToDelete = null
+            },
+            onDismissRequest = {
+                showDeleteConfirm = false
+                sessionToDelete = null
+            },
+        )
+    }
+
+    if (showExitConfirm) {
+        XyzDialog(
+            onDismissRequest = { showExitConfirm = false },
+            title = stringResource(strings.confirm_exit),
+            icon = XyzIcons.Logout,
+            buttons = {
+                XyzTonalButton(text = stringResource(strings.cancel), onClick = { showExitConfirm = false })
+                Spacer(modifier = Modifier.width(8.dp))
+                XyzButton(
+                    text = stringResource(strings.logout),
+                    onClick = {
+                        showExitConfirm = false
+                        service?.actionExit()
+                    },
+                )
+            },
+        )
+    }
+
+    if (showCloseDormantConfirm) {
+        XyzConfirmDialog(
+            title = stringResource(strings.close_saved_sessions),
+            icon = XyzIcons.StopSquare,
+            text = stringResource(strings.close_saved_sessions_confirm),
+            confirmText = stringResource(strings.close_sessions),
+            dismissText = stringResource(strings.cancel),
+            onConfirm = {
+                showCloseDormantConfirm = false
+                service?.closeDormantSessions()
+            },
+            onDismissRequest = { showCloseDormantConfirm = false },
+        )
+    }
+}
+
+suspend fun Terminal.changeSession(sessionId: String) {
+    val terminalView = terminalView.get() ?: return
+    val binder = sessionBinder?.get() ?: return
+
+    val client = TerminalBackEnd()
+    val session =
+        try {
+            binder.getSession(sessionId) ?: binder.createSession(sessionId, client, this).session
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            toast(strings.setup_failed.getFilledString(e.message))
+            return
+        }
+
+    session.updateTerminalSessionClient(client)
+    terminalView.attachSession(session)
+    Terminal.visibleSession = session
+    terminalView.setTerminalViewClient(client)
+
+    terminalView.apply {
+        post {
+            if (Settings.terminal_keep_screen_on) keepScreenOn = true
+            isFocusableInTouchMode = true
+            requestFocus()
+        }
+    }
+    wireExtraKeysClient()
+    reapplyTerminalColors(terminalView)
+
+    binder.getService().currentSession.value = sessionId
+    Preference.setString(ACTIVE_SESSION_KEY, sessionId)
+}
+
+// Re-apply the theme palette after attaching a session. attachSession builds a
+// fresh emulator whose colors reset to Termux defaults, and the composable only
+// calls applyTerminalColors on recomposition/layout — so a switched or added
+// ("other") session would otherwise render with the default palette, making the
+// shell prompt (ANSI colors) mismatch the themed app until a relayout.
+// The early-return signature would otherwise skip this exact re-apply, so clear
+// the tag first to force one repaint on the freshly attached emulator.
+private fun reapplyTerminalColors(view: TerminalView) {
+    val sig = view.tag as? TerminalColorSignature ?: return
+    if (sig.colors == null || sig.colors.isEmpty) return
+    view.tag = null
+    view.applyTerminalColors(sig.onSurface, sig.surface, sig.colors)
+}
+
+// Point the on-screen extra-keys row at the live session so TAB/arrow keys
+// emit into the right shell. Posted: at attach time virtualKeysView may still
+// be null (its own AndroidView factory runs a frame later), so a direct
+// assignment would silently no-op and leave the keys dead until a manual
+// switch. A post() retries on the next frame, after both views exist.
+private fun wireExtraKeysClient() {
+    terminalView.get()?.post {
+        val session = terminalView.get()?.mTermSession ?: return@post
+        virtualKeysView.get()?.virtualKeysViewClient = VirtualKeysListener(session)
+    }
+}
+
+// Signature of colors last applied to a given TerminalView, stored on the view
+// itself (tag) so applyTerminalColors can skip the expensive reset + full
+// repaint when nothing changed. Per-view storage matters: after activity
+// recreation the fresh TerminalView has no signature yet, so its first apply
+// always runs — a process-global cache here would let the new view inherit a
+// stale "already applied" verdict and render with default palette colors.
+private data class TerminalColorSignature(
+    val colors: Properties?,
+    val surface: Int,
+    val onSurface: Int,
+)
+
+private fun TerminalView.applyTerminalColors(onSurfaceColor: Int, surfaceColor: Int, terminalColors: Properties) {
+    // The canvas background and default text always follow the app's resolved
+    // ColorScheme (theme, light/dark and AMOLED) instead of a hard-coded palette
+    // background, so the terminal matches the surrounding theme in every mode.
+    val background = surfaceColor
+    val foreground = onSurfaceColor
+    val effectiveColors =
+        Properties().apply {
+            putAll(terminalColors)
+            this["background"] = String.format("#%06X", background and 0xFFFFFF)
+            this["foreground"] = String.format("#%06X", foreground and 0xFFFFFF)
+        }
+    val last = tag as? TerminalColorSignature
+    if (last?.colors == effectiveColors && last.surface == background && last.onSurface == foreground) {
+        return
+    }
+    // Seed the per-view signature and the process-wide palette BEFORE an
+    // emulator exists. The first session attaches asynchronously, so returning
+    // early here would leave it with termux default ANSI colors (green prompt).
+    tag = TerminalColorSignature(effectiveColors, background, foreground)
+    TerminalColors.COLOR_SCHEME.updateWith(effectiveColors)
+    if (mEmulator == null) return
+
+    this.onScreenUpdated()
+    mEmulator?.mColors?.reset()
+
+    val cursorColor =
+        effectiveColors.getProperty("cursor")?.let { runCatching { it.toColorInt() }.getOrNull() } ?: foreground
+
+    mEmulator?.mColors?.mCurrentColors?.apply {
+        set(TextStyle.COLOR_INDEX_FOREGROUND, foreground)
+        set(TextStyle.COLOR_INDEX_BACKGROUND, background)
+        set(TextStyle.COLOR_INDEX_CURSOR, cursorColor)
+    }
+
+    invalidate()
+}
