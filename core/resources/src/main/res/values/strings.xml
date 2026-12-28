@@ -95,6 +95,7 @@
     <string name="session_restoring">Restoring session…</string>
     <string name="sessions_closing">Sessions are being closed for a backup. Try again.</string>
     <string name="close_saved_sessions">Close saved sessions</string>
+    <string name="close_saved_sessions_empty">No saved sessions to close</string>
     <string name="close_saved_sessions_confirm">Remove all saved sessions that are not running?</string>
     <string name="name_empty_err">Name cannot be empty</string>
     <string name="name_invalid_err">Use letters, numbers, dots, dashes or underscores only</string>

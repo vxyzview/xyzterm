@@ -555,7 +555,7 @@ fun OnboardingProgressBar(progress: Float?, modifier: Modifier = Modifier) {
 
         val wave = Path()
         wave.moveTo(start, y)
-        val segment = 24.dp.toPx()
+        val segment = 12.dp.toPx()
         val controlOffset = 6.dp.toPx()
         var x = start
         var up = true

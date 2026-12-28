@@ -99,7 +99,7 @@ fun SetupStateHero(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(72.dp),
+                    modifier = Modifier.size(76.dp),
                     tint = onTone,
                 )
             }

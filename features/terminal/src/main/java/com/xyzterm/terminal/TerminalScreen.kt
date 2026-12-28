@@ -936,7 +936,7 @@ private fun ColumnScope.TerminalDrawer(terminalActivity: Terminal) {
                     if (hasDormantSessions) {
                         showCloseDormantConfirm = true
                     } else {
-                        toast(strings.session_empty)
+                        toast(strings.close_saved_sessions_empty)
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(40.dp),
