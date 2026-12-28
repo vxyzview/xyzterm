@@ -30,9 +30,9 @@ import com.xyzterm.icons.Error
 import com.xyzterm.icons.Menu_book
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.Res
+import com.xyzterm.settings.DEFAULT_TERMINAL_EXTRA_KEYS
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
-import com.xyzterm.settings.DEFAULT_TERMINAL_EXTRA_KEYS
 import com.xyzterm.settings.SettingsScreen
 import com.xyzterm.settings.about.AboutScreen
 import com.xyzterm.settings.debugOptions.LogScreen

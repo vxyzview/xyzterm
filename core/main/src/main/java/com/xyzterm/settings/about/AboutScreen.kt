@@ -32,11 +32,11 @@ import coil3.compose.AsyncImage
 import com.xyzterm.BuildConfig
 import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.compose.m3.XyzIconTile
-import com.xyzterm.icons.XyzIcons
 import com.xyzterm.components.compose.m3.pageTitle
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
 import com.xyzterm.components.compose.preferences.base.PreferenceTemplate
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
