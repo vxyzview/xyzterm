@@ -32,6 +32,7 @@ import coil3.compose.AsyncImage
 import com.xyzterm.BuildConfig
 import com.xyzterm.components.SettingsItem
 import com.xyzterm.components.compose.m3.XyzIconTile
+import com.xyzterm.icons.XyzIcons
 import com.xyzterm.components.compose.m3.pageTitle
 import com.xyzterm.components.compose.preferences.base.PreferenceGroup
 import com.xyzterm.components.compose.preferences.base.PreferenceLayout
@@ -55,7 +56,7 @@ private const val STARS_TTL_MS = 24 * 60 * 60 * 1000L
 fun AboutScreen() {
     val context = LocalContext.current
     val pm = context.packageManager
-    val appIcon = remember { pm.getApplicationIcon(context.packageName) }
+    val appIcon = remember { runCatching { pm.getApplicationIcon(context.packageName) }.getOrNull() }
     val packageInfo = remember { pm.getPackageInfoCompat(context.packageName, 0) }
     val versionName = packageInfo.versionName
     val versionCode = PackageInfoCompat.getLongVersionCode(packageInfo)
@@ -73,11 +74,19 @@ fun AboutScreen() {
                 modifier = Modifier.size(148.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    AsyncImage(
-                        model = appIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(92.dp),
-                    )
+                    if (appIcon != null) {
+                        AsyncImage(
+                            model = appIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(92.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = XyzIcons.Terminal,
+                            contentDescription = null,
+                            modifier = Modifier.size(48.dp),
+                        )
+                    }
                 }
             }
 

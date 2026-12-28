@@ -81,6 +81,11 @@ class RedesignInteractionTest {
             composeRule.onAllNodes(hasSetTextAction())[0].performTextReplacement(updated)
             composeRule.waitUntil(timeoutMillis = 5_000) { Settings.terminal_extra_keys == updated }
             assertEquals(updated, Settings.terminal_extra_keys)
+            // Put the original back through the field too: the screen persists
+            // its visible text again on dispose, so only restoring the static
+            // value here would leak the edited matrix into the next test.
+            composeRule.onAllNodes(hasSetTextAction())[0].performTextReplacement(original)
+            composeRule.waitUntil(timeoutMillis = 5_000) { Settings.terminal_extra_keys == original }
         } finally {
             Settings.terminal_extra_keys = original
         }
