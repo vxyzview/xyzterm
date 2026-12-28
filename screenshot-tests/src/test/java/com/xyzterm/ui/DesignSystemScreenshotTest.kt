@@ -2,7 +2,6 @@ package com.xyzterm.ui
 
 import android.app.Application
 import android.view.ContextThemeWrapper
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -329,7 +328,7 @@ class DesignSystemScreenshotTest {
                     },
                 )
             }
-        Settings.theme_mode = AppCompatDelegate.MODE_NIGHT_YES
+        Settings.theme_mode = 2 // AppCompatDelegate.MODE_NIGHT_YES
         DialogHost.push(request)
         try {
             composeRule.setContent {
