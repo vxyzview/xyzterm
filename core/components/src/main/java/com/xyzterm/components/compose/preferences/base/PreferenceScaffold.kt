@@ -18,15 +18,11 @@ package com.xyzterm.components.compose.preferences.base
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.xyzterm.components.compose.appbars.TopBar
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PreferenceScaffold(
     label: String,
@@ -40,12 +36,9 @@ fun PreferenceScaffold(
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val scrollBehavior =
-        if (isExpandedScreen) TopAppBarDefaults.pinnedScrollBehavior()
-        else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         snackbarHost = snackbarHost,
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = modifier,
         topBar = {
             TopBar(
                 backArrowVisible = backArrowVisible,
@@ -53,7 +46,6 @@ fun PreferenceScaffold(
                 subtitle = subtitle,
                 isExpandedScreen = isExpandedScreen,
                 actions = actions,
-                scrollBehavior = scrollBehavior,
             )
         },
         floatingActionButton = fab,
