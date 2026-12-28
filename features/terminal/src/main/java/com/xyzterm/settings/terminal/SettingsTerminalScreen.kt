@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -236,17 +235,18 @@ fun TerminalAppearanceSettings(navController: NavController) {
         val cursorColor = palette.terminalColor("cursor", MaterialTheme.colorScheme.primary)
         val promptLine: @Composable (String) -> Unit = { suffix ->
             Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = promptUser, fontWeight = FontWeight.SemiBold)) {
-                        append("xyz@localhost")
-                    }
-                    append(":")
-                    withStyle(SpanStyle(color = promptPath, fontWeight = FontWeight.SemiBold)) {
-                        append("~")
-                    }
-                    append(">")
-                    append(suffix)
-                },
+                text =
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = promptUser, fontWeight = FontWeight.SemiBold)) {
+                            append("xyz@localhost")
+                        }
+                        append(":")
+                        withStyle(SpanStyle(color = promptPath, fontWeight = FontWeight.SemiBold)) {
+                            append("~")
+                        }
+                        append(">")
+                        append(suffix)
+                    },
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
                 lineHeight = 21.sp,
@@ -273,17 +273,18 @@ fun TerminalAppearanceSettings(navController: NavController) {
                 color = promptPath,
             )
             Text(
-                text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = promptUser, fontWeight = FontWeight.SemiBold)) {
-                        append("xyz@localhost")
-                    }
-                    append(":")
-                    withStyle(SpanStyle(color = promptPath, fontWeight = FontWeight.SemiBold)) {
-                        append("~")
-                    }
-                    append("> ")
-                    withStyle(SpanStyle(color = cursorColor)) { append("█") }
-                },
+                text =
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = promptUser, fontWeight = FontWeight.SemiBold)) {
+                            append("xyz@localhost")
+                        }
+                        append(":")
+                        withStyle(SpanStyle(color = promptPath, fontWeight = FontWeight.SemiBold)) {
+                            append("~")
+                        }
+                        append("> ")
+                        withStyle(SpanStyle(color = cursorColor)) { append("█") }
+                    },
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,
                 lineHeight = 21.sp,

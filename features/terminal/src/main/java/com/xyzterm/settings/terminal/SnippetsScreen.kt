@@ -36,9 +36,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xyzterm.components.compose.m3.XyzButton
@@ -55,10 +55,10 @@ import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
-import com.xyzterm.theme.currentTerminalColors
-import com.xyzterm.theme.terminalColor
 import com.xyzterm.terminal.Snippet
 import com.xyzterm.terminal.SnippetStore
+import com.xyzterm.theme.currentTerminalColors
+import com.xyzterm.theme.terminalColor
 import com.xyzterm.utils.toast
 
 @Composable
@@ -129,16 +129,17 @@ fun SnippetsScreen() {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = promptUser, fontWeight = FontWeight.SemiBold)) {
-                                append("xyz@localhost")
-                            }
-                            append(":")
-                            withStyle(SpanStyle(color = promptPath, fontWeight = FontWeight.SemiBold)) {
-                                append("~")
-                            }
-                            append(">")
-                        },
+                        text =
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = promptUser, fontWeight = FontWeight.SemiBold)) {
+                                    append("xyz@localhost")
+                                }
+                                append(":")
+                                withStyle(SpanStyle(color = promptPath, fontWeight = FontWeight.SemiBold)) {
+                                    append("~")
+                                }
+                                append(">")
+                            },
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.sp,
                         lineHeight = 20.sp,

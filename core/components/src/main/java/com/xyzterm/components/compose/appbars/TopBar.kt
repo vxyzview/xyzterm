@@ -30,9 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -44,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.xyzterm.components.compose.m3.XyzIconButton
 import com.xyzterm.components.compose.m3.pageSubtitle
 import com.xyzterm.components.compose.m3.pageTitle
-import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 

@@ -9,23 +9,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.dp
-import com.xyzterm.components.compose.m3.XyzButton
-import com.xyzterm.components.compose.m3.XyzPressableSurface
-import com.xyzterm.components.compose.utils.XyzShapes
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.xyzterm.activities.settings.DisclaimerScreen
+import com.xyzterm.components.compose.m3.XyzButton
+import com.xyzterm.components.compose.m3.XyzPressableSurface
+import com.xyzterm.components.compose.utils.XyzShapes
 import com.xyzterm.icons.Error
 import com.xyzterm.icons.Menu_book
 import com.xyzterm.icons.XyzIcons
@@ -36,8 +36,8 @@ import com.xyzterm.settings.SettingsScreen
 import com.xyzterm.settings.about.AboutScreen
 import com.xyzterm.settings.debugOptions.LogScreen
 import com.xyzterm.settings.editor.TerminalFontScreen
-import com.xyzterm.settings.support.Support
 import com.xyzterm.settings.language.LanguageScreen
+import com.xyzterm.settings.support.Support
 import com.xyzterm.settings.terminal.PackageManagerScreen
 import com.xyzterm.settings.terminal.SnippetsScreen
 import com.xyzterm.settings.terminal.SshProfilesScreen
@@ -113,16 +113,13 @@ class RedesignSmokeTest {
         }
 
     @Test
-    fun appearanceScreenDark() =
-        capture("appearance_screen") { TerminalAppearanceSettings(rememberNavController()) }
+    fun appearanceScreenDark() = capture("appearance_screen") { TerminalAppearanceSettings(rememberNavController()) }
 
     @Test
     fun appearanceScreenLight() =
         capture("appearance_screen_light", dark = false) { TerminalAppearanceSettings(rememberNavController()) }
 
-    @Test
-    fun backupsScreenLight() =
-        capture("terminal_backups_screen_light", dark = false) { TerminalBackupsScreen() }
+    @Test fun backupsScreenLight() = capture("terminal_backups_screen_light", dark = false) { TerminalBackupsScreen() }
 
     @Test fun languageScreen() = capture("language_screen") { LanguageScreen() }
 
@@ -192,8 +189,7 @@ class RedesignSmokeTest {
         composeRule.onRoot().captureRoboImage("src/test/screenshots/pressed_surface.png")
     }
 
-    @Test
-    fun terminalFontScreen() = capture("terminal_font_screen") { TerminalFontScreen() }
+    @Test fun terminalFontScreen() = capture("terminal_font_screen") { TerminalFontScreen() }
 
     @Test
     fun aboutScreen() {
@@ -227,7 +223,8 @@ class RedesignSmokeTest {
             assertTrue("${theme.name} dark background", theme.darkScheme.background.luminance() < 0.5f)
             assertTrue(
                 "${theme.name} light terminal palette",
-                theme.lightTerminalColors.getProperty("background") != theme.darkTerminalColors.getProperty("background"),
+                theme.lightTerminalColors.getProperty("background") !=
+                    theme.darkTerminalColors.getProperty("background"),
             )
         }
     }
