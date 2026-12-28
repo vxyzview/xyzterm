@@ -2,7 +2,7 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:enabled="true"
-        android:icon="@drawable/terminal_shortcut"
+        android:icon="@drawable/ic_shortcut_terminal"
         android:shortcutId="new_session"
         android:shortcutShortLabel="@string/add_session">
         <intent
@@ -11,7 +11,7 @@
     </shortcut>
     <shortcut
         android:enabled="true"
-        android:icon="@drawable/settings"
+        android:icon="@drawable/ic_shortcut_settings"
         android:shortcutId="settings"
         android:shortcutShortLabel="@string/settings">
         <intent

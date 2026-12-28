@@ -86,7 +86,8 @@ shell on Android with no root, no unlock and no telemetry.
 - Terminal prompt now reads `xyz@term` instead of `xyz@localhost` (including the
   Appearance and Snippets previews).
 - Launcher long-press shortcuts (Add session, Settings) now use filled dark
-  shortcut icons with the tan prompt/gear artwork instead of blank white circles.
+  shortcut icons with the tan prompt and a proper cog glyph instead of blank
+  white circles; all shortcut colors are fixed brand colors, not theme attrs.
 - Session cwd titles now resolve canonical `/data/data` / `/data/user/0` paths
   before mapping host bind paths back into guest paths.
 - State-based text fields now pull back to the parent value when the parent
