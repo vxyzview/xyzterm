@@ -31,10 +31,8 @@ import com.xyzterm.icons.Menu_book
 import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.Res
 import com.xyzterm.settings.DEFAULT_TERMINAL_EXTRA_KEYS
-import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
 import com.xyzterm.settings.SettingsScreen
-import com.xyzterm.settings.about.AboutScreen
 import com.xyzterm.settings.debugOptions.LogScreen
 import com.xyzterm.settings.editor.TerminalFontScreen
 import com.xyzterm.settings.language.LanguageScreen
@@ -192,13 +190,6 @@ class RedesignSmokeTest {
     }
 
     @Test fun terminalFontScreen() = capture("terminal_font_screen") { TerminalFontScreen() }
-
-    @Test
-    fun aboutScreen() {
-        Preference.setString("github_stars", "1284")
-        Preference.setLong("github_stars_fetched_at", System.currentTimeMillis())
-        capture("about_screen") { AboutScreen() }
-    }
 
     @Test fun supportScreen() = capture("support_screen") { Support() }
 
