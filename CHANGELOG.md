@@ -85,6 +85,8 @@ shell on Android with no root, no unlock and no telemetry.
   to the Android host shell (`/data/data/.../local`) without Debian or apt.
 - Terminal prompt now reads `xyz@term` instead of `xyz@localhost` (including the
   Appearance and Snippets previews).
+- Launcher long-press shortcuts (Add session, Settings) now use filled dark
+  shortcut icons with the tan prompt/gear artwork instead of blank white circles.
 - Session cwd titles now resolve canonical `/data/data` / `/data/user/0` paths
   before mapping host bind paths back into guest paths.
 - State-based text fields now pull back to the parent value when the parent
