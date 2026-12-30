@@ -38,6 +38,9 @@ these safeguards on top of upstream `37c724d`:
   `SIGSYS` handler on the guest stack and corrupted its frame before
   `rt_sigreturn`, which killed `dash` child commands (such as package
   maintainer scripts) with `SIGBUS`.
+- In-process exec closes every descriptor marked `FD_CLOEXEC`, matching
+  `execve()`. Without this, `IPC::Open3`'s exec-status pipe stayed open and
+  debconf's frontend blocked forever waiting for EOF.
 
 ## Shipped ABI
 

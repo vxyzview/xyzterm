@@ -67,6 +67,34 @@ jobs:
           out=$("$engine" -r "$rootfs" -- /bin/sh -c '/test.sh')
           printf 'smoke output: %s\n' "$out"
           test "$out" = "vfork-ok"
+          mkdir -p "$rootfs/tmp"
+          cat > "$RUNNER_TEMP/cloexec.c" <<'EOF'
+          #include <fcntl.h>
+          #include <sys/wait.h>
+          #include <unistd.h>
+          int main(void) {
+            int fd = open("/tmp/cloexec", O_CREAT | O_WRONLY, 0600);
+            if (fd < 0) return 2;
+            if (dup2(fd, 9) < 0) return 3;
+            close(fd);
+            if (fcntl(9, F_SETFD, FD_CLOEXEC) != 0) return 4;
+            pid_t pid = fork();
+            if (pid < 0) return 5;
+            if (pid == 0) {
+              execl("/bin/sh", "sh", "-c",
+                    "if [ -e /proc/self/fd/9 ]; then echo fd-open; exit 1; "
+                    "else echo fd-closed; fi", (char *)0);
+              _exit(127);
+            }
+            int status = 0;
+            if (waitpid(pid, &status, 0) != pid) return 6;
+            return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : 1;
+          }
+          EOF
+          cc -static -O2 -o "$rootfs/cloexec" "$RUNNER_TEMP/cloexec.c"
+          cloexec=$("$engine" -r "$rootfs" -- /cloexec)
+          printf 'cloexec output: %s\n' "$cloexec"
+          test "$cloexec" = "fd-closed"
 
   android:
     name: Build for Android (arm64, arm, x86)

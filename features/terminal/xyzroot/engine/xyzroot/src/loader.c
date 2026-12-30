@@ -8,6 +8,7 @@
 #include "xyzroot.h"
 #include "arch.h"
 
+#include <dirent.h>
 #include <elf.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
@@ -113,6 +114,28 @@ static unsigned long align_down(unsigned long v, unsigned long a)
 static unsigned long align_up(unsigned long v, unsigned long a)
 {
 	return (v + a - 1) & ~(a - 1);
+}
+
+static void close_cloexec_fds(void)
+{
+	DIR *dir = opendir("/proc/self/fd");
+	if (!dir)
+		return;
+	int self_fd = dirfd(dir);
+	struct dirent *de;
+	while ((de = readdir(dir)) != NULL) {
+		const char *name = de->d_name;
+		if (name[0] < '0' || name[0] > '9')
+			continue;
+		char *end = NULL;
+		long fd = strtol(name, &end, 10);
+		if (!end || *end != '\0' || fd > INT_MAX)
+			continue;
+		int flags = fcntl((int)fd, F_GETFD);
+		if (flags >= 0 && (flags & FD_CLOEXEC) && (int)fd != self_fd)
+			close((int)fd);
+	}
+	closedir(dir);
 }
 
 static int pread_all(int fd, void *buf, size_t len, off_t off)
@@ -1048,6 +1071,7 @@ interp_elf.map_end : 0;
 
 	*entry_out = has_interp ? interp_elf.entry : main_elf.entry;
 	*sp_out = sp;
+	close_cloexec_fds();
 	return 0;
 }
 

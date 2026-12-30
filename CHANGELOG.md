@@ -25,6 +25,10 @@ place.
   on its COW copy of the engine stack instead of the guest stack. This fixes
   `Bus error` exits from `dash` child commands such as
   `debian-archive-keyring`'s `dpkg-maintscript-helper` during Debian setup.
+- In-process exec now closes all `FD_CLOEXEC` descriptors before jumping to the
+  new image, matching `execve()`. This fixes the first-time setup hang at
+  `Setting up debconf`, where Perl's `IPC::Open3` waited forever for its
+  close-on-exec status pipe to close.
 - Updated the vendored xyzroot engine to commit `37c724d` (nested outer-SIGSYS handling fix).
 - Added per-ABI APKs for `armeabi-v7a` (`arm`) and `x86` alongside `arm64-v8a`
   (`arm64`), each with its matching Debian rootfs and `libtermux.so` /
