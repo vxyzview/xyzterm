@@ -109,11 +109,17 @@ jobs:
           echo "debug grep outer rc=$?"
           cat "$RUNNER_TEMP/grep.out"
           tail -80 "$RUNNER_TEMP/grep.err"
+          printf 'shadow\n' | "$engine" -r "$rootfs" -- \
+            /bin/grep -q shadow
+          echo "direct grep rc=$?"
+          printf 'shadow\n' | "$engine" -r "$rootfs" -- \
+            /usr/bin/getent group shadow
+          echo "direct getent rc=$?"
           command -v gdb >/dev/null || {
             sudo apt-get update
             sudo apt-get install -y gdb
           }
-          gdb -batch -q \
+          printf 'shadow\n' | gdb -batch -q \
             -ex 'set debuginfod enabled off' \
             -ex 'handle SIGSYS nostop noprint pass' \
             -ex 'handle SIGSEGV stop print pass' \
@@ -122,8 +128,7 @@ jobs:
             -ex 'p $_siginfo' \
             -ex 'x/8i $pc-16' \
             -ex 'info proc mappings' \
-            --args "$engine" -r "$rootfs" -- /bin/sh -c \
-            'echo shadow | /bin/grep -q shadow' \
+            --args "$engine" -r "$rootfs" -- /bin/grep -q shadow \
             > "$RUNNER_TEMP/gdb.out" 2>&1
           echo "debug gdb rc=$?"
           tail -120 "$RUNNER_TEMP/gdb.out"
