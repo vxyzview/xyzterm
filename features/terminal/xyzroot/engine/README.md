@@ -18,6 +18,19 @@ the upstream tests are not part of this repository. The upstream build expects
 `src/` next to its `Makefile`, which is why the sources live in
 `engine/xyzroot/`.
 
+## Local integration patch
+
+On Android, the app process already runs under the platform's seccomp filter,
+which traps disallowed syscalls with `SECCOMP_RET_TRAP`. The vendored copy adds
+three safeguards on top of upstream `37c724d` so xyzroot's own `SIGSYS`
+handler stays reachable:
+
+- `setup_systrap_handler()` unblocks `SIGSYS` in case it was inherited blocked.
+- `rt_sigaction()` cannot replace the engine's `SIGSYS` handler, and `SIGSYS` is
+  stripped from the signal mask of other guest signal handlers.
+- `rt_sigprocmask()` cannot block `SIGSYS`; its guest-visible blocked state is
+  shadowed and reported back on query.
+
 ## Shipped ABI
 
 Upstream xyzroot supports `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`

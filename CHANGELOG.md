@@ -13,6 +13,10 @@ place.
 
 ### Changed
 
+- Hardened the vendored xyzroot's `SIGSYS` handling for Android's outer seccomp
+  filter: unblock `SIGSYS` at startup, keep the guest from replacing the
+  engine's `SIGSYS` handler, and strip `SIGSYS` from guest signal masks and
+  handler masks.
 - Updated the vendored xyzroot engine to commit `37c724d` (nested outer-SIGSYS handling fix).
 - Added per-ABI APKs for `armeabi-v7a` (`arm`) and `x86` alongside `arm64-v8a`
   (`arm64`), each with its matching Debian rootfs and `libtermux.so` /

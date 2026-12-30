@@ -163,6 +163,10 @@ static unsigned char g_guest_sig_dirty[65];
 static stack_t g_systrap_ss;
 static volatile sig_atomic_t g_exec_in_progress;
 static volatile pid_t g_active_sigsys[128];
+static volatile pid_t g_sigsys_blocked[128];
+#if defined(__LP64__)
+static unsigned char g_guest_sigsys_action[32];
+#endif
 static struct sigaction g_saved_sigsys;
 static int g_have_saved_sigsys;
 static unsigned long g_st_argv[1024];
@@ -171,6 +175,9 @@ static sigset_t g_guest_sigmask;
 static int g_have_guest_sigmask;
 static unsigned long g_systrap_jump_entry;
 static unsigned long g_systrap_jump_sp;
+
+static int blocked_sigsys_get(pid_t tid);
+static void blocked_sigsys_set(pid_t tid, int blocked);
 #endif
 
 int xyz_is_engine_ip(unsigned long ip)
@@ -1939,6 +1946,12 @@ static int capture_exec_ranges(void)
 
 static int setup_systrap_handler(void)
 {
+	/* An inherited blocked SIGSYS would make the first seccomp trap fatal. */
+	sigset_t unblock;
+	sigemptyset(&unblock);
+	sigaddset(&unblock, SIGSYS);
+	sigprocmask(SIG_UNBLOCK, &unblock, NULL);
+
 	size_t alt_size = 256 * 1024;
 	void *alt = mmap(NULL, alt_size, PROT_READ | PROT_WRITE,
 			  MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -2095,9 +2108,56 @@ static int systrap_handle(void *ucp, pid_t tid)
 		int signum = (int)xyz_regs_arg(&regs, 0);
 		unsigned long act = xyz_regs_arg(&regs, 1);
 		unsigned long oldact = xyz_regs_arg(&regs, 2);
+		int sigsetsize = (int)xyz_regs_arg(&regs, 3);
+		if (signum == SIGSYS) {
+			/* The kernel disposition must stay our handler. */
+			if (sigsetsize != 8) {
+				xyz_uc_set_ret(ucp, -EINVAL);
+				return 0;
+			}
+#if defined(__LP64__)
+			unsigned char incoming[32];
+			if (act &&
+			    xyz_mem_read(tid, act, incoming,
+					  sizeof(incoming)) < 0) {
+				xyz_uc_set_ret(ucp, -EFAULT);
+				return 0;
+			}
+			if (oldact &&
+			    xyz_mem_write(tid, oldact,
+					   g_guest_sigsys_action,
+					   sizeof(g_guest_sigsys_action)) < 0) {
+				xyz_uc_set_ret(ucp, -EFAULT);
+				return 0;
+			}
+			if (act)
+				memcpy(g_guest_sigsys_action, incoming,
+				       sizeof(incoming));
+#endif
+			xyz_uc_set_ret(ucp, 0);
+			return 0;
+		}
 		if (signum > 0 &&
 		    signum < (int)sizeof(g_guest_sig_dirty))
 			g_guest_sig_dirty[signum] = 1;
+		unsigned long act_ptr = act;
+#if defined(__LP64__)
+		unsigned char act_buf[32];
+		if (act && sigsetsize == 8) {
+			if (xyz_mem_read(tid, act, act_buf,
+					  sizeof(act_buf)) < 0) {
+				xyz_uc_set_ret(ucp, -EFAULT);
+				return 0;
+			}
+			uint64_t mask = 0;
+			memcpy(&mask, act_buf + sizeof(act_buf) -
+			       sizeof(mask), sizeof(mask));
+			mask &= ~(1ULL << (SIGSYS - 1));
+			memcpy(act_buf + sizeof(act_buf) -
+			       sizeof(mask), &mask, sizeof(mask));
+			act_ptr = (unsigned long)act_buf;
+		}
+#endif
 		int is_fault_sig = (signum == SIGSEGV ||
 				     signum == SIGBUS);
 		int restore_after = 0;
@@ -2112,9 +2172,9 @@ static int systrap_handle(void *ucp, pid_t tid)
 			}
 		}
 		long r = xyz_raw_syscall((long)SYS_rt_sigaction,
-			(long)xyz_regs_arg(&regs, 0),
-			act, oldact,
-			(long)xyz_regs_arg(&regs, 3),
+			(long)signum,
+			act_ptr, oldact,
+			(long)sigsetsize,
 			(long)xyz_regs_arg(&regs, 4),
 			(long)xyz_regs_arg(&regs, 5));
 		if (restore_after)
@@ -2122,6 +2182,70 @@ static int systrap_handle(void *ucp, pid_t tid)
 		xyz_uc_set_ret(ucp, r);
 		return 0;
 	}
+#ifdef SYS_rt_sigprocmask
+	if (nr == SYS_rt_sigprocmask) {
+		int how = (int)xyz_regs_arg(&regs, 0);
+		unsigned long setp = xyz_regs_arg(&regs, 1);
+		unsigned long oldsetp = xyz_regs_arg(&regs, 2);
+		size_t sigsetsize = (size_t)xyz_regs_arg(&regs, 3);
+		if (sigsetsize != sizeof(uint64_t)) {
+			long r = xyz_raw_syscall((long)SYS_rt_sigprocmask,
+				(long)how, (long)setp, (long)oldsetp,
+				(long)sigsetsize, 0, 0);
+			xyz_uc_set_ret(ucp, r);
+			return 0;
+		}
+		uint64_t guest_set = 0;
+		int have_set = 0;
+		if (setp) {
+			if (xyz_mem_read(tid, setp, &guest_set,
+					  sizeof(guest_set)) < 0) {
+				xyz_uc_set_ret(ucp, -EFAULT);
+				return 0;
+			}
+			have_set = 1;
+		}
+		uint64_t kernel_set =
+			guest_set & ~(1ULL << (SIGSYS - 1));
+		pid_t me = (pid_t)xyz_raw_syscall(SYS_gettid,
+						0, 0, 0, 0, 0, 0);
+		int prev = blocked_sigsys_get(me);
+		long r = xyz_raw_syscall((long)SYS_rt_sigprocmask,
+			(long)how,
+			have_set ? (long)&kernel_set : 0,
+			(long)oldsetp, (long)sigsetsize, 0, 0);
+		if (r == 0 && oldsetp) {
+			uint64_t old = 0;
+			if (xyz_mem_read(tid, oldsetp, &old,
+					  sizeof(old)) < 0) {
+				r = -EFAULT;
+			} else {
+				if (prev)
+					old |= 1ULL << (SIGSYS - 1);
+				else
+					old &= ~(1ULL << (SIGSYS - 1));
+				if (xyz_mem_write(tid, oldsetp, &old,
+						   sizeof(old)) < 0)
+					r = -EFAULT;
+			}
+		}
+		if (r == 0 && have_set) {
+			int wanted =
+				(guest_set & (1ULL << (SIGSYS - 1))) != 0;
+			int new_blocked = prev;
+			if (how == SIG_BLOCK)
+				new_blocked = prev || wanted;
+			else if (how == SIG_UNBLOCK)
+				new_blocked = prev && !wanted;
+			else if (how == SIG_SETMASK)
+				new_blocked = wanted;
+			if (new_blocked != prev)
+				blocked_sigsys_set(me, new_blocked);
+		}
+		xyz_uc_set_ret(ucp, r);
+		return 0;
+	}
+#endif
 	int handled = prepare_syscall(tid, st, &regs);
 	if (!handled) {
 		xyz_uc_set_ret(ucp, -ENOSYS);
@@ -2370,6 +2494,40 @@ static int mark_active_sigsys(pid_t tid)
 			return 0;
 	}
 	return 1;
+}
+
+static int blocked_sigsys_get(pid_t tid)
+{
+	for (int i = 0; i < (int)(sizeof(g_sigsys_blocked) /
+				  sizeof(g_sigsys_blocked[0])); i++) {
+		if (__atomic_load_n(&g_sigsys_blocked[i], __ATOMIC_ACQUIRE) ==
+		    tid)
+			return 1;
+	}
+	return 0;
+}
+
+static void blocked_sigsys_set(pid_t tid, int blocked)
+{
+	for (int i = 0; i < (int)(sizeof(g_sigsys_blocked) /
+				  sizeof(g_sigsys_blocked[0])); i++) {
+		pid_t cur = tid;
+		if (__atomic_load_n(&g_sigsys_blocked[i], __ATOMIC_ACQUIRE) ==
+		    tid)
+			__atomic_compare_exchange_n(&g_sigsys_blocked[i], &cur, 0,
+						     0, __ATOMIC_ACQ_REL,
+						     __ATOMIC_ACQUIRE);
+	}
+	if (!blocked)
+		return;
+	for (int i = 0; i < (int)(sizeof(g_sigsys_blocked) /
+				  sizeof(g_sigsys_blocked[0])); i++) {
+		pid_t zero = 0;
+		if (__atomic_compare_exchange_n(&g_sigsys_blocked[i], &zero,
+						 tid, 0, __ATOMIC_ACQ_REL,
+						 __ATOMIC_ACQUIRE))
+			return;
+	}
 }
 
 static void unmark_active_sigsys(pid_t tid)

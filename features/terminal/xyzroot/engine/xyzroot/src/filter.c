@@ -308,6 +308,15 @@ int xyz_filter_build_mode(struct sock_filter *prog, int max, int use_trap,
 		prog[n++] = (struct sock_filter)BPF_STMT(
 			BPF_RET | BPF_K, SECCOMP_RET_TRAP);
 #endif
+#ifdef SYS_rt_sigprocmask
+		if (n + 2 > max)
+			return -1;
+		prog[n++] = (struct sock_filter)BPF_JUMP(
+			BPF_JMP | BPF_JEQ | BPF_K,
+			(unsigned int)SYS_rt_sigprocmask, 0, 1);
+		prog[n++] = (struct sock_filter)BPF_STMT(
+			BPF_RET | BPF_K, SECCOMP_RET_TRAP);
+#endif
 #ifdef SYS_clone3
 		/* Return ENOSYS instead of trapping: pthread_create can call
 		 * clone3 while SIGSYS is blocked, and a blocked seccomp
