@@ -102,6 +102,14 @@ jobs:
           printf 'root:x:0:\nshadow:x:42:\n' > "$rootfs/etc/group"
           printf 'root:x:0:0:root:/root:/bin/sh\n' > "$rootfs/etc/passwd"
           printf 'group: files\npasswd: files\n' > "$rootfs/etc/nsswitch.conf"
+          set +e
+          XYZROOT_DEBUG=1 "$engine" -r "$rootfs" -- /bin/sh -c \
+            'echo shadow | /bin/grep -q shadow; echo grep_rc=$?' \
+            > "$RUNNER_TEMP/grep.out" 2> "$RUNNER_TEMP/grep.err"
+          echo "debug grep outer rc=$?"
+          cat "$RUNNER_TEMP/grep.out"
+          tail -80 "$RUNNER_TEMP/grep.err"
+          set -e
           nss=$("$engine" -r "$rootfs" -- /bin/sh -c '
             i=0
             while [ "$i" -lt 20 ]; do
