@@ -184,7 +184,7 @@
     <string name="terminal_health_desc">诊断终端环境是否异常</string>
     <string name="no_logs">无日志</string>
     <string name="pending">检查即将开始</string>
-    <string name="check_tawcroot">检查 tawcroot</string>
+    <string name="check_xyzroot">检查 xyzroot</string>
     <string name="check_system_shell">检查系统 shell</string>
     <string name="check_storage_permissions">检查存储和权限</string>
     <string name="check_linux">检查 Debian®</string>

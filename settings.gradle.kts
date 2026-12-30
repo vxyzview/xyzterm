@@ -33,7 +33,7 @@ include(":macrobenchmark")
 
 include(":features:terminal")
 
-include(":features:terminal:tawcroot")
+include(":features:terminal:xyzroot")
 
 // Opt-in so normal Android builds and unit tests do not pull in Robolectric.
 if (providers.gradleProperty("xyzterm.screenshotTests").orNull == "true") {

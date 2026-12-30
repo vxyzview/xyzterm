@@ -16,13 +16,13 @@ import com.xyzterm.terminal.systemDns
 import com.xyzterm.utils.application
 import java.io.File
 
-/** Upper bound for every spawned probe; a hung tawcroot must not wedge the screen. */
+/** Upper bound for every spawned probe; a hung xyzroot must not wedge the screen. */
 const val CHECK_TIMEOUT_SECONDS = 15L
 
 /** These checks are intended for troubleshooting terminal issues */
 @Composable
 fun terminalChecks(): SnapshotStateList<Check> {
-    val checkTawcroot = stringResource(strings.check_tawcroot)
+    val checkXyzroot = stringResource(strings.check_xyzroot)
     val checkSystemShell = stringResource(strings.check_system_shell)
     val checkStoragePermissions = stringResource(strings.check_storage_permissions)
     val checkLinux = stringResource(strings.check_linux)
@@ -32,31 +32,31 @@ fun terminalChecks(): SnapshotStateList<Check> {
     return remember {
         mutableStateListOf(
             Check(
-                label = checkTawcroot,
+                label = checkXyzroot,
                 run = { printLog ->
-                    val libtawcroot = File(application!!.applicationInfo.nativeLibraryDir, "libtawcroot.so")
+                    val libxyzroot = File(application!!.applicationInfo.nativeLibraryDir, "libxyzroot.so")
 
-                    printLog("tawcroot exists: ${libtawcroot.exists()}")
-                    printLog("tawcroot readable: ${libtawcroot.canRead()}")
-                    printLog("tawcroot executable: ${libtawcroot.canExecute()}")
+                    printLog("xyzroot exists: ${libxyzroot.exists()}")
+                    printLog("xyzroot readable: ${libxyzroot.canRead()}")
+                    printLog("xyzroot executable: ${libxyzroot.canExecute()}")
                     // An APK/rootfs ABI mismatch makes every exec fail silently, so
                     // report what the shipped binary actually is.
                     printLog("Supported ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
-                    printLog("tawcroot ELF: ${elfDescription(libtawcroot)}")
+                    printLog("xyzroot ELF: ${elfDescription(libxyzroot)}")
 
                     // Use the same launch path as real sessions.
                     val result =
                         try {
                             ShellUtils.runSandbox("true", timeoutSeconds = CHECK_TIMEOUT_SECONDS)
                         } catch (e: Exception) {
-                            printLog("Error while running tawcroot: ${e.message}")
+                            printLog("Error while running xyzroot: ${e.message}")
                             null
                         }
                     if (result != null) {
                         printLog("Exit code: ${result.exitCode}")
                         if (result.error.isNotBlank()) printLog("stderr: ${result.error}")
                     }
-                    // Seccomp mode 2 = filter active, which is what tawcroot's systrap handler installs.
+                    // Seccomp mode 2 = filter active, which is what xyzroot's systrap handler installs.
                     // Diagnostic only, never gating.
                     runCatching {
                         ShellUtils.runSandbox(
@@ -73,7 +73,7 @@ fun terminalChecks(): SnapshotStateList<Check> {
                             // An empty answer means sh/grep never ran; the engine error is on stderr.
                             if (it.output.isBlank() && it.error.isNotBlank()) printLog("stderr: ${it.error}")
                         }
-                    libtawcroot.exists() && libtawcroot.canExecute() && result?.exitCode == 0 && result.timedOut.not()
+                    libxyzroot.exists() && libxyzroot.canExecute() && result?.exitCode == 0 && result.timedOut.not()
                 },
             ),
             Check(

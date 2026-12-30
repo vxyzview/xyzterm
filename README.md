@@ -2,7 +2,7 @@
 
 # xyzterm
 
-A terminal-only Android app that runs a real **Debian Linux** userland through **[tawcroot](https://github.com/wmww/tawc)** — no root, no unlocked bootloader, no custom ROM.
+A terminal-only Android app that runs a real **Debian Linux** userland through **[xyzroot](https://github.com/vxyzview/xyzroot)** — no root, no unlocked bootloader, no custom ROM.
 
 [![Build](https://img.shields.io/github/actions/workflow/status/vxyzview/xyzterm/android.yml?branch=main&style=flat-square&label=build&labelColor=1A1816&color=D4AB88)](https://github.com/vxyzview/xyzterm/actions/workflows/android.yml)
 [![Release](https://img.shields.io/github/v/release/vxyzview/xyzterm?style=flat-square&label=release&labelColor=1A1816&color=D4AB88)](https://github.com/vxyzview/xyzterm/releases/latest)
@@ -26,7 +26,7 @@ xyzterm is a pocket Linux shell: a full terminal emulator on top of a Debian `ar
 | --- | --- |
 | App | Kotlin, Jetpack Compose, Material 3 |
 | Terminal | Termux `terminal-view` and `terminal-emulator` |
-| Sandbox | tawcroot (C, seccomp `RET_TRAP` plus in-process `SIGSYS`) |
+| Sandbox | xyzroot (C23, seccomp `RET_TRAP` plus in-process `SIGSYS`) |
 | Guest | Debian `arm64` rootfs, bundled in the APK and installed on first launch |
 
 ## Features
@@ -44,24 +44,24 @@ xyzterm is a pocket Linux shell: a full terminal emulator on top of a Debian `ar
 
 ## Architecture
 
-[tawcroot](https://github.com/wmww/tawc) is a userspace `chroot` built on seccomp `RET_TRAP` and an in-process `SIGSYS` handler instead of `ptrace`. It translates paths through bindings, fakes root identity where Android would refuse, emulates hardlinks through a link store, provides `/dev/shm` over memfds, brokers SysV IPC, and loads the guest ELF in-process.
+[xyzroot](https://github.com/vxyzview/xyzroot) is a userspace `chroot` built on seccomp `RET_TRAP` and an in-process `SIGSYS` handler instead of `ptrace`. It translates paths through bindings with guest-root semantics, fakes root identity where Android would refuse, provides a writable `/dev/shm`, keeps hardlinks as real kernel hardlinks, and loads the guest ELF in-process.
 
-The engine is vendored from [wmww/tawc](https://github.com/wmww/tawc) (MIT) under `features/terminal/tawcroot/engine/tawcroot`.
+The engine is vendored from [vxyzview/xyzroot](https://github.com/vxyzview/xyzroot) under `features/terminal/xyzroot/engine/xyzroot`.
 
 ```text
 Compose UI (Material 3)
   └─ Termux terminal-view / terminal-emulator
-       └─ tawcroot (C, seccomp + SIGSYS)
+       └─ xyzroot (C23, seccomp + SIGSYS)
             └─ Debian arm64 rootfs (bundled in the APK)
 ```
 
 | Item | Value |
 | --- | --- |
-| Engine | `libtawcroot.so` — static, non-PIE, freestanding C built with the NDK clang |
-| ABI | `arm64-v8a` only (tawcroot has no 32-bit ARM port) |
+| Engine | `libxyzroot.so` — dynamically linked C23 Android executable built with the NDK clang |
+| ABI | `arm64-v8a` only in this app (xyzroot itself supports all four Android ABIs) |
 | Platform | Android 10+ (`minSdk 29`) |
-| Isolation | tawcroot is a userspace view, not a security boundary against code running under the same Android UID; Android's app sandbox still applies |
-| Engine CI | The vendored engine builds for the host and for Android in [`.github/workflows/tawcroot.yml`](.github/workflows/tawcroot.yml) |
+| Isolation | xyzroot is a userspace view, not a security boundary against code running under the same Android UID; Android's app sandbox still applies |
+| Engine CI | The vendored engine builds for the host and for Android in [`.github/workflows/xyzroot.yml`](.github/workflows/xyzroot.yml) |
 
 ## Install
 
@@ -79,7 +79,7 @@ First-run notes:
 
 ## Build
 
-Requirements: JDK 25, the Android SDK with NDK `30.0.16248370`, and `make`.
+Requirements: JDK 25 and the Android SDK with NDK `30.0.16248370`.
 
 ```bash
 ./gradlew assembleDebug
@@ -116,7 +116,7 @@ Run the main checks locally:
 | [`pr-check.yml`](.github/workflows/pr-check.yml) | Build and run unit tests for pull requests |
 | [`quality.yml`](.github/workflows/quality.yml) | Android lint, JVM unit tests, and Compose screenshot tests |
 | [`ktfmt-check.yml`](.github/workflows/ktfmt-check.yml) | Kotlin formatting |
-| [`tawcroot.yml`](.github/workflows/tawcroot.yml) | Build the engine for the host and Android (`aarch64`, static `ET_EXEC` check) |
+| [`xyzroot.yml`](.github/workflows/xyzroot.yml) | Build the engine for the host and Android (`aarch64` dynamic executable check) |
 | [`reproducible.yml`](.github/workflows/reproducible.yml) | Verify a build against a reference APK, or build twice and compare |
 | [`baseline-profile.yml`](.github/workflows/baseline-profile.yml) | Generate the Baseline Profile and refresh it |
 | [`macrobenchmark.yml`](.github/workflows/macrobenchmark.yml) | Cold startup, first-launch install, and session scroll benchmarks |
@@ -126,7 +126,7 @@ Run the main checks locally:
 | Path | Contents |
 | --- | --- |
 | `app/` | Android application entry point, manifest, and packaging |
-| `features/terminal/` | Terminal UI, sessions, settings, backups, and the vendored tawcroot engine |
+| `features/terminal/` | Terminal UI, sessions, settings, backups, and the vendored xyzroot engine |
 | `core/` | Shared Compose UI components, settings, theme, file helpers, and resources |
 | `docs/` | [Contributing](docs/CONTRIBUTING.md), [keybinds](docs/KEYBINDS.md), and brand assets |
 | `fastlane/`, `fdroid/` | Store metadata |
@@ -150,7 +150,7 @@ xyzterm is licensed under **GPL-3.0-or-later**. See [SECURITY.md](SECURITY.md) f
 ## Credits
 
 - [Xed-Editor](https://github.com/Xed-Editor/Xed-Editor) — xyzterm started as a stripped-down fork; settings and theming infrastructure is inherited from it.
-- [tawcroot](https://github.com/wmww/tawc) by Sophie Winter — the rootless chroot engine, vendored under `features/terminal/tawcroot/engine` (MIT).
+- [xyzroot](https://github.com/vxyzview/xyzroot) — the rootless chroot engine, vendored under `features/terminal/xyzroot/engine` (Apache-2.0 OR MIT OR GPL-3.0-or-later).
 - [Termux](https://github.com/termux) — the terminal emulation stack.
 - All contributors and translators.
 
@@ -160,7 +160,7 @@ Copyright © 2026 vxyzview.
 
 Distributed under the [GNU General Public License v3.0](LICENSE), inherited from the upstream [Xed-Editor](https://github.com/Xed-Editor/Xed-Editor) project. See [COPYRIGHT](COPYRIGHT) for the copyright notice.
 
-The vendored tawcroot engine is licensed under the MIT License; see [`features/terminal/tawcroot/engine/LICENSE.MIT`](features/terminal/tawcroot/engine/LICENSE.MIT).
+The vendored xyzroot engine is licensed under your choice of Apache-2.0, MIT or GPL-3.0-or-later; see [`features/terminal/xyzroot/engine/xyzroot/LICENSE`](features/terminal/xyzroot/engine/xyzroot/LICENSE) and the other `LICENSE-*` files in that directory.
 
 Support: [ko-fi.com/vxyzview](https://ko-fi.com/vxyzview)
 

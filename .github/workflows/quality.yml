@@ -49,7 +49,7 @@ jobs:
             core/components/build/reports/lint-results-debug.txt \
             core/resources/build/reports/lint-results-debug.txt \
             features/terminal/build/reports/lint-results-debug.txt \
-            features/terminal/tawcroot/build/reports/lint-results-debug.txt \
+            features/terminal/xyzroot/build/reports/lint-results-debug.txt \
             baselineprofile/build/reports/lint-results-debug.txt \
             macrobenchmark/build/reports/lint-results-debug.txt; do
             if [ -f "$f" ]; then
@@ -69,7 +69,7 @@ jobs:
             core/components/build/reports/lint-results-debug.html
             core/resources/build/reports/lint-results-debug.html
             features/terminal/build/reports/lint-results-debug.html
-            features/terminal/tawcroot/build/reports/lint-results-debug.html
+            features/terminal/xyzroot/build/reports/lint-results-debug.html
             baselineprofile/build/reports/lint-results-debug.html
             macrobenchmark/build/reports/lint-results-debug.html
           if-no-files-found: ignore
@@ -109,8 +109,8 @@ jobs:
             core/resources/build/test-results
             features/terminal/build/reports/tests
             features/terminal/build/test-results
-            features/terminal/tawcroot/build/reports/tests
-            features/terminal/tawcroot/build/test-results
+            features/terminal/xyzroot/build/reports/tests
+            features/terminal/xyzroot/build/test-results
             baselineprofile/build/reports/tests
             baselineprofile/build/test-results
           if-no-files-found: ignore

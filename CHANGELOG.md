@@ -9,6 +9,17 @@ xyzterm build (including the previous 1.1.x builds) before installing; this
 fresh lineage starts at versionCode 2. Updates from 1.0.0 onward install in
 place.
 
+## [Unreleased]
+
+### Changed
+
+- Replaced the vendored tawcroot engine with [xyzroot](https://github.com/vxyzview/xyzroot),
+  vendored under `features/terminal/xyzroot/engine/xyzroot`. The app now executes
+  `libxyzroot.so` (passed through `XYZROOT`), and the module, Gradle task, CI
+  workflow and diagnostics use the xyzroot name.
+- Removed the tawcroot hardlink-store handling from rootfs installation, backups
+  and uninstall: xyzroot uses real kernel hardlinks.
+
 ## [1.0.0] - 2026-12-28
 
 First release of the tawcroot-based xyzterm lineage: a real Debian Linux

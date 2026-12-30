@@ -80,7 +80,7 @@ object TerminalLiveState {
     val cwds = mutableStateMapOf<TerminalSession, String>()
 }
 
-/** /proc reports the host path; translate tawcroot bind paths back into guest paths. */
+/** /proc reports the host path; translate xyzroot bind paths back into guest paths. */
 private fun guestCwd(hostPath: String): String =
     guestCwdPath(
         hostPath = hostPath,
@@ -119,7 +119,7 @@ private fun canonicalPath(path: String): String = runCatching {
     .trimEnd('/')
 
 /**
- * The guest's working directory, given the pid of the process the terminal spawned (the tawcroot engine, which becomes
+ * The guest's working directory, given the pid of the process the terminal spawned (the xyzroot engine, which becomes
  * the guest in place). The shell and its foreground program are descendants - follow the single-child chain down and
  * read that process's cwd. A fork (background jobs) is ambiguous: stop and use the last unambiguous process.
  */

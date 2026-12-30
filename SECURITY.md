@@ -30,9 +30,9 @@ Things worth reporting:
 
 - escaping the sandbox: a guest process reaching files outside its bindings,
   or gaining privileges the app's user does not have;
-- the tawcroot engine (path translation, syscall emulation, seccomp/SIGSYS
+- the xyzroot engine (path translation, syscall emulation, seccomp/SIGSYS
   handling) - the vendored C sources under
-  `features/terminal/tawcroot/engine/tawcroot` - mishandling a path,
+  `features/terminal/xyzroot/engine/xyzroot` - mishandling a path,
   descriptor or register;
 - the backup/restore format (encrypted exports), the SAF document provider,
   or anything that writes outside its intended directory;

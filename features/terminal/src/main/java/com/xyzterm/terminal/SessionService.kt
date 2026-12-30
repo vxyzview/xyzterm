@@ -220,7 +220,7 @@ class SessionService : Service() {
             if (saved.isEmpty()) return
             closingForBackup = false
 
-            // Spawn the saved shells off the main thread — tawcroot startup takes
+            // Spawn the saved shells off the main thread — xyzroot startup takes
             // hundreds of ms per session, and doing it synchronously froze the
             // first frames of cold start. The terminal view defers attaching
             // until the current session is published below.
@@ -228,7 +228,7 @@ class SessionService : Service() {
             restoreJob = restoreScope.launch {
                 var activePublishedLocally = false
                 try {
-                    // Spawn at most two saved shells at a time. tawcroot startup is
+                    // Spawn at most two saved shells at a time. xyzroot startup is
                     // expensive and N parallel processes on a low-end device can
                     // jank or OOM; two keeps cold start quick without spiking.
                     val gate = Semaphore(2)
@@ -281,7 +281,7 @@ class SessionService : Service() {
                     // Frame the saved list up front. With lazy restore only the
                     // active shell is built now; the rest stay dormant and are
                     // spawned on first selection, so a cold start with many saved
-                    // sessions does not pay for every tawcroot + shell.
+                    // sessions does not pay for every xyzroot + shell.
                     val restoreAll = Settings.restore_all_sessions
                     dormantSessions.clear()
                     if (!restoreAll) {

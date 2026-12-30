@@ -263,7 +263,7 @@
     <string name="collapse">Collapse</string>
     <string name="no_logs">No logs available</string>
     <string name="pending">Pending</string>
-    <string name="check_tawcroot">Check tawcroot</string>
+    <string name="check_xyzroot">Check xyzroot</string>
     <string name="check_system_shell">Check system shell</string>
     <string name="check_storage_permissions">Check storage and permissions</string>
     <string name="check_linux">Check Debian Linux</string>

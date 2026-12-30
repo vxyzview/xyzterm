@@ -2,7 +2,7 @@
 
 ## Scope
 
-xyzterm is deliberately minimal: a terminal running a tawcroot Debian Linux environment, and nothing else.
+xyzterm is deliberately minimal: a terminal running an xyzroot Debian Linux environment, and nothing else.
 Features that add editors, file managers, or extension marketplaces are out of scope — see the
 [README](/README.md) for the project's design goals.
 
@@ -11,20 +11,20 @@ Features that add editors, file managers, or extension marketplaces are out of s
 Please build the project and test your changes before contributing. You can find further information
 in the [build instructions](/README.md).
 
-## The tawcroot engine
+## The xyzroot engine
 
-The sandbox engine is vendored from [wmww/tawc](https://github.com/wmww/tawc) under
-`features/terminal/tawcroot/engine/tawcroot` (`src/`, `include/`, `Makefile`). It is a
-freestanding C program built with the NDK's clang; only the production target is used.
+The sandbox engine is vendored from [vxyzview/xyzroot](https://github.com/vxyzview/xyzroot) under
+`features/terminal/xyzroot/engine/xyzroot` (`src/`, `Makefile`, `android-build.sh`). It is a
+C23 program built with the NDK's clang; only the production sources are vendored.
 
 ```bash
 # Build the vendored engine exactly as the Android build does (needs the NDK)
-features/terminal/tawcroot/engine/android-build.sh "$ANDROID_NDK_HOME" /tmp/jniLibs
+features/terminal/xyzroot/engine/android-build.sh "$ANDROID_NDK_HOME" /tmp/jniLibs
 ```
 
-`features/terminal/tawcroot/build.gradle.kts` wires that script into Gradle and stages
-`arm64-v8a/libtawcroot.so`. tawcroot only supports aarch64 and x86_64 (the app ships
-aarch64). `engine/README.md` records the upstream commit and license.
+`features/terminal/xyzroot/build.gradle.kts` wires that script into Gradle and stages
+`arm64-v8a/libxyzroot.so`. xyzroot supports all four Android ABIs, but the app ships only
+arm64-v8a. `engine/README.md` records the upstream commit and license.
 
 ## Source code formatting
 

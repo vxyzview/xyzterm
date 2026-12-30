@@ -56,5 +56,5 @@ app/src/arm64/assets/terminal/rootfs-arm64.zip
 app/src/arm64/assets/terminal/rootfs-arm64.tsv
 app/src/arm64/assets/terminal/rootfs-arm64.zip.part
 
-# tawcroot engine build output
-/features/terminal/tawcroot/engine/build/
+# xyzroot engine build output
+/features/terminal/xyzroot/engine/xyzroot/build/

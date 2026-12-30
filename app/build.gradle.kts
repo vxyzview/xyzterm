@@ -37,7 +37,7 @@ android {
         resValues = true
     }
 
-    // One ABI flavor: tawcroot supports arm64-v8a only (no 32-bit ARM engine).
+    // One ABI flavor: the app ships arm64-v8a only.
     flavorDimensions += "abi"
     productFlavors {
         create("arm64") {
@@ -48,7 +48,7 @@ android {
     }
 
     lint {
-        // tawcroot is arm64-v8a only; x86/x86_64 ChromeOS translation is not supported.
+        // The app ships arm64-v8a only; x86/x86_64 ChromeOS translation is not supported.
         disable += "ChromeOsAbiSupport"
     }
 

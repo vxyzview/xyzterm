@@ -10,12 +10,12 @@ mkdir -p "$LOCAL/tmp" 2>/dev/null
 TMPDIR="$LOCAL/tmp"
 export TMPDIR
 
-TAWCROOT="${TAWCROOT:-$NATIVE_LIB_DIR/libtawcroot.so}"
+XYZROOT="${XYZROOT:-$NATIVE_LIB_DIR/libxyzroot.so}"
 
-# Build tawcroot arguments as an argv array, not a string: custom bind paths may
+# Build xyzroot arguments as an argv array, not a string: custom bind paths may
 # contain spaces, and unquoted expansion would split them into broken args.
 # /system/bin/sh is mksh, which supports `set -A name -- ...`.
-# -s makes tawcroot a session leader; -r names the rootfs.
+# -s makes xyzroot a session leader; -r names the rootfs.
 set -A ARGS -- -s -r "$LOCAL/sandbox"
 
 # Resolve symlinks only when the path (or one of its parents) really is one.
@@ -35,7 +35,7 @@ resolve_mnt() {
   fi
 }
 
-# tawcroot only accepts directory bind sources, and its bind spec is always
+# xyzroot only accepts directory bind sources, and its bind spec is always
 # SRC:DST. File binds (/dev/urandom, individual /linkerconfig files, ...) are
 # not possible; /linkerconfig is bound as a directory below instead.
 for system_mnt in /apex /odm /product /system /system_ext /vendor \
@@ -70,8 +70,9 @@ bind_if_exists /proc
 bind_if_exists "$PRIVATE_DIR"
 bind_if_exists /sys
 
-# /dev/shm is emulated by tawcroot over memfds (src/shm.c): no host directory
-# is bound there. /tmp inside the rootfs still has to exist and be 1777.
+# /dev/shm is set up by xyzroot under <rootfs>/tmp/.xyzroot-shm (src/main.c):
+# no host directory is bound there. /tmp inside the rootfs still has to exist
+# and be 1777.
 if [ ! -d "$LOCAL/sandbox/tmp" ]; then
  mkdir -p "$LOCAL/sandbox/tmp"
  chmod 1777 "$LOCAL/sandbox/tmp"
@@ -118,18 +119,18 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/games:/usr/local/bin:/usr/local/s
 # The guest's own /tmp (TMPDIR above was only for this script's mksh).
 export TMPDIR=/tmp TMP_DIR=/tmp
 
-# tawcroot has no -w flag: the process cwd inside the rootfs is the guest's
+# xyzroot has no -w flag: the process cwd inside the rootfs is the guest's
 # initial working directory. Start at /; init.sh then switches to WKDIR or $HOME.
 cd "$LOCAL/sandbox" || exit 1
 
 if [ "${SHELL_BIN##*/}" = bash ]; then
   if [ $# -gt 0 ]; then
-    exec "$TAWCROOT" "${ARGS[@]}" -- "$SHELL_BIN" --rcfile "$INIT" -i -c "$*"
+    exec "$XYZROOT" "${ARGS[@]}" -- "$SHELL_BIN" --rcfile "$INIT" -i -c "$*"
   else
-    exec "$TAWCROOT" "${ARGS[@]}" -- "$SHELL_BIN" --rcfile "$INIT" -i
+    exec "$XYZROOT" "${ARGS[@]}" -- "$SHELL_BIN" --rcfile "$INIT" -i
   fi
 elif [ $# -gt 0 ]; then
-  exec "$TAWCROOT" "${ARGS[@]}" -- "$SHELL_BIN" -c "$*"
+  exec "$XYZROOT" "${ARGS[@]}" -- "$SHELL_BIN" -c "$*"
 else
-  exec "$TAWCROOT" "${ARGS[@]}" -- "$SHELL_BIN" -i
+  exec "$XYZROOT" "${ARGS[@]}" -- "$SHELL_BIN" -i
 fi

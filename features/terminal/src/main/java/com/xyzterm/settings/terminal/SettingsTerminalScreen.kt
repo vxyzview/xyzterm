@@ -62,7 +62,6 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.SessionService
 import com.xyzterm.terminal.resetTerminalFiles
-import com.xyzterm.terminal.tawcrootStoreDir
 import com.xyzterm.terminal.terminalView
 import com.xyzterm.theme.currentTerminalColors
 import com.xyzterm.theme.onWarningSurface
@@ -449,7 +448,6 @@ fun TerminalDataSettings(navController: NavController) {
                         localLibDir().deleteSafely()
                         val root = sandboxDir()
                         root.deleteSafely()
-                        tawcrootStoreDir(root).deleteSafely()
                         localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").delete()
                     } catch (e: Exception) {}
                     resetTerminalFiles()

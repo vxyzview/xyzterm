@@ -5,7 +5,7 @@ data class RootfsAsset(val abi: String)
 
 val ROOTFS_ARM64 = RootfsAsset(abi = "arm64")
 
-/** tawcroot only supports arm64-v8a (aarch64); there is no 32-bit ARM engine. */
+/** The app ships only the arm64-v8a rootfs asset. */
 fun rootfsAssetForAbi(abis: Array<String>): RootfsAsset? =
     if (abis.any { it.contains("arm64-v8a") }) ROOTFS_ARM64 else null
 

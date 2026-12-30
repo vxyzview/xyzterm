@@ -76,7 +76,7 @@ jobs:
           # Accept licenses using the new sdkmanager
           yes | /usr/local/lib/android/sdk/cmdline-tools/24.0/bin/sdkmanager --sdk_root=/usr/local/lib/android/sdk --licenses
           
-          # Install the dynamically detected ndk version (tawcroot is built with it)
+          # Install the dynamically detected ndk version (xyzroot is built with it)
           echo "Installing NDK version: $NDK_VERSION"
           /usr/local/lib/android/sdk/cmdline-tools/24.0/bin/sdkmanager --sdk_root=/usr/local/lib/android/sdk \
             "ndk;$NDK_VERSION"

@@ -54,7 +54,7 @@ internal fun isSafeEntryPath(path: String): Boolean = !path.startsWith("/") && p
 
 /**
  * A link target is safe only if it stays inside the rootfs. Relative targets resolve from the link's own directory;
- * absolute targets are guest paths and resolve from the root (tawcroot re-roots them on the guest side).
+ * absolute targets are guest paths and resolve from the root (xyzroot re-roots them on the guest side).
  */
 internal fun isSafeLinkTarget(linkPath: String, target: String): Boolean {
     val base = if (target.startsWith("/")) "" else File(linkPath).parent.orEmpty()
@@ -123,10 +123,6 @@ object RootfsInstaller {
         // place (the copy below overwrites every manifest file) instead of destroying apt state
         // and user config.
         if (shouldReplaceRootfs(root, marker)) {
-            // The whole rootfs is replaced, so its link tokens are gone too.
-            // A heal in place keeps the store: `tawcroot:link:<token>`
-            // symlinks in the kept tree still need their link objects.
-            tawcrootStoreDir(root).deleteSafely()
             if (root.exists()) root.deleteSafely()
         }
         root.mkdirs()
@@ -325,7 +321,7 @@ object RootfsInstaller {
     }
 
     /**
-     * Guest directories that the app binds into the sandbox. tawcroot resolves bind destinations by name and does not
+     * Guest directories that the app binds into the sandbox. xyzroot resolves bind destinations by name and does not
      * require the directory to exist in the rootfs, but creating it keeps the host tree browsable and matches what the
      * guest expects to find. A Debian tree has no /sdcard, which hid the phone's storage from the shell.
      */
@@ -410,9 +406,6 @@ object RootfsInstaller {
             )
     }
 }
-
-/** tawcroot keeps its hardlink store next to the rootfs: `<rootfs>/../tawcroot`. */
-internal fun tawcrootStoreDir(root: File): File = File(root.parentFile ?: root, "tawcroot")
 
 // Entries above this size are streamed straight from the zip to disk instead of
 // being buffered whole; the install's memory budget stays bounded even if one

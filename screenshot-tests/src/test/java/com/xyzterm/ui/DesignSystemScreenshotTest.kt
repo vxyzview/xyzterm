@@ -362,7 +362,7 @@ class DesignSystemScreenshotTest {
                                     onToggle = {},
                                 )
                                 TerminalCheckRow(
-                                    check = Check("tawcroot", CheckStatus.LOADING, run = { true }),
+                                    check = Check("xyzroot", CheckStatus.LOADING, run = { true }),
                                     onToggle = {},
                                 )
                                 TerminalCheckRow(
@@ -421,7 +421,7 @@ class DesignSystemScreenshotTest {
                 PreferenceTemplate(
                     title = { Text("Real Debian Linux, no root") },
                     description = {
-                        Text("A tawcroot userspace rootfs, bundled inside the APK and installed on first launch.")
+                        Text("An xyzroot userspace rootfs, bundled inside the APK and installed on first launch.")
                     },
                 )
                 PreferenceTemplate(

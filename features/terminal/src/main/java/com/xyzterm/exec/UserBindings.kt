@@ -4,9 +4,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * User-defined tawcroot bindings persisted in Settings ("custom_bindings").
+ * User-defined xyzroot bindings persisted in Settings ("custom_bindings").
  *
- * Each entry exposes a host folder inside the guest filesystem. Binds are read-write: tawcroot's read-only flag is not
+ * Each entry exposes a host folder inside the guest filesystem. Binds are read-write: xyzroot's read-only flag is not
  * exposed per binding, so the settings screen warns about this.
  */
 object UserBindings {
@@ -65,13 +65,13 @@ object UserBindings {
         return array.toString()
     }
 
-    /** Add-time validation: the host folder must exist and be a directory (tawcroot binds are directories). */
+    /** Add-time validation: the host folder must exist and be a directory (xyzroot binds are directories). */
     fun isValidHostPath(path: String): Boolean = isWellFormedHost(path) && java.io.File(path).isDirectory
 
     fun isValidGuestPath(path: String): Boolean =
         isWellFormedHost(path) && path.trim('/').isNotEmpty() && path.split('/').none { it == ".." }
 
-    // tawcroot splits "-b source:target[:ro]" on ':' and sandbox.sh reads newline-separated binds;
+    // xyzroot splits "-b source:target[:ro]" on ':' and sandbox.sh reads newline-separated binds;
     // a path containing either would silently bind the wrong directory.
     internal fun isWellFormedHost(path: String): Boolean =
         path.startsWith("/") && path.length > 1 && ':' !in path && '\\' !in path && path.none { it.isISOControl() }

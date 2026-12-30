@@ -103,7 +103,7 @@ object MkSession {
 
         command?.env?.let { env.addAll(it) }
 
-        // Same invariant as one-shot sandbox commands, before the session's tawcroot starts.
+        // Same invariant as one-shot sandbox commands, before the session's xyzroot starts.
         RootfsInstaller.ensureContainerConfig(sandboxDir())
         setupTerminalFiles()
 

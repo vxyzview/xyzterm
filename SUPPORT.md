@@ -12,7 +12,7 @@
 
 | What | Where |
 | --- | --- |
-| A bug in the app or the tawcroot engine | [Open an issue](https://github.com/vxyzview/xyzterm/issues/new/choose) - the bug template asks for the version, the device and the steps |
+| A bug in the app or the xyzroot engine | [Open an issue](https://github.com/vxyzview/xyzterm/issues/new/choose) - the bug template asks for the version, the device and the steps |
 | A feature you miss | The feature-request template in the same place |
 | A security problem | [Privately](SECURITY.md), never a public issue |
 | A question about the bundled Debian system | The shell's own `man` pages, or Debian's docs - xyzterm ships Debian as it is |

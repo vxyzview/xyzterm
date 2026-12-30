@@ -11,6 +11,6 @@ terminal-emulator/build/
 baselineprofile/build/
 benchmark/build/
 benchmark2/build/
-features/terminal/tawcroot/engine/build/
+features/terminal/xyzroot/engine/xyzroot/build/
 local.properties
 *.apk

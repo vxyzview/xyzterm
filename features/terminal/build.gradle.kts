@@ -123,7 +123,7 @@ dependencies {
     implementation(project(":core:main"))
     implementation(project(":core:components"))
     implementation(project(":core:resources"))
-    implementation(project(":features:terminal:tawcroot"))
+    implementation(project(":features:terminal:xyzroot"))
 
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.documentfile)

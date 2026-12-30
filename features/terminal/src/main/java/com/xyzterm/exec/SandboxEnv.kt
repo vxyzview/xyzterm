@@ -9,7 +9,7 @@ import com.xyzterm.settings.Settings
 import java.util.TimeZone
 
 /**
- * Single source of truth for the environment handed to tawcroot sessions and one-shot sandbox commands. Previously
+ * Single source of truth for the environment handed to xyzroot sessions and one-shot sandbox commands. Previously
  * MkSession and sandboxProcess each hand-rolled this map and drifted apart over time.
  */
 object SandboxEnv {
@@ -17,7 +17,7 @@ object SandboxEnv {
         val nativeLibDir = context.applicationInfo.nativeLibraryDir
         val env =
             mutableMapOf(
-                "TAWCROOT" to "$nativeLibDir/libtawcroot.so",
+                "XYZROOT" to "$nativeLibDir/libxyzroot.so",
                 "NATIVE_LIB_DIR" to nativeLibDir,
                 "COLORTERM" to "truecolor",
                 "TERM" to "xterm-256color",

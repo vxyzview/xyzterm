@@ -148,7 +148,7 @@ jobs:
           A real Debian Linux shell in your pocket: no root, no unlock, no custom ROM, no telemetry.
 
           ### Highlights
-          - **Real Debian Linux on Android** through tawcroot (seccomp `RET_TRAP` + in-process `SIGSYS`; no ptrace, no root).
+          - **Real Debian Linux on Android** through xyzroot (seccomp `RET_TRAP` + in-process `SIGSYS`; no ptrace, no root).
           - **Material 3 Expressive UI** with the M3Y OmColor default theme, expressive shape scale, emphasized typography, flexible top app bars, MaterialShapes cookie icon tiles, state-based text fields and RTL support while the terminal grid stays LTR.
           - **Five-screen onboarding flow** from Terms to Success: scroll-to-end consent, optional file-access and notification cards, wavy install progress, and a one-time Open terminal completion screen.
           - **Fresh brand identity**: new app icon and README top/bottom banners matching the onboarding palette.
@@ -164,7 +164,7 @@ jobs:
           - Fixed `IllegalFormatConversionException` when a session ends with an exit code or signal by spreading the format arguments in `Res.fillPlaceholders`.
 
           ### Requirements and install
-          - Android 10+ (`minSdk 29`), `arm64-v8a` only (tawcroot has no 32-bit ARM engine).
+          - Android 10+ (`minSdk 29`), `arm64-v8a` only (this app ships the arm64-v8a engine).
           - Install `xyzterm-__VERSION__-arm64.apk`. The Debian rootfs is bundled and staged locally on first launch; there is no download.
           - Updates from 1.0.0 install in place. Uninstall any pre-1.0.0 xyzterm first: that lineage repeated versionCodes.
 

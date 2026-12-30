@@ -34,7 +34,7 @@ internal val RELEASE_TAG = Regex("""^v?\d+\.\d+\.\d+(?:-[\w.]+)?$""")
 
 /** Matches the arm64 APK name produced by android.yml and build-pixeldrain.yml. */
 internal fun updateApkName(version: String, supportedAbis: Array<String>): String? {
-    // Only arm64-v8a is shipped: tawcroot has no 32-bit ARM engine.
+    // Only arm64-v8a is shipped.
     if (supportedAbis.none { it.contains("arm64-v8a") }) return null
     return "xyzterm-$version-arm64.apk"
 }

@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 data class Binding(val outside: String, val inside: String? = null)
 
 /**
- * Adds one tawcroot `-b SRC:DST` pair. tawcroot opens every bind source as a directory, so missing paths and
+ * Adds one xyzroot `-b SRC:DST` pair. xyzroot opens every bind source as a directory, so missing paths and
  * non-directories are skipped instead of making the engine exit at startup.
  */
 private fun MutableList<String>.bind(outside: String, inside: String? = null) {
@@ -68,7 +68,7 @@ private fun buildSystemBindings(): List<Binding> {
         bind("/apex")
         bind("/vendor")
         // File binds (the individual /linkerconfig/*.txt files, /property_contexts)
-        // are not supported by tawcroot: every bind source must be a directory.
+        // are not supported by xyzroot: every bind source must be a directory.
         // Binding the whole /linkerconfig directory keeps the files reachable.
         bind("/linkerconfig")
     }
@@ -76,7 +76,7 @@ private fun buildSystemBindings(): List<Binding> {
 }
 
 /**
- * Guest directory targets of [getDefaultBindings]. tawcroot's bind destinations do not need to exist in the rootfs, but
+ * Guest directory targets of [getDefaultBindings]. xyzroot's bind destinations do not need to exist in the rootfs, but
  * creating them keeps the guest tree browsable on the host and matches what the guest expects to find.
  */
 @SuppressLint("SdCardPath")
@@ -169,12 +169,11 @@ suspend fun sandboxProcess(
 
         val bindings = getDefaultBindings().filter { !excludeMounts.contains(it.outside) }
 
-        // tawcroot argv: [-s] -r ROOTFS [-b SRC:DST[:ro]]... -- CMD [ARGS...]
-        // -s makes tawcroot a session leader; fake root, hardlink emulation,
-        // /dev/shm and SysV IPC are built in.
+        // xyzroot argv: [-s] -r ROOTFS [-b SRC:DST[:ro]]... -- CMD [ARGS...]
+        // -s makes xyzroot a session leader; fake root and /dev/shm are built in.
         val args =
             mutableListOf<String>().apply {
-                add("${application!!.applicationInfo.nativeLibraryDir}/libtawcroot.so")
+                add("${application!!.applicationInfo.nativeLibraryDir}/libxyzroot.so")
                 add("-s")
                 add("-r")
                 add(root.absolutePath)
@@ -183,7 +182,7 @@ suspend fun sandboxProcess(
                 if (command.isEmpty()) {
                     add("/bin/sh")
                 } else {
-                    // tawcroot execs CMD directly without a PATH lookup. The guest
+                    // xyzroot execs CMD directly without a PATH lookup. The guest
                     // shell resolves a bare name against the guest PATH and `exec`
                     // replaces itself, so argv and the exit status are the command's own.
                     add("/bin/sh")
@@ -199,7 +198,7 @@ suspend fun sandboxProcess(
         }
 
         val processBuilder = ProcessBuilder(args)
-        // tawcroot has no -w flag: the host cwd inside the rootfs/bind is what
+        // xyzroot has no -w flag: the host cwd inside the rootfs/bind is what
         // the guest sees as its initial working directory.
         processBuilder.directory(guestDirectoryOnHost(root, workingDir, bindings))
 
