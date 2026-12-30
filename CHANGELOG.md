@@ -13,6 +13,7 @@ place.
 
 ### Changed
 
+- Updated the vendored xyzroot engine to commit `37c724d` (nested outer-SIGSYS handling fix).
 - Added per-ABI APKs for `armeabi-v7a` (`arm`) and `x86` alongside `arm64-v8a`
   (`arm64`), each with its matching Debian rootfs and `libtermux.so` /
   `libxyzroot.so`; the update checker and release workflows now handle all

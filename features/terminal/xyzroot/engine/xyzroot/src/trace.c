@@ -162,6 +162,7 @@ static pid_t g_systrap_lock_owner;
 static unsigned char g_guest_sig_dirty[65];
 static stack_t g_systrap_ss;
 static volatile sig_atomic_t g_exec_in_progress;
+static volatile pid_t g_active_sigsys[128];
 static struct sigaction g_saved_sigsys;
 static int g_have_saved_sigsys;
 static unsigned long g_st_argv[1024];
@@ -1955,10 +1956,11 @@ static int setup_systrap_handler(void)
 	struct sigaction sa;
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_sigaction = systrap_sigsys;
-	sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+	sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
 	sigfillset(&sa.sa_mask);
 	sigdelset(&sa.sa_mask, SIGSEGV);
 	sigdelset(&sa.sa_mask, SIGBUS);
+	sigdelset(&sa.sa_mask, SIGSYS);
 	if (sigaction(SIGSYS, &sa, &g_saved_sigsys) != 0) {
 		int err = -errno;
 		munmap(alt, alt_size);
@@ -2351,11 +2353,59 @@ static void reset_guest_signals(void)
 		sigaltstack(&g_systrap_ss, NULL);
 }
 
+static int mark_active_sigsys(pid_t tid)
+{
+	for (int i = 0; i < (int)(sizeof(g_active_sigsys) /
+				  sizeof(g_active_sigsys[0])); i++) {
+		if (__atomic_load_n(&g_active_sigsys[i], __ATOMIC_ACQUIRE) ==
+		    tid)
+			return 1;
+	}
+	for (int i = 0; i < (int)(sizeof(g_active_sigsys) /
+				  sizeof(g_active_sigsys[0])); i++) {
+		pid_t zero = 0;
+		if (__atomic_compare_exchange_n(&g_active_sigsys[i], &zero,
+						 tid, 0, __ATOMIC_ACQ_REL,
+						 __ATOMIC_ACQUIRE))
+			return 0;
+	}
+	return 1;
+}
+
+static void unmark_active_sigsys(pid_t tid)
+{
+	for (int i = 0; i < (int)(sizeof(g_active_sigsys) /
+				  sizeof(g_active_sigsys[0])); i++) {
+		pid_t cur = tid;
+		if (__atomic_load_n(&g_active_sigsys[i], __ATOMIC_ACQUIRE) ==
+		    tid)
+			__atomic_compare_exchange_n(&g_active_sigsys[i], &cur, 0,
+						     0, __ATOMIC_ACQ_REL,
+						     __ATOMIC_ACQUIRE);
+	}
+}
+
+static void clear_active_sigsys(void)
+{
+	for (int i = 0; i < (int)(sizeof(g_active_sigsys) /
+				  sizeof(g_active_sigsys[0])); i++)
+		__atomic_store_n(&g_active_sigsys[i], 0, __ATOMIC_RELEASE);
+}
+
 static void __attribute__((no_stack_protector))
 systrap_sigsys(int sig, siginfo_t *si, void *ucp)
 {
 	(void)sig;
 	(void)si;
+	pid_t self_tid = (pid_t)xyz_raw_syscall(SYS_gettid,
+						0, 0, 0, 0, 0, 0);
+	if (mark_active_sigsys(self_tid)) {
+		/* Nested seccomp SIGSYS from an outer filter while we are
+		 * handling one of our own traps.  Make the inner raw
+		 * syscall return ENOSYS instead of dying. */
+		xyz_uc_set_ret(ucp, -ENOSYS);
+		return;
+	}
 	unsigned long guest_tls = xyz_tls_get();
 	xyz_tls_set(g_engine_tls);
 	pid_t me = (pid_t)xyz_raw_syscall(SYS_getpid, 0, 0, 0, 0, 0, 0);
@@ -2388,12 +2438,14 @@ systrap_sigsys(int sig, siginfo_t *si, void *ucp)
 	__atomic_store_n(&g_systrap_lock, 0, __ATOMIC_RELEASE);
 	if (do_jump) {
 		reset_guest_signals();
+		clear_active_sigsys();
 		xyz_systrap_restore_mask();
 		/* A fresh exec starts with no thread pointer; the new loader
 		 * or libc initializes its own TLS. */
 		xyz_tls_set(0);
 		xyz_jump_to_guest(jump_entry, jump_sp);
 	}
+	unmark_active_sigsys(self_tid);
 	xyz_tls_set(guest_tls);
 }
 
