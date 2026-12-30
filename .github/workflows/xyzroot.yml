@@ -37,6 +37,37 @@ jobs:
           features/terminal/xyzroot/engine/xyzroot/build/host/xyzroot --version
           readelf -h features/terminal/xyzroot/engine/xyzroot/build/host/xyzroot | grep -E 'Type:|Entry point'
 
+      - name: Smoke test dynamic script exec and vfork on the host
+        run: |
+          set -euo pipefail
+          engine=features/terminal/xyzroot/engine/xyzroot/build/host/xyzroot
+          rootfs="$RUNNER_TEMP/xyzroot-smoke-root"
+          rm -rf "$rootfs"
+          copy_with_deps() {
+            src="$1"
+            dst="$2"
+            mkdir -p "$rootfs$(dirname "$dst")"
+            cp -L "$src" "$rootfs$dst"
+            chmod 0755 "$rootfs$dst"
+            ldd "$src" | while read -r line; do
+              for word in $line; do
+                case "$word" in
+                  /*)
+                    mkdir -p "$rootfs$(dirname "$word")"
+                    cp -L "$word" "$rootfs$word"
+                    ;;
+                esac
+              done
+            done
+          }
+          copy_with_deps /bin/dash /bin/sh
+          copy_with_deps /bin/true /bin/true
+          printf '#!/bin/sh\n/bin/true\necho vfork-ok\n' > "$rootfs/test.sh"
+          chmod 0755 "$rootfs/test.sh"
+          out=$("$engine" -r "$rootfs" -- /bin/sh -c '/test.sh')
+          printf 'smoke output: %s\n' "$out"
+          test "$out" = "vfork-ok"
+
   android:
     name: Build for Android (arm64, arm, x86)
     runs-on: ubuntu-latest

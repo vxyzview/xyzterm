@@ -22,8 +22,7 @@ the upstream tests are not part of this repository. The upstream build expects
 
 On Android, the app process already runs under the platform's seccomp filter,
 which traps disallowed syscalls with `SECCOMP_RET_TRAP`. The vendored copy adds
-three safeguards on top of upstream `37c724d` so xyzroot's own `SIGSYS`
-handler stays reachable:
+these safeguards on top of upstream `37c724d`:
 
 - `setup_systrap_handler()` unblocks `SIGSYS` in case it was inherited blocked.
 - `rt_sigaction()` cannot replace the engine's `SIGSYS` handler, and `SIGSYS` is
@@ -34,6 +33,11 @@ handler stays reachable:
   hard links for untrusted apps (`neverallow untrusted_app file_type:file link`).
   This keeps dpkg's atomic `status-old` backup and other link-based package
   operations working.
+- `CLONE_VFORK` clones are converted to fork-like clones without `CLONE_VM` and
+  with a null child stack. Keeping the guest's `child_stack` resumed the
+  `SIGSYS` handler on the guest stack and corrupted its frame before
+  `rt_sigreturn`, which killed `dash` child commands (such as package
+  maintainer scripts) with `SIGBUS`.
 
 ## Shipped ABI
 

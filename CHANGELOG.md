@@ -20,6 +20,11 @@ place.
 - Added a copy-based fallback for `link()`/`linkat()` in xyzroot when Android's
   SELinux policy denies hard links for untrusted apps, fixing dpkg's
   `status-old` backup failure during first-time Debian setup.
+- Fixed xyzroot's in-process `vfork` emulation: when `CLONE_VM|CLONE_VFORK` is
+  converted to a fork-like clone, the child now continues the `SIGSYS` handler
+  on its COW copy of the engine stack instead of the guest stack. This fixes
+  `Bus error` exits from `dash` child commands such as
+  `debian-archive-keyring`'s `dpkg-maintscript-helper` during Debian setup.
 - Updated the vendored xyzroot engine to commit `37c724d` (nested outer-SIGSYS handling fix).
 - Added per-ABI APKs for `armeabi-v7a` (`arm`) and `x86` alongside `arm64-v8a`
   (`arm64`), each with its matching Debian rootfs and `libtermux.so` /

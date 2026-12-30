@@ -2172,9 +2172,16 @@ static int systrap_handle(void *ucp, pid_t tid)
 		if (flags & CLONE_VFORK) {
 			unsigned long nf = flags &
 				~(unsigned long)(CLONE_VM | CLONE_VFORK);
+			/*
+			 * Without CLONE_VM the child must inherit the
+			 * handler's stack through the COW copy.  Keeping the
+			 * guest's child_stack would resume this handler on the
+			 * guest stack and corrupt its frame before rt_sigreturn
+			 * restores the guest SP.
+			 */
 			long r = xyz_raw_syscall((long)SYS_clone,
 				(long)nf,
-				(long)xyz_regs_arg(&regs, 1),
+				0,
 				(long)xyz_regs_arg(&regs, 2),
 				(long)xyz_regs_arg(&regs, 3),
 				(long)xyz_regs_arg(&regs, 4), 0);
