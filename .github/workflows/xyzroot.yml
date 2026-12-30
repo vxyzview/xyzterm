@@ -95,6 +95,24 @@ jobs:
           cloexec=$("$engine" -r "$rootfs" -- /cloexec)
           printf 'cloexec output: %s\n' "$cloexec"
           test "$cloexec" = "fd-closed"
+          copy_with_deps /bin/grep /bin/grep
+          copy_with_deps /usr/bin/getent /usr/bin/getent
+          copy_with_deps /usr/bin/tr /usr/bin/tr
+          mkdir -p "$rootfs/etc"
+          printf 'root:x:0:\nshadow:x:42:\n' > "$rootfs/etc/group"
+          printf 'root:x:0:0:root:/root:/bin/sh\n' > "$rootfs/etc/passwd"
+          printf 'group: files\npasswd: files\n' > "$rootfs/etc/nsswitch.conf"
+          nss=$("$engine" -r "$rootfs" -- /bin/sh -c '
+            i=0
+            while [ "$i" -lt 20 ]; do
+              getent group shadow | grep -q "^shadow:[^:]*:42" || exit 1
+              echo Etc/UTC | tr -d "," | grep -q "^Etc/UTC$" || exit 1
+              i=$((i + 1))
+            done
+            echo nss-pipeline-ok
+          ')
+          printf 'nss pipeline output: %s\n' "$nss"
+          test "$nss" = "nss-pipeline-ok"
 
   android:
     name: Build for Android (arm64, arm, x86)
