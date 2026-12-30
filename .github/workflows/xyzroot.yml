@@ -58,9 +58,14 @@ jobs:
         run: |
           features/terminal/xyzroot/engine/android-build.sh "$NDK" "$RUNNER_TEMP/jniLibs"
           find "$RUNNER_TEMP/jniLibs" -type f | sort
-          out="$RUNNER_TEMP/jniLibs/arm64-v8a/libxyzroot.so"
-          test -f "$out"
-          readelf -h "$out" | grep -E 'Type:|Entry point'
-          readelf -h "$out" | grep -q 'Type:.*DYN'
-          readelf -l "$out" | grep 'Requesting program interpreter'
-          readelf -l "$out" | grep -q '/system/bin/linker64'
+          for abi in arm64-v8a armeabi-v7a x86; do
+            out="$RUNNER_TEMP/jniLibs/$abi/libxyzroot.so"
+            test -f "$out"
+            echo "=== $abi ==="
+            header=$(readelf -h "$out")
+            printf '%s\n' "$header" | grep -E 'Type:|Entry point'
+            grep -q 'Type:.*DYN' <<< "$header"
+            program_headers=$(readelf -l "$out")
+            printf '%s\n' "$program_headers" | grep 'Requesting program interpreter'
+            grep -q '/system/bin/linker' <<< "$program_headers"
+          done

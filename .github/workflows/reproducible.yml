@@ -216,11 +216,16 @@ jobs:
           
           if [ "${{ github.event.inputs.build_type }}" = "release" ]; then
             ./gradlew assembleRelease --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
-            find app/build/outputs/apk -path "*/arm64/release/*.apk" -exec cp {} /tmp/build1.apk \;
+            for abi in arm64 arm x86; do
+              find app/build/outputs/apk -path "*/$abi/release/*.apk" -exec cp {} "/tmp/build1-$abi.apk" \;
+            done
           else
             ./gradlew assembleDebug --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
-            find app/build/outputs/apk -path "*/arm64/debug/*.apk" -exec cp {} /tmp/build1.apk \;
+            for abi in arm64 arm x86; do
+              find app/build/outputs/apk -path "*/$abi/debug/*.apk" -exec cp {} "/tmp/build1-$abi.apk" \;
+            done
           fi
+          cp /tmp/build1-arm64.apk /tmp/build1.apk
           echo "First built APK size: $(wc -c < /tmp/build1.apk) bytes"
 
 
@@ -291,30 +296,31 @@ jobs:
           
           if [ "${{ github.event.inputs.build_type }}" = "release" ]; then
             ./gradlew assembleRelease --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
-            find app/build/outputs/apk -path "*/arm64/release/*.apk" -exec cp {} /tmp/build2.apk \;
+            for abi in arm64 arm x86; do
+              find app/build/outputs/apk -path "*/$abi/release/*.apk" -exec cp {} "/tmp/build2-$abi.apk" \;
+            done
           else
             ./gradlew assembleDebug --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
-            find app/build/outputs/apk -path "*/arm64/debug/*.apk" -exec cp {} /tmp/build2.apk \;
+            for abi in arm64 arm x86; do
+              find app/build/outputs/apk -path "*/$abi/debug/*.apk" -exec cp {} "/tmp/build2-$abi.apk" \;
+            done
           fi
-
-          
-          SHA1=$(sha256sum /tmp/build1.apk | cut -d' ' -f1)
-          SHA2=$(sha256sum /tmp/build2.apk | cut -d' ' -f1)
-          
-          echo "First Build SHA256:  $SHA1"
-          echo "Second Build SHA256: $SHA2"
-          
-          if [ "$SHA1" = "$SHA2" ]; then
-            echo "=== SUCCESS: Local builds are 100% deterministic! ==="
-          else
-            echo "=== FAILURE: Local builds differ. ==="
-            echo "Running apkdiff..."
-            apkdiff /tmp/build1.apk /tmp/build2.apk || true
-            echo "Running diffoscope..."
-            mkdir -p diffoscope-report
-            diffoscope --html diffoscope-report/index.html /tmp/build1.apk /tmp/build2.apk || true
-            exit 1
-          fi
+          for abi in arm64 arm x86; do
+            SHA1=$(sha256sum "/tmp/build1-$abi.apk" | cut -d' ' -f1)
+            SHA2=$(sha256sum "/tmp/build2-$abi.apk" | cut -d' ' -f1)
+            echo "$abi First Build SHA256:  $SHA1"
+            echo "$abi Second Build SHA256: $SHA2"
+            if [ "$SHA1" != "$SHA2" ]; then
+              echo "=== FAILURE: Local $abi builds differ. ==="
+              echo "Running apkdiff..."
+              apkdiff "/tmp/build1-$abi.apk" "/tmp/build2-$abi.apk" || true
+              echo "Running diffoscope..."
+              mkdir -p diffoscope-report
+              diffoscope --html "diffoscope-report/$abi.html" "/tmp/build1-$abi.apk" "/tmp/build2-$abi.apk" || true
+              exit 1
+            fi
+          done
+          echo "=== SUCCESS: Local builds are 100% deterministic! ==="
 
       - name: Upload Diffoscope Report
         if: failure()

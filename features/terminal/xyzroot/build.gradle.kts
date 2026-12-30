@@ -5,7 +5,7 @@ plugins {
 // The engine is xyzroot (vendored under engine/xyzroot): a C23 sandbox built
 // with the NDK's clang.
 //   engine/android-build.sh <NDK dir> <jniLibs dir>
-// produces jniLibs/arm64-v8a/libxyzroot.so. The app ships only arm64-v8a.
+// produces jniLibs/{arm64-v8a,armeabi-v7a,x86}/libxyzroot.so.
 val xyzrootJniLibs = layout.buildDirectory.dir("jniLibs")
 
 android {

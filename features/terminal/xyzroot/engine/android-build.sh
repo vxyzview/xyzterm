@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Builds the vendored xyzroot engine for the ABI the app ships and stages it as
-# a jniLibs tree:
+# Builds the vendored xyzroot engine for the ABIs the app ships and stages them
+# as a jniLibs tree:
 #
 #   <out>/arm64-v8a/libxyzroot.so
+#   <out>/armeabi-v7a/libxyzroot.so
+#   <out>/x86/libxyzroot.so
 #
 # Usage: android-build.sh <NDK dir> <output dir>
 #
@@ -12,8 +14,8 @@
 #
 # The engine source is vendored from https://github.com/vxyzview/xyzroot
 # (features/terminal/xyzroot/engine/README.md records the exact upstream
-# commit). Upstream builds all four Android ABIs; this app ships only
-# arm64-v8a, so the other ABIs are built in a temporary directory and dropped.
+# commit). Upstream builds all four Android ABIs; this app ships arm64-v8a,
+# armeabi-v7a and x86, so x86_64 is built in a temporary directory and dropped.
 set -euo pipefail
 
 ndk=$(cd "${1:?the NDK directory}" && pwd)
@@ -25,5 +27,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 "$here/xyzroot/android-build.sh" "$ndk" "$tmp"
 
-mkdir -p "$out/arm64-v8a"
-cp "$tmp/arm64-v8a/libxyzroot.so" "$out/arm64-v8a/libxyzroot.so"
+for abi in arm64-v8a armeabi-v7a x86; do
+	mkdir -p "$out/$abi"
+	cp "$tmp/$abi/libxyzroot.so" "$out/$abi/libxyzroot.so"
+done

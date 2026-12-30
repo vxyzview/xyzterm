@@ -21,15 +21,15 @@ the upstream tests are not part of this repository. The upstream build expects
 ## Shipped ABI
 
 Upstream xyzroot supports `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`
-(Android API 26 minimum). The app ships only `arm64-v8a`, so
-`engine/android-build.sh` builds the upstream tree and stages only
-`arm64-v8a/libxyzroot.so`. The Android binary is a dynamic executable linked
-against the device's bionic, not a static executable.
+(Android API 26 minimum). The app ships `arm64-v8a`, `armeabi-v7a` and `x86`,
+so `engine/android-build.sh` builds the upstream tree and stages those three
+ABIs. The Android binaries are dynamic executables linked against the device's
+bionic, not static executables.
 
 ## Build
 
 The Gradle task in `features/terminal/xyzroot/build.gradle.kts` calls
-`engine/android-build.sh <NDK dir> <jniLibs dir>`; the result is
-`<jniLibs dir>/arm64-v8a/libxyzroot.so`. The binary is named `libxyzroot.so`
-so Android's package extractor ships it with the APK; the app execs it directly
-(see `features/terminal/src/main/java/com/xyzterm/exec`).
+`engine/android-build.sh <NDK dir> <jniLibs dir>`; the results are
+`<jniLibs dir>/{arm64-v8a,armeabi-v7a,x86}/libxyzroot.so`. Each binary is
+named `libxyzroot.so` so Android's package extractor ships it with the APK; the
+app execs it directly (see `features/terminal/src/main/java/com/xyzterm/exec`).

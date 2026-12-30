@@ -8,7 +8,7 @@ A terminal-only Android app that runs a real **Debian Linux** userland through *
 [![Release](https://img.shields.io/github/v/release/vxyzview/xyzterm?style=flat-square&label=release&labelColor=1A1816&color=D4AB88)](https://github.com/vxyzview/xyzterm/releases/latest)
 [![License](https://img.shields.io/github/license/vxyzview/xyzterm?style=flat-square&label=license&labelColor=1A1816&color=D4AB88)](LICENSE)
 [![Android](https://img.shields.io/badge/android-10%2B-D4AB88?style=flat-square&labelColor=1A1816)](#install)
-[![Architecture](https://img.shields.io/badge/arch-arm64--v8a-D4AB88?style=flat-square&labelColor=1A1816)](#install)
+[![Architecture](https://img.shields.io/badge/arch-arm64%20%7C%20arm%20%7C%20x86-D4AB88?style=flat-square&labelColor=1A1816)](#install)
 
 ## Showcase
 
@@ -20,14 +20,14 @@ A terminal-only Android app that runs a real **Debian Linux** userland through *
 
 ## Overview
 
-xyzterm is a pocket Linux shell: a full terminal emulator on top of a Debian `arm64` rootfs bundled inside the APK. The rootfs is installed on first launch without a network connection. There is no code editor, file manager, or extension marketplace.
+xyzterm is a pocket Linux shell: a full terminal emulator on top of a Debian rootfs bundled inside the APK for your device's ABI. The rootfs is installed on first launch without a network connection. There is no code editor, file manager, or extension marketplace.
 
 | Layer | Implementation |
 | --- | --- |
 | App | Kotlin, Jetpack Compose, Material 3 |
 | Terminal | Termux `terminal-view` and `terminal-emulator` |
 | Sandbox | xyzroot (C23, seccomp `RET_TRAP` plus in-process `SIGSYS`) |
-| Guest | Debian `arm64` rootfs, bundled in the APK and installed on first launch |
+| Guest | Debian rootfs (`arm64`, `arm` or `x86`), bundled in the matching APK and installed on first launch |
 
 ## Features
 
@@ -52,24 +52,24 @@ The engine is vendored from [vxyzview/xyzroot](https://github.com/vxyzview/xyzro
 Compose UI (Material 3)
   └─ Termux terminal-view / terminal-emulator
        └─ xyzroot (C23, seccomp + SIGSYS)
-            └─ Debian arm64 rootfs (bundled in the APK)
+            └─ Debian rootfs (arm64/arm/x86, bundled in the APK)
 ```
 
 | Item | Value |
 | --- | --- |
 | Engine | `libxyzroot.so` — dynamically linked C23 Android executable built with the NDK clang |
-| ABI | `arm64-v8a` only in this app (xyzroot itself supports all four Android ABIs) |
+| ABI | `arm64-v8a`, `armeabi-v7a` and `x86`, one per APK |
 | Platform | Android 10+ (`minSdk 29`) |
 | Isolation | xyzroot is a userspace view, not a security boundary against code running under the same Android UID; Android's app sandbox still applies |
 | Engine CI | The vendored engine builds for the host and for Android in [`.github/workflows/xyzroot.yml`](.github/workflows/xyzroot.yml) |
 
 ## Install
 
-1. Download the `arm64` APK from [GitHub Releases](https://github.com/vxyzview/xyzterm/releases/latest).
+1. Download the APK matching your device (`arm64`, `arm` or `x86`) from [GitHub Releases](https://github.com/vxyzview/xyzterm/releases/latest).
 2. Open xyzterm. The bundled Debian rootfs installs on first launch; no network is needed.
 3. The shell is ready. `apt-get update` is optional.
 
-Requirements: Android 10 or newer, `arm64-v8a`. If you have an older xyzterm build installed, uninstall it first: this fresh 1.0.0 release restarts the version lineage at `versionCode` 2.
+Requirements: Android 10 or newer and one of `arm64-v8a`, `armeabi-v7a` or `x86`. If you have an older xyzterm build installed, uninstall it first: this fresh 1.0.0 release restarts the version lineage at `versionCode` 2.
 
 First-run notes:
 

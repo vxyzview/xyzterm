@@ -32,11 +32,20 @@ import okhttp3.Request
 /** Only well-formed release tags may reach the APK filename/path. */
 internal val RELEASE_TAG = Regex("""^v?\d+\.\d+\.\d+(?:-[\w.]+)?$""")
 
-/** Matches the arm64 APK name produced by android.yml and build-pixeldrain.yml. */
+/** Matches the arm64, arm and x86 APK names produced by android.yml and build-pixeldrain.yml. */
 internal fun updateApkName(version: String, supportedAbis: Array<String>): String? {
-    // Only arm64-v8a is shipped.
-    if (supportedAbis.none { it.contains("arm64-v8a") }) return null
-    return "xyzterm-$version-arm64.apk"
+    // First supported ABI we ship wins: SUPPORTED_ABIS is ordered most-preferred first, and an
+    // x86_64 device that can run 32-bit x86 must get the x86 APK here.
+    val abi =
+        supportedAbis.firstNotNullOfOrNull { abi ->
+            when {
+                abi.contains("arm64-v8a") -> "arm64"
+                abi.contains("armeabi-v7a") || abi == "armeabi" -> "arm"
+                abi == "x86" -> "x86"
+                else -> null
+            }
+        } ?: return null
+    return "xyzterm-$version-$abi.apk"
 }
 
 object UpdateManager {
@@ -224,7 +233,8 @@ object UpdateManager {
             val currentVersionCode =
                 PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfoCompat(packageName, 0))
 
-            // 1.0 shipped a per-ABI versioning scheme; only arm64 remains.
+            // 1.0 shipped a per-ABI versioning scheme preserved by the
+            // arm64/arm/x86 flavors.
             // The old pre-1.0 migration ladder is intentionally removed: running
             // it here would wipe all preferences on every update.
             if (lastVersionCode != currentVersionCode) {

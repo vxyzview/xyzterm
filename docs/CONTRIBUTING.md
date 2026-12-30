@@ -23,8 +23,9 @@ features/terminal/xyzroot/engine/android-build.sh "$ANDROID_NDK_HOME" /tmp/jniLi
 ```
 
 `features/terminal/xyzroot/build.gradle.kts` wires that script into Gradle and stages
-`arm64-v8a/libxyzroot.so`. xyzroot supports all four Android ABIs, but the app ships only
-arm64-v8a. `engine/README.md` records the upstream commit and license.
+`{arm64-v8a,armeabi-v7a,x86}/libxyzroot.so`. xyzroot supports all four Android ABIs, but
+this app ships arm64-v8a, armeabi-v7a and x86 (one rootfs per APK). `engine/README.md`
+records the upstream commit and license.
 
 ## Source code formatting
 

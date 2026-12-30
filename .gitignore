@@ -52,9 +52,9 @@ signing.properties
 
 # Rootfs tarballs are downloaded by the build, never committed
 
-app/src/arm64/assets/terminal/rootfs-arm64.zip
-app/src/arm64/assets/terminal/rootfs-arm64.tsv
-app/src/arm64/assets/terminal/rootfs-arm64.zip.part
+app/src/*/assets/terminal/rootfs-*.zip
+app/src/*/assets/terminal/rootfs-*.tsv
+app/src/*/assets/terminal/rootfs-*.zip.part
 
 # xyzroot engine build output
 /features/terminal/xyzroot/engine/xyzroot/build/

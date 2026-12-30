@@ -319,7 +319,6 @@
     <string name="install_success_desc">Debian Linux is installed on this phone.</string>
     <string name="install_success_no_root">No root</string>
     <string name="install_success_no_telemetry">No telemetry</string>
-    <string name="install_success_arm64">arm64</string>
     <string name="install_open_terminal">Open terminal</string>
     <string name="gamepad_input">Gamepad input</string>
     <string name="gamepad_input_desc">Map controller buttons to Enter, Escape, Tab and page keys in the shell.</string>

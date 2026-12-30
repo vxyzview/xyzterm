@@ -315,6 +315,13 @@ fun InstallCopyingScreen(progress: Float?) {
 /** Final onboarding screen: the rootfs is ready and the user chooses when to enter the terminal. */
 @Composable
 fun InstallSuccessScreen(onOpenTerminal: () -> Unit) {
+    val context = LocalContext.current
+    val abiLabel = remember {
+        val available = context.assets.list("terminal")?.toSet().orEmpty()
+        pickRootfsAsset(rootfsAssetForAbi(Build.SUPPORTED_ABIS), available)?.abi
+            ?: rootfsAssetForAbi(Build.SUPPORTED_ABIS)?.abi
+            ?: "Linux"
+    }
     OnboardingScaffold {
         OnboardingProgressDots(step = 3)
 
@@ -361,7 +368,7 @@ fun InstallSuccessScreen(onOpenTerminal: () -> Unit) {
                     icon = XyzIcons.Eye,
                 )
                 OnboardingChip(
-                    text = stringResource(strings.install_success_arm64),
+                    text = abiLabel,
                     icon = XyzIcons.Cpu,
                 )
             }

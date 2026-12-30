@@ -615,7 +615,7 @@ class Terminal : AppCompatActivity() {
                 supported = false
                 return@LaunchedEffect
             }
-            // The APK ships only the arm64 rootfs; pick it when it is bundled.
+            // Each ABI APK ships one rootfs; pick the one bundled in this APK.
             val available = context.assets.list("terminal")?.toSet().orEmpty()
             val asset = pickRootfsAsset(preferred, available)
             if (asset == null) {
