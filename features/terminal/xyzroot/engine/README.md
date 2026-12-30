@@ -41,6 +41,13 @@ these safeguards on top of upstream `37c724d`:
 - In-process exec closes every descriptor marked `FD_CLOEXEC`, matching
   `execve()`. Without this, `IPC::Open3`'s exec-status pipe stayed open and
   debconf's frontend blocked forever waiting for EOF.
+- The engine's `SIGSYS` handler no longer runs with `SA_ONSTACK` and no longer
+  owns the process alternate signal stack. Guest programs such as `grep`
+  install a small alternate stack with `sigaltstack()`; the engine handler's
+  path resolution needs more than that (about 100 KiB in the host test), so it
+  overflowed into the guest's code mapping and raised `SIGSEGV`. The handler now
+  runs on the guest's normal stack, leaves the guest alternate stack untouched,
+  and disables the alternate stack on in-process exec like `execve()`.
 
 ## Shipped ABI
 

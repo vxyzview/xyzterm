@@ -29,6 +29,10 @@ place.
   new image, matching `execve()`. This fixes the first-time setup hang at
   `Setting up debconf`, where Perl's `IPC::Open3` waited forever for its
   close-on-exec status pipe to close.
+- The vendored xyzroot `SIGSYS` handler no longer uses `SA_ONSTACK` or replaces
+  the guest alternate signal stack. Programs such as `grep` install a small
+  `sigaltstack()` and could overflow the engine handler's stack, causing
+  spurious `Segmentation fault` exits during Debian setup.
 - Updated the vendored xyzroot engine to commit `37c724d` (nested outer-SIGSYS handling fix).
 - Added per-ABI APKs for `armeabi-v7a` (`arm`) and `x86` alongside `arm64-v8a`
   (`arm64`), each with its matching Debian rootfs and `libtermux.so` /

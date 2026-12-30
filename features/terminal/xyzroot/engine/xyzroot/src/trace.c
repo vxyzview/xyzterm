@@ -160,7 +160,6 @@ static int g_exec_range_count;
 static int g_systrap_lock;
 static pid_t g_systrap_lock_owner;
 static unsigned char g_guest_sig_dirty[65];
-static stack_t g_systrap_ss;
 static volatile sig_atomic_t g_exec_in_progress;
 static volatile pid_t g_active_sigsys[128];
 static volatile pid_t g_sigsys_blocked[128];
@@ -2039,35 +2038,25 @@ static int setup_systrap_handler(void)
 	sigaddset(&unblock, SIGSYS);
 	sigprocmask(SIG_UNBLOCK, &unblock, NULL);
 
-	size_t alt_size = 256 * 1024;
-	void *alt = mmap(NULL, alt_size, PROT_READ | PROT_WRITE,
-			  MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	if (alt == MAP_FAILED)
-		return -errno;
-	stack_t ss;
-	memset(&ss, 0, sizeof(ss));
-	ss.ss_sp = alt;
-	ss.ss_size = alt_size;
-	if (sigaltstack(&ss, NULL) != 0) {
-		int err = -errno;
-		munmap(alt, alt_size);
-		return err;
-	}
+	/*
+	 * Do not run on SA_ONSTACK: guest programs such as grep replace the
+	 * alternate stack with a small one (glibc's SIGSTKSZ), which is too
+	 * small for the path/loader work done in this handler.  Running on
+	 * the guest's normal stack also leaves the guest's own sigaltstack
+	 * semantics untouched.
+	 */
 	struct sigaction sa;
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_sigaction = systrap_sigsys;
-	sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
+	sa.sa_flags = SA_SIGINFO | SA_NODEFER;
 	sigfillset(&sa.sa_mask);
 	sigdelset(&sa.sa_mask, SIGSEGV);
 	sigdelset(&sa.sa_mask, SIGBUS);
 	sigdelset(&sa.sa_mask, SIGSYS);
 	if (sigaction(SIGSYS, &sa, &g_saved_sigsys) != 0) {
-		int err = -errno;
-		munmap(alt, alt_size);
-		return err;
+		return -errno;
 	}
 	g_have_saved_sigsys = 1;
-	g_systrap_ss = ss;
 	(void)xyz_mem_enable_direct();
 	return 0;
 }
@@ -2568,8 +2557,10 @@ static void reset_guest_signals(void)
 		sigemptyset(&d.sa_mask);
 		sigaction(sig, &d, NULL);
 	}
-	if (g_systrap_ss.ss_size)
-		sigaltstack(&g_systrap_ss, NULL);
+	stack_t off;
+	memset(&off, 0, sizeof(off));
+	off.ss_flags = SS_DISABLE;
+	(void)sigaltstack(&off, NULL);
 }
 
 static int mark_active_sigsys(pid_t tid)
