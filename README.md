@@ -44,7 +44,7 @@ xyzterm is a pocket Linux shell: a full terminal emulator on top of a Debian roo
 
 ## Architecture
 
-[xyzroot](https://github.com/vxyzview/xyzroot) is a userspace `chroot` built on seccomp `RET_TRAP` and an in-process `SIGSYS` handler instead of `ptrace`. It translates paths through bindings with guest-root semantics, fakes root identity where Android would refuse, provides a writable `/dev/shm`, keeps hardlinks as real kernel hardlinks, and loads the guest ELF in-process.
+[xyzroot](https://github.com/vxyzview/xyzroot) is a userspace `chroot` built on seccomp `RET_TRAP` and an in-process `SIGSYS` handler instead of `ptrace`. It translates paths through bindings with guest-root semantics, fakes root identity where Android would refuse, provides a writable `/dev/shm`, emulates hardlinks when Android's SELinux policy denies `link()`/`linkat()`, and loads the guest ELF in-process.
 
 The engine is vendored from [vxyzview/xyzroot](https://github.com/vxyzview/xyzroot) under `features/terminal/xyzroot/engine/xyzroot`.
 

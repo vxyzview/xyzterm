@@ -178,6 +178,8 @@ static unsigned long g_systrap_jump_sp;
 
 static int blocked_sigsys_get(pid_t tid);
 static void blocked_sigsys_set(pid_t tid, int blocked);
+static long copy_link_fallback(const char *src, const char *dst);
+static long link_copy_fallback(struct tid_state *st, long raw);
 #endif
 
 int xyz_is_engine_ip(unsigned long ip)
@@ -1552,7 +1554,9 @@ static long finish_result(pid_t tid, struct tid_state *st, long ret)
 static void finish_syscall(pid_t tid, struct tid_state *st,
 			    const struct xyz_regs *cur)
 {
-	long ret = finish_result(tid, st, xyz_regs_ret(cur));
+	long raw = xyz_regs_ret(cur);
+	raw = link_copy_fallback(st, raw);
+	long ret = finish_result(tid, st, raw);
 
 	if (st->modified) {
 		struct xyz_regs out = st->orig_regs;
@@ -1994,6 +1998,91 @@ static void systrap_restore_handler(void)
 	}
 }
 
+/*
+ * Android's SELinux policy denies link()/linkat() for untrusted apps (neverallow
+ * untrusted_app file_type:file link).  Dpkg and other tools still need a link to
+ * succeed, so copy the source to a newly created destination with the same
+ * exclusive-create semantics.  The inode identity is not preserved, but the
+ * link itself is.
+ */
+static long copy_link_fallback(const char *src, const char *dst)
+{
+	struct stat st;
+	if (stat(src, &st) != 0)
+		return -errno;
+	if (!S_ISREG(st.st_mode))
+		return -EPERM;
+	int in = open(src, O_RDONLY | O_CLOEXEC);
+	if (in < 0)
+		return -errno;
+	int out = open(dst, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+			st.st_mode & 07777);
+	if (out < 0) {
+		int err = errno;
+		close(in);
+		return -err;
+	}
+	char buf[8192];
+	long ret = 0;
+	for (;;) {
+		ssize_t n = read(in, buf, sizeof(buf));
+		if (n == 0)
+			break;
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			ret = -errno;
+			break;
+		}
+		ssize_t off = 0;
+		while (off < n) {
+			ssize_t w = write(out, buf + off,
+					  (size_t)(n - off));
+			if (w < 0) {
+				if (errno == EINTR)
+					continue;
+				ret = -errno;
+				break;
+			}
+			off += w;
+		}
+		if (ret != 0)
+			break;
+	}
+	if (ret == 0)
+		(void)fchmod(out, st.st_mode & 07777);
+	if (close(out) != 0 && ret == 0)
+		ret = -errno;
+	close(in);
+	if (ret != 0)
+		unlink(dst);
+	return ret;
+}
+
+static long link_copy_fallback(struct tid_state *st, long raw)
+{
+	if ((raw != -EACCES && raw != -EPERM) ||
+	    (st->sc_id != XYZ_SC_link && st->sc_id != XYZ_SC_linkat) ||
+	    !st->block)
+		return raw;
+	const struct xyz_sc_info *info = xyz_sc_info(st->sc_id);
+	if (!info)
+		return raw;
+	const char *src = NULL;
+	const char *dst = NULL;
+	for (int i = 0; i < st->npaths; i++) {
+		const char *path =
+			(const char *)(st->block + st->path_off[i]);
+		if (st->path_arg[i] == info->path_arg[0])
+			src = path;
+		if (st->path_arg[i] == info->path_arg[1])
+			dst = path;
+	}
+	if (!src || !dst)
+		return raw;
+	return copy_link_fallback(src, dst);
+}
+
 static void systrap_fail(const char *cmd, int err)
 {
 	fprintf(stderr, "xyzroot: cannot exec %s: %s\n",
@@ -2326,6 +2415,7 @@ static int systrap_handle(void *ucp, pid_t tid)
 	}
 	long raw = xyz_raw_syscall((long)xyz_regs_nr(&st->orig_regs),
 				    a[0], a[1], a[2], a[3], a[4], a[5]);
+	raw = link_copy_fallback(st, raw);
 	long ret = finish_result(tid, st, raw);
 	clear_pending(st);
 	xyz_uc_set_ret(ucp, ret);

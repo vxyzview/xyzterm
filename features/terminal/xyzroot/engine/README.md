@@ -30,6 +30,10 @@ handler stays reachable:
   stripped from the signal mask of other guest signal handlers.
 - `rt_sigprocmask()` cannot block `SIGSYS`; its guest-visible blocked state is
   shadowed and reported back on query.
+- `link()`/`linkat()` falls back to a copy when Android's SELinux policy denies
+  hard links for untrusted apps (`neverallow untrusted_app file_type:file link`).
+  This keeps dpkg's atomic `status-old` backup and other link-based package
+  operations working.
 
 ## Shipped ABI
 
