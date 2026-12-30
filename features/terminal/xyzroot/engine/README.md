@@ -8,7 +8,7 @@ uses seccomp `RET_TRAP` plus an in-process `SIGSYS` handler (systrap) with no
 ## Upstream provenance
 
 - Repository: https://github.com/vxyzview/xyzroot
-- Commit: `37c724d6b35d7bbd8e4a3ddb49fab13240843745`
+- Commit: `8254c97e0fccd12be98c781464ac5252894b3752`
 - License: Apache-2.0 OR MIT OR GPL-3.0-or-later (see `LICENSE`,
   `LICENSE-APACHE`, `LICENSE-MIT` and `LICENSE-GPL-3.0` under `xyzroot/`)
 
@@ -18,11 +18,11 @@ the upstream tests are not part of this repository. The upstream build expects
 `src/` next to its `Makefile`, which is why the sources live in
 `engine/xyzroot/`.
 
-## Local integration patch
+## Android integration notes
 
-On Android, the app process already runs under the platform's seccomp filter,
-which traps disallowed syscalls with `SECCOMP_RET_TRAP`. The vendored copy adds
-these safeguards on top of upstream `37c724d`:
+The upstream commit above includes these safeguards for running inside an Android
+app, whose process already runs under the platform's seccomp filter that traps
+disallowed syscalls with `SECCOMP_RET_TRAP`:
 
 - `setup_systrap_handler()` unblocks `SIGSYS` in case it was inherited blocked.
 - `rt_sigaction()` cannot replace the engine's `SIGSYS` handler, and `SIGSYS` is

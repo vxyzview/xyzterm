@@ -293,7 +293,8 @@ int xyz_write_scratch(pid_t tid, unsigned long sp, const void *data,
 	return -EFAULT;
 }
 
-void xyz_patch_stat(pid_t tid, unsigned long addr, int kind)
+void xyz_patch_stat(pid_t tid, unsigned long addr, int kind,
+		     const char *host_path)
 {
 	(void)kind;
 	if (!addr)
@@ -306,12 +307,36 @@ void xyz_patch_stat(pid_t tid, unsigned long addr, int kind)
 	/* aarch64 LP64 stat and 32-bit stat64: st_uid @24, st_gid @28. */
 	xyz_mem_write(tid, addr + 24, &zero, sizeof(zero));
 #endif
+	int extra = xyz_emulated_link_extra(host_path);
+	if (extra > 0) {
+#if defined(__x86_64__)
+		unsigned long long nl = 0;
+		if (xyz_mem_read(tid, addr + 16, &nl, sizeof(nl)) == 0) {
+			nl += (unsigned long long)extra;
+			(void)xyz_mem_write(tid, addr + 16, &nl, sizeof(nl));
+		}
+#else
+		unsigned int nl = 0;
+		if (xyz_mem_read(tid, addr + 20, &nl, sizeof(nl)) == 0) {
+			nl += (unsigned int)extra;
+			(void)xyz_mem_write(tid, addr + 20, &nl, sizeof(nl));
+		}
+#endif
+	}
 }
 
-int xyz_patch_statx(pid_t tid, unsigned long addr)
+int xyz_patch_statx(pid_t tid, unsigned long addr, const char *host_path)
 {
 	if (!addr)
 		return -EFAULT;
+	int extra = xyz_emulated_link_extra(host_path);
+	if (extra > 0) {
+		unsigned int nl = 0;
+		if (xyz_mem_read(tid, addr + 16, &nl, sizeof(nl)) == 0) {
+			nl += (unsigned int)extra;
+			(void)xyz_mem_write(tid, addr + 16, &nl, sizeof(nl));
+		}
+	}
 	unsigned long long zero = 0;	/* stx_uid @20, stx_gid @24 */
 	return xyz_mem_write(tid, addr + 20, &zero, sizeof(zero));
 }

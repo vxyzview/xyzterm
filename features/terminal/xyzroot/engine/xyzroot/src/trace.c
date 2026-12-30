@@ -1431,14 +1431,23 @@ static long finish_result(pid_t tid, struct tid_state *st, long ret)
 		ret = st->force_error;
 	} else if (st->post != XYZ_POST_NONE) {
 		switch (st->post) {
-		case XYZ_POST_STAT:
+		case XYZ_POST_STAT: {
+			const char *host_path =
+				(st->block && st->npaths >= 1) ?
+				(const char *)(st->block + st->path_off[0]) : NULL;
 			if (ret == 0)
-				xyz_patch_stat(tid, st->post_addr, 0);
+				xyz_patch_stat(tid, st->post_addr, 0,
+						host_path);
 			break;
-		case XYZ_POST_STATX:
+		}
+		case XYZ_POST_STATX: {
+			const char *host_path =
+				(st->block && st->npaths >= 1) ?
+				(const char *)(st->block + st->path_off[0]) : NULL;
 			if (ret == 0)
-				xyz_patch_statx(tid, st->post_addr);
+				xyz_patch_statx(tid, st->post_addr, host_path);
 			break;
+		}
 		case XYZ_POST_GETCWD:
 			if (ret > 0 || ret == -ERANGE)
 				ret = finish_getcwd(tid, st, st->post_addr,
@@ -1555,6 +1564,42 @@ static long finish_result(pid_t tid, struct tid_state *st, long ret)
  * exclusive-create semantics.  The inode identity is not preserved, but the
  * link itself is.
  */
+#define XYZ_LINK_TRACK_MAX 128
+struct xyz_link_track {
+	char path[XYZ_PATH_MAX];
+	int extra;
+};
+static struct xyz_link_track g_link_track[XYZ_LINK_TRACK_MAX];
+static int g_link_track_count;
+
+int xyz_emulated_link_extra(const char *host_path)
+{
+	if (!host_path || g_link_track_count == 0)
+		return 0;
+	for (int i = 0; i < g_link_track_count; i++) {
+		if (strcmp(g_link_track[i].path, host_path) == 0)
+			return g_link_track[i].extra;
+	}
+	return 0;
+}
+
+static void link_track_add(const char *host_path)
+{
+	for (int i = 0; i < g_link_track_count; i++) {
+		if (strcmp(g_link_track[i].path, host_path) == 0) {
+			g_link_track[i].extra++;
+			return;
+		}
+	}
+	if (g_link_track_count < XYZ_LINK_TRACK_MAX) {
+		copy_str(g_link_track[g_link_track_count].path,
+			 sizeof(g_link_track[g_link_track_count].path),
+			 host_path);
+		g_link_track[g_link_track_count].extra = 1;
+		g_link_track_count++;
+	}
+}
+
 static long copy_link_fallback(const char *src, const char *dst)
 {
 	struct stat st;
@@ -1630,7 +1675,12 @@ static long link_copy_fallback(struct tid_state *st, long raw)
 	}
 	if (!src || !dst)
 		return raw;
-	return copy_link_fallback(src, dst);
+	long ret = copy_link_fallback(src, dst);
+	if (ret == 0) {
+		link_track_add(src);
+		link_track_add(dst);
+	}
+	return ret;
 }
 
 static void finish_syscall(pid_t tid, struct tid_state *st,

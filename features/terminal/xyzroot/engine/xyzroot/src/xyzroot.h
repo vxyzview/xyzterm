@@ -165,8 +165,10 @@ int xyz_read_cstr(pid_t tid, unsigned long addr, char *out, size_t cap,
 		   size_t *len_out);
 int xyz_write_scratch(pid_t tid, unsigned long sp, const void *data,
 		       size_t len, size_t align, unsigned long *addr_out);
-void xyz_patch_stat(pid_t tid, unsigned long addr, int kind);
-int xyz_patch_statx(pid_t tid, unsigned long addr);
+void xyz_patch_stat(pid_t tid, unsigned long addr, int kind,
+		     const char *host_path);
+int xyz_patch_statx(pid_t tid, unsigned long addr, const char *host_path);
+int xyz_emulated_link_extra(const char *host_path);
 
 /* ------------------------------------------------------------------ */
 /* Seccomp filter                                                     */
