@@ -16,7 +16,7 @@ okhttp = "5.5.1"
 junitVersion = "1.3.0"
 lifecycle = "2.11.1"
 composeBom = "2026.12.00"
-roborazzi = "1.84.0"
+roborazzi = "1.85.0"
 robolectric = "4.18.1"
 termux = "v0.118.3"
 

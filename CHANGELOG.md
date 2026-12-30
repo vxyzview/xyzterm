@@ -17,6 +17,7 @@ place.
   (`arm64`), each with its matching Debian rootfs and `libtermux.so` /
   `libxyzroot.so`; the update checker and release workflows now handle all
   three ABIs.
+- Updated Roborazzi to 1.85.0 so Android lint's `NewerVersionAvailable` check is clean.
 - Replaced the vendored tawcroot engine with [xyzroot](https://github.com/vxyzview/xyzroot),
   vendored under `features/terminal/xyzroot/engine/xyzroot`. The app now executes
   `libxyzroot.so` (passed through `XYZROOT`), and the module, Gradle task, CI
