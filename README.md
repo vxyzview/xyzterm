@@ -116,7 +116,7 @@ Run the main checks locally:
 | [`pr-check.yml`](.github/workflows/pr-check.yml) | Build and run unit tests for pull requests |
 | [`quality.yml`](.github/workflows/quality.yml) | Android lint, JVM unit tests, and Compose screenshot tests |
 | [`ktfmt-check.yml`](.github/workflows/ktfmt-check.yml) | Kotlin formatting |
-| [`xyzroot.yml`](.github/workflows/xyzroot.yml) | Build the engine for the host and Android (`aarch64` dynamic executable check) |
+| [`xyzroot.yml`](.github/workflows/xyzroot.yml) | Build the engine for the host and Android (`arm64-v8a`, `armeabi-v7a`, `x86` dynamic executable check) |
 | [`reproducible.yml`](.github/workflows/reproducible.yml) | Verify a build against a reference APK, or build twice and compare |
 | [`baseline-profile.yml`](.github/workflows/baseline-profile.yml) | Generate the Baseline Profile and refresh it |
 | [`macrobenchmark.yml`](.github/workflows/macrobenchmark.yml) | Cold startup, first-launch install, and session scroll benchmarks |
