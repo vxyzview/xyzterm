@@ -26,7 +26,6 @@ static int g_have_saved_sigbus;
 
 static void mem_fault_handler(int sig, siginfo_t *si, void *uc)
 {
-	(void)sig;
 	(void)si;
 	struct xyz_regs regs;
 	xyz_uc_get_regs(uc, &regs);
@@ -34,27 +33,23 @@ static void mem_fault_handler(int sig, siginfo_t *si, void *uc)
 		g_mem_fault_active = 0;
 		longjmp(g_mem_jmp, 1);
 	}
-	/* SA_RESETHAND restored the default action; returning retries the
-	 * faulting instruction and lets the kernel terminate the process
-	 * exactly like an unhandled guest SIGSEGV/SIGBUS.
-	 */
+	/* Not one of our guarded copies.  Restore the handler that was
+	 * installed before ours and return; the faulting instruction is
+	 * retried, so the original handler (or the default action) runs
+	 * exactly as if we had never replaced it. */
+	if (sig == SIGSEGV && g_have_saved_sigsegv) {
+		(void)sigaction(SIGSEGV, &g_saved_sigsegv, NULL);
+	} else if (sig == SIGBUS && g_have_saved_sigbus) {
+		(void)sigaction(SIGBUS, &g_saved_sigbus, NULL);
+	}
 }
 
 int xyz_mem_enable_direct(void)
 {
-	if (!g_have_saved_sigsegv) {
-		struct sigaction cur;
-		if (sigaction(SIGSEGV, NULL, &cur) != 0 ||
-		    cur.sa_handler != SIG_DFL)
-			return -1;
-		if (sigaction(SIGBUS, NULL, &cur) != 0 ||
-		    cur.sa_handler != SIG_DFL)
-			return -1;
-	}
 	struct sigaction sa;
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_sigaction = mem_fault_handler;
-	sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+	sa.sa_flags = SA_SIGINFO;
 	sigemptyset(&sa.sa_mask);
 	if (g_have_saved_sigsegv) {
 		if (sigaction(SIGSEGV, &sa, NULL) != 0)
@@ -65,11 +60,16 @@ int xyz_mem_enable_direct(void)
 		return -1;
 	}
 	if (g_have_saved_sigbus) {
-		if (sigaction(SIGBUS, &sa, NULL) != 0)
+		if (sigaction(SIGBUS, &sa, NULL) != 0) {
+			if (g_have_saved_sigsegv)
+				(void)sigaction(SIGSEGV, &g_saved_sigsegv, NULL);
 			return -1;
+		}
 	} else if (sigaction(SIGBUS, &sa, &g_saved_sigbus) == 0) {
 		g_have_saved_sigbus = 1;
 	} else {
+		if (g_have_saved_sigsegv)
+			(void)sigaction(SIGSEGV, &g_saved_sigsegv, NULL);
 		return -1;
 	}
 	__atomic_store_n(&g_mem_direct, 1, __ATOMIC_RELEASE);
