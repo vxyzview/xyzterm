@@ -252,8 +252,8 @@ fun TerminalScreen(
 }
 
 /**
- * The only engine overlay in canvas fullscreen: a small pull-down handle. Tapping it or dragging it
- * down (or pressing Back) reveals the hidden terminal chrome again.
+ * The only engine overlay in canvas fullscreen: a small pull-down handle. Tapping it or dragging it down (or pressing
+ * Back) reveals the hidden terminal chrome again.
  */
 @Composable
 private fun FullscreenRevealHandle(
@@ -263,28 +263,25 @@ private fun FullscreenRevealHandle(
     val label = stringResource(strings.show_interface)
     Box(
         modifier =
-            modifier
-                .width(112.dp)
-                .height(40.dp)
-                .pointerInput(onReveal) {
-                    val threshold = 24.dp.toPx()
-                    var dragged = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { dragged = 0f },
-                        onVerticalDrag = { change, dragAmount ->
-                            if (dragAmount > 0f) {
-                                change.consume()
-                                dragged += dragAmount
-                                if (dragged >= threshold) {
-                                    dragged = 0f
-                                    onReveal()
-                                }
+            modifier.width(112.dp).height(40.dp).pointerInput(onReveal) {
+                val threshold = 24.dp.toPx()
+                var dragged = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onVerticalDrag = { change, dragAmount ->
+                        if (dragAmount > 0f) {
+                            change.consume()
+                            dragged += dragAmount
+                            if (dragged >= threshold) {
+                                dragged = 0f
+                                onReveal()
                             }
-                        },
-                        onDragEnd = { dragged = 0f },
-                        onDragCancel = { dragged = 0f },
-                    )
-                },
+                        }
+                    },
+                    onDragEnd = { dragged = 0f },
+                    onDragCancel = { dragged = 0f },
+                )
+            },
         contentAlignment = Alignment.TopCenter,
     ) {
         XyzPressableSurface(

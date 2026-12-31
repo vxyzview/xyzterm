@@ -677,8 +677,7 @@ class Terminal : AppCompatActivity() {
                 // orientation. Swipe from the edge to show transient system bars.
                 activity?.window?.let { window ->
                     val controller = WindowInsetsControllerCompat(window, window.decorView)
-                    controller.systemBarsBehavior =
-                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                     when {
                         canvasFullscreen -> controller.hide(WindowInsetsCompat.Type.systemBars())
                         Settings.fullscreen -> {
