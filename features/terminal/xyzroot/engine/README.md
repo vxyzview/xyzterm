@@ -8,7 +8,7 @@ uses seccomp `RET_TRAP` plus an in-process `SIGSYS` handler (systrap) with no
 ## Upstream provenance
 
 - Repository: https://github.com/vxyzview/xyzroot
-- Commit: `89aa0d9993588bb9b150fc21e272fb96661e9bfb`
+- Commit: `6190ed5860a9d2b27dd9cbead91aa915b39c0998`
 - License: Apache-2.0 OR MIT OR GPL-3.0-or-later (see `LICENSE`,
   `LICENSE-APACHE`, `LICENSE-MIT` and `LICENSE-GPL-3.0` under `xyzroot/`)
 
@@ -28,7 +28,8 @@ disallowed syscalls with `SECCOMP_RET_TRAP`:
 - `rt_sigaction()` cannot replace the engine's `SIGSYS` handler, and `SIGSYS` is
   stripped from the signal mask of other guest signal handlers.
 - `rt_sigprocmask()` cannot block `SIGSYS`; its guest-visible blocked state is
-  shadowed and reported back on query.
+  shadowed and reported back on query, and non-`SIGSYS` mask changes are applied
+  to the saved signal context so they survive `rt_sigreturn`.
 - Direct guest-memory copies chain over the runtime-installed `SIGSEGV`/`SIGBUS`
   handler (such as Android's debuggerd handler) instead of being disabled, and
   restore that handler for faults outside the engine's guarded copies.

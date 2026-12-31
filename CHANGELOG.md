@@ -40,11 +40,12 @@ place.
   the guest alternate signal stack. Programs such as `grep` install a small
   `sigaltstack()` and could overflow the engine handler's stack, causing
   spurious `Segmentation fault` exits during Debian setup.
-- Updated the vendored xyzroot engine to commit `1812bd4`, which includes the
+- Updated the vendored xyzroot engine to commit `6190ed5`, which includes the
   upstreamed Android integration fixes, logical `st_nlink` tracking for the
   SELinux hard-link copy fallback, direct guest-memory copies on Android,
-  faster readlink path handling, and path-cache retention across failed
-  mutations.
+  faster readlink path handling, path-cache retention across failed mutations,
+  and preserving guest `rt_sigprocmask()` changes across `rt_sigreturn` (fixing
+  bash job control and `SIGTTIN`/`SIGTTOU` stops).
 - Added per-ABI APKs for `armeabi-v7a` (`arm`) and `x86` alongside `arm64-v8a`
   (`arm64`), each with its matching Debian rootfs and `libtermux.so` /
   `libxyzroot.so`; the update checker and release workflows now handle all
