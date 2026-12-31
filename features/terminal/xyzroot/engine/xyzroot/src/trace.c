@@ -1129,9 +1129,6 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 	st->invalidates = info->invalidates;
 	st->invalidates_cwd = info->invalidates_cwd;
 
-	if (st->invalidates)
-		xyz_cache_clear();
-
 	if (g_mode == MODE_SECCOMP &&
 	    (try_synth_readlink(tid, st, regs, info, id) ||
 	     try_synth_stat(tid, st, regs, info, id))) {
