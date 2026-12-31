@@ -269,6 +269,40 @@ int xyz_filter_build_mode(struct sock_filter *prog, int max, int use_trap,
 		BPF_RET | BPF_K, SECCOMP_RET_KILL);
 #endif
 
+	/* Tiny fast path for the most common non-intercepted syscalls.
+	 * They would otherwise traverse the whole decision tree just to
+	 * reach the default ALLOW leaf.  Only add numbers that are not
+	 * intercepted; the tree remains the fallback. */
+	{
+		const unsigned int hot[] = {
+#ifdef SYS_rt_sigreturn
+			SYS_rt_sigreturn,
+#endif
+#ifdef SYS_read
+			SYS_read,
+#endif
+#ifdef SYS_write
+			SYS_write,
+#endif
+#ifdef SYS_close
+			SYS_close,
+#endif
+#ifdef SYS_futex
+			SYS_futex,
+#endif
+		};
+		for (size_t hi = 0; hi < sizeof(hot) / sizeof(hot[0]); hi++) {
+			if (xyz_sc_from_nr((int)hot[hi]) >= 0)
+				continue;
+			if (n + 2 > max)
+				return -1;
+			prog[n++] = (struct sock_filter)BPF_JUMP(
+				BPF_JMP | BPF_JEQ | BPF_K, hot[hi], 0, 1);
+			prog[n++] = (struct sock_filter)BPF_STMT(
+				BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+		}
+	}
+
 	/*
 	 * Special dynamic rules for in-process (RET_TRAP) mode.
 	 */

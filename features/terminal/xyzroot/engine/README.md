@@ -8,7 +8,7 @@ uses seccomp `RET_TRAP` plus an in-process `SIGSYS` handler (systrap) with no
 ## Upstream provenance
 
 - Repository: https://github.com/vxyzview/xyzroot
-- Commit: `6190ed5860a9d2b27dd9cbead91aa915b39c0998`
+- Commit: `b14e0617dcc034c26779972817ba96cf8189edd4`
 - License: Apache-2.0 OR MIT OR GPL-3.0-or-later (see `LICENSE`,
   `LICENSE-APACHE`, `LICENSE-MIT` and `LICENSE-GPL-3.0` under `xyzroot/`)
 

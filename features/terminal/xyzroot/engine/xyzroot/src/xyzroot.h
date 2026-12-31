@@ -70,6 +70,7 @@ int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
 int xyz_map_host_to_guest(const char *host, char *guest, size_t cap);
 void xyz_normalize_guest(const char *in, char *out, size_t cap);
 void xyz_cache_clear(void);
+void xyz_cache_after_fork(void);
 
 /* ------------------------------------------------------------------ */
 /* Syscall table                                                      */
@@ -206,16 +207,17 @@ int xyz_is_engine_ip(unsigned long ip);
 int xyz_mem_enable_direct(void);
 void xyz_mem_disable_direct(void);
 int xyz_mem_direct_active(void);
+void xyz_mem_after_fork(void);
 void xyz_mem_restore_fault_handlers(void);
 extern char xyz_self_exe_host[XYZ_PATH_MAX];
 extern char xyz_self_exe_guest[XYZ_PATH_MAX];
 
 int xyz_try_systrap_main(const char *cmd, char **guest_argv);
 int xyz_stop_other_threads(void);
-void xyz_systrap_restore_mask(void);
 int xyz_loader_prepare(const char *host_path, const char *guest_path,
 			char *const argv[], char *const envp[],
-			unsigned long *entry_out, unsigned long *sp_out);
+			unsigned long *entry_out, unsigned long *sp_out,
+			pid_t loader_tid);
 int xyz_loader_exec(const char *host_path, const char *guest_path,
 		     char *const argv[], char *const envp[]);
 void xyz_jump_to_guest(unsigned long entry, unsigned long sp)

@@ -755,11 +755,13 @@ static int get_guest_stack(unsigned long *base, unsigned long *top)
 
 int xyz_loader_prepare(const char *host_path, const char *guest_path,
 			char *const argv[], char *const envp[],
-			unsigned long *entry_out, unsigned long *sp_out)
+			unsigned long *entry_out, unsigned long *sp_out,
+			pid_t loader_tid)
 {
 	capture_auxv();
 	capture_engine_maps();
-	g_loader_pid = getpid();
+	g_loader_pid = loader_tid > 0 ?
+loader_tid : getpid();
 
 	int envc = 0;
 	while (envp && envp[envc]) {
@@ -1080,7 +1082,7 @@ int xyz_loader_exec(const char *host_path, const char *guest_path,
 {
 	unsigned long entry = 0, sp = 0;
 	int rc = xyz_loader_prepare(host_path, guest_path, argv, envp,
-				     &entry, &sp);
+				     &entry, &sp, getpid());
 	if (rc < 0)
 		return rc;
 	xyz_jump_to_guest(entry, sp);
@@ -1176,10 +1178,11 @@ void xyz_jump_to_guest(unsigned long entry, unsigned long sp)
 
 int xyz_loader_prepare(const char *host_path, const char *guest_path,
 			char *const argv[], char *const envp[],
-			unsigned long *entry_out, unsigned long *sp_out)
+			unsigned long *entry_out, unsigned long *sp_out,
+			pid_t loader_tid)
 {
 	(void)host_path; (void)guest_path; (void)argv; (void)envp;
-	(void)entry_out; (void)sp_out;
+	(void)entry_out; (void)sp_out; (void)loader_tid;
 	return -ENOSYS;
 }
 

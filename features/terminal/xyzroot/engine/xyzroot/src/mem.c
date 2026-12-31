@@ -11,27 +11,92 @@
 #include <setjmp.h>
 #include <signal.h>
 #include <sys/ptrace.h>
+#include <sys/syscall.h>
 #include <sys/uio.h>
 
 int xyz_mem_self = 0;
 pid_t xyz_mem_self_pid;
 
-static jmp_buf g_mem_jmp;
-static volatile sig_atomic_t g_mem_fault_active;
+/*
+ * Guarded self-copies are executed by several guest threads at once.  The
+ * engine TLS is the initial thread's block, so a C `__thread` variable would
+ * be shared by all guest threads; use a small hash table keyed by the real
+ * thread ID instead.  The entry is claimed once per thread and never removed.
+ */
+#define XYZ_MEM_CTX_SLOTS 1024
+struct mem_copy_ctx {
+	volatile pid_t owner;
+	volatile sig_atomic_t active;
+	jmp_buf jmp;
+};
+static struct mem_copy_ctx g_mem_ctx[XYZ_MEM_CTX_SLOTS];
 static volatile sig_atomic_t g_mem_direct;
+static int g_mem_lock;
 static struct sigaction g_saved_sigsegv;
 static struct sigaction g_saved_sigbus;
 static int g_have_saved_sigsegv;
 static int g_have_saved_sigbus;
+
+static void mem_lock(void)
+{
+	while (__atomic_exchange_n(&g_mem_lock, 1, __ATOMIC_ACQUIRE) != 0) {
+		__asm__ __volatile__("" ::: "memory");
+	}
+}
+
+static void mem_unlock(void)
+{
+	__atomic_store_n(&g_mem_lock, 0, __ATOMIC_RELEASE);
+}
+
+static int mem_ctx_lookup(pid_t tid, int create)
+{
+	if (tid <= 0)
+		return -1;
+	unsigned int h = ((unsigned int)tid * 2654435761u) &
+			 (unsigned int)(XYZ_MEM_CTX_SLOTS - 1);
+	for (int i = 0; i < XYZ_MEM_CTX_SLOTS; i++) {
+		int idx = (int)((h + (unsigned int)i) &
+				 (unsigned int)(XYZ_MEM_CTX_SLOTS - 1));
+		pid_t owner = __atomic_load_n(&g_mem_ctx[idx].owner,
+					       __ATOMIC_ACQUIRE);
+		if (owner == tid)
+			return idx;
+		if (owner == 0) {
+			if (!create)
+				return -1;
+			pid_t zero = 0;
+			if (__atomic_compare_exchange_n(&g_mem_ctx[idx].owner,
+							 &zero, tid, 0,
+							 __ATOMIC_ACQ_REL,
+							 __ATOMIC_ACQUIRE))
+				return idx;
+			if (__atomic_load_n(&g_mem_ctx[idx].owner,
+					     __ATOMIC_ACQUIRE) == tid)
+				return idx;
+		}
+	}
+	return -1;
+}
 
 static void mem_fault_handler(int sig, siginfo_t *si, void *uc)
 {
 	(void)si;
 	struct xyz_regs regs;
 	xyz_uc_get_regs(uc, &regs);
-	if (g_mem_fault_active && xyz_is_engine_ip(xyz_regs_pc(&regs))) {
-		g_mem_fault_active = 0;
-		longjmp(g_mem_jmp, 1);
+	pid_t tid = (pid_t)xyz_raw_syscall(SYS_gettid,
+					0, 0, 0, 0, 0, 0);
+	int idx = mem_ctx_lookup(tid, 0);
+	if (idx >= 0 && g_mem_ctx[idx].active &&
+	    xyz_is_engine_ip(xyz_regs_pc(&regs))) {
+		uint64_t unblock = 1ULL << (sig - 1);
+		g_mem_ctx[idx].active = 0;
+		/* longjmp skips rt_sigreturn, so restore the fault signal's
+		 * mask bit ourselves before resuming normal execution. */
+		(void)xyz_raw_syscall(SYS_rt_sigprocmask, SIG_UNBLOCK,
+				      (long)&unblock, 0,
+				      sizeof(unblock), 0, 0);
+		longjmp(g_mem_ctx[idx].jmp, 1);
 	}
 	/* Not one of our guarded copies.  Restore the handler that was
 	 * installed before ours and return; the faulting instruction is
@@ -46,23 +111,28 @@ static void mem_fault_handler(int sig, siginfo_t *si, void *uc)
 
 int xyz_mem_enable_direct(void)
 {
+	mem_lock();
 	struct sigaction sa;
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_sigaction = mem_fault_handler;
 	sa.sa_flags = SA_SIGINFO;
 	sigemptyset(&sa.sa_mask);
 	if (g_have_saved_sigsegv) {
-		if (sigaction(SIGSEGV, &sa, NULL) != 0)
+		if (sigaction(SIGSEGV, &sa, NULL) != 0) {
+			mem_unlock();
 			return -1;
+		}
 	} else if (sigaction(SIGSEGV, &sa, &g_saved_sigsegv) == 0) {
 		g_have_saved_sigsegv = 1;
 	} else {
+		mem_unlock();
 		return -1;
 	}
 	if (g_have_saved_sigbus) {
 		if (sigaction(SIGBUS, &sa, NULL) != 0) {
 			if (g_have_saved_sigsegv)
 				(void)sigaction(SIGSEGV, &g_saved_sigsegv, NULL);
+			mem_unlock();
 			return -1;
 		}
 	} else if (sigaction(SIGBUS, &sa, &g_saved_sigbus) == 0) {
@@ -70,9 +140,11 @@ int xyz_mem_enable_direct(void)
 	} else {
 		if (g_have_saved_sigsegv)
 			(void)sigaction(SIGSEGV, &g_saved_sigsegv, NULL);
+		mem_unlock();
 		return -1;
 	}
 	__atomic_store_n(&g_mem_direct, 1, __ATOMIC_RELEASE);
+	mem_unlock();
 	return 0;
 }
 
@@ -88,6 +160,7 @@ int xyz_mem_direct_active(void)
 
 void xyz_mem_restore_fault_handlers(void)
 {
+	mem_lock();
 	__atomic_store_n(&g_mem_direct, 0, __ATOMIC_RELEASE);
 	if (g_have_saved_sigsegv) {
 		(void)sigaction(SIGSEGV, &g_saved_sigsegv, NULL);
@@ -97,19 +170,29 @@ void xyz_mem_restore_fault_handlers(void)
 		(void)sigaction(SIGBUS, &g_saved_sigbus, NULL);
 		g_have_saved_sigbus = 0;
 	}
+	mem_unlock();
 }
 
-static int direct_copy(void *dst, const void *src, size_t len)
+void xyz_mem_after_fork(void)
+{
+	/* Only the calling thread exists in a fresh fork child.  Locks or
+	 * guarded copies belonging to other parent threads are gone. */
+	memset(g_mem_ctx, 0, sizeof(g_mem_ctx));
+	g_mem_lock = 0;
+}
+
+static int direct_copy(pid_t tid, void *dst, const void *src, size_t len)
 {
 	if (!__atomic_load_n(&g_mem_direct, __ATOMIC_ACQUIRE))
 		return 1;
-	if (_setjmp(g_mem_jmp) != 0) {
-		(void)xyz_mem_enable_direct();
+	int idx = mem_ctx_lookup(tid, 1);
+	if (idx < 0)
+		return 1;
+	if (_setjmp(g_mem_ctx[idx].jmp) != 0)
 		return -EFAULT;
-	}
-	g_mem_fault_active = 1;
+	g_mem_ctx[idx].active = 1;
 	memcpy(dst, src, len);
-	g_mem_fault_active = 0;
+	g_mem_ctx[idx].active = 0;
 	return 0;
 }
 
@@ -179,19 +262,23 @@ int xyz_mem_read(pid_t tid, unsigned long addr, void *buf, size_t len)
 	struct iovec li = { .iov_base = buf, .iov_len = len };
 	struct iovec ri = { .iov_base = (void *)addr, .iov_len = len };
 	if (xyz_mem_self) {
-		int dc = direct_copy(buf, (const void *)addr, len);
+		int dc = direct_copy(tid, buf, (const void *)addr, len);
 		if (dc <= 0)
 			return dc;
-		pid_t self = xyz_mem_self_pid > 0 ?
-xyz_mem_self_pid : getpid();
-		ssize_t n;
+		pid_t self = xyz_mem_self_pid > 0 ? xyz_mem_self_pid : getpid();
+		long n;
 		do {
-			n = process_vm_readv(self, &li, 1, &ri, 1, 0);
-		} while (n < 0 && errno == EINTR);
-		return n == (ssize_t)len ? 0 : -EFAULT;
+			n = xyz_raw_syscall(SYS_process_vm_readv, self,
+					      (long)&li, 1, (long)&ri, 1, 0);
+		} while (n == -EINTR);
+		return n == (long)len ? 0 : (n < 0 ? (int)n : -EFAULT);
 	}
-	ssize_t n = process_vm_readv(tid, &li, 1, &ri, 1, 0);
-	if (n == (ssize_t)len)
+	long n;
+	do {
+		n = xyz_raw_syscall(SYS_process_vm_readv, tid,
+				      (long)&li, 1, (long)&ri, 1, 0);
+	} while (n == -EINTR);
+	if (n == (long)len)
 		return 0;
 	return peek_words(tid, addr, buf, len);
 }
@@ -205,20 +292,23 @@ int xyz_mem_write(pid_t tid, unsigned long addr, const void *buf, size_t len)
 	struct iovec li = { .iov_base = (void *)buf, .iov_len = len };
 	struct iovec ri = { .iov_base = (void *)addr, .iov_len = len };
 	if (xyz_mem_self) {
-		int dc = direct_copy((void *)addr, buf, len);
+		int dc = direct_copy(tid, (void *)addr, buf, len);
 		if (dc <= 0)
 			return dc;
-		pid_t self = xyz_mem_self_pid > 0 ?
-xyz_mem_self_pid : getpid();
-		ssize_t n;
+		pid_t self = xyz_mem_self_pid > 0 ? xyz_mem_self_pid : getpid();
+		long n;
 		do {
-			n = process_vm_writev(self, &li, 1, &ri, 1, 0);
-		} while (n < 0 && errno == EINTR);
-		return n == (ssize_t)len ?
-0 : -EFAULT;
+			n = xyz_raw_syscall(SYS_process_vm_writev, self,
+					      (long)&li, 1, (long)&ri, 1, 0);
+		} while (n == -EINTR);
+		return n == (long)len ? 0 : (n < 0 ? (int)n : -EFAULT);
 	}
-	ssize_t n = process_vm_writev(tid, &li, 1, &ri, 1, 0);
-	if (n == (ssize_t)len)
+	long n;
+	do {
+		n = xyz_raw_syscall(SYS_process_vm_writev, tid,
+				      (long)&li, 1, (long)&ri, 1, 0);
+	} while (n == -EINTR);
+	if (n == (long)len)
 		return 0;
 	return poke_words(tid, addr, buf, len);
 }

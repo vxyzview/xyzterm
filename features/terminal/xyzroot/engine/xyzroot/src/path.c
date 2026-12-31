@@ -12,8 +12,11 @@
  * procfs magic links (self/exe, self/fd/N) and device nodes working.
  */
 #include "xyzroot.h"
+#include "arch.h"
 
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <time.h>
 
 struct xyz_rootfs xyz_root;
@@ -41,6 +44,42 @@ static int copy_string(char *dst, size_t cap, const char *src)
 	memmove(dst, src, n + 1);
 	return 0;
 }
+
+static int join_path(char *dst, size_t cap, const char *a, const char *b)
+{
+	size_t al = strlen(a);
+	size_t bl = strlen(b);
+	if (al + bl + 1 > cap)
+		return -ENAMETOOLONG;
+	memcpy(dst, a, al);
+	memcpy(dst + al, b, bl + 1);
+	return 0;
+}
+
+#if defined(__LP64__)
+static long raw_lstat64(const char *path, struct stat *st)
+{
+	return xyz_raw_syscall(SYS_newfstatat, AT_FDCWD, (long)path,
+				(long)st, AT_SYMLINK_NOFOLLOW, 0, 0);
+}
+
+static long raw_readlink64(const char *path, char *buf, size_t cap)
+{
+	return xyz_raw_syscall(SYS_readlinkat, AT_FDCWD, (long)path,
+				(long)buf, (long)cap, 0, 0);
+}
+#else
+static long raw_lstat64(const char *path, struct stat *st)
+{
+	return lstat(path, st) == 0 ? 0 : -errno;
+}
+
+static long raw_readlink64(const char *path, char *buf, size_t cap)
+{
+	ssize_t n = readlink(path, buf, cap);
+	return n < 0 ? (long)-errno : (long)n;
+}
+#endif
 
 void xyz_normalize_guest(const char *in, char *out, size_t cap)
 {
@@ -271,14 +310,12 @@ static int map_guest_to_host(const char *guest, char *host, size_t cap,
 			if (guest[1] == '\0') {
 				if (copy_string(host, cap, b->src))
 					return -ENAMETOOLONG;
-			} else if (snprintf(host, cap, "%s%s", b->src,
-					    guest) >= (int)cap) {
+			} else if (join_path(host, cap, b->src, guest) < 0) {
 				return -ENAMETOOLONG;
 			}
 		} else {
 			const char *suffix = guest + b->dst_len;
-			if (snprintf(host, cap, "%s%s", b->src,
-				     suffix) >= (int)cap)
+			if (join_path(host, cap, b->src, suffix) < 0)
 				return -ENAMETOOLONG;
 		}
 		if (loc_out)
@@ -294,7 +331,7 @@ static int map_guest_to_host(const char *guest, char *host, size_t cap,
 		if (copy_string(host, cap, guest))
 			return -ENAMETOOLONG;
 	} else {
-		if (snprintf(host, cap, "%s%s", xyz_root.host, guest) >= (int)cap)
+		if (join_path(host, cap, xyz_root.host, guest) < 0)
 			return -ENAMETOOLONG;
 	}
 	if (loc_out)
@@ -382,7 +419,7 @@ int xyz_map_host_to_guest(const char *host, char *guest, size_t cap)
 		if (copy_string(guest, cap, suffix))
 			return -1;
 	} else {
-		if (snprintf(guest, cap, "%s%s", b->dst, suffix) >= (int)cap)
+		if (join_path(guest, cap, b->dst, suffix) < 0)
 			return -1;
 	}
 	return 0;
@@ -406,16 +443,54 @@ struct cache_entry {
 #define XYZ_CACHE_WAYS 2
 #define XYZ_CACHE_SETS (XYZ_CACHE_SIZE / XYZ_CACHE_WAYS)
 static struct cache_entry g_cache[XYZ_CACHE_SIZE];
+static int g_cache_locks[XYZ_CACHE_SETS];
 static uint32_t g_cache_gen = 1;
 static uint32_t g_cache_tick = 1;
 
+/* Small direct-mapped cache of verified real (non-symlink) directories.
+ * Clearing the main cache (on any mutation) also invalidates this one. */
+#define XYZ_DIR_CACHE_SIZE 1024
+struct dir_cache_entry {
+	uint32_t hash;
+	uint32_t gen;
+	char path[XYZ_CACHE_KEY_MAX];
+};
+static struct dir_cache_entry g_dir_cache[XYZ_DIR_CACHE_SIZE];
+
+static void cache_set_lock(int set)
+{
+	while (__atomic_exchange_n(&g_cache_locks[set], 1,
+				    __ATOMIC_ACQUIRE) != 0) {
+		__asm__ __volatile__("" ::: "memory");
+	}
+}
+
+static void cache_set_unlock(int set)
+{
+	__atomic_store_n(&g_cache_locks[set], 0, __ATOMIC_RELEASE);
+}
+
 void xyz_cache_clear(void)
 {
-	g_cache_gen++;
-	if (g_cache_gen == 0) {
-		memset(g_cache, 0, sizeof(g_cache));
-		g_cache_gen = 1;
-	}
+	uint32_t gen = __atomic_add_fetch(&g_cache_gen, 1, __ATOMIC_ACQ_REL);
+	if (gen != 0)
+		return;
+	/* Wrapped after 4 billion invalidations; wipe under all set locks. */
+	for (int i = 0; i < XYZ_CACHE_SETS; i++)
+		cache_set_lock(i);
+	memset(g_cache, 0, sizeof(g_cache));
+	__atomic_store_n(&g_cache_gen, 1, __ATOMIC_RELEASE);
+	for (int i = 0; i < XYZ_CACHE_SETS; i++)
+		cache_set_unlock(i);
+}
+
+void xyz_cache_after_fork(void)
+{
+	for (int i = 0; i < XYZ_CACHE_SETS; i++)
+		__atomic_store_n(&g_cache_locks[i], 0, __ATOMIC_RELEASE);
+	/* A fork can snapshot a half-written entry.  Make all inherited
+	 * entries invalid rather than trusting them. */
+	(void)__atomic_add_fetch(&g_cache_gen, 1, __ATOMIC_ACQ_REL);
 }
 
 static uint32_t hash_str(const char *s)
@@ -431,21 +506,26 @@ static uint32_t hash_str(const char *s)
 static int cache_lookup(const char *key, int follow, struct xyz_resolved *out)
 {
 	uint32_t h = hash_str(key);
-	struct cache_entry *base =
-		&g_cache[(h % XYZ_CACHE_SETS) * XYZ_CACHE_WAYS];
+	int set = (int)(h % XYZ_CACHE_SETS);
+	cache_set_lock(set);
+	uint32_t gen = __atomic_load_n(&g_cache_gen, __ATOMIC_ACQUIRE);
+	struct cache_entry *base = &g_cache[set * XYZ_CACHE_WAYS];
 	for (int w = 0; w < XYZ_CACHE_WAYS; w++) {
 		struct cache_entry *e = &base[w];
-		if (e->gen != g_cache_gen || e->hash != h ||
+		if (e->gen != gen || e->hash != h ||
 		    e->follow != (unsigned char)follow)
 			continue;
 		if (strcmp(e->key, key) != 0)
 			continue;
-		e->stamp = ++g_cache_tick;
+		e->stamp = __atomic_add_fetch(&g_cache_tick, 1,
+						__ATOMIC_RELAXED);
 		out->loc = e->loc;
 		out->passthrough = e->passthrough;
 		copy_string(out->host, sizeof(out->host), e->host);
+		cache_set_unlock(set);
 		return 1;
 	}
+	cache_set_unlock(set);
 	return 0;
 }
 
@@ -455,25 +535,58 @@ static void cache_store(const char *key, int follow,
 	if (strlen(key) >= XYZ_CACHE_KEY_MAX)
 		return;
 	uint32_t h = hash_str(key);
-	struct cache_entry *base =
-		&g_cache[(h % XYZ_CACHE_SETS) * XYZ_CACHE_WAYS];
+	int set = (int)(h % XYZ_CACHE_SETS);
+	cache_set_lock(set);
+	uint32_t gen = __atomic_load_n(&g_cache_gen, __ATOMIC_ACQUIRE);
+	struct cache_entry *base = &g_cache[set * XYZ_CACHE_WAYS];
 	struct cache_entry *e = &base[0];
 	for (int w = 0; w < XYZ_CACHE_WAYS; w++) {
-		if (base[w].gen != g_cache_gen) {
+		if (base[w].gen != gen) {
 			e = &base[w];
 			break;
 		}
 		if (base[w].stamp < e->stamp)
 			e = &base[w];
 	}
-	e->gen = g_cache_gen;
+	e->gen = gen;
 	e->hash = h;
-	e->stamp = ++g_cache_tick;
+	e->stamp = __atomic_add_fetch(&g_cache_tick, 1, __ATOMIC_RELAXED);
 	e->follow = (unsigned char)follow;
 	e->loc = res->loc;
 	e->passthrough = res->passthrough;
 	copy_string(e->key, sizeof(e->key), key);
 	copy_string(e->host, sizeof(e->host), res->host);
+	cache_set_unlock(set);
+}
+
+static int dir_cache_lookup(const char *canon)
+{
+	uint32_t h = hash_str(canon);
+	int idx = (int)(h & (XYZ_DIR_CACHE_SIZE - 1));
+	int set = idx;
+	cache_set_lock(set);
+	uint32_t gen = __atomic_load_n(&g_cache_gen, __ATOMIC_ACQUIRE);
+	int hit = g_dir_cache[idx].gen == gen &&
+		  g_dir_cache[idx].hash == h &&
+		  strcmp(g_dir_cache[idx].path, canon) == 0;
+	cache_set_unlock(set);
+	return hit;
+}
+
+static void dir_cache_store(const char *canon)
+{
+	if (strlen(canon) >= XYZ_CACHE_KEY_MAX)
+		return;
+	uint32_t h = hash_str(canon);
+	int idx = (int)(h & (XYZ_DIR_CACHE_SIZE - 1));
+	int set = idx;
+	cache_set_lock(set);
+	g_dir_cache[idx].gen = __atomic_load_n(&g_cache_gen,
+						__ATOMIC_ACQUIRE);
+	g_dir_cache[idx].hash = h;
+	copy_string(g_dir_cache[idx].path,
+		     sizeof(g_dir_cache[idx].path), canon);
+	cache_set_unlock(set);
 }
 
 /* ------------------------------------------------------------------ */
@@ -634,16 +747,25 @@ int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
 			continue;
 		}
 
+		/* For an intermediate component, a previously verified real
+		 * directory needs no further lstat. */
+		int cached_dir = *rest != '\0' && dir_cache_lookup(canon);
 		struct stat st;
-		int lst_rc = lstat(host, &st);
+		memset(&st, 0, sizeof(st));
+		if (cached_dir)
+			st.st_mode = S_IFDIR;
+		int lst_rc = cached_dir ? 0 : (int)raw_lstat64(host, &st);
 		if (lst_rc != 0 && *rest != '\0' &&
 		    !is_bind_ancestor(canon))
-			return -errno;
+			return lst_rc;
+		if (!cached_dir && lst_rc == 0 &&
+		    S_ISDIR(st.st_mode) && *rest != '\0')
+			dir_cache_store(canon);
 		if (lst_rc == 0 && S_ISLNK(st.st_mode)) {
 			char target[XYZ_PATH_MAX];
-			ssize_t n = readlink(host, target, sizeof(target) - 1);
+			long n = raw_readlink64(host, target, sizeof(target) - 1);
 			if (n <= 0)
-				return n < 0 ? -errno : -EIO;
+				return n < 0 ? (int)n : -EIO;
 			if ((size_t)n >= sizeof(target) - 1)
 				return -ENAMETOOLONG;
 			target[n] = '\0';
