@@ -687,6 +687,7 @@ class Terminal : AppCompatActivity() {
                         else -> controller.show(WindowInsetsCompat.Type.systemBars())
                     }
                 }
+                onDispose {}
             }
 
             when (stage) {
