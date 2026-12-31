@@ -10,6 +10,7 @@
 
 #include <dirent.h>
 #include <elf.h>
+#include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <sys/stat.h>
@@ -116,26 +117,59 @@ static unsigned long align_up(unsigned long v, unsigned long a)
 	return (v + a - 1) & ~(a - 1);
 }
 
+struct cloexec_dirent64 {
+	uint64_t d_ino;
+	int64_t d_off;
+	unsigned short d_reclen;
+	unsigned char d_type;
+	char d_name[];
+} __attribute__((packed));
+
 static void close_cloexec_fds(void)
 {
-	DIR *dir = opendir("/proc/self/fd");
-	if (!dir)
+	int self_fd = (int)xyz_raw_syscall(SYS_openat, AT_FDCWD,
+					    (long)"/proc/self/fd",
+					    O_RDONLY | O_DIRECTORY | O_CLOEXEC,
+					    0, 0, 0);
+	if (self_fd < 0)
 		return;
-	int self_fd = dirfd(dir);
-	struct dirent *de;
-	while ((de = readdir(dir)) != NULL) {
-		const char *name = de->d_name;
-		if (name[0] < '0' || name[0] > '9')
-			continue;
-		char *end = NULL;
-		long fd = strtol(name, &end, 10);
-		if (!end || *end != '\0' || fd > INT_MAX)
-			continue;
-		int flags = fcntl((int)fd, F_GETFD);
-		if (flags >= 0 && (flags & FD_CLOEXEC) && (int)fd != self_fd)
-			close((int)fd);
+	char buf[4096] = { 0 };
+	for (;;) {
+		long r = xyz_raw_syscall(SYS_getdents64, self_fd,
+					  (long)buf, sizeof(buf),
+					  0, 0, 0);
+		if (r <= 0)
+			break;
+		for (long off = 0; off < r;) {
+			struct cloexec_dirent64 *de =
+				(struct cloexec_dirent64 *)(buf + off);
+			if (de->d_reclen == 0)
+				break;
+			const char *name = de->d_name;
+			const char *name_end =
+				(const char *)de + de->d_reclen;
+			if (name < name_end && name[0] >= '0' &&
+			    name[0] <= '9') {
+				long fd = 0;
+				const char *q = name;
+				while (q < name_end && *q >= '0' && *q <= '9')
+					fd = fd * 10 + (*q++ - '0');
+				if (q < name_end && *q == '\0' && fd > 0 &&
+				    fd != self_fd && fd <= INT_MAX) {
+					long flags = xyz_raw_syscall(
+						SYS_fcntl, fd, F_GETFD,
+						0, 0, 0, 0);
+					if (flags >= 0 &&
+					    (flags & FD_CLOEXEC))
+						(void)xyz_raw_syscall(
+							SYS_close, fd,
+							0, 0, 0, 0, 0);
+				}
+			}
+			off += de->d_reclen;
+		}
 	}
-	closedir(dir);
+	(void)xyz_raw_syscall(SYS_close, self_fd, 0, 0, 0, 0, 0);
 }
 
 static int pread_all(int fd, void *buf, size_t len, off_t off)
@@ -779,14 +813,18 @@ loader_tid : getpid();
 	char **bufb = av_b;
 	int depth = 0;
 
+	int fd = -1;
 	for (;;) {
-		int kind = xyz_inspect_exec(cur_host,
-					     g_chain_interp[depth],
-					     sizeof(g_chain_interp[depth]),
-					     g_chain_arg[depth],
-					     sizeof(g_chain_arg[depth]));
-		if (kind != 1)
+		fd = open(cur_host, O_RDONLY | O_CLOEXEC);
+		if (fd < 0)
+			return -errno;
+		int kind = xyz_shebang_fd(fd, g_chain_interp[depth],
+					   sizeof(g_chain_interp[depth]),
+					   g_chain_arg[depth],
+					   sizeof(g_chain_arg[depth]));
+		if (kind != 0)
 			break;
+		close(fd);
 		if (depth >= 3)
 			return -ELOOP;
 		int rr = resolve_in_guest(g_chain_interp[depth],
@@ -818,17 +856,23 @@ loader_tid : getpid();
 
 	int argc = 0;
 	while (cur_argv && cur_argv[argc]) {
-		if (argc >= XYZ_MAX_ARGS - 1)
+		if (argc >= XYZ_MAX_ARGS - 1) {
+			close(fd);
 			return -E2BIG;
+		}
 		argc++;
 	}
 
-	if (g_auxc == 0)
+	if (g_auxc == 0) {
+		close(fd);
 		return -ENOENT;
+	}
 
 	struct stat vst;
-	if (stat(cur_host, &vst) != 0)
+	if (fstat(fd, &vst) != 0) {
+		close(fd);
 		return -errno;
+	}
 	int reuse = g_img_valid && same_img_identity(&vst);
 
 	char interp_host[XYZ_PATH_MAX];
@@ -836,14 +880,10 @@ loader_tid : getpid();
 	int has_interp_path = 0;
 	int new_is_exec = 0;
 	struct parsed_elf pe;
-	int fd = -1;
 
 	if (reuse) {
 		new_is_exec = 1;
 	} else {
-		fd = open(cur_host, O_RDONLY | O_CLOEXEC);
-		if (fd < 0)
-			return -errno;
 		int pr = parse_elf(fd, &pe);
 		if (pr < 0) {
 			close(fd);
@@ -918,11 +958,10 @@ loader_tid : getpid();
 	memset(&main_elf, 0, sizeof(main_elf));
 	if (reuse) {
 		int sr = xyz_stop_other_threads();
-		if (sr < 0)
+		if (sr < 0) {
+			close(fd);
 			return sr;
-		fd = open(cur_host, O_RDONLY | O_CLOEXEC);
-		if (fd < 0)
-			return -errno;
+		}
 		main_elf = g_cached_loaded;
 		int rr = remap_elf_readonly(fd, &g_cached_elf,
 					     main_elf.bias);

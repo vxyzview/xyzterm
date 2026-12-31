@@ -84,6 +84,23 @@ static int parse_shebang(const char *line, size_t len, char *interp,
 	return 0;
 }
 
+int xyz_shebang_fd(int fd, char *interp, size_t interp_cap,
+		    char *script_arg, size_t script_arg_cap)
+{
+	unsigned char hdr[512];
+	ssize_t got = pread_prefix(fd, hdr, sizeof(hdr), 0);
+	if (got < 2 || hdr[0] != '#' || hdr[1] != '!')
+		return -1;
+	size_t len = (size_t)got;
+	size_t line_len = 0;
+	while (line_len < len && hdr[line_len] != '\n')
+		line_len++;
+	if (parse_shebang((const char *)hdr, line_len, interp,
+			   interp_cap, script_arg, script_arg_cap) != 0)
+		return -1;
+	return 0;
+}
+
 struct exec_cache_entry {
 	int valid;
 	dev_t dev;

@@ -70,7 +70,7 @@ int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
 int xyz_map_host_to_guest(const char *host, char *guest, size_t cap);
 void xyz_normalize_guest(const char *in, char *out, size_t cap);
 void xyz_cache_clear(void);
-void xyz_cache_after_fork(void);
+void xyz_cache_after_fork(pid_t pid, int unstable);
 
 /* ------------------------------------------------------------------ */
 /* Syscall table                                                      */
@@ -195,6 +195,8 @@ int xyz_filter_install_mode(int use_trap, const struct xyz_ip_range *ranges,
  * an ELF with PT_INTERP and fills interp; 0 otherwise, negative on error. */
 int xyz_inspect_exec(const char *host_path, char *interp, size_t interp_cap,
 		      char *script_arg, size_t script_arg_cap);
+int xyz_shebang_fd(int fd, char *interp, size_t interp_cap,
+		    char *script_arg, size_t script_arg_cap);
 
 /* ------------------------------------------------------------------ */
 /* In-process (no-ptrace) mode and ELF loader                         */

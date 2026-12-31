@@ -175,9 +175,9 @@ void xyz_mem_restore_fault_handlers(void)
 
 void xyz_mem_after_fork(void)
 {
-	/* Only the calling thread exists in a fresh fork child.  Locks or
-	 * guarded copies belonging to other parent threads are gone. */
-	memset(g_mem_ctx, 0, sizeof(g_mem_ctx));
+	/* Only the calling thread exists in a fresh fork child.  It has a
+	 * new TID, so inherited copy contexts cannot belong to it; only a
+	 * lock left held by a vanished parent thread must be released. */
 	g_mem_lock = 0;
 }
 

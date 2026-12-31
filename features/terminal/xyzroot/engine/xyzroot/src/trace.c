@@ -139,6 +139,7 @@ struct tid_state {
 	uint32_t cwd_gen;
 	char cwd_guest[XYZ_PATH_MAX];
 	int sigsys_blocked;
+	int in_handler;
 };
 
 static struct tid_state g_tids[XYZ_MAX_TIDS];
@@ -165,7 +166,6 @@ static int g_exec_lock;
 static int g_systrap_serial;
 static unsigned char g_guest_sig_dirty[65];
 static volatile sig_atomic_t g_exec_in_progress;
-static volatile pid_t g_active_sigsys[1024];
 #if defined(__LP64__)
 static unsigned char g_guest_sigsys_action[32];
 #endif
@@ -184,6 +184,7 @@ static int g_systrap_next;
 static int g_systrap_alloc_lock;
 static struct tid_state g_systrap_fallback;
 static int g_systrap_fallback_lock;
+static volatile pid_t g_systrap_fallback_owner;
 static volatile pid_t g_process_pid;
 
 #endif
@@ -300,6 +301,49 @@ static struct tid_state *state_find(pid_t tid)
 	return NULL;
 }
 
+static void state_init(struct tid_state *t, pid_t tid)
+{
+	t->tid = tid;
+	t->active = 1;
+	t->initial_stop = 0;
+	t->fresh = 1;
+	t->sc_valid = 0;
+	t->sc_id = 0;
+	memset(&t->orig_regs, 0, sizeof(t->orig_regs));
+	memset(&t->pre_exit_regs, 0, sizeof(t->pre_exit_regs));
+	t->modified = 0;
+	t->need_exit = 0;
+	t->force_error = 0;
+	t->force_path_arg = -1;
+	t->post = XYZ_POST_NONE;
+	t->post_addr = t->post_addr2 = t->post_addr3 = 0;
+	t->post_size = 0;
+	t->block = NULL;
+	t->block_len = 0;
+	t->block_heap = 0;
+	t->path_off[0] = t->path_off[1] = 0;
+	t->path_arg[0] = t->path_arg[1] = 0;
+	t->path_passthrough[0] = t->path_passthrough[1] = 0;
+	t->npaths = 0;
+	t->has_argv = 0;
+	t->argv_off = 0;
+	t->argv_arg = 0;
+	t->argv_slots = NULL;
+	t->n_argv_slots = 0;
+	t->invalidates = 0;
+	t->invalidates_cwd = 0;
+	t->synth_ret = 0;
+	t->synth_value = 0;
+	t->in_syscall = 0;
+	t->seccomp_skip_entry = 0;
+	t->phase = PH_IDLE;
+	t->in_sigsys = 0;
+	t->cwd_valid = 0;
+	t->cwd_gen = 0;
+	t->sigsys_blocked = 0;
+	t->in_handler = 0;
+}
+
 static struct tid_state *state_get(pid_t tid)
 {
 	struct tid_state *t = state_find(tid);
@@ -307,11 +351,7 @@ static struct tid_state *state_get(pid_t tid)
 		return t;
 	for (int i = 0; i < XYZ_MAX_TIDS; i++) {
 		if (!g_tids[i].active) {
-			memset(&g_tids[i], 0, sizeof(g_tids[i]));
-			g_tids[i].active = 1;
-			g_tids[i].tid = tid;
-			g_tids[i].phase = PH_IDLE;
-			g_tids[i].fresh = 1;
+			state_init(&g_tids[i], tid);
 			return &g_tids[i];
 		}
 	}
@@ -459,6 +499,29 @@ static int in_outer_engine(unsigned long pc)
 /* ------------------------------------------------------------------ */
 /* cwd handling                                                        */
 /* ------------------------------------------------------------------ */
+
+static int host_lstat_mode(const char *path, mode_t *mode)
+{
+	if (!path || !mode)
+		return 0;
+#if defined(__LP64__)
+	struct stat st = { 0 };
+	long r = xyz_raw_syscall(SYS_newfstatat, AT_FDCWD, (long)path,
+				  (long)&st, AT_SYMLINK_NOFOLLOW, 0, 0);
+	if (r == 0) {
+		*mode = st.st_mode;
+		return 1;
+	}
+	return 0;
+#else
+	struct stat st;
+	if (lstat(path, &st) == 0) {
+		*mode = st.st_mode;
+		return 1;
+	}
+	return 0;
+#endif
+}
 
 static int get_guest_cwd(pid_t tid, struct tid_state *st, char *out, size_t cap)
 {
@@ -1421,6 +1484,45 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 			}
 		}
 
+		if (st->force_error == 0 && st->invalidates &&
+		    ok_paths > 0) {
+			int need_clear = 1;
+			switch (id) {
+			case XYZ_SC_mkdir:
+			case XYZ_SC_mkdirat:
+			case XYZ_SC_rmdir:
+			case XYZ_SC_mknod:
+			case XYZ_SC_mknodat:
+				need_clear = 0;
+				break;
+			case XYZ_SC_link:
+			case XYZ_SC_linkat:
+			case XYZ_SC_unlink:
+			case XYZ_SC_unlinkat: {
+				mode_t m = 0;
+				need_clear = host_lstat_mode(host_path[0], &m) &&
+					     S_ISLNK(m);
+				break;
+			}
+			case XYZ_SC_rename:
+			case XYZ_SC_renameat:
+			case XYZ_SC_renameat2: {
+				mode_t m0 = 0, m1 = 0;
+				int e0 = host_lstat_mode(host_path[0], &m0);
+				int e1 = ok_paths > 1 &&
+					host_lstat_mode(host_path[1], &m1);
+				need_clear = (e0 && (S_ISLNK(m0) ||
+						      S_ISDIR(m0))) ||
+					     (e1 && (S_ISLNK(m1) ||
+						      S_ISDIR(m1)));
+				break;
+			}
+			default:
+				break;
+			}
+			st->invalidates = need_clear;
+		}
+
 		XYZ_DBG("  paths ok=%d block=%p err=%d is_exec=%d", ok_paths, (void*)st->block, st->force_error, is_exec);
 		if (st->force_error == 0 && !st->block && ok_paths > 0) {
 			const char *host_ptrs[2];
@@ -2313,10 +2415,10 @@ static void systrap_restore_guest_mask(void *ucp)
 	sigprocmask(SIG_SETMASK, &mask, NULL);
 }
 
-static int systrap_handle(void *ucp, pid_t tid, struct tid_state *st)
+static int systrap_handle(void *ucp, pid_t tid, struct tid_state *st,
+			   const struct xyz_regs *in_regs)
 {
-	struct xyz_regs regs;
-	xyz_uc_get_regs(ucp, &regs);
+	struct xyz_regs regs = *in_regs;
 	g_mode = MODE_SYSTRAP;
 	ucontext_t *uc = (ucontext_t *)ucp;
 	(void)uc;
@@ -2326,6 +2428,24 @@ static int systrap_handle(void *ucp, pid_t tid, struct tid_state *st)
 	 * value 0), so the vfork parent is never left sleeping on an exec
 	 * that we perform in-process. */
 	int nr = (int)xyz_regs_nr(&regs);
+#ifdef SYS_fstat
+	if (nr == SYS_fstat) {
+		/* fstat has no path to translate; it only needs the uid/gid
+		 * patch.  Keep this common syscall out of the generic prepare/
+		 * finish machinery. */
+		long r = xyz_raw_syscall((long)SYS_fstat,
+					  (long)xyz_regs_arg(&regs, 0),
+					  (long)xyz_regs_arg(&regs, 1),
+					  (long)xyz_regs_arg(&regs, 2),
+					  (long)xyz_regs_arg(&regs, 3),
+					  (long)xyz_regs_arg(&regs, 4),
+					  (long)xyz_regs_arg(&regs, 5));
+		if (r == 0)
+			xyz_patch_stat(tid, xyz_regs_arg(&regs, 1), 0, NULL);
+		xyz_uc_set_ret(ucp, r);
+		return 0;
+	}
+#endif
 	if (nr == SYS_clone) {
 		unsigned long flags = xyz_regs_arg(&regs, 0);
 		if (flags & CLONE_VFORK) {
@@ -2399,11 +2519,8 @@ static int systrap_handle(void *ucp, pid_t tid, struct tid_state *st)
 			xyz_uc_set_ret(ucp, 0);
 			return 0;
 		}
-		if (signum > 0 &&
-		    signum < (int)sizeof(g_guest_sig_dirty))
-			__atomic_store_n(&g_guest_sig_dirty[signum], 1,
-					  __ATOMIC_RELEASE);
 		unsigned long act_ptr = act;
+		int caught = 1;
 #if defined(__LP64__)
 		unsigned char act_buf[32];
 		if (act && sigsetsize == 8) {
@@ -2412,6 +2529,10 @@ static int systrap_handle(void *ucp, pid_t tid, struct tid_state *st)
 				xyz_uc_set_ret(ucp, -EFAULT);
 				return 0;
 			}
+			unsigned long handler = 0;
+			memcpy(&handler, act_buf, sizeof(handler));
+			caught = (handler != (unsigned long)SIG_DFL &&
+				  handler != (unsigned long)SIG_IGN);
 			uint64_t mask = 0;
 			memcpy(&mask, act_buf + sizeof(act_buf) -
 			       sizeof(mask), sizeof(mask));
@@ -2421,6 +2542,10 @@ static int systrap_handle(void *ucp, pid_t tid, struct tid_state *st)
 			act_ptr = (unsigned long)act_buf;
 		}
 #endif
+		if (act && signum > 0 &&
+		    signum < (int)sizeof(g_guest_sig_dirty))
+			__atomic_store_n(&g_guest_sig_dirty[signum], caught,
+					  __ATOMIC_RELEASE);
 		int is_fault_sig = (signum == SIGSEGV ||
 				     signum == SIGBUS);
 		int restore_after = 0;
@@ -2608,21 +2733,53 @@ systrap_exit_thread(int sig)
 	__builtin_unreachable();
 }
 
+struct xyz_dirent64 {
+	uint64_t d_ino;
+	int64_t d_off;
+	unsigned short d_reclen;
+	unsigned char d_type;
+	char d_name[];
+} __attribute__((packed));
+
 static int task_tids(pid_t *out, int cap)
 {
-	DIR *d = opendir("/proc/self/task");
-	if (!d)
+	int fd = (int)xyz_raw_syscall(SYS_openat, AT_FDCWD,
+				      (long)"/proc/self/task",
+				      O_RDONLY | O_DIRECTORY | O_CLOEXEC,
+				      0, 0, 0);
+	if (fd < 0)
 		return -1;
 	int n = 0;
-	struct dirent *de;
-	while ((de = readdir(d)) != NULL) {
-		if (de->d_name[0] < '0' || de->d_name[0] > '9')
-			continue;
-		if (n < cap)
-			out[n] = (pid_t)atoi(de->d_name);
-		n++;
+	char buf[4096] = { 0 };
+	for (;;) {
+		long r = xyz_raw_syscall(SYS_getdents64, fd, (long)buf,
+					  sizeof(buf), 0, 0, 0);
+		if (r <= 0)
+			break;
+		for (long off = 0; off < r;) {
+			struct xyz_dirent64 *de =
+				(struct xyz_dirent64 *)(buf + off);
+			if (de->d_reclen == 0)
+				break;
+			const char *name = de->d_name;
+			const char *name_end =
+				(const char *)de + de->d_reclen;
+			if (name < name_end && name[0] >= '0' &&
+			    name[0] <= '9') {
+				pid_t tid = 0;
+				const char *q = name;
+				while (q < name_end && *q >= '0' && *q <= '9')
+					tid = tid * 10 + (*q++ - '0');
+				if (q < name_end && *q == '\0') {
+					if (n < cap)
+						out[n] = tid;
+					n++;
+				}
+			}
+			off += de->d_reclen;
+		}
 	}
-	closedir(d);
+	(void)xyz_raw_syscall(SYS_close, fd, 0, 0, 0, 0, 0);
 	return n;
 }
 
@@ -2745,11 +2902,6 @@ static void reset_guest_signals(void)
 			continue;
 		if (sig == SIGKILL || sig == SIGSTOP || sig == SIGSYS)
 			continue;
-		struct sigaction old;
-		if (sigaction(sig, NULL, &old) != 0)
-			continue;
-		if (old.sa_handler == SIG_DFL || old.sa_handler == SIG_IGN)
-			continue;
 		struct sigaction d;
 		memset(&d, 0, sizeof(d));
 		d.sa_handler = SIG_DFL;
@@ -2762,71 +2914,37 @@ static void reset_guest_signals(void)
 	(void)sigaltstack(&off, NULL);
 }
 
-static int mark_active_sigsys(pid_t tid, int *slot_out)
-{
-	const int n = (int)(sizeof(g_active_sigsys) /
-			    sizeof(g_active_sigsys[0]));
-	int start = (int)(((unsigned int)tid) & (unsigned int)(n - 1));
-	for (int i = 0; i < n; i++) {
-		int idx = (start + i) & (n - 1);
-		pid_t v = __atomic_load_n(&g_active_sigsys[idx],
-					   __ATOMIC_ACQUIRE);
-		if (v == tid)
-			return 1;
-		if (v != 0)
-			continue;
-		pid_t zero = 0;
-		if (__atomic_compare_exchange_n(&g_active_sigsys[idx], &zero,
-						 tid, 0, __ATOMIC_ACQ_REL,
-						 __ATOMIC_ACQUIRE)) {
-			*slot_out = idx;
-			return 0;
-		}
-		if (__atomic_load_n(&g_active_sigsys[idx], __ATOMIC_ACQUIRE) ==
-		    tid)
-			return 1;
-	}
-	return 1;
-}
-
-static void unmark_active_sigsys(int slot)
-{
-	if (slot >= 0 &&
-	    slot < (int)(sizeof(g_active_sigsys) /
-			  sizeof(g_active_sigsys[0])))
-		__atomic_store_n(&g_active_sigsys[slot], 0,
-				  __ATOMIC_RELEASE);
-}
-
-static void clear_active_sigsys(void)
-{
-	for (int i = 0; i < (int)(sizeof(g_active_sigsys) /
-				  sizeof(g_active_sigsys[0])); i++)
-		__atomic_store_n(&g_active_sigsys[i], 0, __ATOMIC_RELEASE);
-}
-
 static void systrap_reset_after_fork(pid_t pid)
 {
 	/* A fork child inherits the address space of the calling thread but
-	 * none of the parent's other threads.  Drop their locks/states. */
+	 * none of the parent's other threads.  If no engine handler or
+	 * loader was active at the fork point, the inherited locks are all
+	 * free and the path cache is a valid snapshot we can keep warm. */
+	int unstable = g_handler_active != 0 || g_exec_lock != 0 ||
+		       g_exec_in_progress != 0 || g_systrap_alloc_lock != 0 ||
+		       g_systrap_fallback_lock != 0 ||
+		       g_sigaction_shadow_lock != 0 || g_systrap_serial != 0;
 	g_process_pid = pid;
 	g_exec_lock = 0;
 	g_handler_active = 0;
 	g_exec_in_progress = 0;
 	g_systrap_alloc_lock = 0;
 	g_systrap_fallback_lock = 0;
+	g_systrap_fallback_owner = 0;
 	g_sigaction_shadow_lock = 0;
 	g_systrap_serial = 0;
-	memset(g_systrap_hash, 0, sizeof(g_systrap_hash));
-	g_systrap_next = 0;
-	memset((void *)g_active_sigsys, 0, sizeof(g_active_sigsys));
-	xyz_cache_after_fork();
+	xyz_cache_after_fork(pid, unstable);
 	xyz_mem_after_fork();
 }
 
 static struct tid_state *systrap_state_get(pid_t tid, int *fallback)
 {
 	*fallback = 0;
+	if (__atomic_load_n(&g_systrap_fallback_owner,
+			     __ATOMIC_ACQUIRE) == tid) {
+		*fallback = 1;
+		return &g_systrap_fallback;
+	}
 	unsigned int h = ((unsigned int)tid * 2654435761u) & 1023u;
 	for (int i = 0; i < 1024; i++) {
 		int idx = (int)((h + (unsigned int)i) & 1023u);
@@ -2864,11 +2982,7 @@ static struct tid_state *systrap_state_get(pid_t tid, int *fallback)
 				break;
 			struct tid_state *np =
 				&g_systrap_tids[g_systrap_next++];
-			memset(np, 0, sizeof(*np));
-			np->active = 1;
-			np->tid = tid;
-			np->phase = PH_IDLE;
-			np->fresh = 1;
+			state_init(np, tid);
 			__atomic_store_n(&g_systrap_hash[idx2], np,
 					  __ATOMIC_RELEASE);
 			__atomic_store_n(&g_systrap_alloc_lock, 0,
@@ -2881,6 +2995,7 @@ static struct tid_state *systrap_state_get(pid_t tid, int *fallback)
 	while (__atomic_exchange_n(&g_systrap_fallback_lock, 1,
 				    __ATOMIC_ACQUIRE) != 0)
 		__asm__ __volatile__("" ::: "memory");
+	__atomic_store_n(&g_systrap_fallback_owner, tid, __ATOMIC_RELEASE);
 	*fallback = 1;
 	return &g_systrap_fallback;
 }
@@ -2911,17 +3026,14 @@ systrap_sigsys(int sig, siginfo_t *si, void *ucp)
 						0, 0, 0, 0, 0, 0);
 	int fallback = 0;
 	struct tid_state *st = systrap_state_get(self_tid, &fallback);
-	int active_slot = -1;
-	if (mark_active_sigsys(self_tid, &active_slot)) {
-		/* Nested seccomp SIGSYS from an outer filter while we are
-		 * handling one of our own traps.  Make the inner raw
-		 * syscall return ENOSYS instead of dying. */
-		if (fallback)
-			__atomic_store_n(&g_systrap_fallback_lock, 0,
-					  __ATOMIC_RELEASE);
+	if (st->in_handler) {
+		/* Nested seccomp SIGSYS from an outer filter while this thread
+		 * is handling one of our traps.  Make the inner raw syscall
+		 * return ENOSYS instead of dying. */
 		xyz_uc_set_ret(ucp, -ENOSYS);
 		return;
 	}
+	st->in_handler = 1;
 	struct xyz_regs entry_regs;
 	xyz_uc_get_regs(ucp, &entry_regs);
 	int nr = (int)xyz_regs_nr(&entry_regs);
@@ -2969,20 +3081,23 @@ systrap_sigsys(int sig, siginfo_t *si, void *ucp)
 	if (!xyz_mem_direct_active())
 		xyz_mem_self_pid = (pid_t)xyz_raw_syscall(SYS_getpid,
 							 0, 0, 0, 0, 0, 0);
-	int do_jump = systrap_handle(ucp, self_tid, st);
+	int do_jump = systrap_handle(ucp, self_tid, st, &entry_regs);
 #if !defined(__LP64__)
 	__atomic_store_n(&g_systrap_serial, 0, __ATOMIC_RELEASE);
 #endif
-	if (fallback)
-		__atomic_store_n(&g_systrap_fallback_lock, 0,
-				  __ATOMIC_RELEASE);
 	if (is_exec) {
 		__atomic_store_n(&g_exec_lock, 0, __ATOMIC_RELEASE);
 		__atomic_store_n(&g_exec_in_progress, 0, __ATOMIC_RELEASE);
 	}
 	if (do_jump) {
 		reset_guest_signals();
-		clear_active_sigsys();
+		st->in_handler = 0;
+		if (fallback) {
+			__atomic_store_n(&g_systrap_fallback_owner, 0,
+					  __ATOMIC_RELEASE);
+			__atomic_store_n(&g_systrap_fallback_lock, 0,
+					  __ATOMIC_RELEASE);
+		}
 		systrap_restore_guest_mask(ucp);
 		/* A fresh exec starts with no thread pointer; the new loader
 		 * or libc initializes its own TLS. */
@@ -2990,7 +3105,13 @@ systrap_sigsys(int sig, siginfo_t *si, void *ucp)
 		xyz_jump_to_guest(g_systrap_jump_entry,
 				   g_systrap_jump_sp);
 	}
-	unmark_active_sigsys(active_slot);
+	st->in_handler = 0;
+	if (fallback) {
+		__atomic_store_n(&g_systrap_fallback_owner, 0,
+				  __ATOMIC_RELEASE);
+		__atomic_store_n(&g_systrap_fallback_lock, 0,
+				  __ATOMIC_RELEASE);
+	}
 	xyz_tls_set(guest_tls);
 	if (!is_exec)
 		systrap_handler_leave();

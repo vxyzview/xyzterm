@@ -15,6 +15,7 @@
 #include "arch.h"
 
 #include <fcntl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <time.h>
@@ -442,10 +443,6 @@ struct cache_entry {
 
 #define XYZ_CACHE_WAYS 2
 #define XYZ_CACHE_SETS (XYZ_CACHE_SIZE / XYZ_CACHE_WAYS)
-static struct cache_entry g_cache[XYZ_CACHE_SIZE];
-static int g_cache_locks[XYZ_CACHE_SETS];
-static uint32_t g_cache_gen = 1;
-static uint32_t g_cache_tick = 1;
 
 /* Small direct-mapped cache of verified real (non-symlink) directories.
  * Clearing the main cache (on any mutation) also invalidates this one. */
@@ -455,43 +452,24 @@ struct dir_cache_entry {
 	uint32_t gen;
 	char path[XYZ_CACHE_KEY_MAX];
 };
-static struct dir_cache_entry g_dir_cache[XYZ_DIR_CACHE_SIZE];
 
-static void cache_set_lock(int set)
-{
-	while (__atomic_exchange_n(&g_cache_locks[set], 1,
-				    __ATOMIC_ACQUIRE) != 0) {
-		__asm__ __volatile__("" ::: "memory");
-	}
-}
+/* The cache lives in MAP_SHARED anonymous memory so fork children inherit
+ * both the entries and the locks.  A child that resolves a library path
+ * makes it available to its siblings and parent instead of each command
+ * starting cold. */
+struct path_cache_shared {
+	struct cache_entry entries[XYZ_CACHE_SIZE];
+	struct dir_cache_entry dirs[XYZ_DIR_CACHE_SIZE];
+	int locks[XYZ_CACHE_SETS];
+	uint32_t gen;
+	uint32_t tick;
+};
 
-static void cache_set_unlock(int set)
-{
-	__atomic_store_n(&g_cache_locks[set], 0, __ATOMIC_RELEASE);
-}
-
-void xyz_cache_clear(void)
-{
-	uint32_t gen = __atomic_add_fetch(&g_cache_gen, 1, __ATOMIC_ACQ_REL);
-	if (gen != 0)
-		return;
-	/* Wrapped after 4 billion invalidations; wipe under all set locks. */
-	for (int i = 0; i < XYZ_CACHE_SETS; i++)
-		cache_set_lock(i);
-	memset(g_cache, 0, sizeof(g_cache));
-	__atomic_store_n(&g_cache_gen, 1, __ATOMIC_RELEASE);
-	for (int i = 0; i < XYZ_CACHE_SETS; i++)
-		cache_set_unlock(i);
-}
-
-void xyz_cache_after_fork(void)
-{
-	for (int i = 0; i < XYZ_CACHE_SETS; i++)
-		__atomic_store_n(&g_cache_locks[i], 0, __ATOMIC_RELEASE);
-	/* A fork can snapshot a half-written entry.  Make all inherited
-	 * entries invalid rather than trusting them. */
-	(void)__atomic_add_fetch(&g_cache_gen, 1, __ATOMIC_ACQ_REL);
-}
+static struct path_cache_shared g_cache_fallback;
+static struct path_cache_shared *g_cache;
+static int g_cache_shared;
+static pid_t g_cache_pid;
+static int g_cache_init_lock;
 
 static uint32_t hash_str(const char *s)
 {
@@ -503,13 +481,109 @@ static uint32_t hash_str(const char *s)
 	return h;
 }
 
+static struct path_cache_shared *cache_get(void)
+{
+	struct path_cache_shared *c =
+		__atomic_load_n(&g_cache, __ATOMIC_ACQUIRE);
+	if (c)
+		return c;
+	while (__atomic_exchange_n(&g_cache_init_lock, 1,
+				    __ATOMIC_ACQUIRE) != 0)
+		__asm__ __volatile__("" ::: "memory");
+	c = __atomic_load_n(&g_cache, __ATOMIC_ACQUIRE);
+	if (!c) {
+		void *m = mmap(NULL, sizeof(struct path_cache_shared),
+				PROT_READ | PROT_WRITE,
+				MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+		if (m != MAP_FAILED) {
+			c = (struct path_cache_shared *)m;
+			g_cache_shared = 1;
+		} else {
+			c = &g_cache_fallback;
+			g_cache_shared = 0;
+		}
+		memset(c, 0, sizeof(*c));
+		c->gen = 1;
+		c->tick = 1;
+		g_cache_pid = getpid();
+		__atomic_store_n(&g_cache, c, __ATOMIC_RELEASE);
+	}
+	__atomic_store_n(&g_cache_init_lock, 0, __ATOMIC_RELEASE);
+	return c;
+}
+
+static void cache_set_lock(struct path_cache_shared *c, int set)
+{
+	if (g_cache_pid <= 0)
+		g_cache_pid = getpid();
+	for (;;) {
+		int zero = 0;
+		if (__atomic_compare_exchange_n(&c->locks[set], &zero,
+						 g_cache_pid, 0,
+						 __ATOMIC_ACQUIRE,
+						 __ATOMIC_ACQUIRE))
+			return;
+		int owner = __atomic_load_n(&c->locks[set],
+					     __ATOMIC_ACQUIRE);
+		if (owner != 0 && owner != g_cache_pid) {
+			long alive = xyz_raw_syscall(SYS_kill, owner, 0,
+						      0, 0, 0, 0);
+			if (alive == -ESRCH) {
+				int expected = owner;
+				(void)__atomic_compare_exchange_n(
+					&c->locks[set], &expected, 0, 0,
+					__ATOMIC_ACQ_REL,
+					__ATOMIC_ACQUIRE);
+			}
+		}
+		__asm__ __volatile__("" ::: "memory");
+	}
+}
+
+static void cache_set_unlock(struct path_cache_shared *c, int set)
+{
+	__atomic_store_n(&c->locks[set], 0, __ATOMIC_RELEASE);
+}
+
+void xyz_cache_clear(void)
+{
+	struct path_cache_shared *c = cache_get();
+	uint32_t gen = __atomic_add_fetch(&c->gen, 1, __ATOMIC_ACQ_REL);
+	if (gen != 0)
+		return;
+	/* Wrapped after 4 billion invalidations; wipe under all set locks. */
+	for (int i = 0; i < XYZ_CACHE_SETS; i++)
+		cache_set_lock(c, i);
+	memset(c->entries, 0, sizeof(c->entries));
+	memset(c->dirs, 0, sizeof(c->dirs));
+	__atomic_store_n(&c->gen, 1, __ATOMIC_RELEASE);
+	for (int i = 0; i < XYZ_CACHE_SETS; i++)
+		cache_set_unlock(c, i);
+}
+
+void xyz_cache_after_fork(pid_t pid, int unstable)
+{
+	struct path_cache_shared *c = cache_get();
+	g_cache_pid = pid > 0 ? pid : getpid();
+	if (g_cache_shared)
+		return;
+	if (unstable) {
+		for (int i = 0; i < XYZ_CACHE_SETS; i++)
+			__atomic_store_n(&c->locks[i], 0,
+					  __ATOMIC_RELEASE);
+		(void)__atomic_add_fetch(&c->gen, 1,
+					  __ATOMIC_ACQ_REL);
+	}
+}
+
 static int cache_lookup(const char *key, int follow, struct xyz_resolved *out)
 {
+	struct path_cache_shared *c = cache_get();
 	uint32_t h = hash_str(key);
 	int set = (int)(h % XYZ_CACHE_SETS);
-	cache_set_lock(set);
-	uint32_t gen = __atomic_load_n(&g_cache_gen, __ATOMIC_ACQUIRE);
-	struct cache_entry *base = &g_cache[set * XYZ_CACHE_WAYS];
+	cache_set_lock(c, set);
+	uint32_t gen = __atomic_load_n(&c->gen, __ATOMIC_ACQUIRE);
+	struct cache_entry *base = &c->entries[set * XYZ_CACHE_WAYS];
 	for (int w = 0; w < XYZ_CACHE_WAYS; w++) {
 		struct cache_entry *e = &base[w];
 		if (e->gen != gen || e->hash != h ||
@@ -517,15 +591,15 @@ static int cache_lookup(const char *key, int follow, struct xyz_resolved *out)
 			continue;
 		if (strcmp(e->key, key) != 0)
 			continue;
-		e->stamp = __atomic_add_fetch(&g_cache_tick, 1,
+		e->stamp = __atomic_add_fetch(&c->tick, 1,
 						__ATOMIC_RELAXED);
 		out->loc = e->loc;
 		out->passthrough = e->passthrough;
 		copy_string(out->host, sizeof(out->host), e->host);
-		cache_set_unlock(set);
+		cache_set_unlock(c, set);
 		return 1;
 	}
-	cache_set_unlock(set);
+	cache_set_unlock(c, set);
 	return 0;
 }
 
@@ -534,11 +608,12 @@ static void cache_store(const char *key, int follow,
 {
 	if (strlen(key) >= XYZ_CACHE_KEY_MAX)
 		return;
+	struct path_cache_shared *c = cache_get();
 	uint32_t h = hash_str(key);
 	int set = (int)(h % XYZ_CACHE_SETS);
-	cache_set_lock(set);
-	uint32_t gen = __atomic_load_n(&g_cache_gen, __ATOMIC_ACQUIRE);
-	struct cache_entry *base = &g_cache[set * XYZ_CACHE_WAYS];
+	cache_set_lock(c, set);
+	uint32_t gen = __atomic_load_n(&c->gen, __ATOMIC_ACQUIRE);
+	struct cache_entry *base = &c->entries[set * XYZ_CACHE_WAYS];
 	struct cache_entry *e = &base[0];
 	for (int w = 0; w < XYZ_CACHE_WAYS; w++) {
 		if (base[w].gen != gen) {
@@ -550,26 +625,27 @@ static void cache_store(const char *key, int follow,
 	}
 	e->gen = gen;
 	e->hash = h;
-	e->stamp = __atomic_add_fetch(&g_cache_tick, 1, __ATOMIC_RELAXED);
+	e->stamp = __atomic_add_fetch(&c->tick, 1, __ATOMIC_RELAXED);
 	e->follow = (unsigned char)follow;
 	e->loc = res->loc;
 	e->passthrough = res->passthrough;
 	copy_string(e->key, sizeof(e->key), key);
 	copy_string(e->host, sizeof(e->host), res->host);
-	cache_set_unlock(set);
+	cache_set_unlock(c, set);
 }
 
 static int dir_cache_lookup(const char *canon)
 {
+	struct path_cache_shared *c = cache_get();
 	uint32_t h = hash_str(canon);
 	int idx = (int)(h & (XYZ_DIR_CACHE_SIZE - 1));
 	int set = idx;
-	cache_set_lock(set);
-	uint32_t gen = __atomic_load_n(&g_cache_gen, __ATOMIC_ACQUIRE);
-	int hit = g_dir_cache[idx].gen == gen &&
-		  g_dir_cache[idx].hash == h &&
-		  strcmp(g_dir_cache[idx].path, canon) == 0;
-	cache_set_unlock(set);
+	cache_set_lock(c, set);
+	uint32_t gen = __atomic_load_n(&c->gen, __ATOMIC_ACQUIRE);
+	int hit = c->dirs[idx].gen == gen &&
+		  c->dirs[idx].hash == h &&
+		  strcmp(c->dirs[idx].path, canon) == 0;
+	cache_set_unlock(c, set);
 	return hit;
 }
 
@@ -577,16 +653,16 @@ static void dir_cache_store(const char *canon)
 {
 	if (strlen(canon) >= XYZ_CACHE_KEY_MAX)
 		return;
+	struct path_cache_shared *c = cache_get();
 	uint32_t h = hash_str(canon);
 	int idx = (int)(h & (XYZ_DIR_CACHE_SIZE - 1));
 	int set = idx;
-	cache_set_lock(set);
-	g_dir_cache[idx].gen = __atomic_load_n(&g_cache_gen,
-						__ATOMIC_ACQUIRE);
-	g_dir_cache[idx].hash = h;
-	copy_string(g_dir_cache[idx].path,
-		     sizeof(g_dir_cache[idx].path), canon);
-	cache_set_unlock(set);
+	cache_set_lock(c, set);
+	c->dirs[idx].gen = __atomic_load_n(&c->gen, __ATOMIC_ACQUIRE);
+	c->dirs[idx].hash = h;
+	copy_string(c->dirs[idx].path,
+		     sizeof(c->dirs[idx].path), canon);
+	cache_set_unlock(c, set);
 }
 
 /* ------------------------------------------------------------------ */
