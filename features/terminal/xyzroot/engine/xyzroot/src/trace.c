@@ -2359,56 +2359,60 @@ static int systrap_handle(void *ucp, pid_t tid)
 			xyz_uc_set_ret(ucp, r);
 			return 0;
 		}
-		uint64_t guest_set = 0;
-		int have_set = 0;
+		uint64_t old_mask = 0;
+		memcpy(&old_mask, &uc->uc_sigmask, sizeof(old_mask));
+		int prev = blocked_sigsys_get(tid);
+		if (oldsetp) {
+			uint64_t visible_old = old_mask;
+			if (prev)
+				visible_old |= 1ULL << (SIGSYS - 1);
+			else
+				visible_old &= ~(1ULL << (SIGSYS - 1));
+			if (xyz_mem_write(tid, oldsetp, &visible_old,
+					   sizeof(visible_old)) < 0) {
+				xyz_uc_set_ret(ucp, -EFAULT);
+				return 0;
+			}
+		}
 		if (setp) {
+			uint64_t guest_set = 0;
 			if (xyz_mem_read(tid, setp, &guest_set,
 					  sizeof(guest_set)) < 0) {
 				xyz_uc_set_ret(ucp, -EFAULT);
 				return 0;
 			}
-			have_set = 1;
-		}
-		uint64_t kernel_set =
-			guest_set & ~(1ULL << (SIGSYS - 1));
-		pid_t me = (pid_t)xyz_raw_syscall(SYS_gettid,
-						0, 0, 0, 0, 0, 0);
-		int prev = blocked_sigsys_get(me);
-		long r = xyz_raw_syscall((long)SYS_rt_sigprocmask,
-			(long)how,
-			have_set ? (long)&kernel_set : 0,
-			(long)oldsetp, (long)sigsetsize, 0, 0);
-		if (r == 0 && oldsetp) {
-			uint64_t old = 0;
-			if (xyz_mem_read(tid, oldsetp, &old,
-					  sizeof(old)) < 0) {
-				r = -EFAULT;
-			} else {
-				if (prev)
-					old |= 1ULL << (SIGSYS - 1);
-				else
-					old &= ~(1ULL << (SIGSYS - 1));
-				if (xyz_mem_write(tid, oldsetp, &old,
-						   sizeof(old)) < 0)
-					r = -EFAULT;
-			}
-		}
-		if (r == 0 && have_set) {
 			int wanted =
 				(guest_set & (1ULL << (SIGSYS - 1))) != 0;
-			int new_blocked = prev;
-			if (how == SIG_BLOCK)
-				new_blocked = prev || wanted;
-			else if (how == SIG_UNBLOCK)
-				new_blocked = prev && !wanted;
-			else if (how == SIG_SETMASK)
-				new_blocked = wanted;
-			if (new_blocked != prev)
-				blocked_sigsys_set(me, new_blocked);
+			uint64_t kernel_set =
+				guest_set & ~(1ULL << (SIGSYS - 1));
+			uint64_t new_mask;
+			int new_prev;
+			switch (how) {
+			case SIG_BLOCK:
+				new_mask = old_mask | kernel_set;
+				new_prev = prev || wanted;
+				break;
+			case SIG_UNBLOCK:
+				new_mask = old_mask & ~kernel_set;
+				new_prev = prev && !wanted;
+				break;
+			case SIG_SETMASK:
+				new_mask = kernel_set;
+				new_prev = wanted;
+				break;
+			default:
+				xyz_uc_set_ret(ucp, -EINVAL);
+				return 0;
+			}
+			new_mask &= ~(1ULL << (SIGSYS - 1));
+			memcpy(&uc->uc_sigmask, &new_mask, sizeof(new_mask));
+			if (new_prev != prev)
+				blocked_sigsys_set(tid, new_prev);
 		}
-		xyz_uc_set_ret(ucp, r);
+		xyz_uc_set_ret(ucp, 0);
 		return 0;
 	}
+
 #endif
 	int handled = prepare_syscall(tid, st, &regs);
 	if (!handled) {
