@@ -233,6 +233,7 @@
 <string name="debug">Debug</string>
 <string name="fullscreen">Fullscreen</string>
     <string name="fullscreen_desc">Start application in fullscreen mode</string>
+    <string name="show_interface">Show interface</string>
     <string name="smart_toolbar">Smart toolbar</string>
     <string name="smart_toolbar_desc">Hide the toolbar when editing to free up screen space</string>
 <string name="manage_terminal_font">Manage terminal fonts</string>

@@ -156,6 +156,7 @@
 <string name="debug">调试</string>
 <string name="fullscreen">全屏</string>
     <string name="fullscreen_desc">以全屏模式启动应用</string>
+    <string name="show_interface">显示界面</string>
     <string name="smart_toolbar">智能标题栏</string>
     <string name="smart_toolbar_desc">编辑时隐藏标题栏以减少遮挡</string>
 <string name="manage_terminal_font">管理终端字体</string>

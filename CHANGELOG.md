@@ -11,6 +11,13 @@ place.
 
 ## [Unreleased]
 
+### Added
+
+- Added a canvas fullscreen mode to the terminal for portrait and landscape. It
+  hides the top bar, session tabs, snippets, extra keys, and system bars so the
+  terminal fills the display; reveal the hidden interface by tapping or
+  pulling down the top handle, or press Back. The state survives rotation.
+
 ### Changed
 
 - Hardened the vendored xyzroot's `SIGSYS` handling for Android's outer seccomp

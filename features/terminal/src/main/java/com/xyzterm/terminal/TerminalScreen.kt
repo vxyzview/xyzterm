@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
@@ -55,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -126,7 +129,11 @@ var bellPulse by mutableStateOf(false)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun TerminalScreen(terminalActivity: Terminal) {
+fun TerminalScreen(
+    terminalActivity: Terminal,
+    fullscreen: Boolean = false,
+    onFullscreenChange: (Boolean) -> Unit = {},
+) {
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val surfaceColor = MaterialTheme.colorScheme.surface.toArgb()
     // Use the app's theme-mode resolution (honors Settings.theme_mode), not the raw
@@ -150,35 +157,62 @@ fun TerminalScreen(terminalActivity: Terminal) {
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
         BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+        BackHandler(enabled = fullscreen && !drawerState.isOpen) { onFullscreenChange(false) }
 
         ResponsiveDrawer(
             drawerState = drawerState,
-            fullscreen = Settings.fullscreen,
+            fullscreen = Settings.fullscreen || fullscreen,
+            edgeToEdge = fullscreen,
             mainContent = {
                 Scaffold(
                     topBar = {
-                        TerminalTopBar(terminalActivity, scope, drawerState, onOpenPalette = { showPalette = true })
+                        if (!fullscreen) {
+                            TerminalTopBar(
+                                terminalActivity,
+                                scope,
+                                drawerState,
+                                onOpenPalette = { showPalette = true },
+                                onOpenFullscreen = { onFullscreenChange(true) },
+                            )
+                        }
                     },
-                ) { paddingValues ->
-                    Column(modifier = Modifier.padding(paddingValues)) {
-                        if (showSearch) {
-                            ScrollbackSearchBar(onDismiss = { showSearch = false })
+                    contentWindowInsets =
+                        if (fullscreen) {
+                            WindowInsets(0, 0, 0, 0)
                         } else {
-                            SessionTabStrip(terminalActivity, scope)
+                            ScaffoldDefaults.contentWindowInsets
+                        },
+                ) { paddingValues ->
+                    Column(modifier = if (fullscreen) Modifier.fillMaxSize() else Modifier.padding(paddingValues)) {
+                        if (!fullscreen) {
+                            if (showSearch) {
+                                ScrollbackSearchBar(onDismiss = { showSearch = false })
+                            } else {
+                                SessionTabStrip(terminalActivity, scope)
+                            }
                         }
 
                         // The terminal grid and its input row stay LTR even when the
                         // app chrome follows an RTL locale.
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            TerminalView(isDarkMode, currentTheme, surfaceColor, onSurfaceColor, terminalActivity)
+                            TerminalView(
+                                isDarkMode,
+                                currentTheme,
+                                surfaceColor,
+                                onSurfaceColor,
+                                terminalActivity,
+                                fullscreen,
+                            )
 
                             // Snippets + extra keys share one tonal panel so input reads as a separate zone from
                             // output.
-                            InputPanel {
-                                // One-tap command snippets (configured under terminal settings).
-                                SnippetsRow()
+                            if (!fullscreen) {
+                                InputPanel {
+                                    // One-tap command snippets (configured under terminal settings).
+                                    SnippetsRow()
 
-                                ExtraKeysPager(onSurfaceColor = onSurfaceColor)
+                                    ExtraKeysPager(onSurfaceColor = onSurfaceColor)
+                                }
                             }
                         }
                     }
@@ -186,6 +220,13 @@ fun TerminalScreen(terminalActivity: Terminal) {
             },
         ) {
             TerminalDrawer(terminalActivity)
+        }
+
+        if (fullscreen && !drawerState.isOpen && !showPalette) {
+            FullscreenRevealHandle(
+                onReveal = { onFullscreenChange(false) },
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
+            )
         }
 
         if (showPalette) {
@@ -206,6 +247,61 @@ fun TerminalScreen(terminalActivity: Terminal) {
                         }
                     },
             )
+        }
+    }
+}
+
+/**
+ * The only engine overlay in canvas fullscreen: a small pull-down handle. Tapping it or dragging it
+ * down (or pressing Back) reveals the hidden terminal chrome again.
+ */
+@Composable
+private fun FullscreenRevealHandle(
+    onReveal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(strings.show_interface)
+    Box(
+        modifier =
+            modifier
+                .width(112.dp)
+                .height(40.dp)
+                .pointerInput(onReveal) {
+                    val threshold = 24.dp.toPx()
+                    var dragged = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onVerticalDrag = { change, dragAmount ->
+                            if (dragAmount > 0f) {
+                                change.consume()
+                                dragged += dragAmount
+                                if (dragged >= threshold) {
+                                    dragged = 0f
+                                    onReveal()
+                                }
+                            }
+                        },
+                        onDragEnd = { dragged = 0f },
+                        onDragCancel = { dragged = 0f },
+                    )
+                },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        XyzPressableSurface(
+            onClick = onReveal,
+            modifier = Modifier.width(60.dp).height(32.dp),
+            shape = RoundedCornerShape(16.dp),
+            pressedShape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.84f),
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = XyzIcons.ChevronDown,
+                    contentDescription = label,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -237,6 +333,7 @@ private fun TerminalTopBar(
     scope: CoroutineScope,
     drawerState: DrawerState,
     onOpenPalette: () -> Unit,
+    onOpenFullscreen: () -> Unit,
 ) {
     // Reads that change often (IME visibility every frame of the keyboard
     // animation; bellPulse on every background-job ring) live HERE, not in
@@ -272,9 +369,9 @@ private fun TerminalTopBar(
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 LaunchedEffect(bellPulse) {
                     if (bellPulse) {
@@ -297,7 +394,23 @@ private fun TerminalTopBar(
                     shape = XyzShapes.cookieShape(),
                     color = cookieColor,
                 ) {}
-                SessionTitle(terminalActivity)
+                SessionTitle(terminalActivity, Modifier.weight(1f))
+                XyzPressableSurface(
+                    onClick = onOpenFullscreen,
+                    modifier = Modifier.size(30.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    pressedShape = RoundedCornerShape(9.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = XyzIcons.Fullscreen,
+                            contentDescription = stringResource(strings.fullscreen),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -336,13 +449,16 @@ private fun TerminalTopBar(
 }
 
 @Composable
-private fun SessionTitle(terminalActivity: Terminal) {
+private fun SessionTitle(
+    terminalActivity: Terminal,
+    modifier: Modifier = Modifier,
+) {
     val binder = terminalActivity.sessionBinder?.get()
     val name = binder?.getService()?.currentSession?.value ?: stringResource(strings.default_session_name)
     val session = binder?.getSession(name)
     val liveTitle = session?.let { TerminalLiveState.titles[it] }
     val cwd = session?.let { TerminalLiveState.cwds[it] }
-    Column {
+    Column(modifier = modifier) {
         Text(
             text = liveTitle?.takeIf { it.isNotBlank() } ?: name,
             fontSize = 17.sp,
@@ -394,6 +510,7 @@ private fun ColumnScope.TerminalView(
     surfaceColor: Int,
     onSurfaceColor: Int,
     terminalActivity: Terminal,
+    fullscreen: Boolean,
 ) {
     val terminalOutputLabel = stringResource(strings.terminal_output)
     val scope = rememberCoroutineScope()
@@ -408,8 +525,13 @@ private fun ColumnScope.TerminalView(
         modifier =
             Modifier.fillMaxWidth()
                 .weight(1f)
-                .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .then(
+                    if (fullscreen) {
+                        Modifier
+                    } else {
+                        Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(24.dp))
+                    },
+                )
                 .background(terminalBackground)
                 .semantics { contentDescription = terminalOutputLabel },
         contentAlignment = Alignment.Center,
@@ -496,7 +618,12 @@ private fun ColumnScope.TerminalView(
                     }
                     .also { view -> createdView.value = view }
             },
-            modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 16.dp),
+            modifier =
+                if (fullscreen) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 16.dp)
+                },
             update = { terminalView ->
                 val terminalColors =
                     if (isDarkMode) {

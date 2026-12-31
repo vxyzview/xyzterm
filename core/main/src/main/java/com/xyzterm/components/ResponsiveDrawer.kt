@@ -46,6 +46,7 @@ fun getDrawerWidth(): Dp {
 fun ResponsiveDrawer(
     drawerState: DrawerState,
     fullscreen: Boolean,
+    edgeToEdge: Boolean = false,
     mainContent: @Composable () -> Unit,
     sheetContent: @Composable ColumnScope.() -> Unit,
 ) {
@@ -57,14 +58,21 @@ fun ResponsiveDrawer(
         remember(screenWidthDp, Settings.desktop_mode) {
             Settings.desktop_mode && screenWidthDp >= Breakpoints.PermanentDrawerWidth
         }
+    val rootModifier =
+        if (edgeToEdge) {
+            Modifier.imePadding()
+        } else {
+            Modifier.imePadding().systemBarsPadding()
+        }
+    val drawerWindowInsets = if (fullscreen || edgeToEdge) WindowInsets() else DrawerDefaults.windowInsets
 
     if (isPermanentDrawer) {
         PermanentNavigationDrawer(
             content = mainContent,
-            modifier = Modifier.imePadding().systemBarsPadding(),
+            modifier = rootModifier,
             drawerContent = {
                 PermanentDrawerSheet(
-                    windowInsets = if (fullscreen) WindowInsets() else DrawerDefaults.windowInsets,
+                    windowInsets = drawerWindowInsets,
                     modifier = Modifier.width(324.dp),
                     drawerShape = XyzShapes.Sidebar,
                     drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -75,7 +83,7 @@ fun ResponsiveDrawer(
     } else {
         val scope = rememberCoroutineScope()
         ModalNavigationDrawer(
-            modifier = Modifier.imePadding().systemBarsPadding(),
+            modifier = rootModifier,
             drawerState = drawerState,
             scrimColor = Color.Black.copy(alpha = 0.64f),
             // Full-surface gestures turned every horizontal pinch movement into a
@@ -112,7 +120,7 @@ fun ResponsiveDrawer(
             },
             drawerContent = {
                 ModalDrawerSheet(
-                    windowInsets = if (fullscreen) WindowInsets() else DrawerDefaults.windowInsets,
+                    windowInsets = drawerWindowInsets,
                     modifier = Modifier.width(getDrawerWidth()),
                     drawerShape = XyzShapes.Sidebar,
                     drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,

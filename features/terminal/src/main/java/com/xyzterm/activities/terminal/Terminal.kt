@@ -593,6 +593,7 @@ class Terminal : AppCompatActivity() {
         var errorMessage by remember { mutableStateOf("") }
         var retryKey by remember { mutableIntStateOf(0) }
         var openTerminal by rememberSaveable { mutableStateOf(false) }
+        var canvasFullscreen by rememberSaveable { mutableStateOf(false) }
         // Only the first run is "checking"; a Retry goes straight back to the progress UI.
         var checking by remember { mutableStateOf(true) }
 
@@ -663,27 +664,29 @@ class Terminal : AppCompatActivity() {
             val context = LocalContext.current
             val activity = context as? Activity
 
-            DisposableEffect(Settings.fullscreen) {
+            DisposableEffect(Settings.terminal_keep_screen_on) {
                 if (Settings.terminal_keep_screen_on) {
                     activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
+                onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            }
 
-                // Fullscreen mode: hide the status bar, swipe to reveal (toggle in
-                // app settings). Re-applies when the toggle changes.
-                val insetsController =
-                    activity?.window?.let { window ->
-                        WindowInsetsControllerCompat(window, window.decorView).also { controller ->
-                            if (Settings.fullscreen) {
-                                controller.hide(WindowInsetsCompat.Type.statusBars())
-                                controller.systemBarsBehavior =
-                                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                            }
+            DisposableEffect(Settings.fullscreen, canvasFullscreen) {
+                // The app-level setting hides the status bar; canvas fullscreen hides
+                // both system bars so the terminal can use the whole display in either
+                // orientation. Swipe from the edge to show transient system bars.
+                activity?.window?.let { window ->
+                    val controller = WindowInsetsControllerCompat(window, window.decorView)
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    when {
+                        canvasFullscreen -> controller.hide(WindowInsetsCompat.Type.systemBars())
+                        Settings.fullscreen -> {
+                            controller.show(WindowInsetsCompat.Type.navigationBars())
+                            controller.hide(WindowInsetsCompat.Type.statusBars())
                         }
+                        else -> controller.show(WindowInsetsCompat.Type.systemBars())
                     }
-
-                onDispose {
-                    activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    insetsController?.show(WindowInsetsCompat.Type.statusBars())
                 }
             }
 
@@ -708,7 +711,11 @@ class Terminal : AppCompatActivity() {
 
                 InstallStage.Ready ->
                     if (openTerminal) {
-                        TerminalScreen(terminalActivity = this@Terminal)
+                        TerminalScreen(
+                            terminalActivity = this@Terminal,
+                            fullscreen = canvasFullscreen,
+                            onFullscreenChange = { canvasFullscreen = it },
+                        )
                     } else {
                         InstallSuccessScreen(
                             onOpenTerminal = {
