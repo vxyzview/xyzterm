@@ -29,6 +29,9 @@ disallowed syscalls with `SECCOMP_RET_TRAP`:
   stripped from the signal mask of other guest signal handlers.
 - `rt_sigprocmask()` cannot block `SIGSYS`; its guest-visible blocked state is
   shadowed and reported back on query.
+- Direct guest-memory copies chain over the runtime-installed `SIGSEGV`/`SIGBUS`
+  handler (such as Android's debuggerd handler) instead of being disabled, and
+  restore that handler for faults outside the engine's guarded copies.
 - `link()`/`linkat()` falls back to a copy when Android's SELinux policy denies
   hard links for untrusted apps (`neverallow untrusted_app file_type:file link`).
   This keeps dpkg's atomic `status-old` backup and other link-based package
