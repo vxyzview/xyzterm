@@ -19,7 +19,7 @@
 
 ## What to include
 
-- The xyzterm version (Settings → About) and the ABI (`arm64-v8a`, `armeabi-v7a` or `x86`).
+- The xyzterm version (Settings → About) and the ABI (`arm64-v8a`).
 - The Android version and the device model.
 - What you ran and what happened - a command line, the output, and the
   smallest way to reproduce it.
@@ -28,7 +28,7 @@
 
 ## What is not supported
 
-- Installing on devices without one of the shipped ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`; Android 10+).
+- Installing on devices that are not `arm64-v8a` (Android 10+).
 - Upgrading from an older build without uninstalling first - this fresh 1.0.0
   release restarts the lineage at `versionCode` 2, so uninstall any previous
   xyzterm (including the withdrawn 1.1.x builds) before installing. Builds

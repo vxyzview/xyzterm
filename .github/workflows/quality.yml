@@ -38,15 +38,13 @@ jobs:
         run: echo "DEBIAN_SNAPSHOT=$(cat gradle/debian-snapshot.txt)" >> $GITHUB_ENV
 
       - name: Run Android lint
-        run: ./gradlew lintDebug :app:lintArm64Debug :app:lintArmDebug :app:lintX86Debug --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
+        run: ./gradlew lintDebug :app:lintArm64Debug --no-daemon --warning-mode all -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
 
       - name: Print lint reports
         if: always()
         run: |
           for f in \
             app/build/reports/lint-results-arm64Debug.txt \
-            app/build/reports/lint-results-armDebug.txt \
-            app/build/reports/lint-results-x86Debug.txt \
             core/main/build/reports/lint-results-debug.txt \
             core/components/build/reports/lint-results-debug.txt \
             core/resources/build/reports/lint-results-debug.txt \
@@ -67,8 +65,6 @@ jobs:
           name: lint-reports
           path: |
             app/build/reports/lint-results-arm64Debug.html
-            app/build/reports/lint-results-armDebug.html
-            app/build/reports/lint-results-x86Debug.html
             core/main/build/reports/lint-results-debug.html
             core/components/build/reports/lint-results-debug.html
             core/resources/build/reports/lint-results-debug.html

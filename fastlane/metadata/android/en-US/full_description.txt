@@ -4,7 +4,7 @@ in a shell — no code editor, no file manager, no git UI, no extensions.
 
 The Debian Linux rootfs is bundled inside the APK and verified and extracted
 locally on first launch: no runtime download, no root, no setup friction.
-Supports arm64 (arm64-v8a), arm (armeabi-v7a) and x86 devices on Android 10+.
+Supports arm64-v8a devices on Android 10+.
 
 Getting started
 1. Install xyzterm and open it.
@@ -12,7 +12,7 @@ Getting started
 3. Start typing. You are in a real Debian Linux shell.
 
 Features
-- Real Debian Linux, no root — xyzroot userspace bundled per ABI (arm64, arm, x86; Android 10+)
+- Real Debian Linux, no root — xyzroot userspace bundled for arm64-v8a (Android 10+)
 - Material 3 Expressive interface with a guided first-run setup
 - Full terminal emulator — font, size, colors, cursor and extra-keys row
 - Multiple named sessions — add, rename, delete, switch; survive restarts

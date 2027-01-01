@@ -51,14 +51,12 @@ val resolvedDebianMirror =
 val downloadRootfs =
     tasks.register<DownloadRootfsTask>("downloadRootfs") {
         group = "build"
-        description = "Bootstraps vanilla Debian base rootfs trees for arm64, arm and x86 into the app assets."
+        description = "Bootstraps the vanilla Debian base rootfs for arm64 into the app assets."
         debianSuite.set(DEBIAN_SUITE)
         debianMirror.set(resolvedDebianMirror)
         debianSnapshot.set(pinnedDebianSnapshot)
         stagingDir.set(layout.buildDirectory.dir("rootfs"))
         arm64AssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm64/assets/terminal"))
-        armAssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/arm/assets/terminal"))
-        x86AssetsDir.set(rootProject.layout.projectDirectory.dir("app/src/x86/assets/terminal"))
         outputs.cacheIf("cache only pinned Debian snapshots") { task ->
             (task as DownloadRootfsTask).debianSnapshot.get().isNotBlank()
         }
@@ -73,17 +71,12 @@ val termuxJniLibsDir = layout.buildDirectory.dir("termuxJniLibs")
 val buildTermuxJni =
     tasks.register<Exec>("buildTermuxJni") {
         group = "build"
-        description = "Builds libtermux.so for arm64, arm and x86 with 16 KB segment alignment."
+        description = "Builds libtermux.so for arm64-v8a with 16 KB segment alignment."
         val ndkDirectory = androidComponents.sdkComponents.ndkDirectory.get().asFile
         val outputDir = termuxJniLibsDir.get().asFile
         val source = layout.projectDirectory.file("src/main/jni/termux.c").asFile
         val toolchain = File(ndkDirectory, "toolchains/llvm/prebuilt/linux-x86_64/bin").absolutePath
-        val abis =
-            listOf(
-                "arm64-v8a" to "aarch64-linux-android29-clang",
-                "armeabi-v7a" to "armv7a-linux-androideabi29-clang",
-                "x86" to "i686-linux-android29-clang",
-            )
+        val abis = listOf("arm64-v8a" to "aarch64-linux-android29-clang")
         inputs.file(source)
         outputs.dir(outputDir)
         val commands =
@@ -182,7 +175,7 @@ abstract class PatchTermuxEmulatorTask : DefaultTask() {
                 entry = zin.nextEntry
             }
         }
-        listOf("arm64-v8a", "armeabi-v7a", "x86").forEach { abi ->
+        listOf("arm64-v8a").forEach { abi ->
             val replacement = termuxJniLibs.get().file("$abi/libtermux.so").asFile
             val destination = File(jniDir, "$abi/libtermux.so")
             destination.parentFile.mkdirs()

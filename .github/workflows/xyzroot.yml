@@ -1,8 +1,8 @@
 name: xyzroot engine
 
 # Builds the vendored xyzroot engine (features/terminal/xyzroot/engine):
-# once for the host, and once for the Android ABIs the app ships
-# (arm64-v8a, armeabi-v7a, x86). Every Android output is checked to be a
+# once for the host, and once for the Android ABI the app ships
+# (arm64-v8a). Every Android output is checked to be a
 # dynamic Android executable with a PT_INTERP that names the device linker,
 # matching what xyzroot's android-build.sh requires.
 
@@ -115,7 +115,7 @@ jobs:
           test "$nss" = "nss-pipeline-ok"
 
   android:
-    name: Build for Android (arm64, arm, x86)
+    name: Build for Android (arm64-v8a)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -135,7 +135,7 @@ jobs:
         run: |
           features/terminal/xyzroot/engine/android-build.sh "$NDK" "$RUNNER_TEMP/jniLibs"
           find "$RUNNER_TEMP/jniLibs" -type f | sort
-          for abi in arm64-v8a armeabi-v7a x86; do
+          for abi in arm64-v8a; do
             out="$RUNNER_TEMP/jniLibs/$abi/libxyzroot.so"
             test -f "$out"
             echo "=== $abi ==="

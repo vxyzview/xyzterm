@@ -216,12 +216,12 @@ jobs:
           
           if [ "${{ github.event.inputs.build_type }}" = "release" ]; then
             ./gradlew assembleRelease --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
-            for abi in arm64 arm x86; do
+            for abi in arm64; do
               find app/build/outputs/apk -path "*/$abi/release/*.apk" -exec cp {} "/tmp/build1-$abi.apk" \;
             done
           else
             ./gradlew assembleDebug --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
-            for abi in arm64 arm x86; do
+            for abi in arm64; do
               find app/build/outputs/apk -path "*/$abi/debug/*.apk" -exec cp {} "/tmp/build1-$abi.apk" \;
             done
           fi
@@ -296,16 +296,16 @@ jobs:
           
           if [ "${{ github.event.inputs.build_type }}" = "release" ]; then
             ./gradlew assembleRelease --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
-            for abi in arm64 arm x86; do
+            for abi in arm64; do
               find app/build/outputs/apk -path "*/$abi/release/*.apk" -exec cp {} "/tmp/build2-$abi.apk" \;
             done
           else
             ./gradlew assembleDebug --no-daemon -Pxyzterm.debianSnapshot="$DEBIAN_SNAPSHOT"
-            for abi in arm64 arm x86; do
+            for abi in arm64; do
               find app/build/outputs/apk -path "*/$abi/debug/*.apk" -exec cp {} "/tmp/build2-$abi.apk" \;
             done
           fi
-          for abi in arm64 arm x86; do
+          for abi in arm64; do
             SHA1=$(sha256sum "/tmp/build1-$abi.apk" | cut -d' ' -f1)
             SHA2=$(sha256sum "/tmp/build2-$abi.apk" | cut -d' ' -f1)
             echo "$abi First Build SHA256:  $SHA1"

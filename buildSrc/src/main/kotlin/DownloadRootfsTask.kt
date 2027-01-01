@@ -8,7 +8,6 @@ import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.PosixFilePermission
 import java.nio.file.attribute.PosixFilePermissions
-import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.gradle.api.DefaultTask
@@ -32,9 +31,9 @@ private val TRIMMABLE =
     )
 
 /**
- * Builds vanilla Debian base rootfs trees for the shipped ABIs with the official `debootstrap` tool, fetched from the
- * official Debian mirror, and ships the extracted tree as a zip + manifest so the app never runs tar or the sandbox
- * engine on first launch.
+ * Builds the vanilla Debian base rootfs tree for arm64 with the official `debootstrap` tool, fetched from the official
+ * Debian mirror, and ships the extracted tree as a zip + manifest so the app never runs tar or the sandbox engine on
+ * first launch.
  *
  * The suite is a floating alias (`stable`) by default, so local builds get the latest Debian stable. Release and PR
  * workflows pass `-Pxyzterm.debianSnapshot=<timestamp>` to pin snapshot.debian.org, which makes the bundled rootfs
@@ -59,10 +58,6 @@ abstract class DownloadRootfsTask : DefaultTask() {
 
     @get:OutputDirectory abstract val arm64AssetsDir: DirectoryProperty
 
-    @get:OutputDirectory abstract val armAssetsDir: DirectoryProperty
-
-    @get:OutputDirectory abstract val x86AssetsDir: DirectoryProperty
-
     @TaskAction
     fun download() {
         val suite = debianSuite.get()
@@ -79,39 +74,17 @@ abstract class DownloadRootfsTask : DefaultTask() {
         val verifyGpg = hasGpgv()
         val sudo = needsSudo()
 
-        val dirs =
-            mapOf(
-                "arm64" to arm64AssetsDir.get().asFile,
-                "arm" to armAssetsDir.get().asFile,
-                "x86" to x86AssetsDir.get().asFile,
-            )
-        // The ABIs are independent bootstraps and this task dominates build time,
-        // so run them in parallel and propagate the first failure.
-        val failure = AtomicReference<Throwable?>(null)
-        val threads =
-            mapOf("arm64" to "arm64", "arm" to "armhf", "x86" to "i386")
-                .map { (abi, debianArch) ->
-                    Thread {
-                            try {
-                                buildAbi(
-                                    abi,
-                                    debianArch,
-                                    debootstrap,
-                                    verifyGpg,
-                                    sudo,
-                                    suite,
-                                    mirror,
-                                    workDir,
-                                    dirs.getValue(abi),
-                                )
-                            } catch (t: Throwable) {
-                                failure.compareAndSet(null, t)
-                            }
-                        }
-                        .apply { start() }
-                }
-        threads.forEach { it.join() }
-        failure.get()?.let { throw it }
+        buildAbi(
+            "arm64",
+            "arm64",
+            debootstrap,
+            verifyGpg,
+            sudo,
+            suite,
+            mirror,
+            workDir,
+            arm64AssetsDir.get().asFile,
+        )
     }
 
     private fun buildAbi(

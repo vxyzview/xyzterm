@@ -15,13 +15,9 @@ class UpdateManagerTest {
     }
 
     @Test
-    fun armv7_devices_download_the_arm_asset() {
-        assertEquals("xyzterm-1.0.0-arm.apk", updateApkName("1.0.0", arrayOf("armeabi-v7a", "armeabi")))
-    }
-
-    @Test
-    fun x86_devices_download_the_x86_asset() {
-        assertEquals("xyzterm-1.0.0-x86.apk", updateApkName("1.0.0", arrayOf("x86_64", "x86")))
+    fun non_arm64_devices_download_nothing() {
+        assertEquals(null, updateApkName("1.0.0", arrayOf("armeabi-v7a", "armeabi")))
+        assertEquals(null, updateApkName("1.0.0", arrayOf("x86_64", "x86")))
     }
 
     @Test

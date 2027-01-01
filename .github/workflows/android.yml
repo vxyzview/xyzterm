@@ -108,7 +108,7 @@ jobs:
 
       - name: Rename APKs with version
         run: |
-          for abi in arm64 arm x86; do
+          for abi in arm64; do
             apk=$(find "app/build/outputs/apk/$abi/release" -name '*.apk' | head -1)
             mv "$apk" "app/xyzterm-${{ env.VERSION }}-$abi.apk"
           done
@@ -164,8 +164,8 @@ jobs:
           - Fixed `IllegalFormatConversionException` when a session ends with an exit code or signal by spreading the format arguments in `Res.fillPlaceholders`.
 
           ### Requirements and install
-          - Android 10+ (`minSdk 29`), per-ABI APKs for `arm64-v8a`, `armeabi-v7a` and `x86`.
-          - Install `xyzterm-__VERSION__-<abi>.apk` for your device (`arm64`, `arm` or `x86`). The Debian rootfs is bundled and staged locally on first launch; there is no download.
+          - Android 10+ (`minSdk 29`), arm64-v8a only.
+          - Install `xyzterm-__VERSION__-arm64.apk`. The Debian rootfs is bundled and staged locally on first launch; there is no download.
           - Updates from 1.0.0 install in place. Uninstall any pre-1.0.0 xyzterm first: that lineage repeated versionCodes.
 
           Licensed under GPL-3.0-or-later. Built from source on GitHub Actions.
@@ -173,13 +173,11 @@ jobs:
           # The heredoc is quoted to keep backticks literal; substitute the real
           # version afterwards so notes never advertise the previous release.
           sed -i "s/__VERSION__/${VERSION}/g" "$NOTES_FILE"
-          printf '\nBuilt from commit `%s`. APKs: `xyzterm-%s-arm64.apk`, `xyzterm-%s-arm.apk`, `xyzterm-%s-x86.apk`. F-Droid metadata: [fdroid/metadata/com.xyzterm.app.yml](fdroid/metadata/com.xyzterm.app.yml).\n' \
-            "${{ env.COMMIT_HASH }}" "${{ env.VERSION }}" "${{ env.VERSION }}" "${{ env.VERSION }}" >> "$NOTES_FILE"
+          printf '\nBuilt from commit `%s`. APK: `xyzterm-%s-arm64.apk`. F-Droid metadata: [fdroid/metadata/com.xyzterm.app.yml](fdroid/metadata/com.xyzterm.app.yml).\n' \
+            "${{ env.COMMIT_HASH }}" "${{ env.VERSION }}" >> "$NOTES_FILE"
           # shellcheck disable=SC2086
           gh release create "$TAG" \
             "app/xyzterm-${{ env.VERSION }}-arm64.apk" \
-            "app/xyzterm-${{ env.VERSION }}-arm.apk" \
-            "app/xyzterm-${{ env.VERSION }}-x86.apk" \
             --title "xyzterm ${{ env.VERSION }}" \
             $PRERELEASE_FLAG \
             --notes-file "$NOTES_FILE" \

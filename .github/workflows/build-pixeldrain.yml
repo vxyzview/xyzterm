@@ -4,8 +4,7 @@ name: Build & Upload to PixelDrain
 # PixelDrain (no GitHub artifact / release). Doc-only pushes are skipped.
 # Separate from android.yml (which builds tagged releases).
 #
-# One matrix job per ABI so the flavors build in parallel (each is a full
-# native + R8 build), then a single publish job uploads all of them.
+# Builds the arm64-v8a APK and uploads it to PixelDrain.
 
 on:
   push:
@@ -38,10 +37,6 @@ jobs:
         include:
           - abi: arm64
             task: assembleArm64Release
-          - abi: arm
-            task: assembleArmRelease
-          - abi: x86
-            task: assembleX86Release
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -145,7 +140,7 @@ jobs:
         # gh run download avoids the Node Buffer() deprecation warning from
         # actions/download-artifact's bundled code.
         run: |
-          for abi in arm64 arm x86; do
+          for abi in arm64; do
             gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "apk-$abi" --dir "apk-$abi"
           done
 
@@ -163,7 +158,7 @@ jobs:
       - name: Rename APKs with version + commit
         run: |
           mkdir -p apk
-          for abi in arm64 arm x86; do
+          for abi in arm64; do
             apk=$(find "apk-$abi" -name '*.apk' | head -1)
             cp "$apk" "apk/xyzterm-${{ env.VERSION }}-${{ env.COMMIT_HASH }}-$abi.apk"
           done
@@ -177,7 +172,7 @@ jobs:
           VERSION: ${{ env.VERSION }}
           COMMIT_HASH: ${{ env.COMMIT_HASH }}
         run: |
-          for abi in arm64 arm x86; do
+          for abi in arm64; do
             FILE="apk/xyzterm-$VERSION-$COMMIT_HASH-$abi.apk"
             RESP=$(curl -s -T "$FILE" \
               -u ":$PIXELDRAIN_API_KEY" \

@@ -5,8 +5,8 @@ plugins {
     alias(libs.plugins.android.baselineprofile)
 }
 
-// One number to bump per release; each ABI flavor gets a stable offset from it.
-// Fresh v1.0.0 lineage: arm64 uses BASE_VERSION_CODE + 1, arm + 2 and x86 + 3.
+// One number to bump per release; the arm64 flavor uses a stable offset from it.
+// Fresh v1.0.0 lineage: arm64 uses BASE_VERSION_CODE + 1.
 // Pre-1.0.0 builds repeat these versionCodes, so uninstall those before installing.
 private val BASE_VERSION_CODE = 1
 
@@ -37,7 +37,7 @@ android {
         resValues = true
     }
 
-    // One APK per ABI: arm64-v8a, armeabi-v7a and x86 each ship only their own rootfs.
+    // arm64-v8a is the only supported ABI and ships its own rootfs.
     flavorDimensions += "abi"
     productFlavors {
         create("arm64") {
@@ -45,27 +45,15 @@ android {
             versionCode = BASE_VERSION_CODE + 1
             ndk { abiFilters += "arm64-v8a" }
         }
-        create("arm") {
-            dimension = "abi"
-            versionCode = BASE_VERSION_CODE + 2
-            ndk { abiFilters += "armeabi-v7a" }
-        }
-        create("x86") {
-            dimension = "abi"
-            versionCode = BASE_VERSION_CODE + 3
-            ndk { abiFilters += "x86" }
-        }
     }
 
     lint {
-        // The app ships arm64-v8a, armeabi-v7a and x86 only; x86_64 ChromeOS translation is not supported.
+        // The app ships arm64-v8a only; x86_64 ChromeOS translation is not supported.
         disable += "ChromeOsAbiSupport"
     }
 
     sourceSets {
         getByName("arm64") { assets.directories.add("src/arm64/assets") }
-        getByName("arm") { assets.directories.add("src/arm/assets") }
-        getByName("x86") { assets.directories.add("src/x86/assets") }
     }
 
     androidResources {
