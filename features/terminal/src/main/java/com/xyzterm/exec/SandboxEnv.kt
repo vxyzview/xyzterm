@@ -18,6 +18,8 @@ object SandboxEnv {
         val env =
             mutableMapOf(
                 "XYZROOT" to "$nativeLibDir/libxyzroot.so",
+                // Shared path-cache generation file; keep it outside the guest tree.
+                "XYZROOT_CACHE_DIR" to context.cacheDir.absolutePath,
                 "NATIVE_LIB_DIR" to nativeLibDir,
                 "COLORTERM" to "truecolor",
                 "TERM" to "xterm-256color",

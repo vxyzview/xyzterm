@@ -8,7 +8,7 @@ uses seccomp `RET_TRAP` plus an in-process `SIGSYS` handler (systrap) with no
 ## Upstream provenance
 
 - Repository: https://github.com/vxyzview/xyzroot
-- Commit: `4cd24aee70b1816e76961239c7a35c9a09860ef7`
+- Commit: `88c4f8f725dd284dc64d37a0b724d628ca0fe137`
 - License: Apache-2.0 OR MIT OR GPL-3.0-or-later (see `LICENSE`,
   `LICENSE-APACHE`, `LICENSE-MIT` and `LICENSE-GPL-3.0` under `xyzroot/`)
 
@@ -52,19 +52,22 @@ disallowed syscalls with `SECCOMP_RET_TRAP`:
   overflowed into the guest's code mapping and raised `SIGSEGV`. The handler now
   runs on the guest's normal stack, leaves the guest alternate stack untouched,
   and disables the alternate stack on in-process exec like `execve()`.
+- Path-cache generations are shared across engine processes through
+  `$XYZROOT_CACHE_DIR/xyzroot.cache.gen`, so a guest mutation in one terminal
+  tab invalidates the caches of the others. `SandboxEnv` passes the app's
+  private cache directory so that file stays outside the guest tree.
 
 ## Shipped ABI
 
-Upstream xyzroot supports `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`
-(Android API 26 minimum). The app ships `arm64-v8a`, `armeabi-v7a` and `x86`,
-so `engine/android-build.sh` builds the upstream tree and stages those three
-ABIs. The Android binaries are dynamic executables linked against the device's
-bionic, not static executables.
+Upstream xyzroot supports `arm64-v8a` and `x86_64` (Android API 26 minimum).
+The app ships `arm64-v8a` only, so `engine/android-build.sh` builds the
+upstream tree and stages only `arm64-v8a`. The Android binary is a dynamic
+executable linked against the device's bionic, not a static executable.
 
 ## Build
 
 The Gradle task in `features/terminal/xyzroot/build.gradle.kts` calls
 `engine/android-build.sh <NDK dir> <jniLibs dir>`; the results are
-`<jniLibs dir>/{arm64-v8a,armeabi-v7a,x86}/libxyzroot.so`. Each binary is
-named `libxyzroot.so` so Android's package extractor ships it with the APK; the
-app execs it directly (see `features/terminal/src/main/java/com/xyzterm/exec`).
+`<jniLibs dir>/arm64-v8a/libxyzroot.so`. The binary is named `libxyzroot.so`
+so Android's package extractor ships it with the APK; the app execs it directly
+(see `features/terminal/src/main/java/com/xyzterm/exec`).

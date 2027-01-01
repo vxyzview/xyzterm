@@ -19,23 +19,15 @@
 char xyz_self_exe_host[XYZ_PATH_MAX];
 char xyz_self_exe_guest[XYZ_PATH_MAX];
 
-#if defined(__x86_64__) || defined(__aarch64__) || defined(__arm__)
-
 #define XYZ_MAX_PHDRS 256
 #define XYZ_MAX_MAPS 512
 #define XYZ_MAX_AUXV 96
 #define XYZ_MAX_ARGS 1024
 #define XYZ_GUEST_STACK (8UL * 1024UL * 1024UL)
 
-#if defined(__arm__)
-typedef Elf32_Ehdr xyz_ehdr_t;
-typedef Elf32_Phdr xyz_phdr_t;
-#define XYZ_ELFCLASS ELFCLASS32
-#else
 typedef Elf64_Ehdr xyz_ehdr_t;
 typedef Elf64_Phdr xyz_phdr_t;
 #define XYZ_ELFCLASS ELFCLASS64
-#endif
 
 struct elf_loaded {
 	unsigned long bias;
@@ -133,7 +125,8 @@ static void close_cloexec_fds(void)
 					    0, 0, 0);
 	if (self_fd < 0)
 		return;
-	char buf[4096] = { 0 };
+	static char buf[4096];
+	memset(buf, 0, sizeof(buf));
 	for (;;) {
 		long r = xyz_raw_syscall(SYS_getdents64, self_fd,
 					  (long)buf, sizeof(buf),
@@ -199,7 +192,7 @@ static void capture_auxv(void)
 	int fd = open("/proc/self/auxv", O_RDONLY | O_CLOEXEC);
 	if (fd < 0)
 		return;
-	unsigned long pairs[XYZ_MAX_AUXV * 2];
+	static unsigned long pairs[XYZ_MAX_AUXV * 2];
 	ssize_t n = read(fd, pairs, sizeof(pairs));
 	close(fd);
 	if (n <= 0)
@@ -226,7 +219,7 @@ static void capture_engine_maps(void)
 	FILE *f = fopen("/proc/self/maps", "r");
 	if (!f)
 		return;
-	char line[1024];
+	static char line[1024];
 	while (fgets(line, sizeof(line), f) && g_engine_map_count < XYZ_MAX_MAPS) {
 		unsigned long start = 0, end = 0;
 		char perms[8];
@@ -313,10 +306,12 @@ static void save_img_identity(const struct stat *sb)
 	g_img_valid = 1;
 }
 
-static int guest_cwd_now(char *out, size_t cap)
+static int guest_cwd_now(char *out, size_t cap, struct xyz_scratch *sc)
 {
-	char host[XYZ_PATH_MAX];
-	ssize_t n = readlink("/proc/self/cwd", host, sizeof(host) - 1);
+	char *host = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	if (!host)
+		return -1;
+	ssize_t n = readlink("/proc/self/cwd", host, XYZ_PATH_MAX - 1);
 	if (n <= 0)
 		return -1;
 	host[n] = '\0';
@@ -325,21 +320,25 @@ static int guest_cwd_now(char *out, size_t cap)
 	return 0;
 }
 
-static int resolve_in_guest(const char *path, char *host_out, size_t host_cap)
+static int resolve_in_guest(const char *path, char *host_out, size_t host_cap,
+			     struct xyz_scratch *sc)
 {
-	char cwd[XYZ_PATH_MAX];
+	char *cwd = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	struct xyz_resolved *res =
+		xyz_scratch_alloc(sc, sizeof(*res));
+	if (!cwd || !res)
+		return -ENOMEM;
 	if (path[0] == '/') {
 		strcpy(cwd, "/");
-	} else if (guest_cwd_now(cwd, sizeof(cwd)) != 0) {
+	} else if (guest_cwd_now(cwd, XYZ_PATH_MAX, sc) != 0) {
 		strcpy(cwd, "/");
 	}
-	struct xyz_resolved res;
-	int rr = xyz_resolve(cwd, path, 1, &res);
+	int rr = xyz_resolve(cwd, path, 1, res, sc);
 	if (rr < 0)
 		return rr;
-	if (strlen(res.host) + 1 > host_cap)
+	if (strlen(res->host) + 1 > host_cap)
 		return -ENAMETOOLONG;
-	strcpy(host_out, res.host);
+	strcpy(host_out, res->host);
 	return 0;
 }
 
@@ -375,9 +374,8 @@ static int parse_elf(int fd, struct parsed_elf *pe)
 #elif defined(__aarch64__)
 	if (eh.e_machine != EM_AARCH64)
 		return -ENOEXEC;
-#elif defined(__arm__)
-	if (eh.e_machine != EM_ARM)
-		return -ENOEXEC;
+#else
+#error "xyzroot: unsupported architecture"
 #endif
 	pe->eh = eh;
 	pe->phnum = eh.e_phnum;
@@ -695,12 +693,12 @@ static int reset_elf_writable(const struct parsed_elf *pe, unsigned long bias)
 }
 
 static int copy_string_to_stack(const char *src, unsigned long *top,
-				 unsigned long stack_base, char **out)
+				 unsigned long stack_base, char **out,
+				 char *fast)
 {
 	unsigned long addr = (unsigned long)src;
-	char fast[XYZ_PATH_MAX];
 	size_t fast_len = 0;
-	int frc = xyz_read_cstr(g_loader_pid, addr, fast, sizeof(fast),
+	int frc = xyz_read_cstr(g_loader_pid, addr, fast, XYZ_PATH_MAX,
 				 &fast_len);
 	if (frc == 0) {
 		if (*top < stack_base + 4096 + fast_len + 1)
@@ -790,8 +788,10 @@ static int get_guest_stack(unsigned long *base, unsigned long *top)
 int xyz_loader_prepare(const char *host_path, const char *guest_path,
 			char *const argv[], char *const envp[],
 			unsigned long *entry_out, unsigned long *sp_out,
-			pid_t loader_tid)
+			pid_t loader_tid, struct xyz_scratch *sc)
 {
+	if (!sc)
+		return -ENOMEM;
 	capture_auxv();
 	capture_engine_maps();
 	g_loader_pid = loader_tid > 0 ?
@@ -807,8 +807,12 @@ loader_tid : getpid();
 	const char *cur_host = host_path;
 	const char *cur_guest = guest_path;
 	char *const *cur_argv = argv;
-	char *av_a[XYZ_MAX_ARGS];
-	char *av_b[XYZ_MAX_ARGS];
+	char **av_a = xyz_scratch_alloc(sc,
+					 XYZ_MAX_ARGS * sizeof(char *));
+	char **av_b = xyz_scratch_alloc(sc,
+					 XYZ_MAX_ARGS * sizeof(char *));
+	if (!av_a || !av_b)
+		return -ENOMEM;
 	char **bufa = av_a;
 	char **bufb = av_b;
 	int depth = 0;
@@ -829,7 +833,7 @@ loader_tid : getpid();
 			return -ELOOP;
 		int rr = resolve_in_guest(g_chain_interp[depth],
 					   g_chain_host[depth],
-					   sizeof(g_chain_host[depth]));
+					   sizeof(g_chain_host[depth]), sc);
 		if (rr < 0)
 			return rr;
 		if (access(g_chain_host[depth], X_OK) != 0)
@@ -875,7 +879,9 @@ loader_tid : getpid();
 	}
 	int reuse = g_img_valid && same_img_identity(&vst);
 
-	char interp_host[XYZ_PATH_MAX];
+	char *interp_host = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	if (!interp_host)
+		return -ENOMEM;
 	interp_host[0] = '\0';
 	int has_interp_path = 0;
 	int new_is_exec = 0;
@@ -897,9 +903,13 @@ loader_tid : getpid();
 			return -EEXIST;
 		}
 		if (pe.has_interp_path) {
-			char resolved[XYZ_PATH_MAX];
+			char *resolved = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+			if (!resolved) {
+				close(fd);
+				return -ENOMEM;
+			}
 			int rr = resolve_in_guest(pe.interp_name, resolved,
-						   sizeof(resolved));
+						   XYZ_PATH_MAX, sc);
 			if (rr < 0) {
 				close(fd);
 				return rr;
@@ -922,11 +932,18 @@ loader_tid : getpid();
 		return src;
 	}
 
-	char *argv_copy[XYZ_MAX_ARGS];
-	char *envp_copy[XYZ_MAX_ARGS];
+	char **argv_copy = xyz_scratch_alloc(sc,
+					     XYZ_MAX_ARGS * sizeof(char *));
+	char **envp_copy = xyz_scratch_alloc(sc,
+					     XYZ_MAX_ARGS * sizeof(char *));
+	char *fast_buf = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	if (!argv_copy || !envp_copy || !fast_buf) {
+		close(fd);
+		return -ENOMEM;
+	}
 	for (int i = 0; i < argc; i++) {
 		int rc = copy_string_to_stack(cur_argv[i], &top, stack_base,
-					       &argv_copy[i]);
+					       &argv_copy[i], fast_buf);
 		if (rc < 0) {
 			if (fd >= 0)
 				close(fd);
@@ -936,7 +953,7 @@ loader_tid : getpid();
 	argv_copy[argc] = NULL;
 	for (int i = 0; i < envc; i++) {
 		int rc = copy_string_to_stack(envp[i], &top, stack_base,
-					       &envp_copy[i]);
+					       &envp_copy[i], fast_buf);
 		if (rc < 0) {
 			if (fd >= 0)
 				close(fd);
@@ -1032,15 +1049,21 @@ interp_elf.map_end : 0;
 		g_img_valid = 0;
 
 	char *self_guest = NULL;
-	char canonical[XYZ_PATH_MAX];
+	char *canonical = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	if (!canonical)
+		return -ENOMEM;
 	if (xyz_map_host_to_guest(cur_host, canonical,
-				   sizeof(canonical)) == 0)
+				   XYZ_PATH_MAX) == 0)
 		self_guest = canonical;
 	strcpy(xyz_self_exe_host, cur_host);
 	strcpy(xyz_self_exe_guest, self_guest ? self_guest : cur_guest);
 
-	unsigned long aux_type[XYZ_MAX_AUXV];
-	unsigned long aux_val[XYZ_MAX_AUXV];
+	unsigned long *aux_type = xyz_scratch_alloc(sc,
+			XYZ_MAX_AUXV * sizeof(unsigned long));
+	unsigned long *aux_val = xyz_scratch_alloc(sc,
+			XYZ_MAX_AUXV * sizeof(unsigned long));
+	if (!aux_type || !aux_val)
+		return -ENOMEM;
 	int naux = 0;
 	for (int i = 0; i < g_auxc; i++) {
 		unsigned long t = g_auxv[i].type;
@@ -1052,7 +1075,8 @@ interp_elf.map_end : 0;
 		if (t == AT_PLATFORM || t == AT_BASE_PLATFORM) {
 			char *cpy = NULL;
 			if (copy_string_to_stack((const char *)v, &top,
-						  stack_base, &cpy) == 0)
+						  stack_base, &cpy,
+						  fast_buf) == 0)
 				v = (unsigned long)cpy;
 		}
 		if (naux < XYZ_MAX_AUXV - 8) {
@@ -1120,8 +1144,10 @@ int xyz_loader_exec(const char *host_path, const char *guest_path,
 		     char *const argv[], char *const envp[])
 {
 	unsigned long entry = 0, sp = 0;
+	struct xyz_scratch *sc = xyz_main_scratch();
+	xyz_scratch_reset(sc);
 	int rc = xyz_loader_prepare(host_path, guest_path, argv, envp,
-				     &entry, &sp, getpid());
+				     &entry, &sp, getpid(), sc);
 	if (rc < 0)
 		return rc;
 	xyz_jump_to_guest(entry, sp);
@@ -1189,53 +1215,6 @@ void xyz_jump_to_guest(unsigned long entry, unsigned long sp)
 		:
 		: "r"(entry_reg), "r"(sp_reg)
 		: "memory");
-#else /* __arm__ */
-	register unsigned long entry_reg __asm__("r12") = entry;
-	register unsigned long sp_reg __asm__("r10") = sp;
-	__asm__ volatile(
-		"mov sp, %1\n\t"
-		"mov r0, #0\n\t"
-		"mov r1, #0\n\t"
-		"mov r2, #0\n\t"
-		"mov r3, #0\n\t"
-		"mov r4, #0\n\t"
-		"mov r5, #0\n\t"
-		"mov r6, #0\n\t"
-		"mov r7, #0\n\t"
-		"mov r8, #0\n\t"
-		"mov r9, #0\n\t"
-		"mov lr, #0\n\t"
-		"bx %0\n\t"
-		:
-		: "r"(entry_reg), "r"(sp_reg)
-		: "memory");
 #endif
 	__builtin_unreachable();
 }
-
-#else /* 32-bit i386 keeps using the ptrace engine */
-
-int xyz_loader_prepare(const char *host_path, const char *guest_path,
-			char *const argv[], char *const envp[],
-			unsigned long *entry_out, unsigned long *sp_out,
-			pid_t loader_tid)
-{
-	(void)host_path; (void)guest_path; (void)argv; (void)envp;
-	(void)entry_out; (void)sp_out; (void)loader_tid;
-	return -ENOSYS;
-}
-
-int xyz_loader_exec(const char *host_path, const char *guest_path,
-		     char *const argv[], char *const envp[])
-{
-	(void)host_path; (void)guest_path; (void)argv; (void)envp;
-	return -ENOSYS;
-}
-
-void xyz_jump_to_guest(unsigned long entry, unsigned long sp)
-{
-	(void)entry; (void)sp;
-	__builtin_unreachable();
-}
-
-#endif

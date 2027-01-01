@@ -34,6 +34,14 @@
 #define XYZ_MAX_TIDS 1024
 #define XYZ_CACHE_SIZE 4096
 #define XYZ_CACHE_KEY_MAX 1024
+#define XYZ_SCRATCH_BYTES (256 * 1024)
+
+struct xyz_scratch;
+struct xyz_scratch *xyz_scratch_new(void);
+void xyz_scratch_free(struct xyz_scratch *sc);
+struct xyz_scratch *xyz_main_scratch(void);
+void xyz_scratch_reset(struct xyz_scratch *sc);
+void *xyz_scratch_alloc(struct xyz_scratch *sc, size_t n);
 
 /* ------------------------------------------------------------------ */
 /* Virtual filesystem                                                */
@@ -66,9 +74,10 @@ extern struct xyz_rootfs xyz_root;
 int xyz_path_init(const char *rootfs, char *err, size_t errcap);
 int xyz_bind_add(const char *spec, char *err, size_t errcap);
 int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
-		 struct xyz_resolved *out);
+		 struct xyz_resolved *out, struct xyz_scratch *sc);
 int xyz_map_host_to_guest(const char *host, char *guest, size_t cap);
-void xyz_normalize_guest(const char *in, char *out, size_t cap);
+void xyz_normalize_guest(const char *in, char *out, size_t cap,
+			  struct xyz_scratch *sc);
 void xyz_cache_clear(void);
 void xyz_cache_after_fork(pid_t pid, int unstable);
 
@@ -79,8 +88,7 @@ void xyz_cache_after_fork(pid_t pid, int unstable);
 #define XYZ_SC_LIST(X) \
 	X(open) X(openat) X(openat2) \
 	X(stat) X(lstat) X(fstat) X(newfstatat) \
-	X(stat64) X(lstat64) X(fstat64) \
-	X(statx) X(statfs) X(statfs64) \
+	X(statx) X(statfs) \
 	X(access) X(faccessat) X(faccessat2) \
 	X(readlink) X(readlinkat) \
 	X(chdir) X(fchdir) \
@@ -219,7 +227,7 @@ int xyz_stop_other_threads(void);
 int xyz_loader_prepare(const char *host_path, const char *guest_path,
 			char *const argv[], char *const envp[],
 			unsigned long *entry_out, unsigned long *sp_out,
-			pid_t loader_tid);
+			pid_t loader_tid, struct xyz_scratch *sc);
 int xyz_loader_exec(const char *host_path, const char *guest_path,
 		     char *const argv[], char *const envp[]);
 void xyz_jump_to_guest(unsigned long entry, unsigned long sp)

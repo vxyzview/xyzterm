@@ -2,8 +2,6 @@
 # Builds xyzroot for every supported Android ABI and stages a jniLibs tree:
 #
 #   <out>/arm64-v8a/libxyzroot.so    (aarch64)
-#   <out>/armeabi-v7a/libxyzroot.so  (arm)
-#   <out>/x86/libxyzroot.so          (i386)
 #   <out>/x86_64/libxyzroot.so       (x86_64)
 #
 # Usage: android-build.sh <NDK dir> <output dir>
@@ -74,7 +72,7 @@ build_abi() {
 		# guest ET_EXEC address so the in-process loader can map static
 		# guest binaries in the same address space.
 		case "$abi" in
-		arm64-v8a|armeabi-v7a|x86_64)
+		arm64-v8a|x86_64)
 			flags+=(-Wl,--image-base=0x20000000)
 			;;
 		esac
@@ -128,7 +126,5 @@ build_abi() {
 
 echo "xyzroot: building Android API $api"
 build_abi arm64-v8a aarch64-linux-android
-build_abi armeabi-v7a armv7a-linux-androideabi
-build_abi x86 i686-linux-android
 build_abi x86_64 x86_64-linux-android
 echo "xyzroot: done"

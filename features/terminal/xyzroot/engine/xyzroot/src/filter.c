@@ -46,12 +46,8 @@
 
 #if defined(__aarch64__)
 #define XYZ_AUDIT_ARCH AUDIT_ARCH_AARCH64
-#elif defined(__arm__)
-#define XYZ_AUDIT_ARCH AUDIT_ARCH_ARM
 #elif defined(__x86_64__)
 #define XYZ_AUDIT_ARCH AUDIT_ARCH_X86_64
-#elif defined(__i386__)
-#define XYZ_AUDIT_ARCH AUDIT_ARCH_I386
 #else
 #error "xyzroot: unsupported architecture"
 #endif
@@ -158,27 +154,6 @@ int xyz_filter_build_mode(struct sock_filter *prog, int max, int use_trap,
 			unsigned long end = ranges[ri].end;
 			if (start >= end)
 				continue;
-#if !defined(__LP64__)
-			/* 32-bit tasks only have a 32-bit instruction pointer; compare
-			 * its low word and ignore the upper seccomp_data word. */
-			if (n + 4 > max)
-				return -1;
-			int base = n;
-			prog[base + 0] = (struct sock_filter)BPF_STMT(
-				BPF_LD | BPF_W | BPF_ABS,
-				(unsigned int)offsetof(struct seccomp_data,
-							 instruction_pointer));
-			prog[base + 1] = (struct sock_filter)BPF_JUMP(
-				BPF_JMP | BPF_JGE | BPF_K,
-				(unsigned int)start, 0, 2);
-			prog[base + 2] = (struct sock_filter)BPF_JUMP(
-				BPF_JMP | BPF_JGE | BPF_K,
-				(unsigned int)end, 1, 0);
-			prog[base + 3] = (struct sock_filter)BPF_STMT(
-				BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
-			n += 4;
-			continue;
-#else
 			if (n + 6 > max)
 				return -1;
 			unsigned int sh = (unsigned int)(start >> 32);
@@ -249,7 +224,6 @@ int xyz_filter_build_mode(struct sock_filter *prog, int max, int use_trap,
 			prog[idx] = (struct sock_filter)BPF_STMT(
 				BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
 			n += 11;
-#endif
 		}
 	}
 

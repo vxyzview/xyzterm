@@ -1,9 +1,9 @@
 /*
  * Per-ABI register access and raw syscall entry.
  *
- * Supported ABIs: arm64-v8a (aarch64), armeabi-v7a (arm), x86 (i386),
- * x86_64.  Register layout follows the kernel's NT_PRSTATUS payload for each
- * ABI; the user_regs_struct layouts of bionic and glibc match the kernel.
+ * Supported ABIs: arm64-v8a (aarch64) and x86_64.  Register layout follows
+ * the kernel's NT_PRSTATUS payload for each ABI; the user_regs_struct layouts
+ * of bionic and glibc match the kernel.
  */
 #ifndef XYZ_ARCH_H
 #define XYZ_ARCH_H
@@ -26,13 +26,7 @@ struct xyz_raw_regs {
 	uint64_t pstate;
 };
 
-#elif defined(__arm__)
-
-struct xyz_raw_regs {
-	unsigned long uregs[18];
-};
-
-#elif defined(__x86_64__) || defined(__i386__)
+#elif defined(__x86_64__)
 
 #include <sys/user.h>
 
@@ -63,23 +57,6 @@ static inline unsigned long xyz_regs_arg(const struct xyz_regs *r, int i)
 static inline void xyz_regs_set_arg(struct xyz_regs *r, int i, unsigned long v)
 {
 	if (i >= 0 && i < 6) r->raw.regs[i] = (uint64_t)v;
-}
-
-#elif defined(__arm__)
-
-#define XYZ_SC_NR(r)		((r)->raw.uregs[7])
-#define XYZ_SC_RET(r)		((r)->raw.uregs[0])
-#define XYZ_SC_SP(r)		((r)->raw.uregs[13])
-#define XYZ_SC_PC(r)		((r)->raw.uregs[15])
-
-static inline unsigned long xyz_regs_arg(const struct xyz_regs *r, int i)
-{
-	return (i >= 0 && i < 6) ? r->raw.uregs[i] : 0;
-}
-
-static inline void xyz_regs_set_arg(struct xyz_regs *r, int i, unsigned long v)
-{
-	if (i >= 0 && i < 6) r->raw.uregs[i] = v;
 }
 
 #elif defined(__x86_64__)
@@ -114,38 +91,8 @@ static inline void xyz_regs_set_arg(struct xyz_regs *r, int i, unsigned long v)
 	}
 }
 
-#else /* i386 */
-
-#define XYZ_SC_NR(r)		((r)->raw.u.orig_eax)
-#define XYZ_SC_RET(r)		((r)->raw.u.eax)
-#define XYZ_SC_SP(r)		((r)->raw.u.esp)
-#define XYZ_SC_PC(r)		((r)->raw.u.eip)
-
-static inline unsigned long xyz_regs_arg(const struct xyz_regs *r, int i)
-{
-	switch (i) {
-	case 0: return (unsigned long)r->raw.u.ebx;
-	case 1: return (unsigned long)r->raw.u.ecx;
-	case 2: return (unsigned long)r->raw.u.edx;
-	case 3: return (unsigned long)r->raw.u.esi;
-	case 4: return (unsigned long)r->raw.u.edi;
-	case 5: return (unsigned long)r->raw.u.ebp;
-	default: return 0;
-	}
-}
-
-static inline void xyz_regs_set_arg(struct xyz_regs *r, int i, unsigned long v)
-{
-	switch (i) {
-	case 0: r->raw.u.ebx = v; break;
-	case 1: r->raw.u.ecx = v; break;
-	case 2: r->raw.u.edx = v; break;
-	case 3: r->raw.u.esi = v; break;
-	case 4: r->raw.u.edi = v; break;
-	case 5: r->raw.u.ebp = v; break;
-	}
-}
-
+#else
+#error "xyzroot: unsupported architecture"
 #endif
 
 static inline int xyz_getregs(pid_t tid, struct xyz_regs *r)
@@ -200,10 +147,7 @@ static inline unsigned long xyz_regs_pc(const struct xyz_regs *r)
 	return (unsigned long)XYZ_SC_PC(r);
 }
 
-/*
- * Raw syscall entry for use in the child after its seccomp filter is active.
- * On i386 the sixth argument is not wired (the child only uses up to five).
- */
+/* Raw syscall entry for use in the child after its seccomp filter is active. */
 static inline long xyz_raw_syscall(long nr, long a0, long a1, long a2,
 				    long a3, long a4, long a5)
 {
@@ -220,19 +164,6 @@ static inline long xyz_raw_syscall(long nr, long a0, long a1, long a2,
 			 : "r"(x8), "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x5)
 			 : "memory");
 	return x0;
-#elif defined(__arm__)
-	register long r7 __asm__("r7") = nr;
-	register long r0 __asm__("r0") = a0;
-	register long r1 __asm__("r1") = a1;
-	register long r2 __asm__("r2") = a2;
-	register long r3 __asm__("r3") = a3;
-	register long r4 __asm__("r4") = a4;
-	register long r5 __asm__("r5") = a5;
-	__asm__ volatile("svc #0"
-			 : "+r"(r0)
-			 : "r"(r7), "r"(r1), "r"(r2), "r"(r3), "r"(r4), "r"(r5)
-			 : "memory");
-	return r0;
 #elif defined(__x86_64__)
 	long ret;
 	register long r10 __asm__("r10") = a3;
@@ -244,15 +175,8 @@ static inline long xyz_raw_syscall(long nr, long a0, long a1, long a2,
 			   "r"(r10), "r"(r8), "r"(r9)
 			 : "rcx", "r11", "memory");
 	return ret;
-#else /* i386 */
-	long ret;
-	(void)a5;
-	__asm__ volatile("int $0x80"
-			 : "=a"(ret)
-			 : "0"(nr), "b"(a0), "c"(a1), "d"(a2),
-			   "S"(a3), "D"(a4)
-			 : "memory");
-	return ret;
+#else
+#error "xyzroot: unsupported architecture"
 #endif
 }
 
@@ -300,27 +224,6 @@ static inline void xyz_uc_get_regs(void *ucp, struct xyz_regs *r)
 	r->raw.sp = (uint64_t)uc->uc_mcontext.sp;
 	r->raw.pc = (uint64_t)uc->uc_mcontext.pc;
 	r->raw.pstate = (uint64_t)uc->uc_mcontext.pstate;
-#elif defined(__arm__)
-	ucontext_t *uc = (ucontext_t *)ucp;
-	mcontext_t *sc = &uc->uc_mcontext;
-	r->raw.uregs[0] = sc->arm_r0;
-	r->raw.uregs[1] = sc->arm_r1;
-	r->raw.uregs[2] = sc->arm_r2;
-	r->raw.uregs[3] = sc->arm_r3;
-	r->raw.uregs[4] = sc->arm_r4;
-	r->raw.uregs[5] = sc->arm_r5;
-	r->raw.uregs[6] = sc->arm_r6;
-	r->raw.uregs[7] = sc->arm_r7;
-	r->raw.uregs[8] = sc->arm_r8;
-	r->raw.uregs[9] = sc->arm_r9;
-	r->raw.uregs[10] = sc->arm_r10;
-	r->raw.uregs[11] = sc->arm_fp;
-	r->raw.uregs[12] = sc->arm_ip;
-	r->raw.uregs[13] = sc->arm_sp;
-	r->raw.uregs[14] = sc->arm_lr;
-	r->raw.uregs[15] = sc->arm_pc;
-	r->raw.uregs[16] = sc->arm_cpsr;
-	r->raw.uregs[17] = 0;
 #else
 	(void)ucp;
 #endif
@@ -358,9 +261,6 @@ static inline void xyz_uc_set_ret(void *ucp, long ret)
 #elif defined(__aarch64__)
 	ucontext_t *uc = (ucontext_t *)ucp;
 	uc->uc_mcontext.regs[0] = (unsigned long)ret;
-#elif defined(__arm__)
-	ucontext_t *uc = (ucontext_t *)ucp;
-	uc->uc_mcontext.arm_r0 = (unsigned long)ret;
 #else
 	(void)ucp;
 	(void)ret;
@@ -388,10 +288,6 @@ static inline unsigned long xyz_tls_get(void)
 	unsigned long v;
 	__asm__ volatile("mrs %0, tpidr_el0" : "=r"(v));
 	return v;
-#elif defined(__arm__)
-	unsigned long v;
-	__asm__ volatile("mrc p15, 0, %0, c13, c0, 3" : "=r"(v));
-	return v;
 #else
 	return 0;
 #endif
@@ -407,9 +303,6 @@ static inline void xyz_tls_set(unsigned long v)
 	(void)xyz_raw_syscall(SYS_arch_prctl, 0x1002, (long)v, 0, 0, 0, 0);
 #elif defined(__aarch64__)
 	__asm__ volatile("msr tpidr_el0, %0" :: "r"(v));
-#elif defined(__arm__)
-	/* __ARM_NR_set_tls: private ARM syscall to write TPIDRURO. */
-	(void)xyz_raw_syscall(0x0f0005, (long)v, 0, 0, 0, 0, 0);
 #else
 	(void)v;
 #endif

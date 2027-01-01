@@ -15,12 +15,86 @@
 #include "arch.h"
 
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <time.h>
 
 struct xyz_rootfs xyz_root;
+
+static void cache_gen_map(const char *rootfs);
+
+struct xyz_resolve_work {
+	char key[XYZ_CACHE_KEY_MAX];
+	char canon[XYZ_PATH_MAX];
+	char todo[XYZ_PATH_MAX * 2];
+	char host[XYZ_PATH_MAX];
+	char target[XYZ_PATH_MAX];
+	char newtodo[XYZ_PATH_MAX * 2];
+	char comps[XYZ_PATH_MAX];
+};
+
+struct xyz_scratch {
+	struct xyz_resolve_work resolve;
+	char *base;
+	size_t cap;
+	size_t used;
+};
+
+static char g_main_scratch_arena[XYZ_SCRATCH_BYTES];
+static struct xyz_scratch g_main_scratch = {
+	.base = g_main_scratch_arena,
+	.cap = sizeof(g_main_scratch_arena),
+	.used = 0,
+};
+
+struct xyz_scratch *xyz_main_scratch(void)
+{
+	return &g_main_scratch;
+}
+
+struct xyz_scratch *xyz_scratch_new(void)
+{
+	size_t total = sizeof(struct xyz_scratch) + XYZ_SCRATCH_BYTES;
+	long r = xyz_raw_syscall(SYS_mmap, 0, (long)total,
+				  PROT_READ | PROT_WRITE,
+				  MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (r < 0 && r > -4096)
+		return NULL;
+	struct xyz_scratch *sc =
+		(struct xyz_scratch *)(unsigned long)r;
+	sc->base = (char *)(sc + 1);
+	sc->cap = XYZ_SCRATCH_BYTES;
+	sc->used = 0;
+	return sc;
+}
+
+void xyz_scratch_free(struct xyz_scratch *sc)
+{
+	if (!sc || sc == &g_main_scratch)
+		return;
+	size_t total = sizeof(struct xyz_scratch) + XYZ_SCRATCH_BYTES;
+	(void)xyz_raw_syscall(SYS_munmap, (long)sc, (long)total, 0, 0, 0, 0);
+}
+
+void xyz_scratch_reset(struct xyz_scratch *sc)
+{
+	if (sc)
+		sc->used = 0;
+}
+
+void *xyz_scratch_alloc(struct xyz_scratch *sc, size_t n)
+{
+	if (!sc || n == 0)
+		return NULL;
+	n = (n + 15) & ~(size_t)15;
+	if (n > sc->cap || sc->used > sc->cap - n)
+		return NULL;
+	void *p = sc->base + sc->used;
+	sc->used += n;
+	return p;
+}
 
 static int path_too_long(const char *s, size_t cap)
 {
@@ -57,34 +131,24 @@ static int join_path(char *dst, size_t cap, const char *a, const char *b)
 	return 0;
 }
 
-#if defined(__LP64__)
-static long raw_lstat64(const char *path, struct stat *st)
+static long raw_lstat(const char *path, struct stat *st)
 {
 	return xyz_raw_syscall(SYS_newfstatat, AT_FDCWD, (long)path,
 				(long)st, AT_SYMLINK_NOFOLLOW, 0, 0);
 }
 
-static long raw_readlink64(const char *path, char *buf, size_t cap)
+static long raw_readlink(const char *path, char *buf, size_t cap)
 {
 	return xyz_raw_syscall(SYS_readlinkat, AT_FDCWD, (long)path,
 				(long)buf, (long)cap, 0, 0);
 }
-#else
-static long raw_lstat64(const char *path, struct stat *st)
-{
-	return lstat(path, st) == 0 ? 0 : -errno;
-}
 
-static long raw_readlink64(const char *path, char *buf, size_t cap)
+void xyz_normalize_guest(const char *in, char *out, size_t cap,
+			  struct xyz_scratch *sc)
 {
-	ssize_t n = readlink(path, buf, cap);
-	return n < 0 ? (long)-errno : (long)n;
-}
-#endif
-
-void xyz_normalize_guest(const char *in, char *out, size_t cap)
-{
-	char comps[XYZ_PATH_MAX];
+	if (!sc)
+		sc = xyz_main_scratch();
+	char *comps = sc->resolve.comps;
 	size_t clen = 0;
 	size_t olen = 0;
 	const char *p = in ? in : "/";
@@ -107,7 +171,7 @@ void xyz_normalize_guest(const char *in, char *out, size_t cap)
 				clen--;
 			continue;
 		}
-		if (clen + 1 + n >= sizeof(comps))
+		if (clen + 1 + n >= XYZ_PATH_MAX)
 			break;
 		comps[clen++] = '/';
 		memcpy(comps + clen, start, n);
@@ -151,6 +215,7 @@ int xyz_path_init(const char *rootfs, char *err, size_t errcap)
 	copy_string(xyz_root.host, sizeof(xyz_root.host), real);
 	xyz_root.host_len = (int)strlen(xyz_root.host);
 	xyz_root.nbinds = 0;
+	cache_gen_map(xyz_root.host);
 	xyz_cache_clear();
 	return 0;
 }
@@ -231,7 +296,8 @@ int xyz_bind_add(const char *spec, char *err, size_t errcap)
 		}
 		copy_string(dst_in, sizeof(dst_in), tmp);
 	}
-	xyz_normalize_guest(dst_in, dst_norm, sizeof(dst_norm));
+	xyz_normalize_guest(dst_in, dst_norm, sizeof(dst_norm),
+			      xyz_main_scratch());
 
 	int slot = -1;
 	for (int i = 0; i < xyz_root.nbinds; i++) {
@@ -432,7 +498,7 @@ int xyz_map_host_to_guest(const char *host, char *guest, size_t cap)
 
 struct cache_entry {
 	uint32_t hash;
-	uint32_t gen;
+	uint64_t gen;
 	uint32_t stamp;
 	unsigned char follow;
 	int loc;
@@ -449,7 +515,7 @@ struct cache_entry {
 #define XYZ_DIR_CACHE_SIZE 1024
 struct dir_cache_entry {
 	uint32_t hash;
-	uint32_t gen;
+	uint64_t gen;
 	char path[XYZ_CACHE_KEY_MAX];
 };
 
@@ -461,9 +527,72 @@ struct path_cache_shared {
 	struct cache_entry entries[XYZ_CACHE_SIZE];
 	struct dir_cache_entry dirs[XYZ_DIR_CACHE_SIZE];
 	int locks[XYZ_CACHE_SETS];
-	uint32_t gen;
+	uint64_t gen;
 	uint32_t tick;
 };
+
+/* A small file-backed page shared by every xyzroot process using the same
+ * cache directory (terminal tabs).  A generation bump invalidates all
+ * processes' in-memory entries without wiping any arrays. */
+#define XYZ_CACHE_GEN_MAGIC 0x58595a43u
+#define XYZ_CACHE_GEN_VERSION 1u
+struct cache_gen_page {
+	uint32_t magic;
+	uint32_t version;
+	uint64_t gen;
+};
+
+static struct cache_gen_page *g_cache_gen;
+
+static void cache_gen_map(const char *rootfs)
+{
+	char path[XYZ_PATH_MAX + 64];
+	const char *dir = getenv("XYZROOT_CACHE_DIR");
+	g_cache_gen = NULL;
+	if (dir && dir[0]) {
+		if (snprintf(path, sizeof(path), "%s/xyzroot.cache.gen",
+			     dir) >= (int)sizeof(path))
+			return;
+	} else {
+		if (snprintf(path, sizeof(path), "%s/.xyzroot-cache.gen",
+			     rootfs) >= (int)sizeof(path))
+			return;
+	}
+	int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW,
+		      0600);
+	if (fd < 0)
+		return;
+	if (flock(fd, LOCK_EX) != 0) {
+		close(fd);
+		return;
+	}
+	if (ftruncate(fd, 4096) != 0) {
+		flock(fd, LOCK_UN);
+		close(fd);
+		return;
+	}
+	void *m = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED,
+			fd, 0);
+	flock(fd, LOCK_UN);
+	close(fd);
+	if (m == MAP_FAILED)
+		return;
+	struct cache_gen_page *g = (struct cache_gen_page *)m;
+	if (g->magic != XYZ_CACHE_GEN_MAGIC ||
+	    g->version != XYZ_CACHE_GEN_VERSION || g->gen == 0) {
+		g->magic = XYZ_CACHE_GEN_MAGIC;
+		g->version = XYZ_CACHE_GEN_VERSION;
+		__atomic_store_n(&g->gen, 1, __ATOMIC_RELEASE);
+	}
+	g_cache_gen = g;
+}
+
+static uint64_t cache_gen_value(struct path_cache_shared *c)
+{
+	if (g_cache_gen)
+		return __atomic_load_n(&g_cache_gen->gen, __ATOMIC_ACQUIRE);
+	return __atomic_load_n(&c->gen, __ATOMIC_ACQUIRE);
+}
 
 static struct path_cache_shared g_cache_fallback;
 static struct path_cache_shared *g_cache;
@@ -502,7 +631,6 @@ static struct path_cache_shared *cache_get(void)
 			c = &g_cache_fallback;
 			g_cache_shared = 0;
 		}
-		memset(c, 0, sizeof(*c));
 		c->gen = 1;
 		c->tick = 1;
 		g_cache_pid = getpid();
@@ -548,14 +676,18 @@ static void cache_set_unlock(struct path_cache_shared *c, int set)
 void xyz_cache_clear(void)
 {
 	struct path_cache_shared *c = cache_get();
-	uint32_t gen = __atomic_add_fetch(&c->gen, 1, __ATOMIC_ACQ_REL);
+	uint64_t gen = g_cache_gen
+		? __atomic_add_fetch(&g_cache_gen->gen, 1, __ATOMIC_ACQ_REL)
+		: __atomic_add_fetch(&c->gen, 1, __ATOMIC_ACQ_REL);
 	if (gen != 0)
 		return;
-	/* Wrapped after 4 billion invalidations; wipe under all set locks. */
+	/* Wrapped after 2^64 invalidations; wipe under all set locks. */
 	for (int i = 0; i < XYZ_CACHE_SETS; i++)
 		cache_set_lock(c, i);
 	memset(c->entries, 0, sizeof(c->entries));
 	memset(c->dirs, 0, sizeof(c->dirs));
+	if (g_cache_gen)
+		__atomic_store_n(&g_cache_gen->gen, 1, __ATOMIC_RELEASE);
 	__atomic_store_n(&c->gen, 1, __ATOMIC_RELEASE);
 	for (int i = 0; i < XYZ_CACHE_SETS; i++)
 		cache_set_unlock(c, i);
@@ -582,7 +714,7 @@ static int cache_lookup(const char *key, int follow, struct xyz_resolved *out)
 	uint32_t h = hash_str(key);
 	int set = (int)(h % XYZ_CACHE_SETS);
 	cache_set_lock(c, set);
-	uint32_t gen = __atomic_load_n(&c->gen, __ATOMIC_ACQUIRE);
+	uint64_t gen = cache_gen_value(c);
 	struct cache_entry *base = &c->entries[set * XYZ_CACHE_WAYS];
 	for (int w = 0; w < XYZ_CACHE_WAYS; w++) {
 		struct cache_entry *e = &base[w];
@@ -612,7 +744,7 @@ static void cache_store(const char *key, int follow,
 	uint32_t h = hash_str(key);
 	int set = (int)(h % XYZ_CACHE_SETS);
 	cache_set_lock(c, set);
-	uint32_t gen = __atomic_load_n(&c->gen, __ATOMIC_ACQUIRE);
+	uint64_t gen = cache_gen_value(c);
 	struct cache_entry *base = &c->entries[set * XYZ_CACHE_WAYS];
 	struct cache_entry *e = &base[0];
 	for (int w = 0; w < XYZ_CACHE_WAYS; w++) {
@@ -641,7 +773,7 @@ static int dir_cache_lookup(const char *canon)
 	int idx = (int)(h & (XYZ_DIR_CACHE_SIZE - 1));
 	int set = idx;
 	cache_set_lock(c, set);
-	uint32_t gen = __atomic_load_n(&c->gen, __ATOMIC_ACQUIRE);
+	uint64_t gen = cache_gen_value(c);
 	int hit = c->dirs[idx].gen == gen &&
 		  c->dirs[idx].hash == h &&
 		  strcmp(c->dirs[idx].path, canon) == 0;
@@ -658,10 +790,11 @@ static void dir_cache_store(const char *canon)
 	int idx = (int)(h & (XYZ_DIR_CACHE_SIZE - 1));
 	int set = idx;
 	cache_set_lock(c, set);
-	c->dirs[idx].gen = __atomic_load_n(&c->gen, __ATOMIC_ACQUIRE);
+	uint64_t gen = cache_gen_value(c);
 	c->dirs[idx].hash = h;
 	copy_string(c->dirs[idx].path,
 		     sizeof(c->dirs[idx].path), canon);
+	__atomic_store_n(&c->dirs[idx].gen, gen, __ATOMIC_RELEASE);
 	cache_set_unlock(c, set);
 }
 
@@ -701,12 +834,17 @@ static void canon_pop(char *canon)
 }
 
 int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
-		 struct xyz_resolved *out)
+		 struct xyz_resolved *out, struct xyz_scratch *sc)
 {
-	char key[XYZ_CACHE_KEY_MAX];
+	if (!sc)
+		sc = xyz_main_scratch();
+	char *key = sc->resolve.key;
+	char *canon = sc->resolve.canon;
+	char *todo = sc->resolve.todo;
+	char *host = sc->resolve.host;
+	char *target = sc->resolve.target;
+	char *newtodo = sc->resolve.newtodo;
 	int use_cache = 0;
-	char canon[XYZ_PATH_MAX];
-	char todo[XYZ_PATH_MAX * 2];
 	int trailing_slash;
 	int hops = 0;
 
@@ -718,7 +856,7 @@ int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
 	/* Cache key: raw absolute textual path (before symlink/.. resolution). */
 	if (path[0] == '/') {
 		if (strlen(path) < XYZ_CACHE_KEY_MAX) {
-			copy_string(key, sizeof(key), path);
+			copy_string(key, XYZ_CACHE_KEY_MAX, path);
 			use_cache = 1;
 		}
 	} else {
@@ -735,19 +873,19 @@ int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
 		return 0;
 
 	if (path[0] == '/') {
-		copy_string(canon, sizeof(canon), "/");
+		copy_string(canon, XYZ_PATH_MAX, "/");
 		const char *p = path;
 		while (*p == '/')
 			p++;
-		if (strlen(p) >= sizeof(todo))
+		if (strlen(p) >= (XYZ_PATH_MAX * 2))
 			return -ENAMETOOLONG;
-		if (copy_string(todo, sizeof(todo), p) < 0)
+		if (copy_string(todo, (XYZ_PATH_MAX * 2), p) < 0)
 			return -ENAMETOOLONG;
 	} else {
-		xyz_normalize_guest(cwd_guest, canon, sizeof(canon));
-		if (strlen(path) >= sizeof(todo))
+		xyz_normalize_guest(cwd_guest, canon, XYZ_PATH_MAX, sc);
+		if (strlen(path) >= (XYZ_PATH_MAX * 2))
 			return -ENAMETOOLONG;
-		if (copy_string(todo, sizeof(todo), path) < 0)
+		if (copy_string(todo, (XYZ_PATH_MAX * 2), path) < 0)
 			return -ENAMETOOLONG;
 	}
 
@@ -776,50 +914,49 @@ int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
 			rest++;
 
 		if (strcmp(comp, ".") == 0) {
-			if (strlen(rest) >= sizeof(todo))
+			if (strlen(rest) >= (XYZ_PATH_MAX * 2))
 				return -ENAMETOOLONG;
-			copy_string(todo, sizeof(todo), rest);
+			copy_string(todo, (XYZ_PATH_MAX * 2), rest);
 			continue;
 		}
 		if (strcmp(comp, "..") == 0) {
 			canon_pop(canon);
-			if (strlen(rest) >= sizeof(todo))
+			if (strlen(rest) >= (XYZ_PATH_MAX * 2))
 				return -ENAMETOOLONG;
-			copy_string(todo, sizeof(todo), rest);
+			copy_string(todo, (XYZ_PATH_MAX * 2), rest);
 			continue;
 		}
 
 		size_t need = strlen(canon) + 1 + clen + 1;
-		if (need >= sizeof(canon))
+		if (need >= XYZ_PATH_MAX)
 			return -ENAMETOOLONG;
-		canon_append(canon, sizeof(canon), comp);
+		canon_append(canon, XYZ_PATH_MAX, comp);
 
 		int is_final = (*rest == '\0');
 		int want_follow = follow_final || trailing_slash;
 
 		/* Never resolve the final component when the caller asked not to. */
 		if (is_final && !want_follow) {
-			if (strlen(rest) >= sizeof(todo))
+			if (strlen(rest) >= (XYZ_PATH_MAX * 2))
 				return -ENAMETOOLONG;
-			copy_string(todo, sizeof(todo), rest);
+			copy_string(todo, (XYZ_PATH_MAX * 2), rest);
 			continue;
 		}
 
-		char host[XYZ_PATH_MAX];
 		int loc = -1, pt = 0;
-		int mr = map_guest_to_host(canon, host, sizeof(host), &loc, &pt);
+		int mr = map_guest_to_host(canon, host, XYZ_PATH_MAX, &loc, &pt);
 		if (mr < 0) {
 			/* Keep walking textually; the real syscall will report. */
-			if (strlen(rest) >= sizeof(todo))
+			if (strlen(rest) >= (XYZ_PATH_MAX * 2))
 				return -ENAMETOOLONG;
-			copy_string(todo, sizeof(todo), rest);
+			copy_string(todo, (XYZ_PATH_MAX * 2), rest);
 			continue;
 		}
 		if (pt) {
 			/* Passthrough system mount: the kernel resolves the rest. */
-			if (strlen(rest) >= sizeof(todo))
+			if (strlen(rest) >= (XYZ_PATH_MAX * 2))
 				return -ENAMETOOLONG;
-			copy_string(todo, sizeof(todo), rest);
+			copy_string(todo, (XYZ_PATH_MAX * 2), rest);
 			continue;
 		}
 
@@ -830,7 +967,7 @@ int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
 		memset(&st, 0, sizeof(st));
 		if (cached_dir)
 			st.st_mode = S_IFDIR;
-		int lst_rc = cached_dir ? 0 : (int)raw_lstat64(host, &st);
+		int lst_rc = cached_dir ? 0 : (int)raw_lstat(host, &st);
 		if (lst_rc != 0 && *rest != '\0' &&
 		    !is_bind_ancestor(canon))
 			return lst_rc;
@@ -838,11 +975,10 @@ int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
 		    S_ISDIR(st.st_mode) && *rest != '\0')
 			dir_cache_store(canon);
 		if (lst_rc == 0 && S_ISLNK(st.st_mode)) {
-			char target[XYZ_PATH_MAX];
-			long n = raw_readlink64(host, target, sizeof(target) - 1);
+			long n = raw_readlink(host, target, XYZ_PATH_MAX - 1);
 			if (n <= 0)
 				return n < 0 ? (int)n : -EIO;
-			if ((size_t)n >= sizeof(target) - 1)
+			if ((size_t)n >= XYZ_PATH_MAX - 1)
 				return -ENAMETOOLONG;
 			target[n] = '\0';
 			if (++hops > 40)
@@ -850,12 +986,11 @@ int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
 
 			canon_pop(canon);
 			if (target[0] == '/')
-				copy_string(canon, sizeof(canon), "/");
+				copy_string(canon, XYZ_PATH_MAX, "/");
 
-			char newtodo[XYZ_PATH_MAX * 2];
 			size_t tlen = strlen(target);
 			size_t rlen = strlen(rest);
-			if (tlen + 1 + rlen >= sizeof(newtodo))
+			if (tlen + 1 + rlen >= (XYZ_PATH_MAX * 2))
 				return -ENAMETOOLONG;
 			memcpy(newtodo, target, tlen);
 			if (rlen > 0) {
@@ -865,7 +1000,7 @@ int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
 			} else {
 				newtodo[tlen] = '\0';
 			}
-			copy_string(todo, sizeof(todo), newtodo);
+			copy_string(todo, (XYZ_PATH_MAX * 2), newtodo);
 			continue;
 		} else if (lst_rc == 0 && !S_ISDIR(st.st_mode) &&
 			   *rest != '\0') {
@@ -876,9 +1011,9 @@ int xyz_resolve(const char *cwd_guest, const char *path, int follow_final,
 		}
 
 		/* Advance to the rest. */
-		if (strlen(rest) >= sizeof(todo))
+		if (strlen(rest) >= (XYZ_PATH_MAX * 2))
 			return -ENAMETOOLONG;
-		copy_string(todo, sizeof(todo), rest);
+		copy_string(todo, (XYZ_PATH_MAX * 2), rest);
 	}
 
 	int loc = -1, pt = 0;

@@ -2,7 +2,7 @@
 #
 #   make                 build the host binary (build/host/xyzroot)
 #   make test            build and run unit + end-to-end tests
-#   make android NDK=... build all four Android ABIs (needs the NDK)
+#   make android NDK=... build both Android ABIs (arm64-v8a, x86_64; needs the NDK)
 #   make clean
 #
 # Android builds are produced by android-build.sh into

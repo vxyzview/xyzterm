@@ -393,9 +393,11 @@ void xyz_patch_stat(pid_t tid, unsigned long addr, int kind,
 #if defined(__x86_64__)
 	/* st_uid @28, st_gid @32 */
 	xyz_mem_write(tid, addr + 28, &zero, sizeof(zero));
-#else
-	/* aarch64 LP64 stat and 32-bit stat64: st_uid @24, st_gid @28. */
+#elif defined(__aarch64__)
+	/* aarch64 LP64 stat: st_uid @24, st_gid @28. */
 	xyz_mem_write(tid, addr + 24, &zero, sizeof(zero));
+#else
+#error "xyzroot: unsupported architecture"
 #endif
 	int extra = xyz_emulated_link_extra(host_path);
 	if (extra > 0) {
@@ -405,12 +407,14 @@ void xyz_patch_stat(pid_t tid, unsigned long addr, int kind,
 			nl += (unsigned long long)extra;
 			(void)xyz_mem_write(tid, addr + 16, &nl, sizeof(nl));
 		}
-#else
+#elif defined(__aarch64__)
 		unsigned int nl = 0;
 		if (xyz_mem_read(tid, addr + 20, &nl, sizeof(nl)) == 0) {
 			nl += (unsigned int)extra;
 			(void)xyz_mem_write(tid, addr + 20, &nl, sizeof(nl));
 		}
+#else
+#error "xyzroot: unsupported architecture"
 #endif
 	}
 }

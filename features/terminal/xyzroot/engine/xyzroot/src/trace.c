@@ -140,14 +140,13 @@ struct tid_state {
 	char cwd_guest[XYZ_PATH_MAX];
 	int sigsys_blocked;
 	int in_handler;
+	struct xyz_scratch *scratch;
 };
 
 static struct tid_state g_tids[XYZ_MAX_TIDS];
 static int g_mode = MODE_PTRACE;
 /* Keep the syscall-exit stop for path-only rewrites so argument registers can
- * be restored.  Enabled by default on 32-bit ABIs (some syscall argument
- * registers are callee-saved there), off on x86_64/aarch64 unless
- * XYZROOT_SAFE_REGS is set. */
+ * be restored.  Off on x86_64/aarch64 unless XYZROOT_SAFE_REGS is set. */
 static int g_restore_regs = 0;
 /* Linux 4.4 (and some older kernels) run seccomp before the ptrace
  * syscall-entry stop.  In that case a PTRACE_SYSCALL from a seccomp event
@@ -157,18 +156,14 @@ static int g_kernel_seccomp_first = 0;
 static int g_started;
 static int g_nested_notrap[XYZ_SC_COUNT];
 int xyz_systrap_active = 0;
-#if defined(__x86_64__) || defined(__aarch64__) || defined(__arm__)
 static unsigned long g_engine_tls;
 static struct xyz_ip_range g_exec_ranges[64];
 static int g_exec_range_count;
 static volatile int g_handler_active;
 static int g_exec_lock;
-static int g_systrap_serial;
 static unsigned char g_guest_sig_dirty[65];
 static volatile sig_atomic_t g_exec_in_progress;
-#if defined(__LP64__)
 static unsigned char g_guest_sigsys_action[32];
-#endif
 static struct sigaction g_saved_sigsys;
 static int g_have_saved_sigsys;
 static int g_sigaction_shadow_lock;
@@ -187,17 +182,12 @@ static int g_systrap_fallback_lock;
 static volatile pid_t g_systrap_fallback_owner;
 static volatile pid_t g_process_pid;
 
-#endif
-
 int xyz_is_engine_ip(unsigned long ip)
 {
-#if defined(__x86_64__) || defined(__aarch64__) || defined(__arm__)
 	for (int i = 0; i < g_exec_range_count; i++) {
 		if (ip >= g_exec_ranges[i].start && ip < g_exec_ranges[i].end)
 			return 1;
 	}
-#endif
-	(void)ip;
 	return 0;
 }
 
@@ -277,7 +267,6 @@ static long engine_readlink(const char *path, char *buf, size_t cap)
 				(long)buf, (long)cap, 0, 0);
 }
 
-#if defined(__x86_64__) || defined(__aarch64__) || defined(__arm__)
 static int is_self_exe_path(const char *host_path, pid_t tid)
 {
 	if (!host_path)
@@ -290,7 +279,6 @@ static int is_self_exe_path(const char *host_path, pid_t tid)
 		return 0;
 	return strcmp(host_path, proc) == 0;
 }
-#endif
 
 static struct tid_state *state_find(pid_t tid)
 {
@@ -342,6 +330,7 @@ static void state_init(struct tid_state *t, pid_t tid)
 	t->cwd_gen = 0;
 	t->sigsys_blocked = 0;
 	t->in_handler = 0;
+	t->scratch = xyz_scratch_new();
 }
 
 static struct tid_state *state_get(pid_t tid)
@@ -410,6 +399,8 @@ static void state_free(struct tid_state *t)
 	release_block(t);
 	free(t->argv_slots);
 	t->argv_slots = NULL;
+	xyz_scratch_free(t->scratch);
+	t->scratch = NULL;
 	t->active = 0;
 }
 
@@ -504,7 +495,6 @@ static int host_lstat_mode(const char *path, mode_t *mode)
 {
 	if (!path || !mode)
 		return 0;
-#if defined(__LP64__)
 	struct stat st = { 0 };
 	long r = xyz_raw_syscall(SYS_newfstatat, AT_FDCWD, (long)path,
 				  (long)&st, AT_SYMLINK_NOFOLLOW, 0, 0);
@@ -513,14 +503,6 @@ static int host_lstat_mode(const char *path, mode_t *mode)
 		return 1;
 	}
 	return 0;
-#else
-	struct stat st;
-	if (lstat(path, &st) == 0) {
-		*mode = st.st_mode;
-		return 1;
-	}
-	return 0;
-#endif
 }
 
 static int get_guest_cwd(pid_t tid, struct tid_state *st, char *out, size_t cap)
@@ -530,20 +512,26 @@ static int get_guest_cwd(pid_t tid, struct tid_state *st, char *out, size_t cap)
 		return copy_str(out, cap, st->cwd_guest);
 
 	char proc[64];
-	char host[XYZ_PATH_MAX];
+	struct xyz_scratch *sc = (st && st->scratch) ?
+		st->scratch : xyz_main_scratch();
+	if (!sc)
+		return -ENOMEM;
+	char *host = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	char *guest = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	if (!host || !guest)
+		return -ENOMEM;
 	if (proc_tid_path(proc, sizeof(proc), tid, "cwd") < 0) {
 		copy_str(out, cap, "/");
 		return 0;
 	}
-	long n = engine_readlink(proc, host, sizeof(host) - 1);
+	long n = engine_readlink(proc, host, XYZ_PATH_MAX - 1);
 	if (n <= 0) {
 		copy_str(out, cap, "/");
 		return 0;
 	}
 	host[n] = '\0';
-	char guest[XYZ_PATH_MAX];
-	if (xyz_map_host_to_guest(host, guest, sizeof(guest)) != 0)
-		copy_str(guest, sizeof(guest), "/");
+	if (xyz_map_host_to_guest(host, guest, XYZ_PATH_MAX) != 0)
+		copy_str(guest, XYZ_PATH_MAX, "/");
 	XYZ_DBG("cwd tid=%d host=%s guest=%s", (int)tid, host, guest);
 	if (copy_str(out, cap, guest) < 0)
 		return -ENAMETOOLONG;
@@ -555,15 +543,20 @@ static int get_guest_cwd(pid_t tid, struct tid_state *st, char *out, size_t cap)
 	return 0;
 }
 
-static int get_dirfd_guest(pid_t tid, int dirfd, char *out, size_t cap)
+static int get_dirfd_guest(pid_t tid, int dirfd, char *out, size_t cap,
+			    struct xyz_scratch *sc)
 {
-	char host[XYZ_PATH_MAX];
+	if (!sc)
+		sc = xyz_main_scratch();
+	char *host = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	if (!host)
+		return dirfd == AT_FDCWD ? -ESRCH : -EBADF;
 	char proc[64];
 	if ((dirfd == AT_FDCWD ?
 	     proc_tid_path(proc, sizeof(proc), tid, "cwd") :
 	     proc_fd_path(proc, sizeof(proc), tid, dirfd)) < 0)
 		return dirfd == AT_FDCWD ? -ESRCH : -EBADF;
-	long n = engine_readlink(proc, host, sizeof(host) - 1);
+	long n = engine_readlink(proc, host, XYZ_PATH_MAX - 1);
 	if (n <= 0)
 		return dirfd == AT_FDCWD ? -ESRCH : -EBADF;
 	host[n] = '\0';
@@ -781,7 +774,8 @@ static int is_glibc_loader(const char *interp)
  * the path was concretized.
  */
 static int concretize_exec_path(pid_t tid, const char *guest_path,
-				 char *out_guest, size_t cap)
+				 char *out_guest, size_t cap,
+				 struct xyz_scratch *sc)
 {
 	const char *suffix = NULL;
 	char proc_path[128];
@@ -801,8 +795,12 @@ static int concretize_exec_path(pid_t tid, const char *guest_path,
 		return 0;
 	}
 
-	char target[XYZ_PATH_MAX];
-	ssize_t n = readlink(proc_path, target, sizeof(target) - 1);
+	if (!sc)
+		sc = xyz_main_scratch();
+	char *target = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	if (!target)
+		return 0;
+	ssize_t n = readlink(proc_path, target, XYZ_PATH_MAX - 1);
 	if (n <= 0)
 		return 0;
 	target[n] = '\0';
@@ -834,25 +832,33 @@ static int prepare_exec_block(pid_t tid, struct tid_state *st,
 	if (ra < 0)
 		return ra;
 
-	char layer_interp[4][XYZ_PATH_MAX];
-	char layer_arg[4][XYZ_PATH_MAX];
+	struct xyz_scratch *sc = st->scratch;
+	if (!sc)
+		return -ENOMEM;
+	char *layer_interp = xyz_scratch_alloc(sc, 4 * XYZ_PATH_MAX);
+	char *layer_arg = xyz_scratch_alloc(sc, 4 * XYZ_PATH_MAX);
+	char *cur_host = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	char *cur_guest = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	char *final_interp = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	char *it = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	char *sa = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	char *interp_cwd = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	struct xyz_resolved *ires = xyz_scratch_alloc(sc, sizeof(*ires));
+	if (!layer_interp || !layer_arg || !cur_host || !cur_guest ||
+	    !final_interp || !it || !sa || !interp_cwd || !ires)
+		return -ENOMEM;
 	int layer_has_arg[4];
 	int depth = 0;
-	char cur_host[XYZ_PATH_MAX];
-	char cur_guest[XYZ_PATH_MAX];
-	copy_str(cur_host, sizeof(cur_host), res->host);
-	copy_str(cur_guest, sizeof(cur_guest), guest_path);
+	copy_str(cur_host, XYZ_PATH_MAX, res->host);
+	copy_str(cur_guest, XYZ_PATH_MAX, guest_path);
 
 	int final_kind = 0;
-	char final_interp[XYZ_PATH_MAX];
 	final_interp[0] = '\0';
 	for (;;) {
-		char it[XYZ_PATH_MAX];
-		char sa[XYZ_PATH_MAX];
 		it[0] = '\0';
 		sa[0] = '\0';
-		int kind = xyz_inspect_exec(cur_host, it, sizeof(it),
-					     sa, sizeof(sa));
+		int kind = xyz_inspect_exec(cur_host, it, XYZ_PATH_MAX,
+					     sa, XYZ_PATH_MAX);
 		if (kind <= 0) {
 			if (depth == 0)
 				return 0;
@@ -861,27 +867,27 @@ static int prepare_exec_block(pid_t tid, struct tid_state *st,
 		if (kind == 1) {
 			if (depth >= 4 || it[0] == '\0')
 				return -ELOOP;
-			copy_str(layer_interp[depth], sizeof(layer_interp[0]), it);
-			copy_str(layer_arg[depth], sizeof(layer_arg[0]), sa);
+			char *li = layer_interp + (size_t)depth * XYZ_PATH_MAX;
+			char *la = layer_arg + (size_t)depth * XYZ_PATH_MAX;
+			copy_str(li, XYZ_PATH_MAX, it);
+			copy_str(la, XYZ_PATH_MAX, sa);
 			layer_has_arg[depth] = sa[0] != '\0';
 			depth++;
-			char interp_cwd[XYZ_PATH_MAX];
 			if (it[0] == '/')
-				copy_str(interp_cwd, sizeof(interp_cwd), "/");
+				copy_str(interp_cwd, XYZ_PATH_MAX, "/");
 			else
-				copy_str(interp_cwd, sizeof(interp_cwd), cwd);
-			struct xyz_resolved ires;
-			int ir = xyz_resolve(interp_cwd, it, 1, &ires);
+				copy_str(interp_cwd, XYZ_PATH_MAX, cwd);
+			int ir = xyz_resolve(interp_cwd, it, 1, ires, sc);
 			if (ir < 0)
 				return ir;
-			if (access(ires.host, X_OK) != 0)
+			if (access(ires->host, X_OK) != 0)
 				return -errno;
-			copy_str(cur_host, sizeof(cur_host), ires.host);
-			copy_str(cur_guest, sizeof(cur_guest), it);
+			copy_str(cur_host, XYZ_PATH_MAX, ires->host);
+			copy_str(cur_guest, XYZ_PATH_MAX, it);
 			continue;
 		}
 		final_kind = 2;
-		copy_str(final_interp, sizeof(final_interp), it);
+		copy_str(final_interp, XYZ_PATH_MAX, it);
 		break;
 	}
 
@@ -892,30 +898,31 @@ static int prepare_exec_block(pid_t tid, struct tid_state *st,
 	int nprefix = 0;
 	if (depth > 0) {
 		for (int i = depth - 1; i >= 0; i--) {
-			prefix[nprefix++] = layer_interp[i];
+			prefix[nprefix++] = layer_interp +
+				(size_t)i * XYZ_PATH_MAX;
 			if (layer_has_arg[i])
-				prefix[nprefix++] = layer_arg[i];
+				prefix[nprefix++] = layer_arg +
+					(size_t)i * XYZ_PATH_MAX;
 		}
 		prefix[nprefix++] = guest_path;
 	}
 
-	char final_interp_host[XYZ_PATH_MAX];
+	char *final_interp_host = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	if (!final_interp_host)
+		return -ENOMEM;
 	final_interp_host[0] = '\0';
 	int glibc = 0;
 	if (final_kind == 2) {
-		char interp_cwd[XYZ_PATH_MAX];
 		if (final_interp[0] == '/')
-			copy_str(interp_cwd, sizeof(interp_cwd), "/");
+			copy_str(interp_cwd, XYZ_PATH_MAX, "/");
 		else
-			copy_str(interp_cwd, sizeof(interp_cwd), cwd);
-		struct xyz_resolved ires;
-		int ir = xyz_resolve(interp_cwd, final_interp, 1, &ires);
+			copy_str(interp_cwd, XYZ_PATH_MAX, cwd);
+		int ir = xyz_resolve(interp_cwd, final_interp, 1, ires, sc);
 		if (ir < 0)
 			return ir;
-		if (access(ires.host, X_OK) != 0)
+		if (access(ires->host, X_OK) != 0)
 			return -errno;
-		copy_str(final_interp_host,
-			 sizeof(final_interp_host), ires.host);
+		copy_str(final_interp_host, XYZ_PATH_MAX, ires->host);
 		glibc = is_glibc_loader(final_interp);
 	}
 
@@ -1065,7 +1072,6 @@ static int try_synth_readlink(pid_t tid, struct tid_state *st,
 				const struct xyz_regs *regs,
 				const struct xyz_sc_info *info, int id)
 {
-#if defined(__x86_64__) || defined(__aarch64__)
 	if (g_mode != MODE_SECCOMP)
 		return 0;
 	if (id != XYZ_SC_readlink && id != XYZ_SC_readlinkat)
@@ -1073,60 +1079,66 @@ static int try_synth_readlink(pid_t tid, struct tid_state *st,
 	unsigned long pptr = xyz_regs_arg(regs, info->path_arg[0]);
 	if (!pptr)
 		return 0;
-	char guest_path[XYZ_PATH_MAX];
+	struct xyz_scratch *sc = st->scratch;
+	if (!sc)
+		return 0;
+	char *guest_path = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	char *cwd = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	char *host_link = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	char *target = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	char *guest_target = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	struct xyz_resolved *res = xyz_scratch_alloc(sc, sizeof(*res));
+	if (!guest_path || !cwd || !host_link || !target ||
+	    !guest_target || !res)
+		return 0;
 	size_t plen = 0;
-	if (xyz_read_cstr(tid, pptr, guest_path, sizeof(guest_path),
+	if (xyz_read_cstr(tid, pptr, guest_path, XYZ_PATH_MAX,
 			   &plen) < 0 || plen == 0)
 		return 0;
 	if (guest_path[plen - 1] == '/')
 		return 0;
 
-	char cwd[XYZ_PATH_MAX];
 	if (id == XYZ_SC_readlinkat && info->dirfd_arg[0] >= 0) {
 		int dirfd = (int)xyz_regs_arg(regs, info->dirfd_arg[0]);
 		if (dirfd == AT_FDCWD) {
-			if (get_guest_cwd(tid, st, cwd, sizeof(cwd)) < 0)
+			if (get_guest_cwd(tid, st, cwd, XYZ_PATH_MAX) < 0)
 				return 0;
 		} else {
-			if (get_dirfd_guest(tid, dirfd, cwd, sizeof(cwd)) < 0)
+			if (get_dirfd_guest(tid, dirfd, cwd, XYZ_PATH_MAX,
+					     sc) < 0)
 				return 0;
 		}
 	} else {
-		if (get_guest_cwd(tid, st, cwd, sizeof(cwd)) < 0)
+		if (get_guest_cwd(tid, st, cwd, XYZ_PATH_MAX) < 0)
 			return 0;
 	}
 
-	struct xyz_resolved res;
-	if (xyz_resolve(cwd, guest_path, 0, &res) < 0)
+	if (xyz_resolve(cwd, guest_path, 0, res, sc) < 0)
 		return 0;
 
-	char host_link[XYZ_PATH_MAX];
-	if (res.passthrough && strncmp(guest_path, "/proc/self/", 11) == 0) {
-		if (snprintf(host_link, sizeof(host_link), "/proc/%d/%s",
-			     (int)tid, guest_path + 11) >= (int)sizeof(host_link))
+	if (res->passthrough && strncmp(guest_path, "/proc/self/", 11) == 0) {
+		if (snprintf(host_link, XYZ_PATH_MAX, "/proc/%d/%s",
+			     (int)tid, guest_path + 11) >= XYZ_PATH_MAX)
 			return 0;
-	} else if (res.passthrough &&
+	} else if (res->passthrough &&
 		   strncmp(guest_path, "/proc/thread-self/", 18) == 0) {
-		if (snprintf(host_link, sizeof(host_link), "/proc/%d/%s",
-			     (int)tid, guest_path + 18) >= (int)sizeof(host_link))
+		if (snprintf(host_link, XYZ_PATH_MAX, "/proc/%d/%s",
+			     (int)tid, guest_path + 18) >= XYZ_PATH_MAX)
 			return 0;
-	} else if (res.passthrough) {
+	} else if (res->passthrough) {
 		return 0;
 	} else {
-		if (copy_str(host_link, sizeof(host_link), res.host) < 0)
+		if (copy_str(host_link, XYZ_PATH_MAX, res->host) < 0)
 			return 0;
 	}
 
-	char target[XYZ_PATH_MAX];
-	ssize_t n = readlink(host_link, target, sizeof(target) - 1);
+	ssize_t n = readlink(host_link, target, XYZ_PATH_MAX - 1);
 	if (n < 0)
 		return 0;
 	target[n] = '\0';
 
-	char guest_target[XYZ_PATH_MAX];
-	if (xyz_map_host_to_guest(target, guest_target,
-				   sizeof(guest_target)) != 0) {
-		if (copy_str(guest_target, sizeof(guest_target), target) < 0)
+	if (xyz_map_host_to_guest(target, guest_target, XYZ_PATH_MAX) != 0) {
+		if (copy_str(guest_target, XYZ_PATH_MAX, target) < 0)
 			return 0;
 	}
 
@@ -1144,18 +1156,10 @@ static int try_synth_readlink(pid_t tid, struct tid_state *st,
 	st->synth_ret = 1;
 	st->synth_value = (long)wlen;
 	return 1;
-#else
-	(void)tid;
-	(void)st;
-	(void)regs;
-	(void)info;
-	(void)id;
-	return 0;
-#endif
 }
 
 /*
- * Fast stat-family handling in seccomp mode (64-bit ABIs only): resolve the
+ * Fast stat-family handling in seccomp mode: resolve the
  * path, stat it in the tracer, patch uid/gid to 0, write the kernel struct
  * stat into the tracee's buffer and skip the syscall.  This turns the common
  * two-stop stat/newfstatat path into one stop.
@@ -1164,7 +1168,6 @@ static int try_synth_stat(pid_t tid, struct tid_state *st,
 			   const struct xyz_regs *regs,
 			   const struct xyz_sc_info *info, int id)
 {
-#if defined(__x86_64__) || defined(__aarch64__)
 	(void)id;
 	if (g_mode != MODE_SECCOMP)
 		return 0;
@@ -1173,24 +1176,31 @@ static int try_synth_stat(pid_t tid, struct tid_state *st,
 	unsigned long pptr = xyz_regs_arg(regs, info->path_arg[0]);
 	if (!pptr)
 		return 0;
-	char guest_path[XYZ_PATH_MAX];
+	struct xyz_scratch *sc = st->scratch;
+	if (!sc)
+		return 0;
+	char *guest_path = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	char *cwd = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	struct xyz_resolved *res = xyz_scratch_alloc(sc, sizeof(*res));
+	if (!guest_path || !cwd || !res)
+		return 0;
 	size_t plen = 0;
-	if (xyz_read_cstr(tid, pptr, guest_path, sizeof(guest_path),
+	if (xyz_read_cstr(tid, pptr, guest_path, XYZ_PATH_MAX,
 			   &plen) < 0 || plen == 0)
 		return 0;
 
-	char cwd[XYZ_PATH_MAX];
 	if (info->dirfd_arg[0] >= 0) {
 		int dirfd = (int)xyz_regs_arg(regs, info->dirfd_arg[0]);
 		if (dirfd == AT_FDCWD) {
-			if (get_guest_cwd(tid, st, cwd, sizeof(cwd)) < 0)
+			if (get_guest_cwd(tid, st, cwd, XYZ_PATH_MAX) < 0)
 				return 0;
 		} else {
-			if (get_dirfd_guest(tid, dirfd, cwd, sizeof(cwd)) < 0)
+			if (get_dirfd_guest(tid, dirfd, cwd, XYZ_PATH_MAX,
+					     sc) < 0)
 				return 0;
 		}
 	} else {
-		if (get_guest_cwd(tid, st, cwd, sizeof(cwd)) < 0)
+		if (get_guest_cwd(tid, st, cwd, XYZ_PATH_MAX) < 0)
 			return 0;
 	}
 
@@ -1211,16 +1221,15 @@ static int try_synth_stat(pid_t tid, struct tid_state *st,
 		return 0;
 	}
 
-	struct xyz_resolved res;
-	if (xyz_resolve(cwd, guest_path, follow, &res) < 0)
+	if (xyz_resolve(cwd, guest_path, follow, res, sc) < 0)
 		return 0;
 	/* Passthrough system paths may be magic /proc links; leave them to the
 	 * kernel and the regular post-processing stop. */
-	if (res.passthrough)
+	if (res->passthrough)
 		return 0;
 
 	struct stat sb;
-	if (lstat(res.host, &sb) != 0)
+	if (lstat(res->host, &sb) != 0)
 		return 0;
 	sb.st_uid = 0;
 	sb.st_gid = 0;
@@ -1234,14 +1243,6 @@ static int try_synth_stat(pid_t tid, struct tid_state *st,
 	st->synth_ret = 1;
 	st->synth_value = 0;
 	return 1;
-#else
-	(void)tid;
-	(void)st;
-	(void)regs;
-	(void)info;
-	(void)id;
-	return 0;
-#endif
 }
 
 static int prepare_syscall(pid_t tid, struct tid_state *st,
@@ -1257,6 +1258,8 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 	if (!g_started && !info->is_exec)
 		return 0;
 
+	if (st->scratch)
+		xyz_scratch_reset(st->scratch);
 	clear_pending(st);
 	st->sc_valid = 1;
 	st->sc_id = (enum xyz_sc_id)id;
@@ -1301,14 +1304,23 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 	}
 
 	if (info->npaths > 0) {
-		char cwd[XYZ_PATH_MAX];
-		char guest_path[2][XYZ_PATH_MAX];
-		char host_path[2][XYZ_PATH_MAX];
+		struct xyz_scratch *sc = st->scratch;
+		if (!sc)
+			return 0;
+		char *cwd = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+		char *guest_path = xyz_scratch_alloc(sc, 2 * XYZ_PATH_MAX);
+		char *host_path = xyz_scratch_alloc(sc, 2 * XYZ_PATH_MAX);
+		struct xyz_resolved *res = xyz_scratch_alloc(sc, sizeof(*res));
+		if (!cwd || !guest_path || !host_path || !res) {
+			st->force_error = -ENOMEM;
+			return 0;
+		}
 		int path_args[2];
 		int ok_paths = 0;
 		int is_exec = info->is_exec;
 
 		for (int i = 0; i < info->npaths; i++) {
+			char *gp = guest_path + (size_t)i * XYZ_PATH_MAX;
 			int argi = info->path_arg[i];
 			unsigned long ptr = xyz_regs_arg(regs, argi);
 			size_t plen = 0;
@@ -1321,8 +1333,8 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 				st->force_error = -EFAULT;
 				break;
 			}
-			int er = xyz_read_cstr(tid, ptr, guest_path[i],
-						sizeof(guest_path[i]), &plen);
+			int er = xyz_read_cstr(tid, ptr, gp, XYZ_PATH_MAX,
+						&plen);
 			if (er < 0) {
 				st->force_error = er;
 				break;
@@ -1344,9 +1356,9 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 				continue;
 			}
 
-			if (guest_path[i][0] == '/') {
+			if (gp[0] == '/') {
 				/* Absolute paths ignore cwd and dirfd. */
-				copy_str(cwd, sizeof(cwd), "/");
+				copy_str(cwd, XYZ_PATH_MAX, "/");
 			} else {
 				int dirfd = AT_FDCWD;
 				if (info->dirfd_arg[i] >= 0)
@@ -1355,11 +1367,12 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 						info->dirfd_arg[i]);
 				if (dirfd == AT_FDCWD) {
 					if (get_guest_cwd(tid, st, cwd,
-							   sizeof(cwd)) < 0)
-						copy_str(cwd, sizeof(cwd), "/");
+							   XYZ_PATH_MAX) < 0)
+						copy_str(cwd, XYZ_PATH_MAX, "/");
 				} else {
 					int gr = get_dirfd_guest(tid, dirfd, cwd,
-								  sizeof(cwd));
+								  XYZ_PATH_MAX,
+								  sc);
 					if (gr < 0) {
 						st->force_error = gr;
 						break;
@@ -1419,29 +1432,27 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 				break;
 			}
 
-			struct xyz_resolved res;
-			int rr = xyz_resolve(cwd, guest_path[i], follow, &res);
-			XYZ_DBG("  resolve '%s' cwd=%s follow=%d -> rc=%d host=%s", guest_path[i], cwd, follow, rr, rr==0?res.host:"");
+			int rr = xyz_resolve(cwd, gp, follow, res, sc);
+			XYZ_DBG("  resolve '%s' cwd=%s follow=%d -> rc=%d host=%s", gp, cwd, follow, rr, rr==0?res->host:"");
 			if (rr < 0) {
 				st->force_error = rr;
 				break;
 			}
 
 			int is_exe_link =
-				(strcmp(guest_path[i], "/proc/self/exe") == 0 ||
-				 strcmp(guest_path[i],
-					"/proc/thread-self/exe") == 0);
-			if (g_mode == MODE_SYSTRAP && res.passthrough &&
+				(strcmp(gp, "/proc/self/exe") == 0 ||
+				 strcmp(gp, "/proc/thread-self/exe") == 0);
+			if (g_mode == MODE_SYSTRAP && res->passthrough &&
 			    is_exe_link && id != XYZ_SC_readlink &&
 			    id != XYZ_SC_readlinkat && xyz_self_exe_host[0]) {
-				copy_str(res.host, sizeof(res.host),
+				copy_str(res->host, sizeof(res->host),
 					  xyz_self_exe_host);
-				res.passthrough = 0;
+				res->passthrough = 0;
 			}
 			if (i < 2)
-				st->path_passthrough[i] = res.passthrough;
+				st->path_passthrough[i] = res->passthrough;
 
-			if (res.loc >= 0 && xyz_root.binds[res.loc].ro &&
+			if (res->loc >= 0 && xyz_root.binds[res->loc].ro &&
 			    is_write_intent(tid, (enum xyz_sc_id)id, info,
 					     regs)) {
 				st->force_error = -EROFS;
@@ -1451,23 +1462,30 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 			if (is_exec && g_mode != MODE_SYSTRAP) {
 				unsigned long argv_arg =
 					(id == XYZ_SC_execve) ? 1 : 2;
-				char concrete[XYZ_PATH_MAX];
-				if (res.passthrough &&
-				    concretize_exec_path(tid, guest_path[i],
+				char *concrete = xyz_scratch_alloc(sc,
+								    XYZ_PATH_MAX);
+				struct xyz_resolved *cres =
+					xyz_scratch_alloc(sc, sizeof(*cres));
+				if (!concrete || !cres) {
+					st->force_error = -ENOMEM;
+					break;
+				}
+				if (res->passthrough &&
+				    concretize_exec_path(tid, gp,
 							  concrete,
-							  sizeof(concrete)) == 1) {
-					struct xyz_resolved cres;
+							  XYZ_PATH_MAX,
+							  sc) == 1) {
 					if (xyz_resolve("/", concrete, 1,
-							 &cres) == 0) {
-						copy_str(guest_path[i],
-							  sizeof(guest_path[i]),
+							 cres, sc) == 0) {
+						copy_str(gp,
+							  XYZ_PATH_MAX,
 							  concrete);
-						res = cres;
+						*res = *cres;
 					}
 				}
 				int pr = prepare_exec_block(tid, st, info, cwd,
-							     guest_path[i],
-							     &res, argv_arg);
+							     gp,
+							     res, argv_arg);
 				if (pr < 0) {
 					st->force_error = pr;
 					break;
@@ -1477,8 +1495,9 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 			}
 
 			if (ok_paths < 2) {
-				copy_str(host_path[ok_paths],
-					  sizeof(host_path[0]), res.host);
+				copy_str(host_path +
+					 (size_t)ok_paths * XYZ_PATH_MAX,
+					 XYZ_PATH_MAX, res->host);
 				path_args[ok_paths] = argi;
 				ok_paths++;
 			}
@@ -1500,7 +1519,7 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 			case XYZ_SC_unlink:
 			case XYZ_SC_unlinkat: {
 				mode_t m = 0;
-				need_clear = host_lstat_mode(host_path[0], &m) &&
+				need_clear = host_lstat_mode(host_path, &m) &&
 					     S_ISLNK(m);
 				break;
 			}
@@ -1508,9 +1527,10 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 			case XYZ_SC_renameat:
 			case XYZ_SC_renameat2: {
 				mode_t m0 = 0, m1 = 0;
-				int e0 = host_lstat_mode(host_path[0], &m0);
+				int e0 = host_lstat_mode(host_path, &m0);
 				int e1 = ok_paths > 1 &&
-					host_lstat_mode(host_path[1], &m1);
+					host_lstat_mode(host_path +
+							 XYZ_PATH_MAX, &m1);
 				need_clear = (e0 && (S_ISLNK(m0) ||
 						      S_ISDIR(m0))) ||
 					     (e1 && (S_ISLNK(m1) ||
@@ -1527,7 +1547,8 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 		if (st->force_error == 0 && !st->block && ok_paths > 0) {
 			const char *host_ptrs[2];
 			for (int h = 0; h < ok_paths; h++)
-				host_ptrs[h] = host_path[h];
+				host_ptrs[h] = host_path +
+					(size_t)h * XYZ_PATH_MAX;
 			int pr = attach_path_block(st, host_ptrs,
 						    path_args, ok_paths);
 			if (pr < 0)
@@ -1562,9 +1583,9 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 	 * syscall result is returned unchanged: the tracee can go straight
 	 * back to the guest.  The path argument registers are caller-saved
 	 * on x86_64 and aarch64.  Keep the exit stop (and restore the
-	 * registers) on 32-bit ABIs, with XYZROOT_SAFE_REGS=1, or whenever
-	 * the result must be examined/changed (post-processing, fake
-	 * success, forced error, cache invalidation).
+	 * registers) with XYZROOT_SAFE_REGS=1, or whenever the result must
+	 * be examined/changed (post-processing, fake success, forced error,
+	 * cache invalidation).
 	 */
 	st->need_exit = fake ||
 			(st->post != XYZ_POST_NONE) ||
@@ -1583,10 +1604,15 @@ static int prepare_syscall(pid_t tid, struct tid_state *st,
 static long finish_getcwd(pid_t tid, struct tid_state *st,
 			   unsigned long addr, size_t size)
 {
-	char guest[XYZ_PATH_MAX];
+	struct xyz_scratch *sc = st->scratch;
+	if (!sc)
+		return -ENOMEM;
+	char *guest = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	if (!guest)
+		return -ENOMEM;
 	if (size == 0)
 		return -EINVAL;
-	if (get_guest_cwd(tid, st, guest, sizeof(guest)) < 0)
+	if (get_guest_cwd(tid, st, guest, XYZ_PATH_MAX) < 0)
 		return -EIO;
 	size_t gl = strlen(guest) + 1;
 	if (gl > size)
@@ -1599,6 +1625,9 @@ static long finish_getcwd(pid_t tid, struct tid_state *st,
 static long finish_result(pid_t tid, struct tid_state *st, long ret)
 {
 	const struct xyz_sc_info *info = xyz_sc_info(st->sc_id);
+	struct xyz_scratch *sc = st->scratch;
+	if (st->scratch)
+		xyz_scratch_reset(st->scratch);
 
 	if (st->force_error) {
 		ret = st->force_error;
@@ -1629,22 +1658,35 @@ static long finish_result(pid_t tid, struct tid_state *st, long ret)
 		case XYZ_POST_READLINK: {
 			if (ret > 0 && st->post_addr && st->block &&
 			    st->npaths >= 1) {
+				if (!sc)
+					break;
+				char *guestbuf = xyz_scratch_alloc(sc,
+								   XYZ_PATH_MAX);
+				char *mapped = xyz_scratch_alloc(sc,
+								  XYZ_PATH_MAX);
+				char *proc_path = xyz_scratch_alloc(sc,
+								    XYZ_PATH_MAX);
+				char *target = xyz_scratch_alloc(sc,
+								  XYZ_PATH_MAX);
+				char *guest = xyz_scratch_alloc(sc,
+								 XYZ_PATH_MAX);
+				if (!guestbuf || !mapped || !proc_path ||
+				    !target || !guest)
+					break;
 				/* If the kernel did not truncate the result, the
 				 * guest buffer already contains the full target.  Map
 				 * it in place and skip the duplicate host readlink
 				 * and guest write when it does not change. */
 				if ((size_t)ret < st->post_size &&
-				    ret < (long)sizeof(((char[XYZ_PATH_MAX]){0}))) {
-					char guestbuf[XYZ_PATH_MAX];
+				    ret < (long)XYZ_PATH_MAX) {
 					if (xyz_mem_read(tid, st->post_addr, guestbuf,
 							  (size_t)ret) == 0) {
 						guestbuf[ret] = '\0';
-						char mapped[XYZ_PATH_MAX];
 						if (xyz_map_host_to_guest(
 							guestbuf, mapped,
-							sizeof(mapped)) != 0)
+							XYZ_PATH_MAX) != 0)
 							copy_str(mapped,
-								 sizeof(mapped),
+								 XYZ_PATH_MAX,
 								 guestbuf);
 						size_t wlen = strlen(mapped);
 						if (wlen == (size_t)ret &&
@@ -1666,11 +1708,10 @@ static long finish_result(pid_t tid, struct tid_state *st, long ret)
 				const char *host_path =
 					(const char *)(st->block +
 							st->path_off[0]);
-				char proc_path[XYZ_PATH_MAX];
 				const char *rp = host_path;
 				if (strncmp(host_path, "/proc/self/", 11) == 0) {
 					if (proc_tid_path(proc_path,
-							   sizeof(proc_path), tid,
+							   XYZ_PATH_MAX, tid,
 							   host_path + 11) < 0)
 						break;
 					rp = proc_path;
@@ -1678,21 +1719,19 @@ static long finish_result(pid_t tid, struct tid_state *st, long ret)
 						    "/proc/thread-self/",
 						    19) == 0) {
 					if (proc_tid_path(proc_path,
-							   sizeof(proc_path), tid,
+							   XYZ_PATH_MAX, tid,
 							   host_path + 19) < 0)
 						break;
 					rp = proc_path;
 				}
-				char target[XYZ_PATH_MAX];
 				long n = engine_readlink(rp, target,
-							  sizeof(target) - 1);
+							  XYZ_PATH_MAX - 1);
 				if (n > 0) {
 					target[n] = '\0';
-					char guest[XYZ_PATH_MAX];
 					if (xyz_map_host_to_guest(
 							target, guest,
-							sizeof(guest)) != 0)
-						copy_str(guest, sizeof(guest),
+							XYZ_PATH_MAX) != 0)
+						copy_str(guest, XYZ_PATH_MAX,
 							 target);
 					size_t wlen = strlen(guest);
 					if (wlen > st->post_size)
@@ -1828,7 +1867,8 @@ static void link_track_add(const char *host_path)
 	link_track_unlock();
 }
 
-static long copy_link_fallback(const char *src, const char *dst)
+static long copy_link_fallback(const char *src, const char *dst,
+				struct xyz_scratch *sc)
 {
 	struct stat st;
 	if (stat(src, &st) != 0)
@@ -1845,10 +1885,18 @@ static long copy_link_fallback(const char *src, const char *dst)
 		close(in);
 		return -err;
 	}
-	char buf[8192];
+	if (!sc)
+		sc = xyz_main_scratch();
+	char *buf = xyz_scratch_alloc(sc, 8192);
+	if (!buf) {
+		close(in);
+		close(out);
+		unlink(dst);
+		return -ENOMEM;
+	}
 	long ret = 0;
 	for (;;) {
-		ssize_t n = read(in, buf, sizeof(buf));
+		ssize_t n = read(in, buf, 8192);
 		if (n == 0)
 			break;
 		if (n < 0) {
@@ -1903,7 +1951,7 @@ static long link_copy_fallback(struct tid_state *st, long raw)
 	}
 	if (!src || !dst)
 		return raw;
-	long ret = copy_link_fallback(src, dst);
+	long ret = copy_link_fallback(src, dst, st->scratch);
 	if (ret == 0) {
 		link_track_add(src);
 		link_track_add(dst);
@@ -2253,8 +2301,6 @@ static void handle_signal_stop(pid_t tid, struct tid_state *st, int sig)
 /* In-process seccomp RET_TRAP mode (no ptrace)                        */
 /* ------------------------------------------------------------------ */
 
-#if defined(__x86_64__) || defined(__aarch64__) || defined(__arm__)
-
 static void systrap_sigsys(int sig, siginfo_t *si, void *ucp);
 
 #if defined(__x86_64__)
@@ -2373,10 +2419,15 @@ static long systrap_handle_exec(pid_t tid, struct tid_state *st,
 	if (access(host_path, X_OK) != 0)
 		return -errno;
 	int path_arg = info->path_arg[0];
-	char guest_path[XYZ_PATH_MAX];
+	struct xyz_scratch *sc = st->scratch;
+	if (!sc)
+		return -ENOMEM;
+	char *guest_path = xyz_scratch_alloc(sc, XYZ_PATH_MAX);
+	if (!guest_path)
+		return -ENOMEM;
 	size_t glen = 0;
 	int er = xyz_read_cstr(tid, xyz_regs_arg(regs, path_arg),
-				guest_path, sizeof(guest_path), &glen);
+				guest_path, XYZ_PATH_MAX, &glen);
 	if (er < 0)
 		return er;
 	if (glen == 0)
@@ -2401,7 +2452,7 @@ static long systrap_handle_exec(pid_t tid, struct tid_state *st,
 	int rc2 = xyz_loader_prepare(host_path, guest_path,
 				       (char *const *)g_st_argv,
 				       (char *const *)g_st_envp,
-				       entry_out, sp_out, tid);
+				       entry_out, sp_out, tid, sc);
 	if (rc2 == 0)
 		*do_jump = 1;
 	return rc2;
@@ -2488,7 +2539,6 @@ static int systrap_handle(void *ucp, pid_t tid, struct tid_state *st,
 				xyz_uc_set_ret(ucp, -EINVAL);
 				return 0;
 			}
-#if defined(__LP64__)
 			while (__atomic_exchange_n(&g_sigaction_shadow_lock,
 						    1, __ATOMIC_ACQUIRE) != 0)
 				__asm__ __volatile__("" ::: "memory");
@@ -2515,13 +2565,11 @@ static int systrap_handle(void *ucp, pid_t tid, struct tid_state *st,
 				       sizeof(incoming));
 			__atomic_store_n(&g_sigaction_shadow_lock, 0,
 					  __ATOMIC_RELEASE);
-#endif
 			xyz_uc_set_ret(ucp, 0);
 			return 0;
 		}
 		unsigned long act_ptr = act;
 		int caught = 1;
-#if defined(__LP64__)
 		unsigned char act_buf[32];
 		if (act && sigsetsize == 8) {
 			if (xyz_mem_read(tid, act, act_buf,
@@ -2541,7 +2589,6 @@ static int systrap_handle(void *ucp, pid_t tid, struct tid_state *st,
 			       sizeof(mask), &mask, sizeof(mask));
 			act_ptr = (unsigned long)act_buf;
 		}
-#endif
 		if (act && signum > 0 &&
 		    signum < (int)sizeof(g_guest_sig_dirty))
 			__atomic_store_n(&g_guest_sig_dirty[signum], caught,
@@ -2750,7 +2797,8 @@ static int task_tids(pid_t *out, int cap)
 	if (fd < 0)
 		return -1;
 	int n = 0;
-	char buf[4096] = { 0 };
+	static char buf[4096];
+	memset(buf, 0, sizeof(buf));
 	for (;;) {
 		long r = xyz_raw_syscall(SYS_getdents64, fd, (long)buf,
 					  sizeof(buf), 0, 0, 0);
@@ -2923,7 +2971,7 @@ static void systrap_reset_after_fork(pid_t pid)
 	int unstable = g_handler_active != 0 || g_exec_lock != 0 ||
 		       g_exec_in_progress != 0 || g_systrap_alloc_lock != 0 ||
 		       g_systrap_fallback_lock != 0 ||
-		       g_sigaction_shadow_lock != 0 || g_systrap_serial != 0;
+		       g_sigaction_shadow_lock != 0;
 	g_process_pid = pid;
 	g_exec_lock = 0;
 	g_handler_active = 0;
@@ -2932,7 +2980,6 @@ static void systrap_reset_after_fork(pid_t pid)
 	g_systrap_fallback_lock = 0;
 	g_systrap_fallback_owner = 0;
 	g_sigaction_shadow_lock = 0;
-	g_systrap_serial = 0;
 	xyz_cache_after_fork(pid, unstable);
 	xyz_mem_after_fork();
 }
@@ -3034,6 +3081,14 @@ systrap_sigsys(int sig, siginfo_t *si, void *ucp)
 		return;
 	}
 	st->in_handler = 1;
+	if (!st->scratch) {
+		st->scratch = xyz_scratch_new();
+		if (!st->scratch) {
+			st->in_handler = 0;
+			xyz_uc_set_ret(ucp, -ENOMEM);
+			return;
+		}
+	}
 	struct xyz_regs entry_regs;
 	xyz_uc_get_regs(ucp, &entry_regs);
 	int nr = (int)xyz_regs_nr(&entry_regs);
@@ -3044,15 +3099,6 @@ systrap_sigsys(int sig, siginfo_t *si, void *ucp)
 		       );
 	if (__atomic_load_n(&g_exec_in_progress, __ATOMIC_ACQUIRE))
 		xyz_raw_syscall(SYS_exit, 0, 0, 0, 0, 0, 0);
-#if !defined(__LP64__)
-	while (__atomic_exchange_n(&g_systrap_serial, 1,
-				    __ATOMIC_ACQUIRE) != 0) {
-		if (__atomic_load_n(&g_exec_in_progress,
-				     __ATOMIC_ACQUIRE))
-			xyz_raw_syscall(SYS_exit, 0, 0, 0, 0, 0, 0);
-		__asm__ __volatile__("" ::: "memory");
-	}
-#endif
 	if (is_exec) {
 		int spins = 0;
 		while (__atomic_exchange_n(&g_exec_lock, 1,
@@ -3065,9 +3111,9 @@ systrap_sigsys(int sig, siginfo_t *si, void *ucp)
 						 0, 0, 0, 0, 0, 0);
 				spins = 0;
 			}
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__)
 			__asm__ __volatile__("pause" ::: "memory");
-#elif defined(__aarch64__) || defined(__arm__)
+#elif defined(__aarch64__)
 			__asm__ __volatile__("yield" ::: "memory");
 #else
 			__asm__ __volatile__("" ::: "memory");
@@ -3082,9 +3128,6 @@ systrap_sigsys(int sig, siginfo_t *si, void *ucp)
 		xyz_mem_self_pid = (pid_t)xyz_raw_syscall(SYS_getpid,
 							 0, 0, 0, 0, 0, 0);
 	int do_jump = systrap_handle(ucp, self_tid, st, &entry_regs);
-#if !defined(__LP64__)
-	__atomic_store_n(&g_systrap_serial, 0, __ATOMIC_RELEASE);
-#endif
 	if (is_exec) {
 		__atomic_store_n(&g_exec_lock, 0, __ATOMIC_RELEASE);
 		__atomic_store_n(&g_exec_in_progress, 0, __ATOMIC_RELEASE);
@@ -3205,18 +3248,22 @@ int xyz_try_systrap_main(const char *cmd, char **guest_argv)
 		strcpy(guest_cwd, "/");
 	}
 
-	struct xyz_resolved res;
-	int rr = xyz_resolve(guest_cwd, cmd, 1, &res);
+	struct xyz_scratch *sc = xyz_main_scratch();
+	xyz_scratch_reset(sc);
+	struct xyz_resolved *res = xyz_scratch_alloc(sc, sizeof(*res));
+	if (!res)
+		systrap_fail(cmd, ENOMEM);
+	int rr = xyz_resolve(guest_cwd, cmd, 1, res, sc);
 	if (rr < 0)
 		systrap_fail(cmd, -rr);
-	if (access(res.host, X_OK) != 0)
+	if (access(res->host, X_OK) != 0)
 		systrap_fail(cmd, errno);
 
 	unsigned long entry = 0, sp = 0;
 	pid_t init_tid = (pid_t)xyz_raw_syscall(SYS_gettid,
 						0, 0, 0, 0, 0, 0);
-	int lr = xyz_loader_prepare(res.host, cmd, guest_argv, environ,
-				     &entry, &sp, init_tid);
+	int lr = xyz_loader_prepare(res->host, cmd, guest_argv, environ,
+				     &entry, &sp, init_tid, sc);
 	if (lr == -EEXIST || lr == -ENOSYS) {
 		XYZ_DBG("systrap: loader fallback (%d)", lr);
 		systrap_restore_handler();
@@ -3247,22 +3294,6 @@ int xyz_try_systrap_main(const char *cmd, char **guest_argv)
 	xyz_jump_to_guest(entry, sp);
 }
 
-#else /* 32-bit i386 uses the ptrace engine */
-
-int xyz_try_systrap_main(const char *cmd, char **guest_argv)
-{
-	(void)cmd;
-	(void)guest_argv;
-	return -1;
-}
-
-int xyz_stop_other_threads(void)
-{
-	return 0;
-}
-
-#endif
-
 /* ------------------------------------------------------------------ */
 /* Main loop                                                            */
 /* ------------------------------------------------------------------ */
@@ -3281,9 +3312,6 @@ static int kernel_seccomp_first(void)
 
 int xyz_trace_main(pid_t child, int status_fd, int go_fd)
 {
-#if !defined(__x86_64__) && !defined(__aarch64__)
-	g_restore_regs = 1;
-#endif
 	if (getenv("XYZROOT_SAFE_REGS"))
 		g_restore_regs = 1;
 	g_kernel_seccomp_first = kernel_seccomp_first();

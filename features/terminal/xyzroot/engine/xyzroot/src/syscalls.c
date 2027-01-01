@@ -19,37 +19,23 @@ int xyz_sc_to_nr(enum xyz_sc_id id)
 #ifdef __NR_openat2
 	case XYZ_SC_openat2: return __NR_openat2;
 #endif
-#if defined(__LP64__) && defined(__NR_stat)
+#ifdef __NR_stat
 	case XYZ_SC_stat: return __NR_stat;
 #endif
-#if defined(__LP64__) && defined(__NR_lstat)
+#ifdef __NR_lstat
 	case XYZ_SC_lstat: return __NR_lstat;
 #endif
-#if defined(__LP64__) && defined(__NR_fstat)
+#ifdef __NR_fstat
 	case XYZ_SC_fstat: return __NR_fstat;
 #endif
-#if defined(__NR_newfstatat)
+#ifdef __NR_newfstatat
 	case XYZ_SC_newfstatat: return __NR_newfstatat;
-#elif defined(__NR_fstatat64)
-	case XYZ_SC_newfstatat: return __NR_fstatat64;
-#endif
-#if !defined(__LP64__) && defined(__NR_stat64)
-	case XYZ_SC_stat64: return __NR_stat64;
-#endif
-#if !defined(__LP64__) && defined(__NR_lstat64)
-	case XYZ_SC_lstat64: return __NR_lstat64;
-#endif
-#if !defined(__LP64__) && defined(__NR_fstat64)
-	case XYZ_SC_fstat64: return __NR_fstat64;
 #endif
 #ifdef __NR_statx
 	case XYZ_SC_statx: return __NR_statx;
 #endif
 #ifdef __NR_statfs
 	case XYZ_SC_statfs: return __NR_statfs;
-#endif
-#if !defined(__LP64__) && defined(__NR_statfs64)
-	case XYZ_SC_statfs64: return __NR_statfs64;
 #endif
 #ifdef __NR_access
 	case XYZ_SC_access: return __NR_access;
@@ -295,37 +281,23 @@ int xyz_sc_from_nr(int nr)
 #ifdef __NR_openat2
 	case __NR_openat2: return XYZ_SC_openat2;
 #endif
-#if defined(__LP64__) && defined(__NR_stat)
+#ifdef __NR_stat
 	case __NR_stat: return XYZ_SC_stat;
 #endif
-#if defined(__LP64__) && defined(__NR_lstat)
+#ifdef __NR_lstat
 	case __NR_lstat: return XYZ_SC_lstat;
 #endif
-#if defined(__LP64__) && defined(__NR_fstat)
+#ifdef __NR_fstat
 	case __NR_fstat: return XYZ_SC_fstat;
 #endif
-#if defined(__NR_newfstatat)
+#ifdef __NR_newfstatat
 	case __NR_newfstatat: return XYZ_SC_newfstatat;
-#elif defined(__NR_fstatat64)
-	case __NR_fstatat64: return XYZ_SC_newfstatat;
-#endif
-#if !defined(__LP64__) && defined(__NR_stat64)
-	case __NR_stat64: return XYZ_SC_stat64;
-#endif
-#if !defined(__LP64__) && defined(__NR_lstat64)
-	case __NR_lstat64: return XYZ_SC_lstat64;
-#endif
-#if !defined(__LP64__) && defined(__NR_fstat64)
-	case __NR_fstat64: return XYZ_SC_fstat64;
 #endif
 #ifdef __NR_statx
 	case __NR_statx: return XYZ_SC_statx;
 #endif
 #ifdef __NR_statfs
 	case __NR_statfs: return XYZ_SC_statfs;
-#endif
-#if !defined(__LP64__) && defined(__NR_statfs64)
-	case __NR_statfs64: return XYZ_SC_statfs64;
 #endif
 #ifdef __NR_access
 	case __NR_access: return XYZ_SC_access;
@@ -655,29 +627,12 @@ static const struct xyz_sc_info g_sc_info[XYZ_SC_COUNT] = {
 		.follow = { XYZ_FOLLOW_FLAGS, 0 }, .flags_arg = { 3, -1 },
 		.post = XYZ_POST_STAT, .buf_arg = 2,
 	},
-	[XYZ_SC_stat64] = {
-		.npaths = 1, .path_arg = { 0, -1 }, .dirfd_arg = { -1, -1 },
-		.follow = { XYZ_FOLLOW_YES, 0 }, .post = XYZ_POST_STAT,
-		.buf_arg = 1,
-	},
-	[XYZ_SC_lstat64] = {
-		.npaths = 1, .path_arg = { 0, -1 }, .dirfd_arg = { -1, -1 },
-		.follow = { XYZ_FOLLOW_NO, 0 }, .post = XYZ_POST_STAT,
-		.buf_arg = 1,
-	},
-	[XYZ_SC_fstat64] = {
-		.post = XYZ_POST_STAT, .buf_arg = 1,
-	},
 	[XYZ_SC_statx] = {
 		.npaths = 1, .path_arg = { 1, -1 }, .dirfd_arg = { 0, -1 },
 		.follow = { XYZ_FOLLOW_FLAGS, 0 }, .flags_arg = { 2, -1 },
 		.post = XYZ_POST_STATX, .buf_arg = 4,
 	},
 	[XYZ_SC_statfs] = {
-		.npaths = 1, .path_arg = { 0, -1 }, .dirfd_arg = { -1, -1 },
-		.follow = { XYZ_FOLLOW_YES, 0 },
-	},
-	[XYZ_SC_statfs64] = {
 		.npaths = 1, .path_arg = { 0, -1 }, .dirfd_arg = { -1, -1 },
 		.follow = { XYZ_FOLLOW_YES, 0 },
 	},

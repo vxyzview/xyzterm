@@ -316,10 +316,6 @@ int main(int argc, char **argv)
 	    old_sa.sa_handler != SIG_IGN)
 		outer_sigsys = 1;
 	int use_seize = !outer_sigsys;
-#if !defined(__x86_64__) && !defined(__aarch64__)
-	/* 32-bit ABIs use the portable TRACEME path. */
-	use_seize = 0;
-#endif
 
 	int status_pipe[2];
 	int go_pipe[2];
