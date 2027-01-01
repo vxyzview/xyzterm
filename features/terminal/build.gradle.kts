@@ -8,6 +8,7 @@ plugins {
 
 val patchedTermuxClasses = layout.buildDirectory.file("patched/terminal-emulator/classes.jar")
 val patchedTermuxJni = layout.buildDirectory.dir("patched/terminal-emulator/jni")
+val bloodJniLibsDir = layout.buildDirectory.dir("bloodJniLibs")
 
 android {
     namespace = "com.xyzterm.terminal"
@@ -28,6 +29,7 @@ android {
 
     sourceSets.getByName("main") {
         jniLibs.srcDir(patchedTermuxJni.get().asFile)
+        jniLibs.srcDir(bloodJniLibsDir.get().asFile)
     }
 
     compileOptions {
@@ -95,6 +97,44 @@ val buildTermuxJni =
         )
     }
 
+val bloodCompiler =
+    providers
+        .environmentVariable("BLOOD")
+        .orElse(providers.gradleProperty("xyzterm.blood"))
+        .orElse("blood")
+        .get()
+
+val buildBloodTerminal =
+    tasks.register<Exec>("buildBloodTerminal") {
+        group = "build"
+        description = "Builds the Blood terminal emulator library for arm64-v8a."
+        val ndkDirectory = androidComponents.sdkComponents.ndkDirectory.get().asFile
+        val output = bloodJniLibsDir.get().asFile.resolve("arm64-v8a/libxyzterm_blood.so")
+        inputs.dir(layout.projectDirectory.dir("blood"))
+        outputs.file(output)
+        environment("ANDROID_NDK_HOME", ndkDirectory.absolutePath)
+        doFirst { output.parentFile.mkdirs() }
+        commandLine(
+            bloodCompiler,
+            "build",
+            "xyzterm_blood",
+            "--emit",
+            "cdylib",
+            "--target",
+            "android-arm64",
+            "-o",
+            output.absolutePath,
+        )
+    }
+
+val bloodTest =
+    tasks.register<Exec>("bloodTest") {
+        group = "verification"
+        description = "Runs the Blood terminal engine tests on the host."
+        workingDir = layout.projectDirectory.dir("blood").asFile
+        commandLine(bloodCompiler, "test")
+    }
+
 val termuxEmulatorAar =
     configurations.create("termuxEmulatorAar") {
         isCanBeConsumed = false
@@ -113,6 +153,7 @@ val patchTermuxEmulator =
     }
 
 tasks.named("preBuild") { dependsOn(patchTermuxEmulator) }
+tasks.named("preBuild") { dependsOn(buildBloodTerminal) }
 tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach { dependsOn(patchTermuxEmulator) }
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     dependsOn(patchTermuxEmulator)

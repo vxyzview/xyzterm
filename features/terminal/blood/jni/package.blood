@@ -1,0 +1,11 @@
+/// `jni`: minimal, opt-in pure-Blood JNI 1.6 `JNIEnv*` vtable bindings (`namespace jni`).
+/// Dispatches through typed `@indirect` ops on `JniCall` with zero C source files.
+/// Vendored from Blood 0.0.30 `pkg/jni` (MIT).
+Package {
+    name: "jni"
+    caps: []
+    deps: []
+    ffi: Ffi {
+        symbols: ["@indirect"]
+    }
+}

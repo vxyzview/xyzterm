@@ -1,0 +1,39 @@
+namespace xyzterm_blood;
+
+test "vt feed renders rows" {
+    let t = vt.Terminal.new(4u64, 20u64)
+    t.feed_str("hello\r\nsecond")
+    assert t.row_text(0u64) == "hello"
+    assert t.row_text(1u64) == "second"
+    assert t.cursor().row == 1u64
+    assert t.cursor().col == 6u64
+}
+
+test "vt search finds viewport and scrollback matches" {
+    let t = vt.Terminal.new(2u64, 20u64)
+    t.feed_str("first line\r\nneedle here\r\nthird line\r\nfourth line")
+    let matches = t.find_all("needle")
+    assert matches.len() == 1u64
+    assert matches[0].start_col == 0u64
+    assert matches[0].end_col == 6u64
+}
+
+test "vt resize updates dimensions" {
+    let t = vt.Terminal.new(4u64, 20u64)
+    t.resize(3u64, 10u64)
+    assert t.rows() == 3u64
+    assert t.cols() == 10u64
+}
+
+test "jni exports create and inspect a terminal" {
+    assert native_abi_version(0u64, 0u64) == 1
+    let handle = native_create(0u64, 0u64, 4, 20)
+    assert handle != 0u64
+    assert native_rows(0u64, 0u64, handle) == 4
+    assert native_cols(0u64, 0u64, handle) == 20
+    assert native_cursor_row(0u64, 0u64, handle) == 0
+    assert native_cursor_col(0u64, 0u64, handle) == 0
+    assert native_cursor_visible(0u64, 0u64, handle) == 1
+    assert native_is_alt_screen(0u64, 0u64, handle) == 0
+    native_destroy(0u64, 0u64, handle)
+}

@@ -1,0 +1,32 @@
+Package {
+    name: "xyzterm_blood"
+    src: "."
+    deps: [
+        Dep { name: "vt", source: .Blood }
+        Dep { name: "jni", source: .Path { path: "jni" }, allow_ffi: true }
+    ]
+    caps: []
+    ffi: Ffi {
+        symbols: [
+            "@indirect",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeAbiVersion",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeCreate",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeDestroy",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeFeed",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeResize",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeReset",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeClearScrollback",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeRowText",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeScrollbackRowText",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeTitle",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeRows",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeCols",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeCursorRow",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeCursorCol",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeCursorVisible",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeIsAltScreen",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeScrollbackLen",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeFindAll",
+        ]
+    }
+}

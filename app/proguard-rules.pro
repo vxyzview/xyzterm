@@ -110,6 +110,8 @@
 -dontwarn com.google.gson.**
 -dontwarn sun.misc.**
 -keep class com.xyzterm.App { *; }
+# Keep the experimental Blood terminal JNI bridge available in release builds.
+-keep class com.xyzterm.terminal.blood.** { *; }
 # Nothing in com.xyzterm.{commands,file,utils,components,extension} is reached by reflection
 # (Gson only maps to Map/List, Settings no longer uses kotlin-reflect), so R8 may now shrink and
 # inline them. Manifest/XML-referenced classes are kept automatically by AAPT's generated rules.

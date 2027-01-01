@@ -1,0 +1,272 @@
+namespace xyzterm_blood;
+
+priv struct BloodTerminal {
+    priv terminal: vt.Terminal
+}
+
+priv fn make_string(env_raw: u64, text: str) -> u64 needs { std.Unsafe, jni.JniCall } {
+    let env = jni.JniEnv.from_raw(env_raw)
+    match (try { jni.new_string_utf(env, text)? }) {
+        .Ok(value) => value.raw(),
+        .Err(_) => 0u64,
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeAbiVersion")
+pub fn native_abi_version(env_raw: u64, clazz: u64) -> i32 {
+    let _ = env_raw
+    let _ = clazz
+    1
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeCreate")
+pub fn native_create(env_raw: u64, clazz: u64, rows: i32, cols: i32) -> u64 {
+    let _ = env_raw
+    let _ = clazz
+    if rows <= 0 || cols <= 0 { return 0u64 }
+    let state = BloodTerminal { terminal: vt.Terminal.new(rows.to_u64(), cols.to_u64()) }
+    match std.hot.try_box_new_shared<BloodTerminal>(move state) {
+        .Ok(handle) => handle,
+        .Err(_) => 0u64,
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeDestroy")
+pub fn native_destroy(env_raw: u64, clazz: u64, handle: u64) {
+    let _ = env_raw
+    let _ = clazz
+    let _ = std.hot.try_box_drop<BloodTerminal>(handle)
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeFeed")
+pub fn native_feed(env_raw: u64, clazz: u64, handle: u64, data_raw: u64) {
+    let _ = clazz
+    provide { std.Unsafe } {
+        provide { jni.JniCall } {
+            let env = jni.JniEnv.from_raw(env_raw)
+            let arr = jni.JByteArray.from_raw(data_raw)
+            let len = match (try { jni.get_array_length(env, arr)? }) {
+                .Ok(value) => value,
+                .Err(_) => return,
+            }
+            if len <= 0 { return }
+            let bytes: Vec<u8> = Vec.filled(len.to_u64(), 0u8)
+            match (try { jni.get_byte_array_region(env, arr, 0, mut bytes)? }) {
+                .Ok(_) => (),
+                .Err(_) => return,
+            }
+            match std.hot.try_with_box_mut<BloodTerminal, bool>(handle, |mut s: BloodTerminal| -> bool {
+                s.terminal.feed(bytes.view_of())
+                true
+            }) {
+                .Some(_) => (),
+                .None => (),
+            }
+        }
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeResize")
+pub fn native_resize(env_raw: u64, clazz: u64, handle: u64, rows: i32, cols: i32) {
+    let _ = env_raw
+    let _ = clazz
+    if rows <= 0 || cols <= 0 { return }
+    match std.hot.try_with_box_mut<BloodTerminal, bool>(handle, |mut s: BloodTerminal| -> bool {
+        s.terminal.resize(rows.to_u64(), cols.to_u64())
+        true
+    }) {
+        .Some(_) => (),
+        .None => (),
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeReset")
+pub fn native_reset(env_raw: u64, clazz: u64, handle: u64) {
+    let _ = env_raw
+    let _ = clazz
+    match std.hot.try_with_box_mut<BloodTerminal, bool>(handle, |mut s: BloodTerminal| -> bool {
+        s.terminal.reset()
+        true
+    }) {
+        .Some(_) => (),
+        .None => (),
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeClearScrollback")
+pub fn native_clear_scrollback(env_raw: u64, clazz: u64, handle: u64) {
+    let _ = env_raw
+    let _ = clazz
+    match std.hot.try_with_box_mut<BloodTerminal, bool>(handle, |mut s: BloodTerminal| -> bool {
+        s.terminal.clear_scrollback()
+        true
+    }) {
+        .Some(_) => (),
+        .None => (),
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeRowText")
+pub fn native_row_text(env_raw: u64, clazz: u64, handle: u64, row: i32) -> u64 {
+    let _ = clazz
+    let text: str = if row < 0 {
+        ""
+    } else {
+        match std.hot.try_with_box<BloodTerminal, str>(handle, |s: BloodTerminal| -> str {
+            s.terminal.row_text(row.to_u64())
+        }) {
+            .Some(value) => value,
+            .None => "",
+        }
+    }
+    provide { std.Unsafe } { provide { jni.JniCall } { make_string(env_raw, text) } }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeScrollbackRowText")
+pub fn native_scrollback_row_text(env_raw: u64, clazz: u64, handle: u64, row: i32) -> u64 {
+    let _ = clazz
+    let text: str = if row < 0 {
+        ""
+    } else {
+        match std.hot.try_with_box<BloodTerminal, str>(handle, |s: BloodTerminal| -> str {
+            s.terminal.scrollback_row_text(row.to_u64())
+        }) {
+            .Some(value) => value,
+            .None => "",
+        }
+    }
+    provide { std.Unsafe } { provide { jni.JniCall } { make_string(env_raw, text) } }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeTitle")
+pub fn native_title(env_raw: u64, clazz: u64, handle: u64) -> u64 {
+    let _ = clazz
+    let text: str = match std.hot.try_with_box<BloodTerminal, str>(handle, |s: BloodTerminal| -> str {
+        s.terminal.title()
+    }) {
+        .Some(value) => value,
+        .None => "",
+    }
+    provide { std.Unsafe } { provide { jni.JniCall } { make_string(env_raw, text) } }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeRows")
+pub fn native_rows(env_raw: u64, clazz: u64, handle: u64) -> i32 {
+    let _ = env_raw
+    let _ = clazz
+    match std.hot.try_with_box<BloodTerminal, i32>(handle, |s: BloodTerminal| -> i32 {
+        s.terminal.rows().to_i32()
+    }) {
+        .Some(value) => value,
+        .None => 0,
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeCols")
+pub fn native_cols(env_raw: u64, clazz: u64, handle: u64) -> i32 {
+    let _ = env_raw
+    let _ = clazz
+    match std.hot.try_with_box<BloodTerminal, i32>(handle, |s: BloodTerminal| -> i32 {
+        s.terminal.cols().to_i32()
+    }) {
+        .Some(value) => value,
+        .None => 0,
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeCursorRow")
+pub fn native_cursor_row(env_raw: u64, clazz: u64, handle: u64) -> i32 {
+    let _ = env_raw
+    let _ = clazz
+    match std.hot.try_with_box<BloodTerminal, i32>(handle, |s: BloodTerminal| -> i32 {
+        s.terminal.cursor().row.to_i32()
+    }) {
+        .Some(value) => value,
+        .None => 0,
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeCursorCol")
+pub fn native_cursor_col(env_raw: u64, clazz: u64, handle: u64) -> i32 {
+    let _ = env_raw
+    let _ = clazz
+    match std.hot.try_with_box<BloodTerminal, i32>(handle, |s: BloodTerminal| -> i32 {
+        s.terminal.cursor().col.to_i32()
+    }) {
+        .Some(value) => value,
+        .None => 0,
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeCursorVisible")
+pub fn native_cursor_visible(env_raw: u64, clazz: u64, handle: u64) -> i32 {
+    let _ = env_raw
+    let _ = clazz
+    match std.hot.try_with_box<BloodTerminal, i32>(handle, |s: BloodTerminal| -> i32 {
+        if s.terminal.cursor().visible { 1 } else { 0 }
+    }) {
+        .Some(value) => value,
+        .None => 0,
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeIsAltScreen")
+pub fn native_is_alt_screen(env_raw: u64, clazz: u64, handle: u64) -> i32 {
+    let _ = env_raw
+    let _ = clazz
+    match std.hot.try_with_box<BloodTerminal, i32>(handle, |s: BloodTerminal| -> i32 {
+        if s.terminal.is_alt_screen() { 1 } else { 0 }
+    }) {
+        .Some(value) => value,
+        .None => 0,
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeScrollbackLen")
+pub fn native_scrollback_len(env_raw: u64, clazz: u64, handle: u64) -> u64 {
+    let _ = env_raw
+    let _ = clazz
+    match std.hot.try_with_box<BloodTerminal, u64>(handle, |s: BloodTerminal| -> u64 {
+        s.terminal.scrollback_len()
+    }) {
+        .Some(value) => value,
+        .None => 0u64,
+    }
+}
+
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeFindAll")
+pub fn native_find_all(env_raw: u64, clazz: u64, handle: u64, query_raw: u64) -> u64 {
+    let _ = clazz
+    let text: str = provide { std.Unsafe } {
+        provide { jni.JniCall } {
+            let env = jni.JniEnv.from_raw(env_raw)
+            let arr = jni.JByteArray.from_raw(query_raw)
+            let len = match (try { jni.get_array_length(env, arr)? }) {
+                .Ok(value) => value,
+                .Err(_) => return 0u64,
+            }
+            if len <= 0 { return 0u64 }
+            let bytes: Vec<u8> = Vec.filled(len.to_u64(), 0u8)
+            match (try { jni.get_byte_array_region(env, arr, 0, mut bytes)? }) {
+                .Ok(_) => (),
+                .Err(_) => return 0u64,
+            }
+            let needle: str = match (try { std.bytes.to_str(bytes.view_of())? }) {
+                .Ok(value) => value,
+                .Err(_) => return 0u64,
+            }
+            match std.hot.try_with_box<BloodTerminal, str>(handle, |s: BloodTerminal| -> str {
+                let matches = s.terminal.find_all(needle)
+                let out: str = ""
+                for m in matches {
+                    out.push("${m.abs_row},${m.start_col},${m.end_col}\n")
+                }
+                out
+            }) {
+                .Some(value) => move value,
+                .None => "",
+            }
+        }
+    }
+    provide { std.Unsafe } { provide { jni.JniCall } { make_string(env_raw, text) } }
+}
