@@ -1,0 +1,120 @@
+name: UnixBench
+
+# Runs byte-unixbench in the execution models of the four Android terminals
+# compared in the README: Termux (native), ReTerminal (proot), TAWC (tawcroot)
+# and xyzterm (xyzroot), all on the same Debian trixie rootfs and the same
+# runner. Results are uploaded as an artifact and summarized in the job log.
+
+on:
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: "UnixBench -i value (1 is the fast, comparable run)"
+        required: true
+        default: "1"
+      tests:
+        description: "UnixBench test selection (default: official index)"
+        required: true
+        default: "index"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unixbench
+  cancel-in-progress: false
+
+jobs:
+  unixbench:
+    name: byte-unixbench (Termux / ReTerminal / TAWC / xyzterm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Check out xyzterm
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+
+      - name: Check out byte-unixbench
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: kdlucas/byte-unixbench
+          ref: 357c27188a54d3963bc4372dc7bf5c545e89e0fd
+          path: .ci/byte-unixbench
+          fetch-depth: 1
+
+      - name: Check out TAWC (tawcroot)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: wmww/tawc
+          ref: dbbb0028b95c229b61c32f65f5d3138e68b210e1
+          path: .ci/tawc
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld make gcc libc6-dev perl proot
+
+      - name: Build xyzroot (host)
+        run: make -C features/terminal/xyzroot/engine/xyzroot -j"$(nproc)" host
+
+      - name: Build tawcroot (host)
+        run: |
+          make -s -C .ci/tawc/tawcroot -j"$(nproc)" ABI=host UBSAN= tawcroot
+          test -x .ci/tawc/build/tawcroot-host/tawcroot
+
+      - name: Prepare the Debian trixie benchmark rootfs
+        run: |
+          set -euo pipefail
+          ROOTFS="$RUNNER_TEMP/bench-rootfs"
+          sudo rm -rf "$ROOTFS"
+          sudo mkdir -p "$ROOTFS/proc" "$ROOTFS/dev" "$ROOTFS/sys" "$ROOTFS/opt"
+          docker create --name unixbench-rootfs debian:trixie
+          docker export unixbench-rootfs | sudo tar -C "$ROOTFS" -x
+          docker rm unixbench-rootfs
+          sudo rm -f "$ROOTFS/etc/resolv.conf"
+          sudo cp /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+          sudo mount --bind /proc "$ROOTFS/proc"
+          sudo mount --bind /dev "$ROOTFS/dev"
+          sudo mount --bind /sys "$ROOTFS/sys"
+          sudo chroot "$ROOTFS" /usr/bin/env DEBIAN_FRONTEND=noninteractive /bin/sh -c '
+            set -e
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              perl make gcc libc6-dev locales procps ca-certificates
+            echo "en_US.UTF-8 UTF-8" > /etc/locale.gen
+            locale-gen
+          '
+          sudo cp -a .ci/byte-unixbench/UnixBench "$ROOTFS/opt/UnixBench"
+          sudo chroot "$ROOTFS" /bin/sh -c 'cd /opt/UnixBench && make -j"$(nproc)"'
+          sudo umount "$ROOTFS/sys" "$ROOTFS/dev" "$ROOTFS/proc"
+          sudo chown -R "$(id -u):$(id -g)" "$ROOTFS"
+          echo "BENCH_ROOTFS=$ROOTFS" >> "$GITHUB_ENV"
+
+      - name: Run byte-unixbench
+        env:
+          TAWCROOT: ${{ github.workspace }}/.ci/tawc/build/tawcroot-host/tawcroot
+          XYZROOT: ${{ github.workspace }}/features/terminal/xyzroot/engine/xyzroot/build/host/xyzroot
+          ITERATIONS: ${{ inputs.iterations }}
+          TESTS: ${{ inputs.tests }}
+        run: bash .github/scripts/unixbench.sh "$BENCH_ROOTFS" bench-results
+
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f bench-results/summary.md ]; then
+            cat bench-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "UnixBench did not produce a summary." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unixbench-results
+          path: bench-results/
+          if-no-files-found: ignore
