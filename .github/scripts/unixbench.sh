@@ -103,7 +103,11 @@ for rootid in -0 ""; do
         if [ -n "$rootid" ]; then
             candidate+=("$rootid")
         fi
-        candidate+=(-r "$ROOTFS" -b /proc -b /dev -b /sys -w "$GUEST_DIR")
+        candidate+=(
+            -r "$ROOTFS"
+            -b /proc:/proc -b /dev:/dev -b /sys:/sys
+            -w "$GUEST_DIR"
+        )
         if "${candidate[@]}" /bin/true >/dev/null 2>&1; then
             PROOT_CMD=("${candidate[@]}")
             break 2
@@ -122,14 +126,14 @@ run_engine reterminal \
 
 echo "==> tawc (tawcroot)"
 run_engine tawc \
-    "$TAWCROOT" -s -r "$ROOTFS" -b /proc -b /dev -b /sys -- /usr/bin/env \
+    "$TAWCROOT" -s -r "$ROOTFS" -b /proc:/proc -b /dev:/dev -b /sys:/sys -- /usr/bin/env \
     UB_RESULTDIR="$GUEST_DIR/results-tawc" \
     UB_TMPDIR="$GUEST_DIR/tmp-tawc" \
     /bin/bash -c "cd $GUEST_DIR && ./Run -i $ITERATIONS -c 1 -b $TESTS"
 
 echo "==> xyzterm (xyzroot)"
 run_engine xyzterm \
-    "$XYZROOT" -s -r "$ROOTFS" -b /proc -b /dev -b /sys -- /usr/bin/env \
+    "$XYZROOT" -s -r "$ROOTFS" -b /proc:/proc -b /dev:/dev -b /sys:/sys -- /usr/bin/env \
     UB_RESULTDIR="$GUEST_DIR/results-xyzterm" \
     UB_TMPDIR="$GUEST_DIR/tmp-xyzterm" \
     /bin/bash -c "cd $GUEST_DIR && ./Run -i $ITERATIONS -c 1 -b $TESTS"
