@@ -12,6 +12,49 @@ class ContainerConfigTest {
     private fun tempRoot(): File = Files.createTempDirectory("rootfs").toFile().also { File(it, "etc").mkdirs() }
 
     @Test
+    fun rewritesTheStockSnapshotSourcesToOfficialDebianSuites() {
+        val root = tempRoot()
+        try {
+            File(root, "etc/os-release").writeText("VERSION_CODENAME=trixie\n")
+            File(root, "etc/apt").mkdirs()
+            File(root, "etc/apt/sources.list")
+                .writeText("deb https://snapshot.debian.org/archive/debian/20261224T000000Z stable main\n")
+
+            RootfsInstaller.ensureContainerConfig(root)
+
+            assertEquals(
+                "deb https://deb.debian.org/debian trixie main contrib non-free non-free-firmware\n" +
+                    "deb https://deb.debian.org/debian trixie-updates main contrib non-free non-free-firmware\n" +
+                    "deb https://deb.debian.org/debian trixie-backports main contrib non-free non-free-firmware\n" +
+                    "deb https://security.debian.org/debian-security trixie-security " +
+                    "main contrib non-free non-free-firmware\n",
+                File(root, "etc/apt/sources.list").readText(),
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun leavesCustomAptSourcesUntouched() {
+        val root = tempRoot()
+        try {
+            File(root, "etc/os-release").writeText("VERSION_CODENAME=trixie\n")
+            File(root, "etc/apt").mkdirs()
+            val custom =
+                "deb https://deb.debian.org/debian trixie main\n" +
+                    "deb https://snapshot.debian.org/archive/debian/20261224T000000Z stable main\n"
+            File(root, "etc/apt/sources.list").writeText(custom)
+
+            RootfsInstaller.ensureContainerConfig(root)
+
+            assertEquals(custom, File(root, "etc/apt/sources.list").readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun healsTmpAndResolverWithoutTouchingHosts() {
         val root = tempRoot()
         try {

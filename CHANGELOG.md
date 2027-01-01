@@ -58,6 +58,19 @@ place.
 - Removed the tawcroot hardlink-store handling from rootfs installation, backups
   and uninstall: xyzroot uses real kernel hardlinks.
 
+### Fixed
+
+- The bundled rootfs now points apt at the official `deb.debian.org` suites for
+  the Debian release codename (`main`, `-updates`, `-backports` and
+  `-security` with `main contrib non-free non-free-firmware`) instead of
+  debootstrap's dated `snapshot.debian.org` entry with a single `stable`
+  suite. This fixes `apt upgrade` finding nothing and
+  `apt install -t trixie-backports ...` failing with "The value
+  'trixie-backports' is invalid for APT::Default-Release as such a release is
+  not available in the sources". Existing terminals installed from an older
+  rootfs are migrated on the next sandbox start when their `sources.list`
+  still holds the stock snapshot line; customized sources are left untouched.
+
 ## [1.0.0] - 2026-12-28
 
 First release of the tawcroot-based xyzterm lineage: a real Debian Linux

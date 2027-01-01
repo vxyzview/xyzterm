@@ -37,7 +37,10 @@ private val TRIMMABLE =
  *
  * The suite is a floating alias (`stable`) by default, so local builds get the latest Debian stable. Release and PR
  * workflows pass `-Pxyzterm.debianSnapshot=<timestamp>` to pin snapshot.debian.org, which makes the bundled rootfs
- * reproducible. The extra packages are Debian's `starship`, `ca-certificates` and `nano`.
+ * reproducible. The pinned snapshot is only used to bootstrap the tree: the packaged guest's apt sources are
+ * rewritten to the official deb.debian.org mirror for the release codename (including `-updates`, `-backports` and
+ * `-security`), so apt inside the terminal follows Debian and can upgrade past the build date. The extra packages are
+ * Debian's `starship`, `ca-certificates` and `nano`.
  *
  * Only debootstrap's first (foreign) stage runs: it downloads and extracts the base .debs without executing any target
  * binaries, so it works for every architecture on any build host. debootstrap itself insists on running as root even
@@ -140,6 +143,7 @@ abstract class DownloadRootfsTask : DefaultTask() {
             "debootstrap for $debianArch did not produce a Debian tree"
         }
 
+        configureAptSources(tree, suite)
         registerDpkgDatabase(tree, staging)
         generateCaBundle(tree)
         installSetupScript(tree)
@@ -221,6 +225,35 @@ abstract class DownloadRootfsTask : DefaultTask() {
         logger.lifecycle("rootfs $abi: $entryCount entries, $totalBytes bytes")
         File(assets, "archm-$abi.bin").delete()
         File(assets, "archm-$abi.bin.part").delete()
+    }
+
+    /**
+     * debootstrap points the guest at the mirror it was given, which for pinned builds is a dated snapshot URL with a
+     * single `stable` suite: `apt upgrade` would then never find anything and `-t trixie-backports` would fail with
+     * "not available in the sources". Replace that stock entry with the official Debian suites for the release
+     * codename so updates, security fixes and backports all resolve.
+     */
+    private fun configureAptSources(tree: File, suite: String) {
+        val codename =
+            File(tree, "etc/os-release")
+                .takeIf { it.isFile }
+                ?.let { osRelease ->
+                    Regex("""(?m)^VERSION_CODENAME=["']?([^"'\n]+?)["']?\s*$""")
+                        .find(osRelease.readText())
+                        ?.groupValues
+                        ?.get(1)
+                } ?: suite
+        val sources = File(tree, "etc/apt/sources.list")
+        sources.parentFile.mkdirs()
+        sources.writeText(
+            """
+            deb https://deb.debian.org/debian $codename main contrib non-free non-free-firmware
+            deb https://deb.debian.org/debian $codename-updates main contrib non-free non-free-firmware
+            deb https://deb.debian.org/debian $codename-backports main contrib non-free non-free-firmware
+            deb https://security.debian.org/debian-security $codename-security main contrib non-free non-free-firmware
+            """
+                .trimIndent() + "\n",
+        )
     }
 
     /**

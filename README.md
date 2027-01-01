@@ -97,7 +97,7 @@ The debug APK is written to `out/debug/app-debug.apk`.
 
 Reproducible builds:
 
-- Release and pull-request workflows pin the Debian rootfs to the snapshot in [`gradle/debian-snapshot.txt`](gradle/debian-snapshot.txt); local builds use the current Debian stable suite. Pass `-Pxyzterm.debianSnapshot=YYYYMMDDTHHMMSSZ` to pin it.
+- Release and pull-request workflows pin the Debian rootfs bootstrap to the snapshot in [`gradle/debian-snapshot.txt`](gradle/debian-snapshot.txt); local builds use the current Debian stable suite. Pass `-Pxyzterm.debianSnapshot=YYYYMMDDTHHMMSSZ` to pin it. The packaged rootfs still points apt at the official `deb.debian.org` release, `-updates`, `-backports` and `-security` suites, so the terminal updates from Debian rather than staying on the build snapshot.
 - Verify an APK against the source with the steps in [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) and [`.github/workflows/reproducible.yml`](.github/workflows/reproducible.yml).
 
 ## Testing and CI
