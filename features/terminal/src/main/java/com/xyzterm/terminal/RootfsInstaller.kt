@@ -302,9 +302,9 @@ object RootfsInstaller {
 
     /**
      * Re-assert what must track the device state on every sandbox spawn: /tmp's mode, the base users the unconfigured
-     * tree lacks, the current DNS, the Debian apt sources of terminals installed from an older snapshot-pinned
-     * rootfs, and the mount points of the external storage bindings. Best effort - a heal must never take the spawn
-     * down with it, so a bad guest file or a full disk is logged and the command runs with whatever config exists.
+     * tree lacks, the current DNS, the Debian apt sources of terminals installed from an older snapshot-pinned rootfs,
+     * and the mount points of the external storage bindings. Best effort - a heal must never take the spawn down with
+     * it, so a bad guest file or a full disk is logged and the command runs with whatever config exists.
      */
     fun ensureContainerConfig(root: File) {
         if (!root.child("etc").isDirectory) return
@@ -366,8 +366,8 @@ object RootfsInstaller {
      * Older rootfs builds kept debootstrap's snapshot.debian.org sources.list, which pinned apt to the build date and
      * had no `-updates`/`-backports` suites: `apt upgrade` found nothing and `apt install -t trixie-backports ...`
      * failed with "The value 'trixie-backports' is invalid for APT::Default-Release". Rewrite only the stock
-     * single-line snapshot entry to the official Debian suites for the installed codename, so existing terminals
-     * follow debian.org while any user-customized sources stay untouched.
+     * single-line snapshot entry to the official Debian suites for the installed codename, so existing terminals follow
+     * debian.org while any user-customized sources stay untouched.
      */
     private fun ensureDebianAptSources(root: File) {
         val sources = root.child("etc/apt/sources.list")
@@ -445,16 +445,15 @@ object RootfsInstaller {
 private const val LARGE_ROOTFS_ENTRY_BYTES = 4L * 1024 * 1024
 
 /** The exact sources.list debootstrap wrote for snapshot-pinned rootfs builds. */
-private val STOCK_SNAPSHOT_SOURCES =
-    Regex("""deb\s+https?://snapshot\.debian\.org/archive/debian/\S+\s+\S+\s+main""")
+private val STOCK_SNAPSHOT_SOURCES = Regex("""deb\s+https?://snapshot\.debian\.org/archive/debian/\S+\s+\S+\s+main""")
 
 private val DEBIAN_CODENAME = Regex("""(?m)^VERSION_CODENAME=["']?([^"'\n]+?)["']?\s*$""")
 
 private fun debianAptSources(codename: String): String =
     listOf(
-        "deb https://deb.debian.org/debian $codename main contrib non-free non-free-firmware",
-        "deb https://deb.debian.org/debian $codename-updates main contrib non-free non-free-firmware",
-        "deb https://deb.debian.org/debian $codename-backports main contrib non-free non-free-firmware",
-        "deb https://security.debian.org/debian-security $codename-security main contrib non-free non-free-firmware",
-    )
+            "deb https://deb.debian.org/debian $codename main contrib non-free non-free-firmware",
+            "deb https://deb.debian.org/debian $codename-updates main contrib non-free non-free-firmware",
+            "deb https://deb.debian.org/debian $codename-backports main contrib non-free non-free-firmware",
+            "deb https://security.debian.org/debian-security $codename-security main contrib non-free non-free-firmware",
+        )
         .joinToString("\n", postfix = "\n")
