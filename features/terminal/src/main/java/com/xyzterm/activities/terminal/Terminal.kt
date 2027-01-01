@@ -277,15 +277,25 @@ class Terminal : AppCompatActivity() {
     }
 
     fun handleIntent(intent: Intent) {
+        handleIntent(intent, deferUntilRestored = true)
+    }
+
+    private fun handleIntent(
+        intent: Intent,
+        deferUntilRestored: Boolean,
+    ) {
         this.intent = intent
 
         val binder = sessionBinder?.get() ?: return
         // Service still restoring saved sessions: defer deep-link / SEND / cwd
         // handling until restore lands, so a raced intent no longer creates a
         // duplicate fresh session (deep link) or writes into an empty session
-        // map (SEND/cwd, silently dropped).
-        if (binder.getService().restorePending) {
-            binder.getService().onRestored { handleIntent(intent) }
+        // map (SEND/cwd, silently dropped). Do not defer again from the callback:
+        // once the active shell is published, restorePending can remain true while
+        // remaining saved shells are built, and re-registering would recurse
+        // forever because onRestored runs immediately after activePublished.
+        if (deferUntilRestored && binder.getService().restorePending) {
+            binder.getService().onRestored { handleIntent(intent, deferUntilRestored = false) }
             return
         }
 
