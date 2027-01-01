@@ -71,6 +71,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowBuild
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -164,6 +165,7 @@ class DesignSystemScreenshotTest {
 
     @Test
     fun onboardingSuccess() {
+        ShadowBuild.setSupportedAbis(arrayOf("arm64-v8a"))
         composeRule.setContent { InstallSuccessScreen(onOpenTerminal = {}) }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/screenshots/onboarding_success.png")
