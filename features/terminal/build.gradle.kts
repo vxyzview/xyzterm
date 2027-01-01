@@ -108,6 +108,7 @@ val buildBloodTerminal =
     tasks.register<Exec>("buildBloodTerminal") {
         group = "build"
         description = "Builds the Blood terminal emulator library for arm64-v8a."
+        workingDir = layout.projectDirectory.dir("blood").asFile
         val ndkDirectory = androidComponents.sdkComponents.ndkDirectory.get().asFile
         val output = bloodJniLibsDir.get().asFile.resolve("arm64-v8a/libxyzterm_blood.so")
         inputs.dir(layout.projectDirectory.dir("blood"))
