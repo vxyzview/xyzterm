@@ -3,6 +3,7 @@ package com.xyzterm.terminal.virtualkeys
 import android.view.View
 import android.widget.Button
 import com.xyzterm.terminal.blood.TerminalSession
+import com.xyzterm.terminal.blood.transformTerminalCodePoint
 
 /** Named extra-key tokens as the bytes a terminal expects. */
 internal fun virtualKeySequence(token: String): String =
@@ -43,12 +44,7 @@ internal fun virtualKeySequence(token: String): String =
  */
 internal fun applyVirtualKeyModifiers(text: String, ctrl: Boolean, shift: Boolean, alt: Boolean): String {
     if (text.length != 1) return text
-    var out = if (shift) text.uppercase() else text
-    if (ctrl) {
-        val upper = out[0].uppercaseChar()
-        if (upper in '@'..'_') out = (upper.code and 0x1f).toChar().toString()
-    }
-    return if (alt) "\u001B$out" else out
+    return transformTerminalCodePoint(text[0].code, ctrl, alt, shift)
 }
 
 /**

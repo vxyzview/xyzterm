@@ -240,12 +240,12 @@ class Terminal : AppCompatActivity() {
         return screen.getSelectedText(bounds[0], bounds[1], bounds[2], bounds[3])
     }
 
-    private fun copyAllTerminalText(view: TerminalView) {
+    internal fun copyAllTerminalText(view: TerminalView) {
         val text = terminalTextForMenu(view) ?: return
         view.mTermSession?.onCopyTextToClipboard(text)
     }
 
-    private fun shareTerminalText(view: TerminalView) {
+    internal fun shareTerminalText(view: TerminalView) {
         val text = terminalTextForMenu(view)?.takeIf { it.isNotBlank() } ?: return
         lifecycleScope.launch {
             val uri = terminalTextUri(this@Terminal, text) ?: return@launch
@@ -543,6 +543,29 @@ class Terminal : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Runtime keybinding dispatch is hooked before the focused TerminalView consumes
+        // hardware keys. Exact matches only, and auto-repeat is ignored.
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && terminalView.get()?.isFocused == true) {
+            // Alt+1..9 jumps to the Nth session in drawer order.
+            if (
+                event.isAltPressed &&
+                    !event.isCtrlPressed &&
+                    !event.isMetaPressed &&
+                    event.keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9
+            ) {
+                val index = event.keyCode - KeyEvent.KEYCODE_1
+                val id = sessionBinder?.get()?.getService()?.sessionList?.getOrNull(index)
+                if (id != null) {
+                    lifecycleScope.launch { changeSession(id) }
+                    return true
+                }
+            }
+            val command = KeybindingsManager.findCommandForKey(KeyCombination.fromEvent(event))
+            if (command != null && command.isEnabled() && command.isSupported()) {
+                command.performCommand(ActionContext(this))
+                return true
+            }
+        }
         if (terminalView.get()?.isFocused == true && Settings.gamepad_input) {
             val bytes = gamepadBytes(event.keyCode)
             if (bytes != null && (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP)) {
@@ -558,32 +581,6 @@ class Terminal : AppCompatActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        // Runtime keybinding dispatch. Hooked at activity level: the native
-        // TerminalView consumes hardware keys in its own dispatch path, so
-        // Compose-level onPreviewKeyEvent would never see them. Only exact
-        // matches fire, and auto-repeat is ignored.
-        if (event != null && event.repeatCount == 0 && terminalView.get()?.isFocused == true) {
-            // Alt+1..9 jumps to the Nth session in drawer order. Intercepted here
-            // because TerminalView consumes hardware keys before Compose sees them.
-            if (
-                event.isAltPressed &&
-                    !event.isCtrlPressed &&
-                    !event.isMetaPressed &&
-                    keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9
-            ) {
-                val index = keyCode - KeyEvent.KEYCODE_1
-                val id = sessionBinder?.get()?.getService()?.sessionList?.getOrNull(index)
-                if (id != null) {
-                    lifecycleScope.launch { changeSession(id) }
-                    return true
-                }
-            }
-            val command = KeybindingsManager.findCommandForKey(KeyCombination.fromEvent(event))
-            if (command != null && command.isEnabled() && command.isSupported()) {
-                command.performCommand(ActionContext(this))
-                return true
-            }
-        }
         return super.onKeyDown(keyCode, event)
     }
 

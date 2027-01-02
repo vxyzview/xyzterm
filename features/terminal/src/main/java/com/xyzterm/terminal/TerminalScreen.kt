@@ -102,6 +102,7 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.blood.TerminalColors
+import com.xyzterm.terminal.blood.TerminalSelectionState
 import com.xyzterm.terminal.blood.TerminalView
 import com.xyzterm.terminal.virtualkeys.VirtualKeysListener
 import com.xyzterm.terminal.virtualkeys.VirtualKeysView
@@ -517,6 +518,7 @@ private fun ColumnScope.TerminalView(
     val isRestoring = service == null || service.restorePending || currentState == SessionState.STARTING
     val terminalColors = if (isDarkMode) currentTheme.darkTerminalColors else currentTheme.lightTerminalColors
     val terminalBackground = Color(surfaceColor)
+    var selection by remember { mutableStateOf<TerminalSelectionState?>(null) }
     Box(
         modifier =
             Modifier.fillMaxWidth()
@@ -560,6 +562,7 @@ private fun ColumnScope.TerminalView(
                         // (restorePending below) and NPE if setTerminalViewClient() were
                         // deferred until a session exists.
                         setTerminalViewClient(client)
+                        onSelectionChanged = { selection = it }
                         terminalActivity.registerForContextMenu(this)
 
                         // Legacy behavior
@@ -635,6 +638,21 @@ private fun ColumnScope.TerminalView(
                 )
             },
         )
+        val currentTerminalView = createdView.value
+        val currentSelection = selection
+        if (currentTerminalView != null && currentSelection != null) {
+            TerminalSelectionToolbar(
+                selection = currentSelection,
+                onCopy = { currentTerminalView.copySelection() },
+                onPaste = { currentTerminalView.pasteClipboard() },
+                onCopyAll = { currentTerminalView.copyAll() },
+                onShare = {
+                    currentTerminalView.clearSelection()
+                    terminalActivity.shareTerminalText(currentTerminalView)
+                },
+                onDismiss = { currentTerminalView.clearSelection() },
+            )
+        }
         // Session creation performs disk I/O (tmp dir cleanup, sandbox build, setup
         // scripts) — run it off the main thread and attach the finished session when it
         // lands. This is keyed on both the view and the service binder so a cold start

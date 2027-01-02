@@ -20,6 +20,8 @@ class VirtualKeyBytesTest {
     fun `sticky ctrl turns one key into its control code`() {
         assertEquals("\u0003", virtualKeyBytes("c", ctrl = true))
         assertEquals("\u0004", virtualKeyBytes("d", ctrl = true))
+        assertEquals("\u0018", virtualKeyBytes("x", ctrl = true))
+        assertEquals("\u001f", virtualKeyBytes("/", ctrl = true))
     }
 
     @Test

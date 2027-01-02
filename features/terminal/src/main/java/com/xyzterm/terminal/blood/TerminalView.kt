@@ -7,11 +7,9 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.InputType
 import android.util.AttributeSet
-import android.view.ActionMode
 import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.Menu
-import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
@@ -19,8 +17,7 @@ import android.view.ViewConfiguration
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import com.xyzterm.resources.getString
-import com.xyzterm.resources.strings
+import com.xyzterm.terminal.fullScrollbackBounds
 import com.xyzterm.terminal.pasteFromClipboard
 import kotlin.math.abs
 import kotlin.math.max
@@ -30,7 +27,7 @@ import kotlin.math.min
  * Terminal view rendered from the Blood VT engine.
  *
  * It exposes the same shape the app's terminal screen expects from the previous TerminalView: session attachment,
- * redraw events, font/color configuration, key/IME input and text selection with copy/paste.
+ * redraw events, font/color configuration, key/IME input and text selection.
  */
 class TerminalView
 @JvmOverloads
@@ -46,6 +43,9 @@ constructor(
     val currentSession: TerminalSession?
         get() = mTermSession
 
+    /** Reports the selected text's window-relative bounds, or null when nothing is selected. */
+    var onSelectionChanged: ((TerminalSelectionState?) -> Unit)? = null
+
     private val textPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.MONOSPACE
@@ -60,7 +60,7 @@ constructor(
 
     private val selectionPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(96, 212, 171, 136)
+            color = Color.argb(72, 212, 171, 136)
         }
 
     private var backgroundColor = Color.rgb(26, 24, 22)
@@ -72,7 +72,6 @@ constructor(
     private var selectionStartCol = -1
     private var selectionEndRow = -1
     private var selectionEndCol = -1
-    private var selectionActionMode: ActionMode? = null
     private var touchDownX = 0f
     private var touchDownY = 0f
     private var touchMoved = false
@@ -173,6 +172,7 @@ constructor(
         textPaint.color = foreground
         backgroundColor = background
         cursorPaint.color = cursor
+        selectionPaint.color = Color.argb(72, Color.red(cursor), Color.green(cursor), Color.blue(cursor))
         setBackgroundColor(background)
         invalidate()
     }
@@ -202,7 +202,7 @@ constructor(
             return emulator.getScreen().getSelectedText(bounds[1], bounds[0], bounds[3], bounds[2])
         }
 
-    fun isSelectingText(): Boolean = selectionActionMode != null
+    fun isSelectingText(): Boolean = selectionStartRow >= 0 && selectionEndRow >= 0
 
     fun getColumnAndRow(
         e: MotionEvent,
@@ -265,7 +265,14 @@ constructor(
             ): Boolean {
                 val count = max(beforeLength, afterLength)
                 if (count > 0) {
-                    writeText("\u007f".repeat(count))
+                    val text = "\u007f".repeat(count)
+                    val session = mTermSession
+                    if (session != null) {
+                        session.write(text)
+                    } else {
+                        mEmulator?.feed(text)
+                        invalidate()
+                    }
                 }
                 return true
             }
@@ -307,7 +314,7 @@ constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (selectionActionMode != null) {
+        if (isSelectingText()) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     clearSelection()
@@ -416,7 +423,7 @@ constructor(
         selectionEndRow = row
         selectionEndCol = endCol
         invalidate()
-        startSelectionActionMode()
+        notifySelectionChanged()
     }
 
     private fun updateSelectionEnd(event: MotionEvent) {
@@ -424,6 +431,7 @@ constructor(
         selectionEndCol = ((event.x - paddingLeft) / cellWidth).toInt().coerceIn(0, max(0, emulator.cols - 1))
         selectionEndRow = ((event.y - paddingTop) / cellHeight).toInt().coerceIn(0, max(0, emulator.rows - 1))
         invalidate()
+        notifySelectionChanged()
     }
 
     /** Returns `[startRow, startCol, endRow, endCol]` ordered from top to bottom. */
@@ -444,78 +452,76 @@ constructor(
         }
     }
 
-    private fun clearSelection() {
+    private fun notifySelectionChanged() {
+        val callback = onSelectionChanged ?: return
+        val selection = normalizedSelection()
+        if (selection == null || topRowOffset != 0) {
+            callback(null)
+            return
+        }
+        val location = IntArray(2)
+        getLocationInWindow(location)
+        val left = location[0] + paddingLeft + selection[1] * cellWidth
+        val top = location[1] + paddingTop + selection[0] * cellHeight
+        val right = location[0] + paddingLeft + (selection[3] + 1) * cellWidth
+        val bottom = location[1] + paddingTop + (selection[2] + 1) * cellHeight
+        callback(TerminalSelectionState(left, top, right, bottom))
+    }
+
+    fun refreshSelectionOverlay() {
+        notifySelectionChanged()
+    }
+
+    fun clearSelection() {
         selectionStartRow = -1
         selectionStartCol = -1
         selectionEndRow = -1
         selectionEndCol = -1
-        selectionActionMode?.finish()
-        selectionActionMode = null
         invalidate()
+        notifySelectionChanged()
     }
 
-    private fun startSelectionActionMode() {
-        if (selectionActionMode != null) return
-        selectionActionMode =
-            startActionMode(
-                object : ActionMode.Callback {
-                    override fun onCreateActionMode(
-                        mode: ActionMode,
-                        menu: Menu,
-                    ): Boolean {
-                        menu
-                            .add(Menu.NONE, MENU_COPY, 0, strings.copy.getString())
-                            .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-                        menu
-                            .add(Menu.NONE, MENU_PASTE, 1, strings.paste.getString())
-                            .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-                        return true
-                    }
+    fun copySelection() {
+        val text = selectedText ?: return
+        mTermSession?.onCopyTextToClipboard(text)
+        clearSelection()
+    }
 
-                    override fun onPrepareActionMode(
-                        mode: ActionMode,
-                        menu: Menu,
-                    ): Boolean = false
+    fun pasteClipboard() {
+        val session = mTermSession ?: return
+        pasteFromClipboard(session, context)
+        clearSelection()
+    }
 
-                    override fun onActionItemClicked(
-                        mode: ActionMode,
-                        item: MenuItem,
-                    ): Boolean {
-                        when (item.itemId) {
-                            MENU_COPY -> {
-                                selectedText?.let { text -> mTermSession?.onCopyTextToClipboard(text) }
-                                mode.finish()
-                                return true
-                            }
-                            MENU_PASTE -> {
-                                mTermSession?.let { session -> pasteFromClipboard(session, context) }
-                                mode.finish()
-                                return true
-                            }
-                        }
-                        return false
-                    }
+    fun transcriptText(): String? {
+        val emulator = mEmulator ?: return null
+        val screen = emulator.getScreen()
+        val bounds = fullScrollbackBounds(screen.getActiveTranscriptRows(), emulator.mColumns, emulator.mRows)
+        return screen.getSelectedText(bounds[0], bounds[1], bounds[2], bounds[3])
+    }
 
-                    override fun onDestroyActionMode(mode: ActionMode) {
-                        selectionActionMode = null
-                        selectionStartRow = -1
-                        selectionStartCol = -1
-                        selectionEndRow = -1
-                        selectionEndCol = -1
-                        invalidate()
-                    }
-                },
-                ActionMode.TYPE_FLOATING,
-            )
+    fun copyAll() {
+        val text = transcriptText() ?: return
+        mTermSession?.onCopyTextToClipboard(text)
+        clearSelection()
     }
 
     private fun writeText(text: String) {
         val session = mTermSession
-        if (session != null) {
-            session.write(text)
-        } else {
+        if (session == null) {
             mEmulator?.feed(text)
             invalidate()
+            return
+        }
+        var index = 0
+        while (index < text.length) {
+            val codePoint = text.codePointAt(index)
+            index += Character.charCount(codePoint)
+            val ctrl = mClient?.readControlKey() == true
+            val alt = mClient?.readAltKey() == true
+            val shift = mClient?.readShiftKey() == true
+            if (mClient?.onCodePoint(codePoint, ctrl, session) == true) continue
+            session.write(transformTerminalCodePoint(codePoint, ctrl, alt, shift))
         }
     }
 
@@ -549,16 +555,12 @@ constructor(
             }
         if (base != null) return if (alt && keyCode != KeyEvent.KEYCODE_ESCAPE) "\u001b$base" else base
 
-        val unicode = event.unicodeChar
+        var unicode = event.unicodeChar
+        if (unicode == 0 && keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z) {
+            unicode = 'a'.code + (keyCode - KeyEvent.KEYCODE_A)
+        }
         if (unicode == 0) return null
-        val code =
-            when {
-                ctrl && unicode == ' '.code -> 0
-                ctrl -> unicode.toChar().uppercaseChar().code and 0x1f
-                else -> unicode
-            }
-        val text = String(Character.toChars(code))
-        return if (alt) "\u001b$text" else text
+        return transformTerminalCodePoint(unicode, ctrl, alt, shift)
     }
 
     private fun updateMetrics() {
@@ -566,10 +568,5 @@ constructor(
         cellWidth = max(1f, textPaint.measureText("M"))
         val metrics = textPaint.fontMetrics
         cellHeight = max(1f, metrics.descent - metrics.ascent)
-    }
-
-    companion object {
-        private const val MENU_COPY = 1
-        private const val MENU_PASTE = 2
     }
 }
