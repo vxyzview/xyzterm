@@ -1253,8 +1253,7 @@ private fun reapplyTerminalColors(view: TerminalView) {
 // switch. A post() retries on the next frame, after both views exist.
 private fun wireExtraKeysClient() {
     terminalView.get()?.post {
-        val session = terminalView.get()?.mTermSession ?: return@post
-        virtualKeysView.get()?.virtualKeysViewClient = VirtualKeysListener(session)
+        virtualKeysView.get()?.virtualKeysViewClient = VirtualKeysListener { terminalView.get()?.mTermSession }
     }
 }
 

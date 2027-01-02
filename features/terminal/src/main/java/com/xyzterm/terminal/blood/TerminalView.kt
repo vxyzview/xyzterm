@@ -15,12 +15,14 @@ import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.terminal.pasteFromClipboard
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -71,6 +73,10 @@ constructor(
     private var selectionEndRow = -1
     private var selectionEndCol = -1
     private var selectionActionMode: ActionMode? = null
+    private var touchDownX = 0f
+    private var touchDownY = 0f
+    private var touchMoved = false
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     private val scaleDetector =
         ScaleGestureDetector(
@@ -91,7 +97,6 @@ constructor(
 
                 override fun onSingleTapUp(e: MotionEvent): Boolean {
                     requestFocus()
-                    performClick()
                     mClient?.onSingleTapUp(e)
                     return true
                 }
@@ -314,6 +319,21 @@ constructor(
                 }
                 MotionEvent.ACTION_UP,
                 MotionEvent.ACTION_CANCEL -> return true
+            }
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touchDownX = event.x
+                touchDownY = event.y
+                touchMoved = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (abs(event.x - touchDownX) > touchSlop || abs(event.y - touchDownY) > touchSlop) {
+                    touchMoved = true
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!touchMoved) performClick()
             }
         }
         scaleDetector.onTouchEvent(event)
