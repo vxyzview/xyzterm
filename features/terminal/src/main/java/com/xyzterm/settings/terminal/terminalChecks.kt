@@ -29,7 +29,9 @@ private class SandboxProbeSource {
     private var cached: SandboxProbe? = null
 
     suspend fun get(): SandboxProbe {
-        cached?.let { return it }
+        cached?.let {
+            return it
+        }
         return mutex.withLock {
             cached
                 ?: run {
