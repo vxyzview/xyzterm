@@ -375,7 +375,7 @@ constructor(
         val code =
             when {
                 ctrl && unicode == ' '.code -> 0
-                ctrl -> unicode.uppercaseChar().code and 0x1f
+                ctrl -> unicode.toChar().uppercaseChar().code and 0x1f
                 else -> unicode
             }
         val text = String(Character.toChars(code))
