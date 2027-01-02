@@ -36,6 +36,9 @@ constructor(
     var mEmulator: TerminalEmulator? = null
     var mClient: TerminalViewClient? = null
 
+    val currentSession: TerminalSession?
+        get() = mTermSession
+
     private val textPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.MONOSPACE
