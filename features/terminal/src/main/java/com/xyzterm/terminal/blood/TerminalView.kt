@@ -18,6 +18,7 @@ import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.terminal.pasteFromClipboard
 import kotlin.math.max
