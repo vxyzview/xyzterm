@@ -22,14 +22,21 @@ private val internalFiles = listOf("init", "sandbox", "utils", "setup-base")
 /** Called when the terminal is uninstalled in a live process so the next session reinstalls the scripts. */
 suspend fun resetTerminalFiles() = installMutex.withLock { terminalFilesInstalled = false }
 
+private fun scriptsReady(): Boolean = internalFiles.all { name ->
+    val file = localBinDir().child(name)
+    file.exists() && file.canExecute()
+}
+
 suspend fun setupTerminalFiles() {
     // The flag alone is not enough: maintenance code can delete local/bin behind
     // this module's back (it did on app updates), and a stale "installed" leaves
     // bash with a missing --rcfile init. Existence checks are far cheaper than
-    // re-reading every asset.
-    if (terminalFilesInstalled && internalFiles.all { localBinDir().child(it).exists() }) return
+    // re-reading every asset. Execute permission is checked too: a stale install
+    // can leave the scripts non-executable and the shell then fails with
+    // "sandbox: Permission denied".
+    if (terminalFilesInstalled && scriptsReady()) return
     installMutex.withLock {
-        if (terminalFilesInstalled && internalFiles.all { localBinDir().child(it).exists() }) return
+        if (terminalFilesInstalled && scriptsReady()) return
         if (sandboxDir().exists().not() || localBinDir().exists().not()) return
 
         internalFiles.forEach { setupAssetFile(it) }
@@ -52,9 +59,9 @@ fun setupAssetFile(fileName: String) {
         if (!exists() || readText() != assetContent) {
             createFileIfNot()
             writeText(assetContent)
-            if (assetName.endsWith(".sh")) {
-                runCatching { setExecutable(true) }.onFailure { it.printStackTrace() }
-            }
+        }
+        if (assetName.endsWith(".sh") && !canExecute()) {
+            runCatching { setExecutable(true, true) }.onFailure { it.printStackTrace() }
         }
     }
 }
