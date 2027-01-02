@@ -34,6 +34,7 @@ class TerminalSession(
     private val writeLock = Any()
     private val updatePending = AtomicBoolean(false)
     private val finishNotified = AtomicBoolean(false)
+    private val suppressFinishedCallback = AtomicBoolean(false)
     private var masterFd: Int = -1
     private val shellPid: Int
     private var lastTitle: String = ""
@@ -112,6 +113,7 @@ class TerminalSession(
 
     fun finishIfRunning() {
         if (!running) return
+        suppressFinishedCallback.set(true)
         running = false
         if (shellPid > 0) {
             Pty.sendSignal(-shellPid, Process.SIGNAL_KILL)
@@ -159,7 +161,7 @@ class TerminalSession(
                     masterFd = -1
                 }
             }
-            if (finishNotified.compareAndSet(false, true)) {
+            if (!suppressFinishedCallback.get() && finishNotified.compareAndSet(false, true)) {
                 mainHandler.post {
                     sessionClient.onTextChanged(this)
                     sessionClient.onSessionFinished(this)
