@@ -21,6 +21,7 @@ import android.view.inputmethod.InputConnection
 import com.xyzterm.resources.strings
 import com.xyzterm.terminal.pasteFromClipboard
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Terminal view rendered from the Blood VT engine.
