@@ -79,12 +79,16 @@ run_engine() {
     grep 'System Benchmarks Index Score' "$log" | tail -n 1
 }
 
+# Run always invokes `make check` / `make all` before testing. The rootfs image
+# is compiled once by the workflow, so MAKE=/bin/true makes that check a no-op
+# and every runtime executes the exact same prebuilt binaries.
 echo "==> native (chroot, no syscall translation)"
 for dir in proc dev sys; do
     sudo mount --bind "/$dir" "$ROOTFS/$dir"
 done
 run_engine native \
     sudo chroot "$ROOTFS" /usr/bin/env \
+        MAKE=/bin/true \
         UB_RESULTDIR="$GUEST_DIR/results-native" \
         UB_TMPDIR="$GUEST_DIR/tmp-native" \
         /bin/bash -c "cd $GUEST_DIR && ./Run -i $ITERATIONS -c 1 -b $TESTS"
@@ -120,6 +124,7 @@ if [ ${#PROOT_CMD[@]} -eq 0 ]; then
 fi
 run_engine reterminal \
     "${PROOT_CMD[@]}" /usr/bin/env \
+    MAKE=/bin/true \
     UB_RESULTDIR="$GUEST_DIR/results-reterminal" \
     UB_TMPDIR="$GUEST_DIR/tmp-reterminal" \
     /bin/bash -c "cd $GUEST_DIR && ./Run -i $ITERATIONS -c 1 -b $TESTS"
@@ -127,6 +132,7 @@ run_engine reterminal \
 echo "==> tawc (tawcroot)"
 run_engine tawc \
     "$TAWCROOT" -s -r "$ROOTFS" -b /proc:/proc -b /dev:/dev -b /sys:/sys -- /usr/bin/env \
+    MAKE=/bin/true \
     UB_RESULTDIR="$GUEST_DIR/results-tawc" \
     UB_TMPDIR="$GUEST_DIR/tmp-tawc" \
     /bin/bash -c "cd $GUEST_DIR && ./Run -i $ITERATIONS -c 1 -b $TESTS"
@@ -134,6 +140,7 @@ run_engine tawc \
 echo "==> xyzterm (xyzroot)"
 run_engine xyzterm \
     "$XYZROOT" -s -r "$ROOTFS" -b /proc:/proc -b /dev:/dev -b /sys:/sys -- /usr/bin/env \
+    MAKE=/bin/true \
     UB_RESULTDIR="$GUEST_DIR/results-xyzterm" \
     UB_TMPDIR="$GUEST_DIR/tmp-xyzterm" \
     /bin/bash -c "cd $GUEST_DIR && ./Run -i $ITERATIONS -c 1 -b $TESTS"
