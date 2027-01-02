@@ -15,11 +15,44 @@ import com.xyzterm.resources.strings
 import com.xyzterm.terminal.systemDns
 import com.xyzterm.utils.application
 import java.io.File
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Upper bound for every spawned probe; a hung xyzroot must not wedge the screen. */
 const val CHECK_TIMEOUT_SECONDS = 15L
 
 private data class SandboxProbe(val result: ShellUtils.Result?, val failure: String?)
+
+/** Runs the shared guest probe once and hands its result to both the xyzroot and Linux checks. */
+private class SandboxProbeSource {
+    private val mutex = Mutex()
+    private var cached: SandboxProbe? = null
+
+    suspend fun get(): SandboxProbe {
+        cached?.let { return it }
+        return mutex.withLock {
+            cached
+                ?: run {
+                    val probe =
+                        try {
+                            SandboxProbe(
+                                ShellUtils.runSandbox(
+                                    "sh",
+                                    "-c",
+                                    "grep ^Seccomp: /proc/self/status",
+                                    timeoutSeconds = CHECK_TIMEOUT_SECONDS,
+                                ),
+                                null,
+                            )
+                        } catch (e: Exception) {
+                            SandboxProbe(null, e.message)
+                        }
+                    cached = probe
+                    probe
+                }
+        }
+    }
+}
 
 /** These checks are intended for troubleshooting terminal issues */
 @Composable
@@ -32,23 +65,7 @@ fun terminalChecks(): SnapshotStateList<Check> {
     val checkAbnormalities = stringResource(strings.check_abnormalities)
     // One guest probe is shared by the xyzroot and Linux checks instead of
     // starting two extra xyzroot processes for the same answer.
-    val sandboxProbe = remember {
-        lazy {
-            try {
-                SandboxProbe(
-                    ShellUtils.runSandbox(
-                        "sh",
-                        "-c",
-                        "grep ^Seccomp: /proc/self/status",
-                        timeoutSeconds = CHECK_TIMEOUT_SECONDS,
-                    ),
-                    null,
-                )
-            } catch (e: Exception) {
-                SandboxProbe(null, e.message)
-            }
-        }
-    }
+    val sandboxProbe = remember { SandboxProbeSource() }
 
     return remember {
         mutableStateListOf(
@@ -67,7 +84,7 @@ fun terminalChecks(): SnapshotStateList<Check> {
 
                     // Use the same launch path as real sessions; the shared probe also
                     // reads Seccomp mode 2 (filter active) from /proc/self/status.
-                    val probe = sandboxProbe.value
+                    val probe = sandboxProbe.get()
                     val result = probe.result
                     if (result != null) {
                         printLog("Exit code: ${result.exitCode}")
@@ -159,7 +176,7 @@ fun terminalChecks(): SnapshotStateList<Check> {
 
                     printLog("Testing Debian execution...")
                     var working = false
-                    val probe = sandboxProbe.value
+                    val probe = sandboxProbe.get()
                     val result = probe.result
                     if (result != null) {
                         // Same probe as the xyzroot check: stdout/stderr are drained
