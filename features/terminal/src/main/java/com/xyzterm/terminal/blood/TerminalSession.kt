@@ -62,10 +62,6 @@ class TerminalSession(
     val isRunning: Boolean
         get() = running
 
-    fun getEmulator(): TerminalEmulator = emulator
-
-    fun getPid(): Int = shellPid
-
     fun getTitle(): String? = emulator.title
 
     fun getExitStatus(): Int = exitStatus

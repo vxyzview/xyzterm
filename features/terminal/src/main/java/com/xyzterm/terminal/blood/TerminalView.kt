@@ -55,7 +55,7 @@ constructor(
     private var cellWidth = 1f
     private var cellHeight = 1f
     private var textSizePx = 32f
-    private var topRow = 0
+    private var topRowOffset = 0
     private var downX = 0f
     private var downY = 0f
     private var lastY = 0f
@@ -89,7 +89,7 @@ constructor(
     fun attachSession(session: TerminalSession): Boolean {
         mTermSession = session
         mEmulator = session.emulator
-        topRow = 0
+        topRowOffset = 0
         updateSize()
         invalidate()
         mClient?.onEmulatorSet()
@@ -135,11 +135,11 @@ constructor(
 
     fun onContextMenuClosed(menu: Menu) {}
 
-    fun getTopRow(): Int = topRow
+    fun getTopRow(): Int = topRowOffset
 
     fun setTopRow(row: Int) {
         val scrollback = mEmulator?.scrollbackLength?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
-        topRow = row.coerceIn(-scrollback, 0)
+        topRowOffset = row.coerceIn(-scrollback, 0)
         invalidate()
     }
 
@@ -270,7 +270,7 @@ constructor(
                     val lines = (delta / cellHeight).toInt()
                     if (lines != 0) {
                         val scrollback = mEmulator?.scrollbackLength?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
-                        topRow = (topRow + lines).coerceIn(-scrollback, 0)
+                        topRowOffset = (topRowOffset + lines).coerceIn(-scrollback, 0)
                         invalidate()
                     }
                 }
@@ -301,10 +301,10 @@ constructor(
         val top = paddingTop.toFloat()
         val fontMetrics = textPaint.fontMetrics
         val scrollback = emulator.scrollbackLength.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val start = (scrollback + topRow).coerceIn(0, scrollback)
+        val start = (scrollback + topRowOffset).coerceIn(0, scrollback)
         val rows = emulator.rows
 
-        if (topRow == 0 && emulator.cursorVisible) {
+        if (topRowOffset == 0 && emulator.cursorVisible) {
             val cursorLeft = left + emulator.cursorCol * cellWidth
             val cursorTop = top + emulator.cursorRow * cellHeight
             canvas.drawRect(
