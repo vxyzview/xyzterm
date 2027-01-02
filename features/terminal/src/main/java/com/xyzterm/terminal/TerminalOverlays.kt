@@ -399,12 +399,11 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
     var index by remember { mutableIntStateOf(0) }
     // The emulator is main-thread only, so copy the transcript once when the bar opens instead of
     // re-copying the whole scrollback on every keystroke.
-    val snapshot =
-        remember {
-            terminalView.get()?.mEmulator?.getScreen()?.let { screen ->
-                screen.getTranscriptText() to screen.getActiveTranscriptRows()
-            }
+    val snapshot = remember {
+        terminalView.get()?.mEmulator?.getScreen()?.let { screen ->
+            screen.getTranscriptText() to screen.getActiveTranscriptRows()
         }
+    }
 
     fun jump(delta: Int) {
         if (matches.isEmpty()) return

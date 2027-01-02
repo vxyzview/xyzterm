@@ -661,14 +661,12 @@ object TerminalBackup {
             .orEmpty()
 
     /**
-     * Deletes rollback trees left by earlier failed or interrupted restores. Only touches them while the live
-     * [target] exists, because swapDirectory() recovers from the newest leftover when the live tree is missing.
+     * Deletes rollback trees left by earlier failed or interrupted restores. Only touches them while the live [target]
+     * exists, because swapDirectory() recovers from the newest leftover when the live tree is missing.
      */
     internal fun pruneOldBackups(target: File, olderThan: Long = 0L) {
         if (!target.exists()) return
-        oldBackups(target)
-            .filter { olderThan <= 0L || it.lastModified() < olderThan }
-            .forEach { it.deleteSafely() }
+        oldBackups(target).filter { olderThan <= 0L || it.lastModified() < olderThan }.forEach { it.deleteSafely() }
     }
 
     /** Moves [source] into [target], keeping the old target as `<name>.old` until every swap succeeds. */

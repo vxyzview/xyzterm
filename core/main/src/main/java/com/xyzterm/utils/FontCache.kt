@@ -30,29 +30,30 @@ object FontCache {
         }
     }
 
-    private fun createFont(context: Context, path: String, isAsset: Boolean): CachedFont? =
-        runCatching {
-            if (isAsset) {
-                context.assets.open(path).close()
-                val typeface = Typeface.createFromAsset(context.assets, path)
-                val composeFont = Font(path, context.assets)
-                CachedFont(typeface, composeFont)
-            } else {
-                val file = File(path)
-                if (!file.exists()) {
-                    return@runCatching null
-                }
-                val typeface = Typeface.createFromFile(file)
-                val composeFont = Font(file)
-                CachedFont(typeface, composeFont)
+    private fun createFont(context: Context, path: String, isAsset: Boolean): CachedFont? = runCatching {
+        if (isAsset) {
+            context.assets.open(path).close()
+            val typeface = Typeface.createFromAsset(context.assets, path)
+            val composeFont = Font(path, context.assets)
+            CachedFont(typeface, composeFont)
+        } else {
+            val file = File(path)
+            if (!file.exists()) {
+                return@runCatching null
             }
+            val typeface = Typeface.createFromFile(file)
+            val composeFont = Font(file)
+            CachedFont(typeface, composeFont)
         }
-            .getOrNull()
+    }
+        .getOrNull()
 
     private fun getCachedFont(context: Context, path: String, isAsset: Boolean): CachedFont? {
         val key = FontKey(path, isAsset)
         synchronized(cachedFonts) {
-            cachedFonts[key]?.let { return it }
+            cachedFonts[key]?.let {
+                return it
+            }
             val font = createFont(context, path, isAsset) ?: return null
             cachedFonts[key] = font
             return font

@@ -32,24 +32,23 @@ fun terminalChecks(): SnapshotStateList<Check> {
     val checkAbnormalities = stringResource(strings.check_abnormalities)
     // One guest probe is shared by the xyzroot and Linux checks instead of
     // starting two extra xyzroot processes for the same answer.
-    val sandboxProbe =
-        remember {
-            lazy {
-                try {
-                    SandboxProbe(
-                        ShellUtils.runSandbox(
-                            "sh",
-                            "-c",
-                            "grep ^Seccomp: /proc/self/status",
-                            timeoutSeconds = CHECK_TIMEOUT_SECONDS,
-                        ),
-                        null,
-                    )
-                } catch (e: Exception) {
-                    SandboxProbe(null, e.message)
-                }
+    val sandboxProbe = remember {
+        lazy {
+            try {
+                SandboxProbe(
+                    ShellUtils.runSandbox(
+                        "sh",
+                        "-c",
+                        "grep ^Seccomp: /proc/self/status",
+                        timeoutSeconds = CHECK_TIMEOUT_SECONDS,
+                    ),
+                    null,
+                )
+            } catch (e: Exception) {
+                SandboxProbe(null, e.message)
             }
         }
+    }
 
     return remember {
         mutableStateListOf(
