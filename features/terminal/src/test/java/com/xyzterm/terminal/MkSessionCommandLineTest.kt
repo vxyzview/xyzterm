@@ -59,6 +59,6 @@ class MkSessionCommandLineTest {
     fun `interactive sessions always use the sandbox`() {
         val sandboxed = MkSession.shellLaunchFor(null, "/bin/sandbox")
         assertEquals("/system/bin/sh", sandboxed.shell)
-        assertArrayEquals(arrayOf("-c", "/bin/sandbox"), sandboxed.args)
+        assertArrayEquals(arrayOf("/bin/sandbox"), sandboxed.args)
     }
 }

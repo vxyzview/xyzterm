@@ -1,5 +1,6 @@
 package com.xyzterm.terminal
 
+import android.system.Os
 import com.xyzterm.file.child
 import com.xyzterm.file.createFileIfNot
 import com.xyzterm.file.localBinDir
@@ -61,7 +62,10 @@ fun setupAssetFile(fileName: String) {
             writeText(assetContent)
         }
         if (assetName.endsWith(".sh") && !canExecute()) {
-            runCatching { setExecutable(true, true) }.onFailure { it.printStackTrace() }
+            val changed = runCatching { setExecutable(true, true) }.getOrDefault(false)
+            if (!changed) {
+                runCatching { Os.chmod(absolutePath, 0b111_000_000) }.onFailure { it.printStackTrace() }
+            }
         }
     }
 }

@@ -35,7 +35,9 @@ object MkSession {
 
     internal fun shellLaunchFor(command: TerminalCommand?, sandboxSH: String): ShellLaunch =
         when {
-            command == null -> ShellLaunch("/system/bin/sh", arrayOf("-c", sandboxSH))
+            // Run the sandbox script through sh so it does not need its execute bit;
+            // the script is read from app-private storage and execs xyzroot itself.
+            command == null -> ShellLaunch("/system/bin/sh", arrayOf(sandboxSH))
             // A direct command is an executable, not a shell: pass its arguments unchanged.
             !command.sandbox -> ShellLaunch(command.exe, command.args)
             else ->
