@@ -112,8 +112,10 @@ fun ExtraKeysPager(onSurfaceColor: Int) {
                         factory = { context ->
                             VirtualKeysView(context, null).apply {
                                 virtualKeysView = WeakReference(this)
-                                virtualKeysViewClient =
-                                    terminalView.get()?.mTermSession?.let { VirtualKeysListener(it) }
+                                // Resolve the attached session on each tap: the extra-keys view is
+                                // created before the async session exists on cold start, and it
+                                // survives session switches.
+                                virtualKeysViewClient = VirtualKeysListener { terminalView.get()?.mTermSession }
 
                                 setButtonColors(specialText, activeText, specialBackground, activeBackground)
                                 setNormalKeyColors(normalBackground, normalText)

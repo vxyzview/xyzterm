@@ -92,7 +92,8 @@ internal fun virtualKeyBytes(
     }
 }
 
-class VirtualKeysListener(val session: TerminalSession) : VirtualKeysView.IVirtualKeysView {
+class VirtualKeysListener(private val sessionProvider: () -> TerminalSession?) : VirtualKeysView.IVirtualKeysView {
+    constructor(session: TerminalSession) : this({ session })
 
     override fun onVirtualKeyButtonClick(view: View?, buttonInfo: VirtualKeyButton?, button: Button?) {
         // Auto-repeat calls this from a ScheduledExecutor (VirtualKeysView):
@@ -115,6 +116,7 @@ class VirtualKeysListener(val session: TerminalSession) : VirtualKeysView.IVirtu
         val alt = keys?.readSpecialButton(SpecialButton.ALT, true) == true
         val shift = keys?.readSpecialButton(SpecialButton.SHIFT, true) == true
 
+        val session = sessionProvider() ?: return
         session.write(virtualKeyBytes(key, buttonInfo.isMacro, ctrl, alt, shift))
     }
 

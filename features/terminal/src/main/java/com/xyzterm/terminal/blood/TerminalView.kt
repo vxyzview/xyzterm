@@ -7,23 +7,26 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.text.InputType
 import android.util.AttributeSet
+import android.view.ActionMode
+import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.Menu
+import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import kotlin.math.abs
+import com.xyzterm.resources.strings
+import com.xyzterm.terminal.pasteFromClipboard
 import kotlin.math.max
 
 /**
  * Terminal view rendered from the Blood VT engine.
  *
- * It exposes the same shape the app's terminal screen expects from the previous Termux TerminalView: session
- * attachment, redraw events, font/color configuration, and key/IME input.
+ * It exposes the same shape the app's terminal screen expects from the previous TerminalView: session attachment,
+ * redraw events, font/color configuration, key/IME input and text selection with copy/paste.
  */
 class TerminalView
 @JvmOverloads
@@ -51,17 +54,21 @@ constructor(
             alpha = 0x80
         }
 
+    private val selectionPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(96, 212, 171, 136)
+        }
+
     private var backgroundColor = Color.rgb(26, 24, 22)
     private var cellWidth = 1f
     private var cellHeight = 1f
     private var textSizePx = 32f
     private var topRowOffset = 0
-    private var downX = 0f
-    private var downY = 0f
-    private var lastY = 0f
-    private var dragging = false
-
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var selectionStartRow = -1
+    private var selectionStartCol = -1
+    private var selectionEndRow = -1
+    private var selectionEndCol = -1
+    private var selectionActionMode: ActionMode? = null
 
     private val scaleDetector =
         ScaleGestureDetector(
@@ -69,6 +76,42 @@ constructor(
             object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 override fun onScale(detector: ScaleGestureDetector): Boolean {
                     mClient?.onScale(detector.scaleFactor)
+                    return true
+                }
+            },
+        )
+
+    private val gestureDetector =
+        GestureDetector(
+            context,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
+
+                override fun onSingleTapUp(e: MotionEvent): Boolean {
+                    requestFocus()
+                    performClick()
+                    mClient?.onSingleTapUp(e)
+                    return true
+                }
+
+                override fun onLongPress(e: MotionEvent) {
+                    if (mClient?.onLongPress(e) == true) return
+                    beginSelection(e.x, e.y)
+                }
+
+                override fun onScroll(
+                    e1: MotionEvent?,
+                    e2: MotionEvent,
+                    distanceX: Float,
+                    distanceY: Float,
+                ): Boolean {
+                    val scrollback = mEmulator?.scrollbackLength?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
+                    val lines = (distanceY / cellHeight).toInt()
+                    if (lines != 0) {
+                        topRowOffset = (topRowOffset + lines).coerceIn(-scrollback, 0)
+                        clearSelection()
+                        invalidate()
+                    }
                     return true
                 }
             },
@@ -90,6 +133,7 @@ constructor(
         mTermSession = session
         mEmulator = session.emulator
         topRowOffset = 0
+        clearSelection()
         updateSize()
         invalidate()
         mClient?.onEmulatorSet()
@@ -140,13 +184,18 @@ constructor(
     fun setTopRow(row: Int) {
         val scrollback = mEmulator?.scrollbackLength?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
         topRowOffset = row.coerceIn(-scrollback, 0)
+        clearSelection()
         invalidate()
     }
 
     val selectedText: String?
-        get() = null
+        get() {
+            val emulator = mEmulator ?: return null
+            val bounds = normalizedSelection() ?: return null
+            return emulator.getScreen().getSelectedText(bounds[1], bounds[0], bounds[3], bounds[2])
+        }
 
-    fun isSelectingText(): Boolean = false
+    fun isSelectingText(): Boolean = selectionActionMode != null
 
     fun getColumnAndRow(
         e: MotionEvent,
@@ -251,46 +300,23 @@ constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        scaleDetector.onTouchEvent(event)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = event.x
-                downY = event.y
-                lastY = event.y
-                dragging = false
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (!dragging) {
-                    dragging = abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop
+        if (selectionActionMode != null) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    clearSelection()
+                    return true
                 }
-                if (dragging) {
-                    val delta = lastY - event.y
-                    lastY = event.y
-                    val lines = (delta / cellHeight).toInt()
-                    if (lines != 0) {
-                        val scrollback = mEmulator?.scrollbackLength?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
-                        topRowOffset = (topRowOffset + lines).coerceIn(-scrollback, 0)
-                        invalidate()
-                    }
+                MotionEvent.ACTION_MOVE -> {
+                    updateSelectionEnd(event)
+                    return true
                 }
-                return true
-            }
-            MotionEvent.ACTION_UP -> {
-                if (!dragging) {
-                    requestFocus()
-                    performClick()
-                    mClient?.onSingleTapUp(event)
-                }
-                dragging = false
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                return true
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> return true
             }
         }
-        return super.onTouchEvent(event)
+        scaleDetector.onTouchEvent(event)
+        gestureDetector.onTouchEvent(event)
+        return true
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -304,6 +330,22 @@ constructor(
         val scrollback = emulator.scrollbackLength.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val start = (scrollback + topRowOffset).coerceIn(0, scrollback)
         val rows = emulator.rows
+
+        val selection = normalizedSelection()
+        if (selection != null && topRowOffset == 0) {
+            val startRow = selection[0]
+            val startCol = selection[1]
+            val endRow = selection[2]
+            val endCol = selection[3]
+            for (row in startRow..endRow) {
+                val firstCol = if (row == startRow) startCol else 0
+                val lastCol = if (row == endRow) endCol else emulator.cols - 1
+                val selLeft = left + firstCol * cellWidth
+                val selRight = left + (lastCol + 1) * cellWidth
+                val selTop = top + row * cellHeight
+                canvas.drawRect(selLeft, selTop, selRight, selTop + cellHeight, selectionPaint)
+            }
+        }
 
         if (topRowOffset == 0 && emulator.cursorVisible) {
             val cursorLeft = left + emulator.cursorCol * cellWidth
@@ -332,6 +374,118 @@ constructor(
     }
 
     override fun performClick(): Boolean = super.performClick()
+
+    private fun beginSelection(
+        x: Float,
+        y: Float,
+    ) {
+        val emulator = mEmulator ?: return
+        val col = ((x - paddingLeft) / cellWidth).toInt().coerceIn(0, max(0, emulator.cols - 1))
+        val row = ((y - paddingTop) / cellHeight).toInt().coerceIn(0, max(0, emulator.rows - 1))
+        val line = emulator.rowText(row)
+        var startCol = col
+        var endCol = col
+        if (col in line.indices && !line[col].isWhitespace()) {
+            while (startCol > 0 && !line[startCol - 1].isWhitespace()) startCol--
+            while (endCol + 1 < line.length && !line[endCol + 1].isWhitespace()) endCol++
+        }
+        selectionStartRow = row
+        selectionStartCol = startCol
+        selectionEndRow = row
+        selectionEndCol = endCol
+        invalidate()
+        startSelectionActionMode()
+    }
+
+    private fun updateSelectionEnd(event: MotionEvent) {
+        val emulator = mEmulator ?: return
+        selectionEndCol = ((event.x - paddingLeft) / cellWidth).toInt().coerceIn(0, max(0, emulator.cols - 1))
+        selectionEndRow = ((event.y - paddingTop) / cellHeight).toInt().coerceIn(0, max(0, emulator.rows - 1))
+        invalidate()
+    }
+
+    /** Returns `[startRow, startCol, endRow, endCol]` ordered from top to bottom. */
+    private fun normalizedSelection(): IntArray? {
+        if (selectionStartRow < 0 || selectionEndRow < 0) return null
+        if (selectionStartRow == selectionEndRow) {
+            return intArrayOf(
+                selectionStartRow,
+                min(selectionStartCol, selectionEndCol),
+                selectionStartRow,
+                max(selectionStartCol, selectionEndCol),
+            )
+        }
+        return if (selectionStartRow < selectionEndRow) {
+            intArrayOf(selectionStartRow, selectionStartCol, selectionEndRow, selectionEndCol)
+        } else {
+            intArrayOf(selectionEndRow, selectionEndCol, selectionStartRow, selectionStartCol)
+        }
+    }
+
+    private fun clearSelection() {
+        selectionStartRow = -1
+        selectionStartCol = -1
+        selectionEndRow = -1
+        selectionEndCol = -1
+        selectionActionMode?.finish()
+        selectionActionMode = null
+        invalidate()
+    }
+
+    private fun startSelectionActionMode() {
+        if (selectionActionMode != null) return
+        selectionActionMode =
+            startActionMode(
+                object : ActionMode.Callback {
+                    override fun onCreateActionMode(
+                        mode: ActionMode,
+                        menu: Menu,
+                    ): Boolean {
+                        menu
+                            .add(Menu.NONE, MENU_COPY, 0, strings.copy.getString())
+                            .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                        menu
+                            .add(Menu.NONE, MENU_PASTE, 1, strings.paste.getString())
+                            .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                        return true
+                    }
+
+                    override fun onPrepareActionMode(
+                        mode: ActionMode,
+                        menu: Menu,
+                    ): Boolean = false
+
+                    override fun onActionItemClicked(
+                        mode: ActionMode,
+                        item: MenuItem,
+                    ): Boolean {
+                        when (item.itemId) {
+                            MENU_COPY -> {
+                                selectedText?.let { text -> mTermSession?.onCopyTextToClipboard(text) }
+                                mode.finish()
+                                return true
+                            }
+                            MENU_PASTE -> {
+                                mTermSession?.let { session -> pasteFromClipboard(session, context) }
+                                mode.finish()
+                                return true
+                            }
+                        }
+                        return false
+                    }
+
+                    override fun onDestroyActionMode(mode: ActionMode) {
+                        selectionActionMode = null
+                        selectionStartRow = -1
+                        selectionStartCol = -1
+                        selectionEndRow = -1
+                        selectionEndCol = -1
+                        invalidate()
+                    }
+                },
+                ActionMode.TYPE_FLOATING,
+            )
+    }
 
     private fun writeText(text: String) {
         val session = mTermSession
@@ -390,5 +544,10 @@ constructor(
         cellWidth = max(1f, textPaint.measureText("M"))
         val metrics = textPaint.fontMetrics
         cellHeight = max(1f, metrics.descent - metrics.ascent)
+    }
+
+    companion object {
+        private const val MENU_COPY = 1
+        private const val MENU_PASTE = 2
     }
 }

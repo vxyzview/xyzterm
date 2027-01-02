@@ -55,7 +55,7 @@ class TerminalBuffer(private val emulator: TerminalEmulator) {
                 if (row != endRow) out.append('\n')
                 continue
             }
-            val from = startCol.coerceIn(0, line.length)
+            val from = if (row == startRow) startCol.coerceIn(0, line.length) else 0
             val to = if (row == endRow) (endCol + 1).coerceIn(0, line.length) else line.length
             if (from < to) out.append(line, from, to)
             if (row != endRow) out.append('\n')
