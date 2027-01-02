@@ -386,7 +386,7 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
         val view = terminalView.get() ?: return
         val emulator = view.mEmulator ?: return
         val active = emulator.getScreen().getActiveTranscriptRows()
-        view.setTopRow((matches[index] - 1).coerceIn(-active, emulator.mRows - 1))
+        view.setTopRow(matches[index].coerceIn(-active, 0))
     }
 
     LaunchedEffect(query) {

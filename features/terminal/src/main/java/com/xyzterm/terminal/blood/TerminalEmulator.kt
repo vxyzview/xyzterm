@@ -29,12 +29,15 @@ class TerminalEmulator(rows: Int = 24, cols: Int = 80) : AutoCloseable {
         check(handle != 0L) { "Could not create the Blood terminal engine" }
     }
 
+    @get:Synchronized
     val abiVersion: Int
         get() = BloodTerminalNative.nativeAbiVersion()
 
+    @get:Synchronized
     val rows: Int
         get() = BloodTerminalNative.nativeRows(requireHandle())
 
+    @get:Synchronized
     val cols: Int
         get() = BloodTerminalNative.nativeCols(requireHandle())
 
@@ -44,24 +47,31 @@ class TerminalEmulator(rows: Int = 24, cols: Int = 80) : AutoCloseable {
     val mColumns: Int
         get() = cols
 
+    @get:Synchronized
     val cursorRow: Int
         get() = BloodTerminalNative.nativeCursorRow(requireHandle())
 
+    @get:Synchronized
     val cursorCol: Int
         get() = BloodTerminalNative.nativeCursorCol(requireHandle())
 
+    @get:Synchronized
     val cursorVisible: Boolean
         get() = BloodTerminalNative.nativeCursorVisible(requireHandle()) != 0
 
+    @get:Synchronized
     val isAltScreen: Boolean
         get() = BloodTerminalNative.nativeIsAltScreen(requireHandle()) != 0
 
+    @get:Synchronized
     val scrollbackLength: Long
         get() = BloodTerminalNative.nativeScrollbackLen(requireHandle())
 
+    @get:Synchronized
     val title: String
         get() = BloodTerminalNative.nativeTitle(requireHandle())
 
+    @Synchronized
     fun feed(bytes: ByteArray) {
         if (bytes.isNotEmpty()) {
             BloodTerminalNative.nativeFeed(requireHandle(), bytes)
@@ -72,32 +82,38 @@ class TerminalEmulator(rows: Int = 24, cols: Int = 80) : AutoCloseable {
         feed(text.toByteArray(Charsets.UTF_8))
     }
 
+    @Synchronized
     fun resize(rows: Int, cols: Int) {
         if (rows > 0 && cols > 0) {
             BloodTerminalNative.nativeResize(requireHandle(), rows, cols)
         }
     }
 
+    @Synchronized
     fun reset() {
         BloodTerminalNative.nativeReset(requireHandle())
     }
 
+    @Synchronized
     fun clearScrollback() {
         BloodTerminalNative.nativeClearScrollback(requireHandle())
     }
 
+    @Synchronized
     fun rowText(row: Int): String {
         if (row < 0) return ""
         return BloodTerminalNative.nativeRowText(requireHandle(), row)
     }
 
+    @Synchronized
     fun scrollbackRowText(row: Int): String {
         if (row < 0) return ""
         return BloodTerminalNative.nativeScrollbackRowText(requireHandle(), row)
     }
 
-    fun takeBell(): Boolean = BloodTerminalNative.nativeTakeBell(requireHandle()) != 0
+    @Synchronized fun takeBell(): Boolean = BloodTerminalNative.nativeTakeBell(requireHandle()) != 0
 
+    @Synchronized
     fun findAll(query: String): List<BloodSearchMatch> {
         if (query.isEmpty()) return emptyList()
         return BloodTerminalNative.nativeFindAll(requireHandle(), query.toByteArray(Charsets.UTF_8))
@@ -117,6 +133,7 @@ class TerminalEmulator(rows: Int = 24, cols: Int = 80) : AutoCloseable {
 
     fun getScreen(): TerminalBuffer = TerminalBuffer(this)
 
+    @Synchronized
     override fun close() {
         val current = handle
         if (current != 0L) {
