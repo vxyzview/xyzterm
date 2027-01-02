@@ -18,7 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntPosition
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -127,7 +127,7 @@ private class SelectionToolbarPositionProvider(
         windowSize: IntSize,
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
-    ): IntPosition {
+    ): IntOffset {
         val gap = 12
         val margin = 12
         val centerX = (selection.left + selection.right) / 2f
@@ -139,6 +139,6 @@ private class SelectionToolbarPositionProvider(
             y = (selection.bottom + gap).toInt()
         }
         y = y.coerceIn(margin, max(margin, windowSize.height - popupContentSize.height - margin))
-        return IntPosition(x, y)
+        return IntOffset(x, y)
     }
 }
