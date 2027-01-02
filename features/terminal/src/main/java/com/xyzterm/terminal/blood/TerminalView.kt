@@ -279,6 +279,7 @@ constructor(
             MotionEvent.ACTION_UP -> {
                 if (!dragging) {
                     requestFocus()
+                    performClick()
                     mClient?.onSingleTapUp(event)
                 }
                 dragging = false
@@ -329,6 +330,8 @@ constructor(
             canvas.drawText(text, left, baseline, textPaint)
         }
     }
+
+    override fun performClick(): Boolean = super.performClick()
 
     private fun writeText(text: String) {
         val session = mTermSession
