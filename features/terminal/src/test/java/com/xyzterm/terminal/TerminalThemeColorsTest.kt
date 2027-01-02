@@ -1,6 +1,6 @@
 package com.xyzterm.terminal
 
-import com.termux.terminal.TerminalColorScheme
+import com.xyzterm.terminal.blood.TerminalColorScheme
 import com.xyzterm.theme.builtInThemes
 import org.junit.Test
 

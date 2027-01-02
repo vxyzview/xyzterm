@@ -23,10 +23,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
-import com.termux.terminal.TerminalEmulator
-import com.termux.terminal.TerminalSession
-import com.termux.terminal.TerminalSessionClient
-import com.termux.view.TerminalViewClient
 import com.xyzterm.DefaultScope
 import com.xyzterm.activities.terminal.Terminal
 import com.xyzterm.components.compose.m3.XyzDialogTone
@@ -40,6 +36,10 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.settings.terminal.TerminalCursorStyle
+import com.xyzterm.terminal.blood.TerminalEmulator
+import com.xyzterm.terminal.blood.TerminalSession
+import com.xyzterm.terminal.blood.TerminalSessionClient
+import com.xyzterm.terminal.blood.TerminalViewClient
 import com.xyzterm.terminal.virtualkeys.SpecialButton
 import com.xyzterm.utils.XyzNotifications
 import com.xyzterm.utils.dialog
@@ -146,10 +146,10 @@ private fun childPids(pid: Int): List<Int> = runCatching {
 private fun procCwd(pid: Int): String? = runCatching { File("/proc/$pid/cwd").canonicalPath }.getOrNull()
 
 /**
- * Pastes [text] into [emulator], asking first when it holds more than one line: a multi-line paste can run commands the
+ * Pastes [text] into [session], asking first when it holds more than one line: a multi-line paste can run commands the
  * user never read. Shared by every paste path (clipboard callback, Ctrl+Shift+V, the command palette).
  */
-internal fun pasteConfirmed(emulator: TerminalEmulator, text: String) {
+internal fun pasteConfirmed(session: TerminalSession, text: String) {
     if (text.isEmpty()) return
     val activity = Terminal.instance
     if (activity != null && text.trimEnd().contains('\n')) {
@@ -161,21 +161,21 @@ internal fun pasteConfirmed(emulator: TerminalEmulator, text: String) {
             icon = XyzIcons.Clipboard,
             tone = XyzDialogTone.Secondary,
             codeBlock = if (text.length > 2000) text.take(2000) + "…" else text,
-            onOk = { emulator.paste(text) },
+            onOk = { session.write(text) },
             onCancel = {},
         )
     } else {
-        emulator.paste(text)
+        session.write(text)
     }
 }
 
-/** Pastes the clipboard into [emulator], reading oversized content URIs off the main thread. */
-internal fun pasteFromClipboard(emulator: TerminalEmulator, context: Context) {
+/** Pastes the clipboard into [session], reading oversized content URIs off the main thread. */
+internal fun pasteFromClipboard(session: TerminalSession, context: Context) {
     val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
     val item = clipboard.primaryClip?.getItemAt(0) ?: return
     val text = item.text?.toString()
     if (!text.isNullOrEmpty()) {
-        pasteConfirmed(emulator, text)
+        pasteConfirmed(session, text)
         return
     }
     val uri = item.uri ?: return
@@ -186,7 +186,7 @@ internal fun pasteFromClipboard(emulator: TerminalEmulator, context: Context) {
             }
                 .getOrNull() ?: return@launch
         withContext(Dispatchers.Main) {
-            val current = terminalView.get()?.mEmulator ?: return@withContext
+            val current = terminalView.get()?.mTermSession ?: return@withContext
             pasteConfirmed(current, pasted)
         }
     }
@@ -306,8 +306,8 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
 
     override fun onPasteTextFromClipboard(session: TerminalSession?) {
         val view = terminalView.get() ?: return
-        val emulator = view.mEmulator ?: return
-        pasteFromClipboard(emulator, view.context)
+        val current = session ?: view.mTermSession ?: return
+        pasteFromClipboard(current, view.context)
     }
 
     override fun onBell(session: TerminalSession) {
@@ -582,15 +582,14 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
     override fun copyModeChanged(copyMode: Boolean) {}
 
     override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
-        // Clipboard keybindings (toggleable in terminal settings). The pinned
-        // terminal-view v0.118.3 has no shouldSupportClipboardKeybindings() client
-        // hook, so Ctrl+Shift+C / Ctrl+Shift+V are handled here instead.
+        // Clipboard keybindings (toggleable in terminal settings). Ctrl+Shift+C /
+        // Ctrl+Shift+V are handled here.
         if (Settings.terminal_clipboard_keybindings && e.isCtrlPressed && e.isShiftPressed) {
             val view = terminalView.get()
             when (keyCode) {
                 KeyEvent.KEYCODE_V -> {
-                    val emulator = view?.mEmulator
-                    if (emulator != null) pasteFromClipboard(emulator, view.context)
+                    val session = view?.mTermSession
+                    if (session != null) pasteFromClipboard(session, view.context)
                     return true
                 }
                 KeyEvent.KEYCODE_C -> {

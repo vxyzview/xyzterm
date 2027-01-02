@@ -19,8 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.lifecycleScope
-import com.termux.terminal.TerminalSession
-import com.termux.terminal.TerminalSessionClient
 import com.xyzterm.activities.terminal.Terminal
 import com.xyzterm.events.AppEvent
 import com.xyzterm.events.EventSubscription
@@ -32,6 +30,8 @@ import com.xyzterm.resources.plurals
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
+import com.xyzterm.terminal.blood.TerminalSession
+import com.xyzterm.terminal.blood.TerminalSessionClient
 import com.xyzterm.utils.XyzNotifications
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap

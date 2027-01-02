@@ -356,7 +356,7 @@ fun CommandPaletteContent(actions: List<PaletteAction>) {
 
 /**
  * Rows (external coordinates) containing [query], oldest first. External row 0 is the first visible screen line;
- * transcript lines above it are negative, matching [com.termux.view.TerminalView.setTopRow].
+ * transcript lines above it are negative, matching [com.xyzterm.terminal.blood.TerminalView.setTopRow].
  *
  * [text] is the transcript and [active] its active rows, so the scan runs off the UI thread on a snapshot.
  */

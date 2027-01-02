@@ -1,6 +1,6 @@
 package com.xyzterm.terminal
 
-/** End column and row are inclusive in terminal-view v0.118.3. */
+/** End column and row are inclusive. */
 internal fun fullScrollbackBounds(
     transcriptRows: Int,
     columns: Int,

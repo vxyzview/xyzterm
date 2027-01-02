@@ -73,9 +73,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.toColorInt
-import com.termux.terminal.TerminalColors
-import com.termux.terminal.TextStyle
-import com.termux.view.TerminalView
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.activities.terminal.Terminal
 import com.xyzterm.commands.ActionContext
@@ -104,6 +101,8 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
+import com.xyzterm.terminal.blood.TerminalColors
+import com.xyzterm.terminal.blood.TerminalView
 import com.xyzterm.terminal.virtualkeys.VirtualKeysListener
 import com.xyzterm.terminal.virtualkeys.VirtualKeysView
 import com.xyzterm.theme.LocalThemeHolder
@@ -1234,7 +1233,7 @@ suspend fun Terminal.changeSession(sessionId: String) {
 }
 
 // Re-apply the theme palette after attaching a session. attachSession builds a
-// fresh emulator whose colors reset to Termux defaults, and the composable only
+// fresh emulator whose colors reset to defaults, and the composable only
 // calls applyTerminalColors on recomposition/layout — so a switched or added
 // ("other") session would otherwise render with the default palette, making the
 // shell prompt (ANSI colors) mismatch the themed app until a relayout.
@@ -1287,24 +1286,12 @@ private fun TerminalView.applyTerminalColors(onSurfaceColor: Int, surfaceColor: 
     if (last?.colors == effectiveColors && last.surface == background && last.onSurface == foreground) {
         return
     }
-    // Seed the per-view signature and the process-wide palette BEFORE an
-    // emulator exists. The first session attaches asynchronously, so returning
-    // early here would leave it with termux default ANSI colors (green prompt).
+    // Seed the per-view signature and the process-wide palette before an
+    // emulator exists. The first session attaches asynchronously.
     tag = TerminalColorSignature(effectiveColors, background, foreground)
     TerminalColors.COLOR_SCHEME.updateWith(effectiveColors)
-    if (mEmulator == null) return
-
-    this.onScreenUpdated()
-    mEmulator?.mColors?.reset()
 
     val cursorColor =
         effectiveColors.getProperty("cursor")?.let { runCatching { it.toColorInt() }.getOrNull() } ?: foreground
-
-    mEmulator?.mColors?.mCurrentColors?.apply {
-        set(TextStyle.COLOR_INDEX_FOREGROUND, foreground)
-        set(TextStyle.COLOR_INDEX_BACKGROUND, background)
-        set(TextStyle.COLOR_INDEX_CURSOR, cursorColor)
-    }
-
-    invalidate()
+    setTerminalColors(foreground, background, cursorColor)
 }

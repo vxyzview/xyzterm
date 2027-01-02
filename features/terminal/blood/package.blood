@@ -26,6 +26,7 @@ Package {
             "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeCursorVisible",
             "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeIsAltScreen",
             "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeScrollbackLen",
+            "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeTakeBell",
             "Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeFindAll",
         ]
     }

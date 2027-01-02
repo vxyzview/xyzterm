@@ -17,7 +17,6 @@ dependencyResolutionManagement {
         // cannot rate-limit or shadow them.
         maven("https://jitpack.io") {
             content {
-                includeGroup("com.github.termux.termux-app")
                 includeGroup("com.github.anrwatchdog")
             }
         }

@@ -173,7 +173,7 @@
     <string name="underline">下划线</string>
     <string name="bar">条状</string>
     <string name="appearance">外观</string>
-    <string name="see_termux_extra_keys">此终端使用 Termux 的额外按键格式</string>
+    <string name="see_extra_keys">附加按键行使用 JSON 按键矩阵。</string>
     <string name="scrollback_buffer">滚动缓冲区大小</string>
     <string name="scrollback_buffer_desc">终端在内存中保留的历史行数</string>
 <string name="confirm_exit_dialog">确认退出对话框</string>

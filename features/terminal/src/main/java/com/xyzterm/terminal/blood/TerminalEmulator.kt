@@ -12,7 +12,17 @@ data class BloodSearchMatch(
  *
  * Each instance boxes one Blood `vt.Terminal` and releases it in [close].
  */
-class BloodTerminalEmulator(rows: Int = 24, cols: Int = 80) : AutoCloseable {
+class TerminalEmulator(rows: Int = 24, cols: Int = 80) : AutoCloseable {
+    companion object {
+        const val TERMINAL_TRANSCRIPT_ROWS_MIN = 100
+        const val TERMINAL_TRANSCRIPT_ROWS_MAX = 50000
+        const val DEFAULT_TERMINAL_TRANSCRIPT_ROWS = 2000
+        const val TERMINAL_CURSOR_STYLE_BLOCK = 0
+        const val TERMINAL_CURSOR_STYLE_UNDERLINE = 1
+        const val TERMINAL_CURSOR_STYLE_BAR = 2
+        const val DEFAULT_TERMINAL_CURSOR_STYLE = 0
+    }
+
     private var handle: Long = BloodTerminalNative.nativeCreate(rows, cols)
 
     init {
@@ -27,6 +37,12 @@ class BloodTerminalEmulator(rows: Int = 24, cols: Int = 80) : AutoCloseable {
 
     val cols: Int
         get() = BloodTerminalNative.nativeCols(requireHandle())
+
+    val mRows: Int
+        get() = rows
+
+    val mColumns: Int
+        get() = cols
 
     val cursorRow: Int
         get() = BloodTerminalNative.nativeCursorRow(requireHandle())
@@ -80,6 +96,8 @@ class BloodTerminalEmulator(rows: Int = 24, cols: Int = 80) : AutoCloseable {
         return BloodTerminalNative.nativeScrollbackRowText(requireHandle(), row)
     }
 
+    fun takeBell(): Boolean = BloodTerminalNative.nativeTakeBell(requireHandle()) != 0
+
     fun findAll(query: String): List<BloodSearchMatch> {
         if (query.isEmpty()) return emptyList()
         return BloodTerminalNative.nativeFindAll(requireHandle(), query.toByteArray(Charsets.UTF_8))
@@ -97,6 +115,8 @@ class BloodTerminalEmulator(rows: Int = 24, cols: Int = 80) : AutoCloseable {
             .toList()
     }
 
+    fun getScreen(): TerminalBuffer = TerminalBuffer(this)
+
     override fun close() {
         val current = handle
         if (current != 0L) {
@@ -107,7 +127,7 @@ class BloodTerminalEmulator(rows: Int = 24, cols: Int = 80) : AutoCloseable {
 
     private fun requireHandle(): Long {
         val current = handle
-        check(current != 0L) { "BloodTerminalEmulator is closed" }
+        check(current != 0L) { "TerminalEmulator is closed" }
         return current
     }
 }

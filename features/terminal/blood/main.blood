@@ -234,6 +234,27 @@ pub fn native_scrollback_len(env_raw: u64, clazz: u64, handle: u64) -> u64 {
     }
 }
 
+@export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeTakeBell")
+pub fn native_take_bell(env_raw: u64, clazz: u64, handle: u64) -> i32 {
+    let _ = env_raw
+    let _ = clazz
+    match std.hot.try_with_box_mut<BloodTerminal, i32>(handle, |mut s: BloodTerminal| -> i32 {
+        let events: Vec<vt.Event> = Vec.new<vt.Event>()
+        s.terminal.drain_events(mut events)
+        let bell: i32 = 0
+        for event in events {
+            match event {
+                .Bell => bell = 1,
+                _ => (),
+            }
+        }
+        bell
+    }) {
+        .Some(value) => value,
+        .None => 0,
+    }
+}
+
 @export("Java_com_xyzterm_terminal_blood_BloodTerminalNative_nativeFindAll")
 pub fn native_find_all(env_raw: u64, clazz: u64, handle: u64, query_raw: u64) -> u64 {
     let _ = clazz

@@ -30,9 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -47,14 +45,11 @@ import com.xyzterm.resources.strings
 import com.xyzterm.settings.DEFAULT_TERMINAL_EXTRA_KEYS
 import com.xyzterm.settings.Preference
 import com.xyzterm.settings.Settings
-import com.xyzterm.utils.openUrl
 import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
 fun TerminalExtraKeys() {
-    val context = LocalContext.current
-
     var text by remember { mutableStateOf(Settings.terminal_extra_keys) }
 
     // Live validation: surface a broken matrix while typing instead of only
@@ -89,7 +84,7 @@ fun TerminalExtraKeys() {
         },
     ) { paddingValues ->
         Column(modifier = Modifier.fillMaxSize().padding(paddingValues).verticalScroll(rememberScrollState())) {
-            // Format info row with a link to the Termux docs.
+            // Format info row.
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
@@ -108,23 +103,12 @@ fun TerminalExtraKeys() {
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
                     Text(
-                        text = stringResource(strings.see_termux_extra_keys),
+                        text = stringResource(strings.see_extra_keys),
                         fontSize = 17.sp,
                         lineHeight = 22.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
-                    )
-                    XyzIconButton(
-                        icon = XyzIcons.Link,
-                        contentDescription = stringResource(strings.open),
-                        onClick = {
-                            context.openUrl("https://wiki.termux.com/wiki/Touch_Keyboard#Extra_Keys_Row")
-                        },
-                        size = 40.dp,
-                        iconSize = 22.dp,
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.primary,
                     )
                 }
             }

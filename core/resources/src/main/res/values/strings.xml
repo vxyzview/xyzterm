@@ -250,7 +250,7 @@
     <string name="underline">Underline</string>
     <string name="bar">Bar</string>
     <string name="appearance">Appearance</string>
-    <string name="see_termux_extra_keys">The terminal uses the Termux extra keys format</string>
+    <string name="see_extra_keys">The extra-keys row uses a JSON key matrix.</string>
     <string name="scrollback_buffer">Scrollback buffer size</string>
     <string name="scrollback_buffer_desc">Number of lines the terminal keeps in memory as history</string>
 <string name="confirm_exit_dialog">Confirm exit dialog</string>

@@ -34,7 +34,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import com.termux.terminal.TerminalEmulator
 import com.xyzterm.DefaultScope
 import com.xyzterm.DocumentProvider
 import com.xyzterm.activities.settings.SettingsRoutes
@@ -61,6 +60,7 @@ import com.xyzterm.resources.getString
 import com.xyzterm.resources.strings
 import com.xyzterm.settings.Settings
 import com.xyzterm.terminal.SessionService
+import com.xyzterm.terminal.blood.TerminalEmulator
 import com.xyzterm.terminal.resetTerminalFiles
 import com.xyzterm.terminal.terminalView
 import com.xyzterm.theme.currentTerminalColors

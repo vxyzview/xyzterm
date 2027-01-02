@@ -25,7 +25,7 @@ xyzterm is a pocket Linux shell: a full terminal emulator on top of a Debian roo
 | Layer | Implementation |
 | --- | --- |
 | App | Kotlin, Jetpack Compose, Material 3 |
-| Terminal | Termux `terminal-view` and `terminal-emulator` |
+| Terminal | Blood `pkg/vt` emulator and custom Android terminal view |
 | Sandbox | xyzroot (C23, seccomp `RET_TRAP` plus in-process `SIGSYS`) |
 | Guest | Debian rootfs (`arm64`), bundled in the APK and installed on first launch |
 
@@ -33,7 +33,7 @@ xyzterm is a pocket Linux shell: a full terminal emulator on top of a Debian roo
 
 - **Terminal:** Configurable font, font size, cursor style, scrollback buffer, and colors, with in-terminal scrollback search.
 - **Sessions:** Named sessions in a drawer and tab strip. Sessions persist across restarts; only the active saved shell starts on launch, and the others start when selected.
-- **Input:** Searchable command palette, customizable extra-keys row in Termux JSON format with live validation, hardware keyboard, mouse, and gamepad support, and safe clipboard paste for multi-line text and oversized scrollback.
+- **Input:** Searchable command palette, customizable extra-keys row in JSON format with live validation, hardware keyboard, mouse, and gamepad support, and safe clipboard paste for multi-line text and oversized scrollback.
 - **Snippets:** One-tap commands with `$CWD`, `$CLIP`, and `$DATE` expanded at insertion time.
 - **SSH:** Saved `user@host:port` profiles open a session running `ssh`.
 - **Storage:** Custom host-folder binds inside Debian, plus optional SAF access to the home directory.
@@ -50,7 +50,7 @@ The engine is vendored from [vxyzview/xyzroot](https://github.com/vxyzview/xyzro
 
 ```text
 Compose UI (Material 3)
-  └─ Termux terminal-view / terminal-emulator
+  └─ Blood pkg/vt engine / custom terminal view
        └─ xyzroot (C23, seccomp + SIGSYS)
             └─ Debian rootfs (arm64, bundled in the APK)
 ```
@@ -151,7 +151,7 @@ xyzterm is licensed under **GPL-3.0-or-later**. See [SECURITY.md](SECURITY.md) f
 
 - [Xed-Editor](https://github.com/Xed-Editor/Xed-Editor) — xyzterm started as a stripped-down fork; settings and theming infrastructure is inherited from it.
 - [xyzroot](https://github.com/vxyzview/xyzroot) — the rootless chroot engine, vendored under `features/terminal/xyzroot/engine` (Apache-2.0 OR MIT OR GPL-3.0-or-later).
-- [Termux](https://github.com/termux) — the terminal emulation stack.
+- [Blood](https://github.com/anomalyco/blood) — VT emulation core (`pkg/vt`).
 - All contributors and translators.
 
 ## License

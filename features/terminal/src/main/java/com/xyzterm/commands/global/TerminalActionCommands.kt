@@ -85,8 +85,8 @@ private object PasteCommand : GlobalCommand() {
 
     override fun action(context: ActionContext) {
         val view = terminalView.get() ?: return
-        val emulator = view.mEmulator ?: return
-        pasteFromClipboard(emulator, view.context)
+        val session = view.mTermSession ?: return
+        pasteFromClipboard(session, view.context)
     }
 }
 

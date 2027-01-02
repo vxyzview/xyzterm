@@ -45,8 +45,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
-import com.termux.terminal.TerminalSession
-import com.termux.view.TerminalView
 import com.xyzterm.UpdateManager
 import com.xyzterm.activities.settings.SettingsActivity
 import com.xyzterm.commands.ActionContext
@@ -73,6 +71,8 @@ import com.xyzterm.terminal.SessionService
 import com.xyzterm.terminal.SetupFlow
 import com.xyzterm.terminal.TerminalBackEnd
 import com.xyzterm.terminal.TerminalScreen
+import com.xyzterm.terminal.blood.TerminalSession
+import com.xyzterm.terminal.blood.TerminalView
 import com.xyzterm.terminal.changeSession
 import com.xyzterm.terminal.fullScrollbackBounds
 import com.xyzterm.terminal.gamepadBytes

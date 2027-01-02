@@ -1,13 +1,11 @@
 import java.io.File
-import java.util.zip.ZipInputStream
 
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
 }
 
-val patchedTermuxClasses = layout.buildDirectory.file("patched/terminal-emulator/classes.jar")
-val patchedTermuxJni = layout.buildDirectory.dir("patched/terminal-emulator/jni")
+val ptyJniLibsDir = layout.buildDirectory.dir("ptyJniLibs")
 val bloodJniLibsDir = layout.buildDirectory.dir("bloodJniLibs")
 
 android {
@@ -28,7 +26,7 @@ android {
     }
 
     sourceSets.getByName("main") {
-        jniLibs.srcDir(patchedTermuxJni.get().asFile)
+        jniLibs.srcDir(ptyJniLibsDir.get().asFile)
         jniLibs.srcDir(bloodJniLibsDir.get().asFile)
     }
 
@@ -65,37 +63,6 @@ val downloadRootfs =
     }
 
 tasks.named("preBuild") { dependsOn(downloadRootfs) }
-
-// Termux terminal-emulator v0.118.3 ships a 4 KB-aligned libtermux.so. Rebuild
-// the vendored JNI source with 16 KB ELF alignment and repack the AAR on the fly
-// so the shipped native library is compatible with 16 KB page-size devices.
-val termuxJniLibsDir = layout.buildDirectory.dir("termuxJniLibs")
-val buildTermuxJni =
-    tasks.register<Exec>("buildTermuxJni") {
-        group = "build"
-        description = "Builds libtermux.so for arm64-v8a with 16 KB segment alignment."
-        val ndkDirectory = androidComponents.sdkComponents.ndkDirectory.get().asFile
-        val outputDir = termuxJniLibsDir.get().asFile
-        val source = layout.projectDirectory.file("src/main/jni/termux.c").asFile
-        val toolchain = File(ndkDirectory, "toolchains/llvm/prebuilt/linux-x86_64/bin").absolutePath
-        val abis = listOf("arm64-v8a" to "aarch64-linux-android29-clang")
-        inputs.file(source)
-        outputs.dir(outputDir)
-        val commands =
-            "set -e\n" +
-                abis.joinToString("\n") { (abi, compiler) ->
-                    val output = File(outputDir, "$abi/libtermux.so")
-                    "mkdir -p \"${output.parentFile.absolutePath}\" && \"$toolchain/$compiler\" " +
-                        "-shared -fPIC -Os -std=c11 -Wall -Wextra -Werror -fno-stack-protector " +
-                        "-Wl,--gc-sections -Wl,-z,max-page-size=16384 " +
-                        "-o \"${output.absolutePath}\" \"${source.absolutePath}\" -lm -ldl"
-                }
-        commandLine(
-            "sh",
-            "-c",
-            commands,
-        )
-    }
 
 val bloodCompiler =
     providers
@@ -136,34 +103,34 @@ val bloodTest =
         commandLine(bloodCompiler, "test")
     }
 
-val termuxEmulatorAar =
-    configurations.create("termuxEmulatorAar") {
-        isCanBeConsumed = false
-        isCanBeResolved = true
-    }
-
-val patchTermuxEmulator =
-    tasks.register<PatchTermuxEmulatorTask>("patchTermuxEmulator") {
+// Build the app's own PTY JNI bridge with 16 KB ELF segment alignment.
+val buildPtyJni =
+    tasks.register<Exec>("buildPtyJni") {
         group = "build"
-        description = "Extracts terminal-emulator classes and replaces libtermux.so with the 16 KB-aligned build."
-        dependsOn(buildTermuxJni)
-        inputAars.from(termuxEmulatorAar)
-        termuxJniLibs.set(termuxJniLibsDir)
-        outputClassesJar.set(patchedTermuxClasses)
-        outputJniDir.set(patchedTermuxJni)
+        description = "Builds libxyzterm_pty.so for arm64-v8a with 16 KB segment alignment."
+        val ndkDirectory = androidComponents.sdkComponents.ndkDirectory.get().asFile
+        val output = ptyJniLibsDir.get().asFile.resolve("arm64-v8a/libxyzterm_pty.so")
+        val source = layout.projectDirectory.file("src/main/jni/xyzterm_pty.c").asFile
+        val toolchain = File(ndkDirectory, "toolchains/llvm/prebuilt/linux-x86_64/bin").absolutePath
+        inputs.file(source)
+        outputs.file(output)
+        val command =
+            "mkdir -p \"${output.parentFile.absolutePath}\" && " +
+                "\"$toolchain/aarch64-linux-android29-clang\" " +
+                "-shared -fPIC -Os -std=c11 -Wall -Wextra -Werror -fno-stack-protector " +
+                "-Wl,--gc-sections -Wl,-z,max-page-size=16384 " +
+                "-o \"${output.absolutePath}\" \"${source.absolutePath}\" -lm -ldl"
+        commandLine("sh", "-c", command)
     }
 
-tasks.named("preBuild") { dependsOn(patchTermuxEmulator) }
 tasks.named("preBuild") { dependsOn(buildBloodTerminal) }
-tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach { dependsOn(patchTermuxEmulator) }
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    dependsOn(patchTermuxEmulator)
+tasks.named("preBuild") { dependsOn(buildPtyJni) }
+tasks.matching { it.name.contains("JniLibFolders") }.configureEach {
+    dependsOn(buildBloodTerminal)
+    dependsOn(buildPtyJni)
 }
-tasks.matching { it.name.contains("JniLibFolders") }.configureEach { dependsOn(patchTermuxEmulator) }
 
 dependencies {
-    add("termuxEmulatorAar", libs.termux.terminal.emulator.get())
-
     implementation(project(":core:main"))
     implementation(project(":core:components"))
     implementation(project(":core:resources"))
@@ -180,50 +147,5 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
 
-    implementation(libs.termux.terminal.view) {
-        exclude(group = "com.github.termux.termux-app", module = "terminal-emulator")
-    }
-    implementation(files(patchedTermuxClasses).builtBy(patchTermuxEmulator))
-
     testImplementation(libs.junit)
-}
-
-abstract class PatchTermuxEmulatorTask : DefaultTask() {
-    @get:InputFiles abstract val inputAars: ConfigurableFileCollection
-
-    @get:InputDirectory abstract val termuxJniLibs: DirectoryProperty
-
-    @get:OutputFile abstract val outputClassesJar: RegularFileProperty
-
-    @get:OutputDirectory abstract val outputJniDir: DirectoryProperty
-
-    @TaskAction
-    fun patch() {
-        val input = inputAars.files.single()
-        val classesJar = outputClassesJar.get().asFile
-        classesJar.parentFile.mkdirs()
-        val jniDir = outputJniDir.get().asFile
-        if (jniDir.exists()) {
-            jniDir.deleteRecursively()
-        }
-        jniDir.mkdirs()
-        ZipInputStream(input.inputStream()).use { zin ->
-            var entry = zin.nextEntry
-            while (entry != null) {
-                if (entry.name == "classes.jar") {
-                    classesJar.outputStream().use { out -> zin.copyTo(out) }
-                }
-                zin.closeEntry()
-                entry = zin.nextEntry
-            }
-        }
-        listOf("arm64-v8a").forEach { abi ->
-            val replacement = termuxJniLibs.get().file("$abi/libtermux.so").asFile
-            val destination = File(jniDir, "$abi/libtermux.so")
-            destination.parentFile.mkdirs()
-            replacement.inputStream().use { inputStream ->
-                destination.outputStream().use { outputStream -> inputStream.copyTo(outputStream) }
-            }
-        }
-    }
 }

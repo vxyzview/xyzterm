@@ -2,7 +2,7 @@ package com.xyzterm.terminal.virtualkeys
 
 import android.view.View
 import android.widget.Button
-import com.termux.terminal.TerminalSession
+import com.xyzterm.terminal.blood.TerminalSession
 
 /** Named extra-key tokens as the bytes a terminal expects. */
 internal fun virtualKeySequence(token: String): String =

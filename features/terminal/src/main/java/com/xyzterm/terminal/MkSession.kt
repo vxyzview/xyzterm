@@ -2,9 +2,6 @@ package com.xyzterm.terminal
 
 import android.app.Activity
 import android.content.Context
-import com.termux.terminal.TerminalEmulator
-import com.termux.terminal.TerminalSession
-import com.termux.terminal.TerminalSessionClient
 import com.xyzterm.exec.SandboxEnv
 import com.xyzterm.exec.TerminalCommand
 import com.xyzterm.exec.pendingCommand
@@ -13,6 +10,9 @@ import com.xyzterm.file.localBinDir
 import com.xyzterm.file.localDir
 import com.xyzterm.file.sandboxDir
 import com.xyzterm.settings.Settings
+import com.xyzterm.terminal.blood.TerminalEmulator
+import com.xyzterm.terminal.blood.TerminalSession
+import com.xyzterm.terminal.blood.TerminalSessionClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

@@ -44,5 +44,7 @@ internal object BloodTerminalNative {
 
     external fun nativeScrollbackLen(handle: Long): Long
 
+    external fun nativeTakeBell(handle: Long): Int
+
     external fun nativeFindAll(handle: Long, query: ByteArray): String
 }
