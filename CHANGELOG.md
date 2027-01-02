@@ -61,6 +61,30 @@ place.
 - Removed the tawcroot hardlink-store handling from rootfs installation, backups
   and uninstall: xyzroot uses real kernel hardlinks.
 
+### Performance
+
+- Reduced terminal memory and CPU use: the default scrollback is now 2000 rows
+  (was 5000), the bundled default fonts actually preload off the main thread,
+  and the parsed font cache is a 4-entry LRU keyed by path and asset/file
+  source. The live log viewer hoists its tag regex, scans lines without
+  splitting the whole string, caps its tail at 200 KB and batches updates at
+  250 ms; the developer memory readout polls at 1 Hz and only updates when the
+  values change.
+- Stopped retaining finished shells: the static visible-session reference is
+  cleared when a shell finishes or the activity is destroyed, and an in-flight
+  CWD poll can no longer reinsert a finished `TerminalSession` into the
+  process-wide live-state map. Scrollback search now copies the transcript once
+  when opened and scans it with a cancellation checkpoint per line.
+- Reduced terminal health check cost from six xyzroot starts to three by
+  sharing one sandbox probe between the xyzroot and Linux checks and combining
+  the `/tmp` touch/remove into one guest shell.
+- Reduced APK and device storage: rootfs man pages are pruned except those
+  registered by maintainer scripts (about 3.3 MiB off every APK),
+  `setup-vanilla` cleans apt archives/lists and disables the pip cache, update
+  downloads are written atomically through a `.part` file and failed,
+  mismatched or abandoned update APKs and leftover backup rollback trees are
+  deleted.
+
 ### Fixed
 
 - The bundled rootfs now points apt at the official `deb.debian.org` suites for

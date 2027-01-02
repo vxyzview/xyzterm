@@ -59,7 +59,9 @@ import com.xyzterm.icons.XyzIcons
 import com.xyzterm.resources.strings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -373,12 +375,36 @@ internal fun findScrollbackMatches(
         .toList()
 }
 
+/** Same scan as [findScrollbackMatches], with a cancellation checkpoint per line. */
+internal suspend fun findScrollbackMatchesCancellable(
+    text: String,
+    active: Int,
+    query: String,
+): List<Int> {
+    val matches = ArrayList<Int>()
+    var lineIndex = 0
+    text.lineSequence().forEach { line ->
+        currentCoroutineContext().ensureActive()
+        if (line.contains(query, ignoreCase = true)) matches += lineIndex - active
+        lineIndex++
+    }
+    return matches
+}
+
 /** Search bar for the scrollback; jumps the view to each matching row. */
 @Composable
 internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var matches by remember { mutableStateOf(emptyList<Int>()) }
     var index by remember { mutableIntStateOf(0) }
+    // The emulator is main-thread only, so copy the transcript once when the bar opens instead of
+    // re-copying the whole scrollback on every keystroke.
+    val snapshot =
+        remember {
+            terminalView.get()?.mEmulator?.getScreen()?.let { screen ->
+                screen.getTranscriptText() to screen.getActiveTranscriptRows()
+            }
+        }
 
     fun jump(delta: Int) {
         if (matches.isEmpty()) return
@@ -389,19 +415,16 @@ internal fun ScrollbackSearchBar(onDismiss: () -> Unit) {
         view.setTopRow((matches[index] - 1).coerceIn(-active, emulator.mRows - 1))
     }
 
-    LaunchedEffect(query) {
+    LaunchedEffect(query, snapshot) {
         // Debounce: the transcript can be megabytes and this recomputes per keystroke.
         delay(150)
-        val screen = terminalView.get()?.mEmulator?.getScreen()
-        if (screen == null || query.length < 2) {
+        if (snapshot == null || query.length < 2) {
             matches = emptyList()
         } else {
-            // The emulator is main-thread only (TerminalView resizes the buffer from
-            // onSizeChanged), so take the snapshot here and scan the copy off the UI thread.
-            val (text, active) = screen.getTranscriptText() to screen.getActiveTranscriptRows()
+            val (text, active) = snapshot
             matches =
                 withContext(Dispatchers.Default) {
-                    findScrollbackMatches(text, active, query)
+                    findScrollbackMatchesCancellable(text, active, query)
                 }
         }
         index = 0

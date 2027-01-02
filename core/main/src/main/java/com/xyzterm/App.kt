@@ -78,11 +78,17 @@ open class App : Application() {
             // features init; only keybind loading (file IO) stays off the critical path.
             launch(Dispatchers.IO) { KeybindingsManager.loadKeybindings() }
             launch(Dispatchers.IO) {
-                val appFontPath = Settings.app_font_path.ifEmpty { DEFAULT_APP_FONT_PATH }
-                val isAppAsset = if (appFontPath.isNotEmpty()) Settings.is_app_font_asset else true
+                // The bundled defaults are assets even though the stored is_*_asset flags
+                // default to false: compute the flags from the raw setting, not from the
+                // already-substituted path, or the preload looks for a file named
+                // "fonts/Outfit-Regular.ttf" on disk and caches nothing.
+                val appFontSetting = Settings.app_font_path
+                val appFontPath = appFontSetting.ifEmpty { DEFAULT_APP_FONT_PATH }
+                val isAppAsset = appFontSetting.isEmpty() || Settings.is_app_font_asset
 
-                val terminalFontPath = Settings.terminal_font_path.ifEmpty { DEFAULT_TERMINAL_FONT_PATH }
-                val isTerminalAsset = if (terminalFontPath.isNotEmpty()) Settings.is_terminal_font_asset else true
+                val terminalFontSetting = Settings.terminal_font_path
+                val terminalFontPath = terminalFontSetting.ifEmpty { DEFAULT_TERMINAL_FONT_PATH }
+                val isTerminalAsset = terminalFontSetting.isEmpty() || Settings.is_terminal_font_asset
 
                 FontCache.loadFont(this@App, appFontPath, isAppAsset)
                 FontCache.loadFont(this@App, terminalFontPath, isTerminalAsset)

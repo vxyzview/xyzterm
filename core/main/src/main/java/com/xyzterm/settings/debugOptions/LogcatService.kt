@@ -70,6 +70,13 @@ class LogcatService : Service() {
                 "AssistStructure",
             )
 
+        // Compiled once: shouldCaptureLog runs for every logcat line.
+        private val NOISY_LOG_REGEX =
+            Regex(
+                NOISY_KEYWORDS.joinToString("|") { Regex.escape(it) },
+                RegexOption.IGNORE_CASE,
+            )
+
         val logcatLogs = mutableStateListOf<String>()
 
         private val _logFlow = MutableSharedFlow<String>(extraBufferCapacity = 512)
@@ -94,7 +101,7 @@ class LogcatService : Service() {
 
     private fun shouldCaptureLog(line: String): Boolean {
         // Filter out known noisy system verbose logs; everything else is captured.
-        return line.isNotEmpty() && !NOISY_KEYWORDS.any { line.contains(it, ignoreCase = true) }
+        return line.isNotEmpty() && !NOISY_LOG_REGEX.containsMatchIn(line)
     }
 
     override fun onCreate() {

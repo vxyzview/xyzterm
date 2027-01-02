@@ -30,7 +30,12 @@ fi
 # uv is not packaged in Debian stable yet; install the upstream wheel via pip.
 if ! command -v uv >/dev/null 2>&1; then
     echo "==> Installing uv via pip..."
-    pip3 install --break-system-packages uv
+    pip3 install --no-cache-dir --break-system-packages uv
 fi
+
+# The downloaded .debs and apt lists are only needed while installing; keeping
+# them leaves hundreds of MB on a phone. The packages themselves stay installed.
+apt-get clean
+rm -rf /var/lib/apt/lists/*
 
 echo "==> Done. python3, pip3, node, npm, rg, fd, uv, ffmpeg, git, gh and ssh are ready."

@@ -24,8 +24,8 @@ private val TRIMMABLE =
     listOf(
         "usr/share/doc",
         "usr/share/info",
-        // man pages stay: update-alternatives warns for every slave link whose
-        // page is missing, on each package that registers one.
+        // Man pages are pruned separately by pruneManPages(): the ones named by a
+        // maintainer script's update-alternatives call stay, the rest go.
         // The shell runs with LANG=C.UTF-8 by default; translated messages are opt-in via apt.
         "usr/share/locale",
     )
@@ -145,6 +145,7 @@ abstract class DownloadRootfsTask : DefaultTask() {
 
         configureAptSources(tree, suite)
         registerDpkgDatabase(tree, staging)
+        pruneManPages(tree)
         generateCaBundle(tree)
         installSetupScript(tree)
 
@@ -254,6 +255,33 @@ abstract class DownloadRootfsTask : DefaultTask() {
             """
                 .trimIndent() + "\n",
         )
+    }
+
+    /**
+     * Drops man pages nothing at runtime registers through update-alternatives. The pages are already
+     * gzipped, so they cost their full size in the APK (~3.3 MiB of the shipped rootfs), and the shell
+     * is a terminal, not a manual reader. Pages named as slave targets by a maintainer script are kept
+     * so update-alternatives does not warn for every missing slave on each package transaction.
+     */
+    private fun pruneManPages(tree: File) {
+        val manDir = File(tree, "usr/share/man")
+        if (!manDir.isDirectory) return
+        val referenced = mutableSetOf<String>()
+        val infoDir = File(tree, "var/lib/dpkg/info")
+        infoDir.listFiles()?.forEach { file ->
+            if (!file.isFile || DPKG_SCRIPT_SUFFIXES.none { file.name.endsWith(it) }) return@forEach
+            val text = runCatching { file.readText() }.getOrNull() ?: return@forEach
+            MAN_PAGE_REFERENCE.findAll(text).forEach { match -> referenced += match.value }
+        }
+        manDir.walkBottomUp().forEach { entry ->
+            when {
+                entry.isFile -> {
+                    val guestPath = "/" + entry.relativeTo(tree).invariantSeparatorsPath
+                    if (guestPath !in referenced) entry.delete()
+                }
+                entry != manDir && entry.listFiles()?.isEmpty() == true -> entry.delete()
+            }
+        }
     }
 
     /**
@@ -464,3 +492,9 @@ private fun posixMode(path: Path): Int {
     if (PosixFilePermission.OTHERS_EXECUTE in permissions) mode = mode or 0b000000001
     return mode
 }
+
+/** Paths update-alternatives / maintainer scripts may register as man page slave links. */
+private val MAN_PAGE_REFERENCE = Regex("""/usr/share/man/[A-Za-z0-9._+/-]+""")
+
+/** Maintainer scripts that can carry update-alternatives registrations (.list/.md5sums are not scanned). */
+private val DPKG_SCRIPT_SUFFIXES = listOf(".config", ".preinst", ".postinst", ".prerm", ".postrm")

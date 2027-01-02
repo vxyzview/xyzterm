@@ -68,10 +68,12 @@ fun DeveloperOptions(
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             while (isActive) {
-                delay(300.milliseconds)
+                delay(1000.milliseconds)
                 val runtime = Runtime.getRuntime()
-                usedMemory.longValue = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
-                totalMemory.longValue = runtime.maxMemory() / (1024 * 1024)
+                val used = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
+                val total = runtime.maxMemory() / (1024 * 1024)
+                if (usedMemory.longValue != used) usedMemory.longValue = used
+                if (totalMemory.longValue != total) totalMemory.longValue = total
             }
         }
     }

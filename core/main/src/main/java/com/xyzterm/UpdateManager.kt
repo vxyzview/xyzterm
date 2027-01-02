@@ -22,6 +22,8 @@ import com.xyzterm.utils.initiatingPackageNameCompat
 import com.xyzterm.utils.okHttpClient
 import com.xyzterm.utils.toast
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -93,9 +95,9 @@ object UpdateManager {
      */
     fun checkForUpdates(activity: Activity) {
         if (!Settings.check_for_update) return
-        if (installedFromStore()) return
         val now = System.currentTimeMillis()
         if (now - Preference.getLong(LAST_UPDATE_CHECK_KEY, 0L) < UPDATE_INTERVAL_MS) return
+        if (installedFromStore()) return
         // Stamp optimistically so parallel opens don't stack checks; a failed
         // fetch below reverts the stamp so tomorrow's open retries sooner than
         // "silently dead for another 24h".
@@ -130,19 +132,32 @@ object UpdateManager {
             val file = runCatching {
                 withContext(Dispatchers.IO) {
                     val apkName = updateApkName(version, Build.SUPPORTED_ABIS) ?: error("unsupported abi")
-                    val target = File(application!!.filesDir, "update/$apkName")
-                    target.parentFile?.mkdirs()
+                    val updateDir = File(application!!.filesDir, "update").apply { mkdirs() }
+                    val target = File(updateDir, apkName)
+                    val partial = File(updateDir, "$apkName.part")
+                    partial.delete()
                     val request =
                         Request.Builder()
                             .url(
                                 "https://github.com/$UPDATE_OWNER/$UPDATE_REPO/releases/latest/download/$apkName",
                             )
                             .build()
-                    okHttpClient.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) error("download failed: ${response.code}")
-                        target.outputStream().use { response.body.byteStream().copyTo(it) }
+                    try {
+                        okHttpClient.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) error("download failed: ${response.code}")
+                            partial.outputStream().use { response.body.byteStream().copyTo(it) }
+                        }
+                        // Publish only a complete file: a killed download must never
+                        // leave a truncated APK under the final name.
+                        Files.move(
+                            partial.toPath(),
+                            target.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                        )
+                        target
+                    } finally {
+                        partial.delete()
                     }
-                    target
                 }
             }
                 .getOrNull()
@@ -154,6 +169,7 @@ object UpdateManager {
 
             // Parses the APK signature block — keep it off the UI thread.
             if (!withContext(Dispatchers.IO) { signatureMatches(file.absolutePath) }) {
+                file.delete()
                 dialogRes(
                     activity = activity,
                     title = strings.update_cant_install.getString(),
@@ -167,7 +183,10 @@ object UpdateManager {
 
             val uri = FileProvider.getUriForFile(application!!, "${application!!.packageName}.fileprovider", file)
             // Multi-MB download may outlive the prompt activity.
-            if (activity.isFinishing || activity.isDestroyed) return@launch
+            if (activity.isFinishing || activity.isDestroyed) {
+                file.delete()
+                return@launch
+            }
             val intent =
                 Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, "application/vnd.android.package-archive")

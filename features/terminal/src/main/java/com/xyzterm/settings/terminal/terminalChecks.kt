@@ -19,6 +19,8 @@ import java.io.File
 /** Upper bound for every spawned probe; a hung xyzroot must not wedge the screen. */
 const val CHECK_TIMEOUT_SECONDS = 15L
 
+private data class SandboxProbe(val result: ShellUtils.Result?, val failure: String?)
+
 /** These checks are intended for troubleshooting terminal issues */
 @Composable
 fun terminalChecks(): SnapshotStateList<Check> {
@@ -28,6 +30,26 @@ fun terminalChecks(): SnapshotStateList<Check> {
     val checkLinux = stringResource(strings.check_linux)
     val checkNetworkAccess = stringResource(strings.check_network_access)
     val checkAbnormalities = stringResource(strings.check_abnormalities)
+    // One guest probe is shared by the xyzroot and Linux checks instead of
+    // starting two extra xyzroot processes for the same answer.
+    val sandboxProbe =
+        remember {
+            lazy {
+                try {
+                    SandboxProbe(
+                        ShellUtils.runSandbox(
+                            "sh",
+                            "-c",
+                            "grep ^Seccomp: /proc/self/status",
+                            timeoutSeconds = CHECK_TIMEOUT_SECONDS,
+                        ),
+                        null,
+                    )
+                } catch (e: Exception) {
+                    SandboxProbe(null, e.message)
+                }
+            }
+        }
 
     return remember {
         mutableStateListOf(
@@ -44,35 +66,18 @@ fun terminalChecks(): SnapshotStateList<Check> {
                     printLog("Supported ABIs: ${Build.SUPPORTED_ABIS.joinToString()}")
                     printLog("xyzroot ELF: ${elfDescription(libxyzroot)}")
 
-                    // Use the same launch path as real sessions.
-                    val result =
-                        try {
-                            ShellUtils.runSandbox("true", timeoutSeconds = CHECK_TIMEOUT_SECONDS)
-                        } catch (e: Exception) {
-                            printLog("Error while running xyzroot: ${e.message}")
-                            null
-                        }
+                    // Use the same launch path as real sessions; the shared probe also
+                    // reads Seccomp mode 2 (filter active) from /proc/self/status.
+                    val probe = sandboxProbe.value
+                    val result = probe.result
                     if (result != null) {
                         printLog("Exit code: ${result.exitCode}")
                         if (result.error.isNotBlank()) printLog("stderr: ${result.error}")
+                        val seccomp = result.output.lineSequence().firstOrNull { line -> line.isNotBlank() }
+                        printLog("Guest seccomp: ${seccomp ?: "unknown"}")
+                    } else if (probe.failure != null) {
+                        printLog("Error while running xyzroot: ${probe.failure}")
                     }
-                    // Seccomp mode 2 = filter active, which is what xyzroot's systrap handler installs.
-                    // Diagnostic only, never gating.
-                    runCatching {
-                        ShellUtils.runSandbox(
-                            "sh",
-                            "-c",
-                            "grep ^Seccomp: /proc/self/status",
-                            timeoutSeconds = CHECK_TIMEOUT_SECONDS,
-                        )
-                    }
-                        .getOrNull()
-                        ?.let {
-                            val seccomp = it.output.lineSequence().firstOrNull { line -> line.isNotBlank() }
-                            printLog("Guest seccomp: ${seccomp ?: "unknown"}")
-                            // An empty answer means sh/grep never ran; the engine error is on stderr.
-                            if (it.output.isBlank() && it.error.isNotBlank()) printLog("stderr: ${it.error}")
-                        }
                     libxyzroot.exists() && libxyzroot.canExecute() && result?.exitCode == 0 && result.timedOut.not()
                 },
             ),
@@ -155,17 +160,17 @@ fun terminalChecks(): SnapshotStateList<Check> {
 
                     printLog("Testing Debian execution...")
                     var working = false
-                    try {
-                        // Route through ShellUtils.runSandbox so stdout/stderr drain
-                        // concurrently (the 64KB pipe wedge the ponytail note had to
-                        // hand-fix), with the wait bounded by CHECK_TIMEOUT_SECONDS.
-                        val result = ShellUtils.runSandbox("true", timeoutSeconds = CHECK_TIMEOUT_SECONDS)
+                    val probe = sandboxProbe.value
+                    val result = probe.result
+                    if (result != null) {
+                        // Same probe as the xyzroot check: stdout/stderr are drained
+                        // concurrently and the wait is bounded by CHECK_TIMEOUT_SECONDS.
                         printLog("Exit code: ${result.exitCode}")
                         if (result.error.isNotEmpty()) printLog("Stderr: ${result.error}")
 
                         working = result.exitCode == 0 && !result.timedOut
-                    } catch (e: Exception) {
-                        printLog("Execution failed: ${e.message}")
+                    } else {
+                        printLog("Execution failed: ${probe.failure ?: "xyzroot probe did not run"}")
                     }
 
                     if (!working) {
@@ -241,19 +246,15 @@ fun terminalChecks(): SnapshotStateList<Check> {
                     var abnormalities = 0
 
                     try {
+                        // One guest shell instead of two starts for the same touch/rm check.
                         val touch =
                             ShellUtils.runSandbox(
-                                "touch",
-                                "/tmp/.test_xed",
+                                "sh",
+                                "-c",
+                                "touch /tmp/.test_xed && rm -f /tmp/.test_xed",
                                 timeoutSeconds = CHECK_TIMEOUT_SECONDS,
                             )
-                        if (touch.exitCode == 0 && !touch.timedOut) {
-                            ShellUtils.runSandbox(
-                                "rm",
-                                "/tmp/.test_xed",
-                                timeoutSeconds = CHECK_TIMEOUT_SECONDS,
-                            )
-                        } else {
+                        if (touch.exitCode != 0 || touch.timedOut) {
                             // touch may itself have failed to run; the message must not claim a
                             // permission problem when the probe never executed.
                             printLog("Abnormality: /tmp is not writable inside sandbox.")

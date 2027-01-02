@@ -6,18 +6,32 @@ import androidx.compose.ui.text.font.Font
 import java.io.File
 
 object FontCache {
-    // Written from IO preload, read from main thread: must be concurrent.
-    private val cachedFonts = java.util.concurrent.ConcurrentHashMap<String, CachedFont>()
+    // Small LRU: every entry holds a parsed Typeface plus a Compose Font, so old
+    // font picks must not accumulate for the life of the process.
+    private const val MAX_CACHED_FONTS = 4
+
+    private data class FontKey(val path: String, val isAsset: Boolean)
+
+    // Written from the IO preload and read from the main thread; access order gives LRU eviction.
+    private val cachedFonts =
+        object : LinkedHashMap<FontKey, CachedFont>(MAX_CACHED_FONTS, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FontKey, CachedFont>?): Boolean =
+                size > MAX_CACHED_FONTS
+        }
 
     data class CachedFont(val typeface: Typeface, val composeFont: Font)
 
     fun loadFont(context: Context, path: String, isAsset: Boolean) {
-        if (cachedFonts.containsKey(path)) return
-        doLoadFont(context, path, isAsset).onFailure { it.printStackTrace() }
+        val key = FontKey(path, isAsset)
+        synchronized(cachedFonts) {
+            if (cachedFonts.containsKey(key)) return
+            val font = createFont(context, path, isAsset) ?: return
+            cachedFonts[key] = font
+        }
     }
 
-    private fun doLoadFont(context: Context, path: String, isAsset: Boolean) = runCatching {
-        val font =
+    private fun createFont(context: Context, path: String, isAsset: Boolean): CachedFont? =
+        runCatching {
             if (isAsset) {
                 context.assets.open(path).close()
                 val typeface = Typeface.createFromAsset(context.assets, path)
@@ -26,29 +40,22 @@ object FontCache {
             } else {
                 val file = File(path)
                 if (!file.exists()) {
-                    return@runCatching
+                    return@runCatching null
                 }
                 val typeface = Typeface.createFromFile(file)
                 val composeFont = Font(file)
                 CachedFont(typeface, composeFont)
             }
-        cachedFonts[path] = font
-    }
+        }
+            .getOrNull()
 
     private fun getCachedFont(context: Context, path: String, isAsset: Boolean): CachedFont? {
-        if (cachedFonts.containsKey(path)) {
-            return cachedFonts[path]
-        } else {
-            doLoadFont(context, path, isAsset)
-                .fold(
-                    onFailure = {
-                        it.printStackTrace()
-                        return null
-                    },
-                    onSuccess = {
-                        return cachedFonts[path]
-                    },
-                )
+        val key = FontKey(path, isAsset)
+        synchronized(cachedFonts) {
+            cachedFonts[key]?.let { return it }
+            val font = createFont(context, path, isAsset) ?: return null
+            cachedFonts[key] = font
+            return font
         }
     }
 
@@ -60,8 +67,8 @@ object FontCache {
         return getCachedFont(context, path, isAsset)?.composeFont
     }
 
-    /** Drop the cached entry so the next [getTypeface]/[getFont] re-reads the file from disk. */
+    /** Drop every cached entry for [path] so the next [getTypeface]/[getFont] re-reads it from disk. */
     fun invalidate(path: String) {
-        cachedFonts.remove(path)
+        synchronized(cachedFonts) { cachedFonts.keys.removeAll { it.path == path } }
     }
 }

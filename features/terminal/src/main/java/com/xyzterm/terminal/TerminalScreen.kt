@@ -1242,7 +1242,7 @@ suspend fun Terminal.changeSession(sessionId: String) {
 // the tag first to force one repaint on the freshly attached emulator.
 private fun reapplyTerminalColors(view: TerminalView) {
     val sig = view.tag as? TerminalColorSignature ?: return
-    if (sig.colors == null || sig.colors.isEmpty) return
+    if (sig.colors.isEmpty) return
     view.tag = null
     view.applyTerminalColors(sig.onSurface, sig.surface, sig.colors)
 }
@@ -1266,12 +1266,23 @@ private fun wireExtraKeysClient() {
 // always runs — a process-global cache here would let the new view inherit a
 // stale "already applied" verdict and render with default palette colors.
 private data class TerminalColorSignature(
-    val colors: Properties?,
+    val colors: Properties,
     val surface: Int,
     val onSurface: Int,
 )
 
 private fun TerminalView.applyTerminalColors(onSurfaceColor: Int, surfaceColor: Int, terminalColors: Properties) {
+    // Compare the raw inputs before allocating the effective palette or
+    // formatting colors: AndroidView.update calls this on every recomposition.
+    val last = tag as? TerminalColorSignature
+    if (
+        last != null &&
+            last.colors == terminalColors &&
+            last.surface == surfaceColor &&
+            last.onSurface == onSurfaceColor
+    ) {
+        return
+    }
     // The canvas background and default text always follow the app's resolved
     // ColorScheme (theme, light/dark and AMOLED) instead of a hard-coded palette
     // background, so the terminal matches the surrounding theme in every mode.
@@ -1283,14 +1294,10 @@ private fun TerminalView.applyTerminalColors(onSurfaceColor: Int, surfaceColor: 
             this["background"] = String.format("#%06X", background and 0xFFFFFF)
             this["foreground"] = String.format("#%06X", foreground and 0xFFFFFF)
         }
-    val last = tag as? TerminalColorSignature
-    if (last?.colors == effectiveColors && last.surface == background && last.onSurface == foreground) {
-        return
-    }
     // Seed the per-view signature and the process-wide palette BEFORE an
     // emulator exists. The first session attaches asynchronously, so returning
     // early here would leave it with termux default ANSI colors (green prompt).
-    tag = TerminalColorSignature(effectiveColors, background, foreground)
+    tag = TerminalColorSignature(terminalColors, background, foreground)
     TerminalColors.COLOR_SCHEME.updateWith(effectiveColors)
     if (mEmulator == null) return
 

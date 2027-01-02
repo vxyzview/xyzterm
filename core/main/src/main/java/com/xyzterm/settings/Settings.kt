@@ -103,7 +103,9 @@ object Settings {
             AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
         )
     var terminal_font_size by CachedPreference("terminal_font_size", 13)
-    var terminal_scrollback_buffer by CachedPreference("terminal_scrollback_buffer", 5000)
+    // 2000 rows matches Termux's default and keeps each live session's
+    // transcript (text + style cells per row) a fraction of the 5000-row cost.
+    var terminal_scrollback_buffer by CachedPreference("terminal_scrollback_buffer", 2000)
 
     // String settings
     var theme by CachedPreference("theme", "omcolor")

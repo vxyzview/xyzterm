@@ -56,7 +56,12 @@ import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.flow.Flow
 
 /** Cap for the live log text: the screen is a tail, not a record. */
-private const val MAX_LOG_CHARS = 1_000_000
+private const val MAX_LOG_CHARS = 200_000
+
+/** Batch live logcat lines instead of re-laying out the whole log on every line. */
+private const val LOG_FLUSH_MS = 250L
+
+private val LOG_TAG_REGEX = Regex("^\\[(INFO|WARN|ERROR|DEBUG|VERBOSE|REPORT)]")
 
 @Composable
 fun LogScreen(
@@ -84,7 +89,7 @@ fun LogScreen(
                 buffer.delete(0, buffer.length - MAX_LOG_CHARS / 2)
             }
             val now = SystemClock.elapsedRealtime()
-            if (now - lastEmit >= 100L) {
+            if (now - lastEmit >= LOG_FLUSH_MS) {
                 lastEmit = now
                 logs = buffer.toString()
             }
@@ -209,9 +214,9 @@ private val errorColorLight = Color(0xFFBA1A1A)
 private val debugColorLight = Color(0xFF6F6255)
 
 private fun colorizeLogs(logs: String, dark: Boolean): AnnotatedString = buildAnnotatedString {
-    logs.split('\n').forEachIndexed { index, line ->
+    logs.lineSequence().forEachIndexed { index, line ->
         if (index > 0) append('\n')
-        val match = Regex("^\\[(INFO|WARN|ERROR|DEBUG|VERBOSE|REPORT)]").find(line)
+        val match = LOG_TAG_REGEX.find(line)
         if (match != null) {
             val tag = match.value
             val color =

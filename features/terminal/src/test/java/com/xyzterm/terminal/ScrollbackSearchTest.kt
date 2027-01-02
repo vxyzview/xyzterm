@@ -1,5 +1,6 @@
 package com.xyzterm.terminal
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -20,5 +21,10 @@ class ScrollbackSearchTest {
     @Test
     fun `no match is an empty list`() {
         assertEquals(emptyList<Int>(), findScrollbackMatches(transcript, 2, "zzz"))
+    }
+
+    @Test
+    fun `the cancellable scan finds the same matches`() = runBlocking {
+        assertEquals(listOf(-1, 1), findScrollbackMatchesCancellable(transcript, 2, "match"))
     }
 }

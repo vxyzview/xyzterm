@@ -237,7 +237,16 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
         ioScope.launch {
             try {
                 val cwd = guestProcessCwd(session.pid, ::childPids, ::procCwd)?.let { guestCwd(it) } ?: return@launch
-                withContext(Dispatchers.Main) { TerminalLiveState.cwds[session] = cwd }
+                withContext(Dispatchers.Main) {
+                    // The session may have finished while the /proc read was in
+                    // flight: never put a dead TerminalSession back into the
+                    // process-wide map (onSessionFinished already removed it).
+                    if (session.isRunning) {
+                        TerminalLiveState.cwds[session] = cwd
+                    } else {
+                        TerminalLiveState.cwds.remove(session)
+                    }
+                }
             } catch (_: Exception) {
                 // The shell may have exited between the poll and the read; the stale value is fine.
             } finally {
@@ -258,18 +267,20 @@ class TerminalBackEnd : TerminalViewClient, TerminalSessionClient {
 
     override fun onTitleChanged(changedSession: TerminalSession) {
         // OSC 0/2 reaches us through the pinned emulator's title callback.
+        if (!changedSession.isRunning) return
         val title = changedSession.getTitle().orEmpty()
         if (title.isBlank()) {
             TerminalLiveState.titles.remove(changedSession)
         } else {
             TerminalLiveState.titles[changedSession] = title
         }
-        refreshCwd(changedSession)
+        if (Terminal.visibleSession === changedSession) refreshCwd(changedSession)
     }
 
     override fun onSessionFinished(finishedSession: TerminalSession) {
         TerminalLiveState.titles.remove(finishedSession)
         TerminalLiveState.cwds.remove(finishedSession)
+        if (Terminal.visibleSession === finishedSession) Terminal.visibleSession = null
         SessionService.instance?.notifySessionStateChanged()
         if (SystemClock.uptimeMillis() <= suppressFinishedFeedbackUntil) return
         val status = finishedSession.getExitStatus()

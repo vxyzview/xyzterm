@@ -134,6 +134,10 @@ internal fun shouldOpenTerminalDirectly(alreadyInstalled: Boolean, shownSuccess:
 class Terminal : AppCompatActivity() {
     var sessionBinder by mutableStateOf<WeakReference<SessionService.SessionBinder>?>(null)
     var isBound = false
+    // bindService() registers the ServiceConnection immediately, even before
+    // onServiceConnected fires: track the request separately so onStop can
+    // always unbind (and never leak this activity through the connection).
+    private var bindRequested = false
 
     val serviceConnection =
         object : ServiceConnection {
@@ -163,7 +167,9 @@ class Terminal : AppCompatActivity() {
         ContextCompat.startForegroundService(this, Intent(this, SessionService::class.java))
 
         Intent(this, SessionService::class.java).also { intent ->
-            bindService(intent, serviceConnection, BIND_AUTO_CREATE)
+            if (!bindRequested) {
+                bindRequested = bindService(intent, serviceConnection, BIND_AUTO_CREATE)
+            }
         }
 
         // Auto-update check (throttled to once per day inside).
@@ -272,7 +278,13 @@ class Terminal : AppCompatActivity() {
     override fun onDestroy() {
         if (instance === this) {
             instance = null
+            visibleSession = null
         }
+        if (bindRequested) {
+            unbindService(serviceConnection)
+            bindRequested = false
+        }
+        isForeground = false
         super.onDestroy()
     }
 
@@ -471,10 +483,11 @@ class Terminal : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         isForeground = false
-        if (isBound) {
+        if (bindRequested) {
             unbindService(serviceConnection)
-            isBound = false
+            bindRequested = false
         }
+        isBound = false
     }
 
     fun notificationPermissionNeeded(): Boolean =

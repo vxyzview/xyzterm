@@ -177,6 +177,8 @@ object TerminalBackup {
                 .listFiles { f -> f.name.startsWith("backup-meta-") }
                 ?.filter { it.lastModified() < staleBefore }
                 ?.forEach { it.deleteSafely() }
+            pruneOldBackups(localDir().child("sandbox"), staleBefore)
+            pruneOldBackups(localDir().child("home"), staleBefore)
             // Stage settings and keybindings inside the tar's working directory so
             // the archive is self-contained and concurrent backups cannot collide.
             val metaDir = localDir().child("backup-meta-${UUID.randomUUID()}")
@@ -638,9 +640,10 @@ object TerminalBackup {
                 // Every swap succeeded, so the restored tree is authoritative. Metadata failures above are logged,
                 // not reported as a failed restore: the tree has already been replaced and cannot be rolled back.
                 // deleteSafely: the old trees may link outside the sandbox.
-                // Only this restore's rollbacks: an older .old may be the last copy left by a failed restore and is
-                // not ours to delete.
                 rollbacks.forEach { it.deleteSafely() }
+                // Any remaining rollback trees are leftovers from earlier failed or interrupted restores.
+                pruneOldBackups(sandboxTarget)
+                pruneOldBackups(localDir().child("home"))
 
                 localDir().child(".terminal_setup_ok_DO_NOT_REMOVE").createFileIfNot()
                 null
@@ -651,11 +654,22 @@ object TerminalBackup {
             }
         }
 
-    private fun oldBackups(target: File): List<File> =
+    internal fun oldBackups(target: File): List<File> =
         target.parentFile
             ?.listFiles { file -> file.name == "${target.name}.old" || file.name.startsWith("${target.name}.old-") }
             ?.toList()
             .orEmpty()
+
+    /**
+     * Deletes rollback trees left by earlier failed or interrupted restores. Only touches them while the live
+     * [target] exists, because swapDirectory() recovers from the newest leftover when the live tree is missing.
+     */
+    internal fun pruneOldBackups(target: File, olderThan: Long = 0L) {
+        if (!target.exists()) return
+        oldBackups(target)
+            .filter { olderThan <= 0L || it.lastModified() < olderThan }
+            .forEach { it.deleteSafely() }
+    }
 
     /** Moves [source] into [target], keeping the old target as `<name>.old` until every swap succeeds. */
     private fun swapDirectory(source: File, target: File): SwapResult {
