@@ -13,6 +13,9 @@ place.
 
 ### Added
 
+- Added a byte-unixbench GitHub Actions workflow comparing xyzterm's xyzroot
+  runtime against Termux (native), ReTerminal (proot), and TAWC (tawcroot),
+  and documented the measured results in the README.
 - Added a canvas fullscreen mode to the terminal for portrait and landscape. It
   hides the top bar, session tabs, snippets, extra keys, and system bars so the
   terminal fills the display; reveal the hidden interface by tapping or

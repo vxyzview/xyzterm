@@ -63,6 +63,43 @@ Compose UI (Material 3)
 | Isolation | xyzroot is a userspace view, not a security boundary against code running under the same Android UID; Android's app sandbox still applies |
 | Engine CI | The vendored engine builds for the host and for Android in [`.github/workflows/xyzroot.yml`](.github/workflows/xyzroot.yml) |
 
+## Benchmarks
+
+[byte-unixbench](https://github.com/kdlucas/byte-unixbench) 6.0.1 · Debian 13 (trixie) · 1 copy · 1 iteration · GitHub Actions `ubuntu-latest` (x86_64) · [run 53221253592](https://github.com/vxyzview/xyzterm/actions/runs/53221253592)
+
+Each terminal is represented by the runtime it uses on stock Android, all running the same Debian 13 userland on the same runner: **Termux** natively (no syscall translation), **ReTerminal** through **proot**, **TAWC** through **tawcroot**, and **xyzterm** through **xyzroot**. Higher is better.
+
+| Terminal | Runtime | UnixBench index | vs native |
+| --- | --- | ---: | ---: |
+| Termux | native | 2346.0 | 1.00× |
+| **xyzterm** | xyzroot | **1662.1** | **0.71×** |
+| TAWC | tawcroot | 1652.7 | 0.70× |
+| ReTerminal | proot | 275.7 | 0.12× |
+
+xyzterm reaches **0.71× native** and is **6.0× ReTerminal's proot score**, 0.6% ahead of TAWC overall: it scores much higher on System Call Overhead (1020.6 vs 264.4) and Execl Throughput (865.5 vs 501.7), and lower on Process Creation (129.9 vs 410.1).
+
+<details>
+<summary>Per-test index scores</summary>
+
+| Test | Termux | ReTerminal | TAWC | xyzterm |
+| --- | ---: | ---: | ---: | ---: |
+| Dhrystone 2 using register variables | 5287.1 | 5194.6 | 5226.4 | 5133.1 |
+| Double-Precision Whetstone | 1800.5 | 1807.2 | 1835.6 | 1835.7 |
+| Execl Throughput | 1136.8 | 202.4 | 501.7 | 865.5 |
+| File Copy 1024 bufsize 2000 maxblocks | 4284.5 | 120.4 | 4018.1 | 3877.0 |
+| File Copy 256 bufsize 500 maxblocks | 2984.9 | 73.8 | 2758.4 | 2663.7 |
+| File Copy 4096 bufsize 8000 maxblocks | 7723.0 | 340.3 | 7204.3 | 7411.8 |
+| Pipe Throughput | 2252.3 | 40.0 | 2007.6 | 1965.8 |
+| Pipe-based Context Switching | 538.5 | 100.6 | 517.8 | 506.8 |
+| Process Creation | 628.2 | 402.8 | 410.1 | 129.9 |
+| Shell Scripts (1 concurrent) | 3673.7 | 978.9 | 2165.7 | 1587.6 |
+| Shell Scripts (8 concurrent) | 7591.6 | 1595.4 | 4429.1 | 3396.8 |
+| System Call Overhead | 1223.8 | 13.3 | 264.4 | 1020.6 |
+
+</details>
+
+<sub>One sequential run per runtime with `-c 1 -i 1`; this measures runtime overhead, not terminal UI rendering. Absolute scores vary with the GitHub-hosted runner, so compare within the run. Raw logs and JSON are in the `unixbench-results` artifact of the linked run.</sub>
+
 ## Install
 
 1. Download `xyzterm-<version>-arm64.apk` from [GitHub Releases](https://github.com/vxyzview/xyzterm/releases/latest).
@@ -120,6 +157,7 @@ Run the main checks locally:
 | [`reproducible.yml`](.github/workflows/reproducible.yml) | Verify a build against a reference APK, or build twice and compare |
 | [`baseline-profile.yml`](.github/workflows/baseline-profile.yml) | Generate the Baseline Profile and refresh it |
 | [`macrobenchmark.yml`](.github/workflows/macrobenchmark.yml) | Cold startup, first-launch install, and session scroll benchmarks |
+| [`unixbench.yml`](.github/workflows/unixbench.yml) | byte-unixbench comparison of Termux (native), ReTerminal (proot), TAWC (tawcroot), and xyzterm (xyzroot) |
 
 ## Repository layout
 

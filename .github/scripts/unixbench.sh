@@ -210,8 +210,7 @@ for test in names:
     lines.append("| " + " | ".join(row) + " |")
 lines.append("")
 lines.append(
-    "\n\nOverall index score: "
-    + ", ".join(f"{app} {data[key]['index']:.1f}" for key, app, _ in engines)
+    "Overall index score: " + ", ".join(f"{app} {data[key]['index']:.1f}" for key, app, _ in engines)
 )
 (out / "summary.md").write_text("\n".join(lines) + "\n")
 print("\n".join(lines))
